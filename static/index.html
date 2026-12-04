@@ -294,6 +294,11 @@ fieldset { border: 0; padding: 0; display: grid; gap: .5rem; min-width: 0; }
 .pill.nao { background: var(--soft); color: #8a4500; }
 .vazio img { display: block; width: 7.5rem; height: auto; margin: 0 auto 1rem; filter: drop-shadow(0 4px 5px rgba(60, 20, 0, .2)); }
 .vazio { padding: 2.5rem 0; text-align: center; color: var(--muted); text-wrap: balance; }
+.mais { display: block; width: 100%; margin-top: 1rem; }
+.mais path { animation: none; stroke-dashoffset: 0; } /* a lista se redesenha a cada 15 s: sem reanimar o traço */
+.mais svg { width: 1.3rem; height: 1.3rem; vertical-align: -.3rem; margin-left: .4rem; animation: desce 1.4s ease-in-out infinite; }
+.mais:disabled svg { animation: none; }
+@keyframes desce { 50% { transform: translateY(4px); } }
 .vazio button { margin-top: 1rem; min-height: 2.75rem; padding: 0 1.25rem; border-radius: 99px; background: var(--orange); color: var(--ink); font-weight: 700; box-shadow: var(--sombra-s); }
 
 /* ---------- barra de baixo ---------- */
@@ -470,11 +475,11 @@ nav {
 <script>
 const $ = (s) => document.querySelector(s);
 const hoje = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
-// durante a edição, nomes e rua do formulário não são "lembrados": são os do registro editado
 const guardar = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
 const ler = (k) => { try { return localStorage.getItem(k) || ""; } catch { return ""; } };
 const el = (tag, cls, txt) => { const n = document.createElement(tag); if (cls) n.className = cls; if (txt !== undefined) n.textContent = txt; return n; };
 
+let limite = 50, total = 0, atendidos = 0; // a lista geral vem em páginas: "Mostrar mais" aumenta o limite
 let dados = [], filtro = "todos", filtroCong = "", vistos = new Set(), primeira = true, animar = true, carregado = false;
 const MAX_NOMES = 3;
 // código anônimo deste aparelho: vai junto com cada registro enviado e alimenta "Meus registros"
@@ -496,13 +501,13 @@ function ir(p, empilhar = false) {
   document.querySelectorAll(".page").forEach((s) => (s.hidden = s.id !== p));
   document.querySelectorAll(".tab").forEach((t) => (t.dataset.p === p ? t.setAttribute("aria-current", "page") : t.removeAttribute("aria-current")));
   $("#tabs").style.setProperty("--on", { registrar: 0, registros: 1, meus: 2 }[p]);
-  history[empilhar ? "pushState" : "replaceState"](null, "", "#" + p); // Voltar do celular volta de aba, não sai do site
+  history[empilhar ? "pushState" : "replaceState"](null, "", "#/" + p); // Voltar do celular volta de aba, não sai do site; "#/" não coincide com nenhum id, então o navegador não rola sozinho
   window.scrollTo(0, 0);
   if (p === "registros") { animar = true; carregar(); }
   if (p === "meus") carregarMeus();
 }
 document.querySelectorAll(".tab").forEach((t) => t.addEventListener("click", () => ir(t.dataset.p, $(".page:not([hidden])").id !== t.dataset.p)));
-const paginaDoHash = () => (["registros", "meus"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "registrar");
+const paginaDoHash = () => { const p = location.hash.replace(/^#\/?/, ""); return ["registros", "meus"].includes(p) ? p : "registrar"; };
 window.addEventListener("popstate", () => ir(paginaDoHash()));
 
 /* ---------- nomes (de 1 a 3) ---------- */
@@ -625,7 +630,7 @@ async function enviarFila() {
   try {
     for (let fila = lerFila(); fila.length; fila = lerFila()) {
       const res = await chamar("POST", "/api/visitas", fila[0]);
-      if (res.rede) break; // continua sem conexão: tenta de novo mais tarde
+      if (res.rede || res.status >= 500 || res.status === 429) break; // sem conexão ou servidor com problema: o registro fica na fila e tenta de novo depois
       if (res.erro) aviso("Um registro guardado foi recusado: " + res.erro);
       else enviados++;
       guardar("fila", JSON.stringify(lerFila().slice(1)));
@@ -643,7 +648,7 @@ form.addEventListener("submit", (e) => { // primeiro a revisão; o envio só aco
   erro.textContent = "";
   const corpo = coletar(), faltam = conferir(corpo);
   if (faltam.length) { mostrarErros(faltam); return; }
-  const linhas = [["Data", quando(corpo.data)], ["Congregação", titulo(corpo.congregacao)], ["Nomes dos publicadores", corpo.nomes.join(", ")], ["Endereço", `${corpo.endereco.replace(/\bavenida\b/gi, "Av.")}, ${corpo.numero === "S/N" ? "sem número" : corpo.numero}`], ["Falou com o morador", corpo.falou ? "Sim" : "Não"], ["Visita do dia", corpo.visita + "ª"]];
+  const linhas = [["Data", quando(corpo.data)], ["Congregação", titulo(corpo.congregacao)], ["Nomes dos publicadores", corpo.nomes.map(titulo).join(", ")], ["Endereço", `${titulo(corpo.endereco.replace(/\bavenida\b/gi, "Av."))},${corpo.numero === "S/N" ? "sem número" : corpo.numero}`], ["Falou com o morador", corpo.falou ? "Sim" : "Não"], ["Visita do dia", corpo.visita + "ª"]];
   if (corpo.obs) linhas.push(["Observações", corpo.obs]);
   $("#conf-lista").replaceChildren(...linhas.flatMap(([k, v]) => [el("dt", "", k), el("dd", "", v)]));
   conf.showModal();
@@ -714,27 +719,33 @@ function cartao(v, n, novo) {
 function desenhar() {
   const lista = $("#lista"), q = norm($("#busca").value.trim());
   const itens = dados.filter((v) => (filtro === "todos" || (filtro === "sim") === v.falou) && (!filtroCong || norm(v.congregacao || "") === filtroCong) && (!q || norm(`${v.endereco} ${v.numero}`).includes(q)));
-  const falei = dados.filter((v) => v.falou).length;
   const filtrando = q || filtro !== "todos" || filtroCong;
   $("#resumo").textContent = !dados.length ? "" : filtrando
     ? `${itens.length} de ${dados.length} ${dados.length === 1 ? "registro" : "registros"}`
-    : `${dados.length} ${dados.length === 1 ? "casa visitada" : "casas visitadas"} · ${falei} ${falei === 1 ? "conversa" : "conversas"}`;
+    : `${total} ${total === 1 ? "casa visitada" : "casas visitadas"} · ${atendidos} ${atendidos === 1 ? "conversa" : "conversas"}`;
   lista.replaceChildren();
   lista.classList.toggle("animar", animar);
+  const mais = dados.length < total && el("button", "send mais", "Mostrar mais registros");
+  if (mais) {
+    mais.insertAdjacentHTML("beforeend", '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>');
+    mais.onclick = () => { mais.disabled = true; limite += 50; carregar(); };
+  }
   if (!itens.length) {
     const v = el("div", "vazio", dados.length ? "Nenhum registro encontrado." : "Ainda não há visitas registradas. A primeira pode ser sua.");
     if (!dados.length) { const m = el("img"); m.src = "/img/berguinha.webp"; m.alt = ""; m.width = 418; m.height = 640; v.prepend(m); const b = el("button", "", "Registrar visita"); b.onclick = () => ir("registrar", true); v.append(document.createElement("br"), b); }
-    lista.append(v); return;
+    lista.append(v); if (mais) lista.append(mais); return;
   }
   itens.forEach((v, n) => lista.append(cartao(v, n, !primeira && !vistos.has(v.id))));
+  if (mais) lista.append(mais);
   vistos = new Set(dados.map((v) => v.id)); primeira = false; animar = false;
 }
 
 async function carregar() {
   try {
-    const r = await fetch("/api/visitas");
+    const r = await fetch("/api/visitas?limite=" + limite);
     if (!r.ok) throw 0;
     dados = await r.json();
+    total = +r.headers.get("X-Total") || dados.length; atendidos = +r.headers.get("X-Atendidos") || 0;
     carregado = true;
     desenhar(); atualizarCongs(); // novas congregações de outras pessoas entram no filtro
   } catch {
@@ -792,12 +803,13 @@ function desenharMeus() {
     let anim;
     sum.addEventListener("click", (e) => {
       e.preventDefault();
+      const de = anim ? itens.getBoundingClientRect().height : null; // clique no meio da animação: continua de onde estava
       if (anim) anim.cancel();
-      const abrindo = !d.open;
-      if (abrindo) { d.open = true; aberto.add(dia); } else { aberto.delete(dia); d.classList.add("fechando"); }
-      const h = itens.scrollHeight;
+      const abrindo = d.classList.contains("fechando") || !d.open;
+      if (abrindo) { d.open = true; aberto.add(dia); d.classList.remove("fechando"); } else { aberto.delete(dia); d.classList.add("fechando"); }
+      const h = itens.scrollHeight, ini = de ?? (abrindo ? 0 : h), fim = abrindo ? h : 0;
       itens.style.overflow = "hidden";
-      anim = itens.animate(abrindo ? [{ height: "0px", opacity: 0 }, { height: h + "px", opacity: 1 }] : [{ height: h + "px", opacity: 1 }, { height: "0px", opacity: 0 }], { duration: 350, easing: "cubic-bezier(.22, 1, .36, 1)" });
+      anim = itens.animate([{ height: ini + "px", opacity: h ? ini / h : 0 }, { height: fim + "px", opacity: abrindo ? 1 : 0 }], { duration: 350, easing: "cubic-bezier(.22, 1, .36, 1)" });
       anim.onfinish = () => { itens.style.overflow = ""; if (!abrindo) { d.open = false; d.classList.remove("fechando"); } anim = null; };
     });
     d.append(itens); lista.append(d);

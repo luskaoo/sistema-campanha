@@ -2,6 +2,7 @@ import mimetypes
 import os
 import re
 import sqlite3
+import time
 import unicodedata
 from collections import Counter
 from contextlib import closing
@@ -11,6 +12,7 @@ from flask import Flask, jsonify, request
 
 mimetypes.add_type("application/manifest+json", ".webmanifest")
 app = Flask(__name__, static_folder="static", static_url_path="")
+app.config["MAX_CONTENT_LENGTH"] = 20_000  # um registro real tem poucos KB; pedido maior é recusado (413)
 DB = os.environ.get("DB_PATH", os.path.join(os.path.dirname(__file__), "dados.db"))
 
 # "nome" guarda de 1 a 3 nomes separados por quebra de linha (não precisa mudar o banco)
@@ -73,9 +75,9 @@ def validar(j):
     """Confere o corpo do pedido. Devolve (valores prontos para o banco, None) ou (None, mensagem de erro)."""
     campos = {k: str(j.get(k, "")).strip() for k in ("data", "endereco", "numero", "obs")}
     nomes = j.get("nomes")
-    nomes = [re.sub(r"\s+", " ", str(n)).strip() for n in nomes] if isinstance(nomes, list) else []
+    nomes = [re.sub(r"\s+", " ", str(n)).strip() for n in nomes[:10]] if isinstance(nomes, list) else []
     nomes = [n for n in nomes if n]
-    congregacao = re.sub(r"\s+", " ", str(j.get("congregacao") or "")).strip()  # vazia só em registros antigos
+    congregacao = re.sub(r"\s+", " ", str(j.get("congregacao") or "")).strip()
     try:
         dia = date.fromisoformat(campos["data"])
     except ValueError:
@@ -90,9 +92,11 @@ def validar(j):
         return None, "No máximo 3 nomes."
     if not isinstance(j.get("falou"), bool):
         return None, "Marque se conseguiu falar com o morador."
-    visita = j.get("visita")  # 1ª, 2ª ou 3ª visita do dia; vazio só em registros antigos
-    if visita is not None and (type(visita) is not int or visita not in (1, 2, 3)):
+    visita = j.get("visita")  # 1ª, 2ª ou 3ª visita do dia
+    if type(visita) is not int or visita not in (1, 2, 3):
         return None, "Visita do dia inválida."
+    if not congregacao:
+        return None, "Informe a congregação da saída de campo."
     if len(campos["endereco"]) > 160 or len(campos["obs"]) > 1000 or any(len(n) > 80 for n in nomes) or len(congregacao) > 60:
         return None, "Algum campo está longo demais."
     return (
@@ -139,11 +143,13 @@ def listar():
                 "SELECT id, data, nome, endereco, numero, falou, obs, visita, congregacao FROM visitas WHERE aparelho=? ORDER BY data DESC, id ASC",
                 (meu,),
             ).fetchall()
-        else:
+        else:  # lista geral em páginas: ?limite=N (padrão 50, máx. 1000) devolve os N mais recentes
+            limite = min(max(request.args.get("limite", 50, type=int), 1), 1000)
             rows = c.execute(
-                "SELECT id, data, nome, endereco, numero, falou, obs, visita, congregacao FROM visitas ORDER BY data DESC, id DESC"
+                "SELECT id, data, nome, endereco, numero, falou, obs, visita, congregacao FROM visitas ORDER BY data DESC, id DESC LIMIT ?", (limite,)
             ).fetchall()
-    return jsonify(
+        total, atendidos = c.execute("SELECT COUNT(*), COALESCE(SUM(falou), 0) FROM visitas" + (" WHERE aparelho=?" if meu else ""), (meu,) if meu else ()).fetchone()
+    resp = jsonify(
         [
             {
                 "id": r["id"],
@@ -159,6 +165,8 @@ def listar():
             for r in rows
         ]
     )
+    resp.headers["X-Total"], resp.headers["X-Atendidos"] = str(total), str(atendidos)  # totais reais, mesmo com a lista cortada
+    return resp
 
 
 @app.get("/api/ruas")
@@ -176,8 +184,21 @@ def congregacoes():
         return jsonify(sorted(_congregacoes(c).values(), key=_chave_cong))
 
 
+ENVIOS = {}  # ip -> horários dos últimos envios
+
+
+def muitos_envios(ip, max_por_min=30):
+    """shortcut: memória do processo (zera ao reiniciar; atrás de proxy todos têm o mesmo IP), serve para 1 worker; usar Redis/nginx limit_req se crescer."""
+    agora = time.time()
+    ENVIOS[ip] = recentes = [t for t in ENVIOS.get(ip, []) if agora - t < 60]
+    recentes.append(agora)
+    return len(recentes) > max_por_min
+
+
 @app.post("/api/visitas")
 def criar():
+    if muitos_envios(request.remote_addr):
+        return jsonify(erro="Muitos envios seguidos. Aguarde um minuto."), 429
     j = request.get_json(silent=True) or {}
     valores, erro = validar(j)
     if erro:
@@ -193,25 +214,6 @@ def criar():
         with closing(db()) as c:
             return jsonify(ok=True, id=c.execute("SELECT id FROM visitas WHERE chave=?", (chave,)).fetchone()["id"]), 200
     return jsonify(ok=True, id=novo), 201
-
-
-@app.put("/api/visitas/<int:vid>")
-def editar(vid):
-    valores, erro = validar(request.get_json(silent=True) or {})
-    if erro:
-        return jsonify(erro=erro), 400
-    with closing(db()) as c, c:
-        achou = c.execute(
-            "UPDATE visitas SET data=?, nome=?, endereco=?, numero=?, falou=?, obs=?, visita=?, congregacao=? WHERE id=?", (*com_grafia_existente(c, valores), vid)
-        ).rowcount
-    return (jsonify(ok=True), 200) if achou else (jsonify(erro="Registro não encontrado."), 404)
-
-
-@app.delete("/api/visitas/<int:vid>")
-def apagar(vid):
-    with closing(db()) as c, c:
-        achou = c.execute("DELETE FROM visitas WHERE id=?", (vid,)).rowcount
-    return (jsonify(ok=True), 200) if achou else (jsonify(erro="Registro não encontrado."), 404)
 
 
 if __name__ == "__main__":

@@ -6,7 +6,8 @@ os.environ["DB_PATH"] = os.path.join(tempfile.mkdtemp(), "t.db")
 import app  # noqa: E402
 
 c = app.app.test_client()
-ok = {"data": "2026-12-03", "nomes": ["ana", " bia  DE  souza "], "endereco": "  rUA  dOs   aNDRADAS ", "numero": "10", "falou": True, "visita": 2, "obs": "<b>x</b>"}
+limite, app.muitos_envios = app.muitos_envios, lambda ip: False  # os testes enviam muito mais que 30 por minuto
+ok = {"data": "2026-12-03", "nomes": ["ana", " bia  DE  souza "], "endereco": "  rUA  dOs   aNDRADAS ", "numero": "10", "falou": True, "visita": 2, "congregacao": "sarandi", "obs": "<b>x</b>"}
 
 assert c.post("/api/visitas", json=ok).status_code == 201
 assert c.post("/api/visitas", json={**ok, "data": "x"}).status_code == 400
@@ -17,19 +18,20 @@ assert c.post("/api/visitas", json={**ok, "falou": None}).status_code == 400
 assert c.post("/api/visitas", json={**ok, "data": "2099-01-01"}).status_code == 400
 assert c.post("/api/visitas", json={**ok, "data": (date.today() + timedelta(days=1)).isoformat()}).status_code == 201
 # visita do dia: 1, 2 ou 3
-for ruim in (0, 4, "2", True, 1.5):
+for ruim in (None, 0, 4, "2", True, 1.5):
     assert c.post("/api/visitas", json={**ok, "visita": ruim}).status_code == 400, ruim
+assert c.post("/api/visitas", json={k: v for k, v in ok.items() if k != "visita"}).status_code == 400
 assert c.post("/api/visitas", json={**ok, "visita": 3}).status_code == 201
 assert c.get("/api/visitas").get_json()[0]["visita"] in (1, 2, 3)
 # saída de campo: lista de congregações sem repetir, mesma grafia para a mesma congregação
-assert c.get("/api/congregacoes").get_json() == []
+for ruim in ("", "  ", None):
+    assert c.post("/api/visitas", json={**ok, "congregacao": ruim}).status_code == 400, ruim
+assert c.post("/api/visitas", json={k: v for k, v in ok.items() if k != "congregacao"}).status_code == 400
 assert c.post("/api/visitas", json={**ok, "congregacao": "sarandi"}).status_code == 201
 assert c.post("/api/visitas", json={**ok, "congregacao": " SARANDI "}).status_code == 201
 assert c.post("/api/visitas", json={**ok, "congregacao": "vila dos  comerciários"}).status_code == 201
 assert c.get("/api/congregacoes").get_json() == ["Sarandi", "Vila dos Comerciários"]
 assert c.post("/api/visitas", json={**ok, "congregacao": "x" * 61}).status_code == 400
-v = c.get("/api/visitas").get_json()
-assert any(x["congregacao"] == "Sarandi" for x in v) and any(x["congregacao"] == "" for x in v)  # antigos: vazia
 # número: só dígitos ou S/N
 for ruim in ("12A", "1 2", "abc", "²", "123456789"):
     assert c.post("/api/visitas", json={**ok, "numero": ruim}).status_code == 400, ruim
@@ -43,19 +45,14 @@ primeiro = [v for v in c.get("/api/visitas").get_json() if v["data"] == "2026-12
 assert primeiro["falou"] is True and primeiro["obs"] == "<b>x</b>"
 assert primeiro["nomes"] == ["Ana", "Bia de Souza"]
 assert primeiro["endereco"] == "Rua dos Andradas"
-# editar, apagar, ruas
+# ruas; sem editar nem apagar pela API
 r = c.post("/api/visitas", json={**ok, "endereco": "rua nova", "numero": "7", "chave": "k1"})
 vid = r.get_json()["id"]
 assert c.post("/api/visitas", json={**ok, "endereco": "rua nova", "numero": "7", "chave": "k1"}).get_json()["id"] == vid  # repetido devolve o mesmo id
-assert c.put(f"/api/visitas/{vid}", json={**ok, "endereco": "rua nova", "numero": "8", "falou": False}).status_code == 200
-v = [x for x in c.get("/api/visitas").get_json() if x["id"] == vid][0]
-assert v["numero"] == "8" and v["falou"] is False
-assert c.put(f"/api/visitas/{vid}", json={**ok, "numero": "x"}).status_code == 400
-assert c.put("/api/visitas/99999", json=ok).status_code == 404
 assert "Rua Nova" in c.get("/api/ruas").get_json()
-assert c.delete(f"/api/visitas/{vid}").status_code == 200
-assert c.delete(f"/api/visitas/{vid}").status_code == 404
-assert all(x["id"] != vid for x in c.get("/api/visitas").get_json())
+assert c.put(f"/api/visitas/{vid}", json=ok).status_code == 405
+assert c.delete(f"/api/visitas/{vid}").status_code == 405
+assert any(x["id"] == vid for x in c.get("/api/visitas").get_json())
 assert c.post("/api/visitas", json={**ok, "endereco": "AVENIDA  borges de medeiros"}).status_code == 201
 assert c.post("/api/visitas", json={**ok, "endereco": "rua avenidas"}).status_code == 201
 ends = [x["endereco"] for x in c.get("/api/visitas").get_json()]
@@ -67,6 +64,18 @@ assert c.post("/api/visitas", json={**ok, "nomes": ["Z"], "aparelho": "outro"}).
 meus = c.get("/api/visitas?aparelho=meu-1").get_json()
 assert [(x["nomes"][0], x["data"]) for x in meus] == [("B", "2026-12-03"), ("C", "2026-12-03"), ("A", "2026-12-02")]
 assert "aparelho" not in meus[0] and c.get("/api/visitas?aparelho=nunca").get_json() == []
+# lista geral em páginas, com totais reais nos cabeçalhos
+r = c.get("/api/visitas?limite=3")
+todos = c.get("/api/visitas?limite=1000").get_json()
+assert len(r.get_json()) == 3 and int(r.headers["X-Total"]) == len(todos) > 3
+assert int(r.headers["X-Atendidos"]) == sum(x["falou"] for x in todos)
+assert len(c.get("/api/visitas?limite=abc").get_json()) == min(50, len(todos))
+# pedido gigante recusado; lista geral limitada a 500; excesso de envios leva 429
+assert c.post("/api/visitas", json={**ok, "obs": "x" * 30000}).status_code == 413
+app.muitos_envios = limite
+app.ENVIOS.clear()
+códigos = [c.post("/api/visitas", json=ok).status_code for _ in range(32)]
+assert códigos[-1] == 429 and 429 not in códigos[:30], códigos
 t = app.titulo_limpo
 assert t("av. sete DE setembro") == "Av. Sete de Setembro"
 assert t("de gaulle") == "De Gaulle"
