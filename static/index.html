@@ -241,6 +241,14 @@ fieldset { border: 0; padding: 0; display: grid; gap: .5rem; min-width: 0; }
 .erro { color: #b3261e; font-weight: 600; min-height: 1.5rem; }
 
 /* ---------- registros ---------- */
+.sugestoes { position: fixed; z-index: 50; margin: 0; padding: .4rem; list-style: none; max-height: 16rem; overflow-y: auto; background: #fff; border: 1.5px solid var(--line); border-radius: 14px; box-shadow: var(--sombra-m);
+  transform-origin: top; transition: opacity .18s, transform .22s var(--ease), visibility .22s; }
+.sugestoes[hidden] { display: block; opacity: 0; visibility: hidden; transform: translateY(-8px) scale(.98); pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { .sugestoes { transition: none; } }
+.sugestoes li { display: flex; align-items: center; gap: .6rem; padding: .7rem .8rem; border-radius: 10px; font-weight: 600; cursor: pointer; overflow-wrap: anywhere; }
+.sugestoes li::before { content: ""; flex: none; width: .5rem; height: .5rem; border-radius: 50%; background: var(--line); transition: background .15s; }
+.sugestoes li:hover, .sugestoes li[aria-selected="true"] { background: var(--soft); }
+.sugestoes li:hover::before, .sugestoes li[aria-selected="true"]::before { background: var(--orange); }
 .busca { position: relative; margin-top: 1.25rem; }
 .busca svg { position: absolute; left: 1rem; top: 50%; width: 1.3rem; height: 1.3rem; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
 .busca input { padding-left: 2.9rem; }
@@ -375,8 +383,7 @@ nav {
         <div class="row rise" style="--i:5">
           <div class="field">
             <label for="endereco">Endereço</label>
-            <input id="endereco" name="endereco" maxlength="160" autocomplete="off" list="ruas" placeholder="Nome da rua" required>
-            <datalist id="ruas"></datalist>
+            <input id="endereco" name="endereco" maxlength="160" autocomplete="off" placeholder="Nome da rua" required>
             <p class="msg" id="m-endereco" role="alert"></p>
           </div>
           <div class="field">
@@ -636,7 +643,7 @@ async function enviarFila() {
       guardar("fila", JSON.stringify(lerFila().slice(1)));
     }
   } finally { enviandoFila = false; mostrarFila(); }
-  if (enviados) { aviso(enviados === 1 ? "Registro guardado foi enviado." : `${enviados} registros guardados foram enviados.`); atualizarRuas(); atualizarCongs(); if (!$("#registros").hidden) carregar(); if (!$("#meus").hidden) carregarMeus(); }
+  if (enviados) { aviso(enviados === 1 ? "Registro guardado foi enviado." : `${enviados} registros guardados foram enviados.`); atualizarCongs(); if (!$("#registros").hidden) carregar(); if (!$("#meus").hidden) carregarMeus(); }
 }
 $("#fila-btn").addEventListener("click", enviarFila);
 window.addEventListener("online", enviarFila);
@@ -674,7 +681,7 @@ $("#conf-ok").addEventListener("click", async () => {
   btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 13l4 4L19 7"/></svg>Registrado!';
   setTimeout(() => { btn.classList.remove("ok"); btn.textContent = "Enviar registro"; btn.disabled = false; }, 1800);
   aviso("Registro enviado.");
-  atualizarRuas(); atualizarCongs();
+  atualizarCongs();
 });
 
 /* ---------- sugestão de congregações ---------- */
@@ -688,13 +695,54 @@ async function atualizarCongs() {
   } catch {}
 }
 
-/* ---------- sugestão de ruas ---------- */
-async function atualizarRuas() {
+/* ---------- Photon (OpenStreetMap): sugere e padroniza o nome da rua ---------- */
+async function ruasDoMaps(q) {
+  if (q.trim().length < 3) return [];
   try {
-    const r = await fetch("/api/ruas"); if (!r.ok) return;
-    $("#ruas").replaceChildren(...(await r.json()).map((n) => { const o = document.createElement("option"); o.value = n; return o; }));
-  } catch {}
+    const r = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=10&osm_tag=highway&bbox=-74,-34,-34,6`);
+    if (!r.ok) return [];
+    return [...new Set((await r.json()).features.map((f) => f.properties.name).filter(Boolean))];
+  } catch { return []; }
 }
+let esperaMaps;
+const caixa = Object.assign(document.createElement("ul"), { className: "sugestoes", hidden: true });
+caixa.setAttribute("role", "listbox"); document.body.append(caixa);
+let alvo = null, ativo = -1;
+const fechar = () => { caixa.hidden = true; ativo = -1; };
+function marcar(i) { [...caixa.children].forEach((li, n) => li.setAttribute("aria-selected", n === i)); ativo = i; }
+function escolher(nome) { alvo.value = nome; fechar(); alvo.dispatchEvent(new Event("input", { bubbles: true })); }
+function sugerirRuas(inp) { // todos os campos de rua dividem a mesma janela de sugestões
+  inp.setAttribute("autocomplete", "off");
+  inp.addEventListener("input", (e) => {
+    clearTimeout(esperaMaps);
+    if (e.isTrusted === false) return; // valor escolhido na janela: não busca de novo
+    esperaMaps = setTimeout(async () => {
+      const v = inp.value, nomes = await ruasDoMaps(v);
+      if (document.activeElement !== inp || inp.value !== v || !nomes.length) return fechar();
+      alvo = inp;
+      caixa.replaceChildren(...nomes.map((n) => { const li = document.createElement("li"); li.textContent = n; li.setAttribute("role", "option"); li.addEventListener("mousedown", (ev) => { ev.preventDefault(); escolher(n); }); return li; }));
+      const r = inp.getBoundingClientRect();
+      Object.assign(caixa.style, { left: r.left + "px", top: r.bottom + 6 + "px", width: r.width + "px" });
+      caixa.hidden = false; ativo = -1;
+    }, 250);
+  });
+  inp.addEventListener("keydown", (e) => {
+    if (caixa.hidden || alvo !== inp) return;
+    const n = caixa.children.length;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); marcar((ativo + (e.key === "ArrowDown" ? 1 : -1) + n) % n); }
+    else if (e.key === "Enter" && ativo >= 0) { e.preventDefault(); escolher(caixa.children[ativo].textContent); }
+    else if (e.key === "Escape") fechar();
+  });
+  inp.addEventListener("blur", fechar);
+}
+addEventListener("scroll", (e) => { if (e.target !== caixa) fechar(); }, true); addEventListener("resize", fechar);
+[fim, $("#busca"), $("#meus-busca")].forEach(sugerirRuas);
+fim.addEventListener("blur", async () => { // digitou a rua certa mas não escolheu: usa o jeito do Maps
+  const v = fim.value.trim(); if (!v) return;
+  const [certo] = await ruasDoMaps(v);
+  if (certo && fim.value.trim() === v && norm(certo) === norm(v) && certo !== v) { fim.value = certo; guardar("endereco", certo); }
+});
+
 
 /* ---------- lista ---------- */
 const data = (iso) => { const [y, m, d] = iso.split("-").map(Number); return new Date(y, m - 1, d); };
@@ -796,7 +844,7 @@ function desenharMeus() {
     const busca = el("div", "busca"), campo = el("input");
     busca.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>';
     campo.type = "search"; campo.placeholder = "Buscar rua"; campo.autocomplete = "off"; campo.setAttribute("aria-label", "Buscar rua neste dia"); campo.value = buscaDia.get(dia) || "";
-    campo.addEventListener("input", () => { buscaDia.set(dia, campo.value); pintar(false); });
+    campo.addEventListener("input", () => { buscaDia.set(dia, campo.value); pintar(false); }); sugerirRuas(campo);
     busca.append(campo);
     itens.append(busca, chips, cards); pintar(false);
     // abrir e fechar com a altura animada (o <details> sozinho abre de uma vez)
@@ -835,7 +883,7 @@ document.querySelectorAll(".chip").forEach((c) => c.addEventListener("click", ()
 setInterval(() => { if (!document.hidden && !$("#registros").hidden) carregar(); }, 15000);
 
 ir(paginaDoHash());
-mostrarFila(); enviarFila(); atualizarRuas(); atualizarCongs();
+mostrarFila(); enviarFila(); atualizarCongs();
 </script>
 </body>
 </html>
