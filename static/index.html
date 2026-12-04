@@ -42,7 +42,7 @@ body {
 button { font: inherit; color: inherit; cursor: pointer; border: 0; background: none; }
 
 .wrap { max-width: 32rem; margin: 0 auto; padding-inline: 1.25rem; }
-.app { padding-bottom: calc(7rem + env(safe-area-inset-bottom)); }
+.app { position: relative; padding-bottom: calc(7rem + env(safe-area-inset-bottom)); }
 
 /* ---------- cabeçalho ---------- */
 .top {
@@ -148,10 +148,15 @@ input[aria-invalid="true"] + span { border-color: #b3261e; }
   border: 1.5px solid var(--line); box-shadow: var(--sombra-s); transition: transform .25s var(--ease);
 }
 .ghost:active { transform: scale(.97); }
-.ghost[hidden] { display: none; }
-#conf { margin: auto; inset: 0; border: 0; padding: 0; border-radius: 24px; width: min(92vw, 26rem); max-height: 90dvh; background: #fff; box-shadow: var(--sombra-m); }
-#conf::backdrop { background: rgba(28, 26, 23, .55); }
-#conf[open] { animation: sobe .4s var(--ease); }
+.ghost[hidden], #inst-ok[hidden] { display: none; }
+#conf, #instalar { margin: auto; inset: 0; border: 0; padding: 0; border-radius: 24px; width: min(92vw, 26rem); max-height: 90dvh; background: #fff; box-shadow: var(--sombra-m); }
+#conf::backdrop, #instalar::backdrop { background: rgba(28, 26, 23, .55); }
+#conf[open], #instalar[open] { animation: sobe .4s var(--ease); }
+#instalar[open]::backdrop { animation: aparece .4s; }
+#instalar.saindo { animation: some .25s ease-in forwards; }
+#instalar.saindo::backdrop { animation: some .25s ease-in forwards; }
+@keyframes aparece { from { opacity: 0; } }
+@keyframes some { to { opacity: 0; transform: translateY(1rem) scale(.97); } }
 @keyframes sobe { from { opacity: 0; transform: translateY(1.5rem) scale(.97); } }
 .conf-corpo { padding: 1.4rem 1.25rem 1.25rem; }
 .conf-corpo h3 { margin: 0 0 .2rem; font-size: 1.35rem; }
@@ -161,7 +166,9 @@ input[aria-invalid="true"] + span { border-color: #b3261e; }
 #conf-lista dd { margin: .1rem 0 0; font-weight: 600; overflow-wrap: anywhere; white-space: pre-line; }
 .conf-botoes { display: grid; gap: .6rem; }
 .conf-botoes .send { width: 100%; }
-@media (prefers-reduced-motion: reduce) { #conf[open] { animation: none; } }
+@media (prefers-reduced-motion: reduce) { #conf[open], #instalar[open], #instalar.saindo { animation: none; } }
+#instalar .icone { display: block; width: 4.5rem; height: 4.5rem; margin: 0 auto .8rem; border-radius: 18px; box-shadow: var(--sombra-s); }
+#instalar h3, #instalar > .conf-corpo > p { text-align: center; }
 .aviso {
   position: fixed; left: 50%; top: calc(.75rem + env(safe-area-inset-top)); z-index: 9;
   transform: translate(-50%, -160%); display: flex; align-items: center; gap: .75rem;
@@ -478,6 +485,18 @@ nav {
     </button>
   </div>
 </nav>
+
+<dialog id="instalar" aria-labelledby="inst-t">
+  <div class="conf-corpo">
+    <img class="icone" src="/img/icone-192.png" alt="">
+    <h3 id="inst-t">Adicione à tela inicial</h3>
+    <p id="inst-txt">Tenha o app da Campanha no celular, a um toque de distância.</p>
+    <div class="conf-botoes">
+      <button class="send" id="inst-ok" type="button">Adicionar à tela inicial</button>
+      <button class="ghost" id="inst-fechar" type="button">Agora não</button>
+    </div>
+  </div>
+</dialog>
 
 <script>
 const $ = (s) => document.querySelector(s);
@@ -881,6 +900,41 @@ document.querySelectorAll(".chip").forEach((c) => c.addEventListener("click", ()
 }));
 // quem deixa a lista aberta vê os registros dos outros chegarem
 setInterval(() => { if (!document.hidden && !$("#registros").hidden) carregar(); }, 15000);
+
+// pop-up "adicionar à tela inicial": abre sozinho no máximo 1x por dia
+{
+  const inst = $("#instalar"); let evt = null;
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  const instalado = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
+  const dispensado = Date.now() - Number(ler("instalar-dispensado")) < 864e5;
+  const txt0 = $("#inst-txt").textContent;
+  const abrir = () => {
+    if (!ios) { // sem prompt do navegador (ainda): mostra o caminho manual
+      $("#inst-ok").hidden = !evt;
+      $("#inst-txt").textContent = evt ? txt0 : "Abra o menu do navegador e escolha “Instalar app” ou “Adicionar à tela inicial”.";
+      $("#inst-fechar").textContent = evt ? "Agora não" : "Entendi";
+    }
+    if (!inst.open) inst.showModal();
+  };
+  const fechar = () => { // anima a saída antes de fechar de fato
+    if (!inst.open || inst.classList.contains("saindo")) return;
+    inst.classList.add("saindo");
+    inst.addEventListener("animationend", () => { inst.classList.remove("saindo"); inst.close(); }, { once: true });
+  };
+  if (!instalado) {
+    window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); evt = e; if (!dispensado) abrir(); });
+    if (ios) { // o iPhone não tem prompt automático: ensina o caminho pelo menu Compartilhar
+      $("#inst-txt").textContent = "No Safari, toque em Compartilhar e depois em “Adicionar à Tela de Início”.";
+      $("#inst-ok").hidden = true; $("#inst-fechar").textContent = "Entendi";
+      if (!dispensado) setTimeout(abrir, 800);
+    }
+  }
+  inst.addEventListener("cancel", (e) => { e.preventDefault(); fechar(); });
+  inst.addEventListener("click", (e) => { if (e.target === inst) fechar(); });
+  inst.addEventListener("close", () => guardar("instalar-dispensado", Date.now()));
+  $("#inst-fechar").addEventListener("click", fechar);
+  $("#inst-ok").addEventListener("click", () => { fechar(); if (evt) { evt.prompt(); evt = null; } });
+}
 
 ir(paginaDoHash());
 mostrarFila(); enviarFila(); atualizarCongs();
