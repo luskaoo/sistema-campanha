@@ -22,6 +22,7 @@ SCHEMA = """CREATE TABLE IF NOT EXISTS visitas (
     falou INTEGER NOT NULL,
     obs TEXT NOT NULL DEFAULT '',
     chave TEXT,
+    visita INTEGER,
     criado TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 )"""
 
@@ -30,8 +31,10 @@ def db():
     c = sqlite3.connect(DB)
     c.row_factory = sqlite3.Row
     c.execute(SCHEMA)
-    if "chave" not in {r[1] for r in c.execute("PRAGMA table_info(visitas)")}:  # bancos criados antes da chave
-        c.execute("ALTER TABLE visitas ADD COLUMN chave TEXT")
+    cols = {r[1] for r in c.execute("PRAGMA table_info(visitas)")}
+    for col, tipo in (("chave", "TEXT"), ("visita", "INTEGER")):  # bancos criados antes dessas colunas
+        if col not in cols:
+            c.execute(f"ALTER TABLE visitas ADD COLUMN {col} {tipo}")
     # chave = código do envio: reenviar o mesmo registro (resposta perdida) não duplica
     c.execute("CREATE UNIQUE INDEX IF NOT EXISTS ix_visitas_chave ON visitas(chave)")
     return c
@@ -78,6 +81,9 @@ def validar(j):
         return None, "No máximo 3 nomes."
     if not isinstance(j.get("falou"), bool):
         return None, "Marque se conseguiu falar com o morador."
+    visita = j.get("visita")  # 1ª, 2ª ou 3ª visita do dia; vazio só em registros antigos
+    if visita is not None and (type(visita) is not int or visita not in (1, 2, 3)):
+        return None, "Visita do dia inválida."
     if len(campos["endereco"]) > 160 or len(campos["obs"]) > 1000 or any(len(n) > 80 for n in nomes):
         return None, "Algum campo está longo demais."
     return (
@@ -87,6 +93,7 @@ def validar(j):
         campos["numero"],
         int(j["falou"]),
         campos["obs"],
+        visita,
     ), None
 
 
@@ -99,7 +106,7 @@ def home():
 def listar():
     with closing(db()) as c:
         rows = c.execute(
-            "SELECT id, data, nome, endereco, numero, falou, obs FROM visitas ORDER BY data DESC, id DESC"
+            "SELECT id, data, nome, endereco, numero, falou, obs, visita FROM visitas ORDER BY data DESC, id DESC"
         ).fetchall()
     return jsonify(
         [
@@ -111,6 +118,7 @@ def listar():
                 "numero": r["numero"],
                 "falou": bool(r["falou"]),
                 "obs": r["obs"],
+                "visita": r["visita"],
             }
             for r in rows
         ]
@@ -135,7 +143,7 @@ def criar():
     try:
         with closing(db()) as c, c:
             novo = c.execute(
-                "INSERT INTO visitas (data, nome, endereco, numero, falou, obs, chave) VALUES (?,?,?,?,?,?,?)",
+                "INSERT INTO visitas (data, nome, endereco, numero, falou, obs, visita, chave) VALUES (?,?,?,?,?,?,?,?)",
                 (*valores, chave),
             ).lastrowid
     except sqlite3.IntegrityError:  # o mesmo envio chegou duas vezes: já está salvo
@@ -151,7 +159,7 @@ def editar(vid):
         return jsonify(erro=erro), 400
     with closing(db()) as c, c:
         achou = c.execute(
-            "UPDATE visitas SET data=?, nome=?, endereco=?, numero=?, falou=?, obs=? WHERE id=?", (*valores, vid)
+            "UPDATE visitas SET data=?, nome=?, endereco=?, numero=?, falou=?, obs=?, visita=? WHERE id=?", (*valores, vid)
         ).rowcount
     return (jsonify(ok=True), 200) if achou else (jsonify(erro="Registro não encontrado."), 404)
 

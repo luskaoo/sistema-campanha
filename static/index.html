@@ -205,6 +205,7 @@ fieldset { border: 0; padding: 0; display: grid; gap: .5rem; min-width: 0; }
 .add[hidden] { display: none; }
 
 .choice { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; }
+.choice.um { grid-template-columns: 1fr; }
 .choice label { position: relative; font-weight: 700; }
 .choice input { position: absolute; inset: 0; opacity: 0; min-height: 0; cursor: pointer; }
 .choice span {
@@ -364,6 +365,15 @@ nav {
           </div>
           <p class="msg" id="m-falou" role="alert"></p>
         </fieldset>
+        <fieldset class="rise" style="--i:7">
+          <legend>Qual visita do dia foi esta?</legend>
+          <div class="choice um">
+            <label><input class="nao" type="radio" name="visita" value="1"><span>1ª Visita do dia</span></label>
+            <label><input class="nao" type="radio" name="visita" value="2"><span>2ª Visita do dia</span></label>
+            <label><input class="nao" type="radio" name="visita" value="3"><span>3ª Visita do dia</span></label>
+          </div>
+          <p class="msg" id="m-visita" role="alert"></p>
+        </fieldset>
         <div class="field rise" style="--i:7">
           <label for="obs">Observações</label>
           <textarea id="obs" name="obs" maxlength="1000" placeholder="Algo importante sobre a visita (opcional)"></textarea>
@@ -505,15 +515,15 @@ sem.addEventListener("change", () => { num.disabled = sem.checked; if (sem.check
 
 function limparCampos() {
   num.value = $("#obs").value = ""; sem.checked = false; num.disabled = false; $("#data").value = hoje();
-  form.querySelectorAll("input[name=falou]").forEach((x) => (x.checked = false));
+  form.querySelectorAll("input[name=falou], input[name=visita]").forEach((x) => (x.checked = false));
 }
 /* ---------- erros por campo ---------- */
-const ALVO = { data: "#data", nomes: ".nome-in", endereco: "#endereco", numero: "#numero", falou: "input[name=falou]" };
+const ALVO = { data: "#data", nomes: ".nome-in", endereco: "#endereco", numero: "#numero", falou: "input[name=falou]", visita: "input[name=visita]" };
 function limparErro(campo) {
   const m = $("#m-" + campo); if (m) m.textContent = "";
   document.querySelectorAll(ALVO[campo]).forEach((x) => x.removeAttribute("aria-invalid"));
 }
-const campoDe = (t) => (t.id === "data" ? "data" : t.classList.contains("nome-in") ? "nomes" : t.id === "endereco" ? "endereco" : t.id === "numero" || t.id === "sem-numero" ? "numero" : t.name === "falou" ? "falou" : null);
+const campoDe = (t) => (t.id === "data" ? "data" : t.classList.contains("nome-in") ? "nomes" : t.id === "endereco" ? "endereco" : t.id === "numero" || t.id === "sem-numero" ? "numero" : t.name === "falou" ? "falou" : t.name === "visita" ? "visita" : null);
 ["input", "change"].forEach((ev) => form.addEventListener(ev, (e) => { chave = null; const c = campoDe(e.target); if (c) limparErro(c); }));
 function conferir(c) { // devolve [[campo, mensagem], ...] na ordem em que aparecem na tela
   const f = [];
@@ -523,6 +533,7 @@ function conferir(c) { // devolve [[campo, mensagem], ...] na ordem em que apare
   if (!c.endereco) f.push(["endereco", "Digite o nome da rua."]);
   if (!c.numero) f.push(["numero", "Digite o número ou marque Sem número."]);
   if (c.falou === null) f.push(["falou", "Marque Sim ou Não."]);
+  if (c.visita === null) f.push(["visita", "Marque qual visita do dia foi esta."]);
   return f;
 }
 function mostrarErros(lista) {
@@ -546,8 +557,8 @@ async function chamar(metodo, url, corpo) {
   return r.ok ? { ok: true, ...j } : { erro: j.erro || "Não foi possível concluir.", status: r.status };
 }
 const coletar = () => {
-  const f = new FormData(form), falou = f.get("falou");
-  return { data: f.get("data"), nomes: nomesDigitados(), endereco: f.get("endereco").trim(), numero: sem.checked ? "S/N" : num.value.trim(), obs: f.get("obs").trim(), falou: falou === null ? null : falou === "1" };
+  const f = new FormData(form), falou = f.get("falou"), visita = f.get("visita");
+  return { data: f.get("data"), nomes: nomesDigitados(), endereco: f.get("endereco").trim(), numero: sem.checked ? "S/N" : num.value.trim(), obs: f.get("obs").trim(), falou: falou === null ? null : falou === "1", visita: visita === null ? null : +visita };
 };
 
 const lerFila = () => { try { return JSON.parse(ler("fila")) || []; } catch { return []; } };
@@ -581,7 +592,7 @@ form.addEventListener("submit", (e) => { // primeiro a revisão; o envio só aco
   erro.textContent = "";
   const corpo = coletar(), faltam = conferir(corpo);
   if (faltam.length) { mostrarErros(faltam); return; }
-  const linhas = [["Data", quando(corpo.data)], ["Nomes", corpo.nomes.join(", ")], ["Endereço", `${corpo.endereco}, ${corpo.numero === "S/N" ? "sem número" : corpo.numero}`], ["Falou com o morador", corpo.falou ? "Sim" : "Não"]];
+  const linhas = [["Data", quando(corpo.data)], ["Nomes", corpo.nomes.join(", ")], ["Endereço", `${corpo.endereco}, ${corpo.numero === "S/N" ? "sem número" : corpo.numero}`], ["Falou com o morador", corpo.falou ? "Sim" : "Não"], ["Visita do dia", corpo.visita + "ª"]];
   if (corpo.obs) linhas.push(["Observações", corpo.obs]);
   $("#conf-lista").replaceChildren(...linhas.flatMap(([k, v]) => [el("dt", "", k), el("dd", "", v)]));
   conf.showModal();
@@ -644,7 +655,7 @@ function desenhar() {
     const it = el("article", "item" + (!primeira && !vistos.has(v.id) ? " novo" : ""));
     it.style.setProperty("--i", Math.min(n, 12));
     const topo = el("div", "item-topo"), end = el("div");
-    end.append(el("p", "endereco", `${v.endereco}, ${v.numero}`), el("p", "data", quando(v.data)));
+    end.append(el("p", "endereco", `${v.endereco}, ${v.numero}`), el("p", "data", quando(v.data) + (v.visita ? ` · ${v.visita}ª visita do dia` : "")));
     topo.append(end, el("span", "pill " + (v.falou ? "sim" : "nao"), v.falou ? "Falei" : "Não falei"));
     const nomes = el("ul", "nomes");
     for (const nome of v.nomes) { const li = el("li"); li.append(el("span", "av", [...nome][0].toUpperCase()), el("span", "", nome)); nomes.append(li); }

@@ -6,7 +6,7 @@ os.environ["DB_PATH"] = os.path.join(tempfile.mkdtemp(), "t.db")
 import app  # noqa: E402
 
 c = app.app.test_client()
-ok = {"data": "2026-12-03", "nomes": ["ana", " bia  DE  souza "], "endereco": "  rUA  dOs   aNDRADAS ", "numero": "10", "falou": True, "obs": "<b>x</b>"}
+ok = {"data": "2026-12-03", "nomes": ["ana", " bia  DE  souza "], "endereco": "  rUA  dOs   aNDRADAS ", "numero": "10", "falou": True, "visita": 2, "obs": "<b>x</b>"}
 
 assert c.post("/api/visitas", json=ok).status_code == 201
 assert c.post("/api/visitas", json={**ok, "data": "x"}).status_code == 400
@@ -16,6 +16,11 @@ assert c.post("/api/visitas", json={**ok, "falou": None}).status_code == 400
 # data no futuro é recusada; amanhã passa (fuso do servidor)
 assert c.post("/api/visitas", json={**ok, "data": "2099-01-01"}).status_code == 400
 assert c.post("/api/visitas", json={**ok, "data": (date.today() + timedelta(days=1)).isoformat()}).status_code == 201
+# visita do dia: 1, 2 ou 3
+for ruim in (0, 4, "2", True, 1.5):
+    assert c.post("/api/visitas", json={**ok, "visita": ruim}).status_code == 400, ruim
+assert c.post("/api/visitas", json={**ok, "visita": 3}).status_code == 201
+assert c.get("/api/visitas").get_json()[0]["visita"] in (1, 2, 3)
 # número: só dígitos ou S/N
 for ruim in ("12A", "1 2", "abc", "²", "123456789"):
     assert c.post("/api/visitas", json={**ok, "numero": ruim}).status_code == 400, ruim
