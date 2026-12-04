@@ -92,7 +92,7 @@ h1 .pa {
 @keyframes rise { to { opacity: 1; transform: none; } }
 
 .pop {
-  position: fixed; left: 50%; bottom: calc(4.4rem + env(safe-area-inset-bottom)); z-index: 4;
+  position: fixed; left: 50%; bottom: calc(5.2rem + env(safe-area-inset-bottom)); z-index: 4;
   display: flex; align-items: flex-end; gap: .5rem; pointer-events: none;
   transform: translate(-50%, 130%); opacity: 0;
 }
@@ -252,6 +252,20 @@ fieldset { border: 0; padding: 0; display: grid; gap: .5rem; min-width: 0; }
 }
 .chip:active { transform: scale(.96); }
 .chip[aria-pressed=true] { background: var(--orange); border-color: var(--orange); font-weight: 700; }
+.dia { margin-top: .9rem; border: 1px solid var(--line); border-radius: 18px; background: #fff; box-shadow: var(--sombra-s); }
+.dia summary { display: flex; align-items: center; justify-content: space-between; gap: .75rem; min-height: 3.5rem; padding: .6rem 1.1rem; cursor: pointer; list-style: none; font-weight: 700; }
+.dia summary::-webkit-details-marker { display: none; }
+.dia summary small { display: block; font-weight: 500; font-size: .85rem; color: var(--muted); }
+.dia summary::after { content: ""; flex: none; width: .6rem; height: .6rem; border: solid var(--ink); border-width: 0 2.5px 2.5px 0; transform: rotate(45deg); transition: transform .3s var(--ease); }
+.dia[open]:not(.fechando) summary::after { transform: rotate(-135deg); }
+.dia-itens { display: grid; gap: .8rem; padding: 0 .8rem .9rem; }
+.dia-itens .busca { margin-top: 0; }
+.dia-itens .chips { margin-top: 0; flex-wrap: nowrap; }
+.dia-cards { display: grid; gap: .8rem; }
+.dia-cards.troca .item { animation: rise .5s var(--ease) both; animation-delay: calc(var(--i, 0) * 70ms); } /* só ao trocar a ordem */
+.dia-itens .chip.toque { animation: toque .4s var(--ease); }
+@keyframes toque { 40% { transform: scale(1.07); } }
+.dia-itens .chip { flex: 1; min-width: 0; padding: 0 .5rem; font-size: .85rem; }
 .resumo { margin: 1rem 0 .25rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 
 #lista { display: grid; gap: .85rem; margin-top: .75rem; }
@@ -289,9 +303,9 @@ nav {
   border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom);
   box-shadow: 0 -14px 26px -18px rgba(90, 50, 10, .35);
 }
-.tabs { position: relative; max-width: 32rem; margin: 0 auto; display: grid; grid-template-columns: 1fr 1fr; padding: .5rem 1.25rem; }
+.tabs { position: relative; max-width: 32rem; margin: 0 auto; display: grid; grid-template-columns: repeat(3, 1fr); padding: .5rem 1.25rem; }
 .tabs::before {
-  content: ""; position: absolute; top: .5rem; bottom: .5rem; left: 1.25rem; width: calc(50% - 1.25rem);
+  content: ""; position: absolute; top: .5rem; bottom: .5rem; left: 1.25rem; width: calc((100% - 2.5rem) / 3);
   background: linear-gradient(180deg, #ff9122, var(--orange)); border-radius: 14px;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .4), 0 8px 14px -8px rgba(200, 90, 0, .8);
   transform: translateX(calc(var(--on, 0) * 100%)); transition: transform .5s var(--ease);
@@ -349,7 +363,7 @@ nav {
           <div class="acoes">
             <button type="button" class="add" id="add-nome">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
-              Adicionar outro nome
+              Adicionar mais um publicador
             </button>
           </div>
         </fieldset>
@@ -391,6 +405,16 @@ nav {
         <p class="erro" id="erro" role="alert"></p>
         <button class="send rise" style="--i:8" type="submit">Enviar registro</button>
       </form>
+    </section>
+
+    <section id="meus" class="page" aria-labelledby="t-meus" hidden>
+      <h2 id="t-meus">Meus registros</h2>
+      <div class="busca">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+        <input id="meus-busca" type="search" aria-label="Buscar rua em todos os dias" placeholder="Buscar rua em todos os dias" autocomplete="off">
+      </div>
+      <p class="resumo" id="meus-resumo" aria-live="polite"></p>
+      <div id="meus-lista"></div>
     </section>
 
     <section id="registros" class="page" aria-labelledby="t-registros" hidden>
@@ -436,6 +460,10 @@ nav {
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10"/></svg>
       Registros
     </button>
+    <button class="tab" data-p="meus">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h14v16H5zM9 9h6M9 13h6M9 17h3"/></svg>
+      Meus registros
+    </button>
   </div>
 </nav>
 
@@ -449,6 +477,9 @@ const el = (tag, cls, txt) => { const n = document.createElement(tag); if (cls) 
 
 let dados = [], filtro = "todos", filtroCong = "", vistos = new Set(), primeira = true, animar = true, carregado = false;
 const MAX_NOMES = 3;
+// código anônimo deste aparelho: vai junto com cada registro enviado e alimenta "Meus registros"
+let aparelho = ler("aparelho");
+if (!aparelho) { aparelho = crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2); guardar("aparelho", aparelho); }
 
 /* ---------- avisos (com botão opcional, ex.: Desfazer) ---------- */
 let avisoT;
@@ -464,13 +495,15 @@ function aviso(txt, acao) {
 function ir(p, empilhar = false) {
   document.querySelectorAll(".page").forEach((s) => (s.hidden = s.id !== p));
   document.querySelectorAll(".tab").forEach((t) => (t.dataset.p === p ? t.setAttribute("aria-current", "page") : t.removeAttribute("aria-current")));
-  $("#tabs").style.setProperty("--on", p === "registros" ? 1 : 0);
+  $("#tabs").style.setProperty("--on", { registrar: 0, registros: 1, meus: 2 }[p]);
   history[empilhar ? "pushState" : "replaceState"](null, "", "#" + p); // Voltar do celular volta de aba, não sai do site
   window.scrollTo(0, 0);
   if (p === "registros") { animar = true; carregar(); }
+  if (p === "meus") carregarMeus();
 }
 document.querySelectorAll(".tab").forEach((t) => t.addEventListener("click", () => ir(t.dataset.p, $(".page:not([hidden])").id !== t.dataset.p)));
-window.addEventListener("popstate", () => ir(location.hash === "#registros" ? "registros" : "registrar"));
+const paginaDoHash = () => (["registros", "meus"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "registrar");
+window.addEventListener("popstate", () => ir(paginaDoHash()));
 
 /* ---------- nomes (de 1 a 3) ---------- */
 // mesma regra do servidor: inicial maiúscula em cada palavra, exceto de/da/do/das/dos/e (o servidor ainda confere ao salvar)
@@ -576,7 +609,7 @@ async function chamar(metodo, url, corpo) {
 }
 const coletar = () => {
   const f = new FormData(form), falou = f.get("falou"), visita = f.get("visita");
-  return { data: f.get("data"), congregacao: f.get("congregacao").trim(), nomes: nomesDigitados(), endereco: f.get("endereco").trim(), numero: sem.checked ? "S/N" : num.value.trim(), obs: f.get("obs").trim(), falou: falou === null ? null : falou === "1", visita: visita === null ? null : +visita };
+  return { aparelho, data: f.get("data"), congregacao: f.get("congregacao").trim(), nomes: nomesDigitados(), endereco: f.get("endereco").trim(), numero: sem.checked ? "S/N" : num.value.trim(), obs: f.get("obs").trim(), falou: falou === null ? null : falou === "1", visita: visita === null ? null : +visita };
 };
 
 const lerFila = () => { try { return JSON.parse(ler("fila")) || []; } catch { return []; } };
@@ -598,7 +631,7 @@ async function enviarFila() {
       guardar("fila", JSON.stringify(lerFila().slice(1)));
     }
   } finally { enviandoFila = false; mostrarFila(); }
-  if (enviados) { aviso(enviados === 1 ? "Registro guardado foi enviado." : `${enviados} registros guardados foram enviados.`); atualizarRuas(); atualizarCongs(); if (!$("#registros").hidden) carregar(); }
+  if (enviados) { aviso(enviados === 1 ? "Registro guardado foi enviado." : `${enviados} registros guardados foram enviados.`); atualizarRuas(); atualizarCongs(); if (!$("#registros").hidden) carregar(); if (!$("#meus").hidden) carregarMeus(); }
 }
 $("#fila-btn").addEventListener("click", enviarFila);
 window.addEventListener("online", enviarFila);
@@ -665,6 +698,19 @@ const fmtAno = new Intl.DateTimeFormat("pt-BR", { weekday: "long", day: "numeric
 const quando = (iso) => { const d = data(iso); return (d.getFullYear() === new Date().getFullYear() ? fmt : fmtAno).format(d); };
 const norm = (s) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
+function cartao(v, n, novo) {
+  const it = el("article", "item" + (novo ? " novo" : ""));
+  it.style.setProperty("--i", Math.min(n, 12));
+  const topo = el("div", "item-topo"), end = el("div");
+  end.append(...(v.congregacao ? [el("p", "data", "Congregação " + v.congregacao)] : []), el("p", "endereco", `${v.endereco}, ${v.numero}`), el("p", "data", quando(v.data) + (v.visita ? ` · ${v.visita}ª visita do dia` : "")));
+  topo.append(end, el("span", "pill " + (v.falou ? "sim" : "nao"), v.falou ? "Atendido" : "Não atendido"));
+  const nomes = el("ul", "nomes");
+  for (const nome of v.nomes) { const li = el("li"); li.append(el("span", "av", [...nome][0].toUpperCase()), el("span", "", nome)); nomes.append(li); }
+  it.append(topo, nomes);
+  if (v.obs) it.append(el("p", "obs", v.obs));
+  return it;
+}
+
 function desenhar() {
   const lista = $("#lista"), q = norm($("#busca").value.trim());
   const itens = dados.filter((v) => (filtro === "todos" || (filtro === "sim") === v.falou) && (!filtroCong || norm(v.congregacao || "") === filtroCong) && (!q || norm(`${v.endereco} ${v.numero}`).includes(q)));
@@ -680,18 +726,7 @@ function desenhar() {
     if (!dados.length) { const m = el("img"); m.src = "/img/berguinha.webp"; m.alt = ""; m.width = 418; m.height = 640; v.prepend(m); const b = el("button", "", "Registrar visita"); b.onclick = () => ir("registrar", true); v.append(document.createElement("br"), b); }
     lista.append(v); return;
   }
-  itens.forEach((v, n) => {
-    const it = el("article", "item" + (!primeira && !vistos.has(v.id) ? " novo" : ""));
-    it.style.setProperty("--i", Math.min(n, 12));
-    const topo = el("div", "item-topo"), end = el("div");
-    end.append(...(v.congregacao ? [el("p", "data", "Congregação " + v.congregacao)] : []), el("p", "endereco", `${v.endereco}, ${v.numero}`), el("p", "data", quando(v.data) + (v.visita ? ` · ${v.visita}ª visita do dia` : "")));
-    topo.append(end, el("span", "pill " + (v.falou ? "sim" : "nao"), v.falou ? "Atendido" : "Não atendido"));
-    const nomes = el("ul", "nomes");
-    for (const nome of v.nomes) { const li = el("li"); li.append(el("span", "av", [...nome][0].toUpperCase()), el("span", "", nome)); nomes.append(li); }
-    it.append(topo, nomes);
-    if (v.obs) it.append(el("p", "obs", v.obs));
-    lista.append(it);
-  });
+  itens.forEach((v, n) => lista.append(cartao(v, n, !primeira && !vistos.has(v.id))));
   vistos = new Set(dados.map((v) => v.id)); primeira = false; animar = false;
 }
 
@@ -710,6 +745,73 @@ async function carregar() {
     lista.append(v);
   }
 }
+/* ---------- meus registros: um bloco fechado por dia ---------- */
+let meus = [], aberto = new Set(), invertido = new Set(), buscaDia = new Map(); // aberto: dias que a pessoa abriu; invertido: dias vistos do último para o primeiro
+function desenharMeus() {
+  const lista = $("#meus-lista"); lista.replaceChildren();
+  const gq = norm($("#meus-busca").value.trim()); // busca geral: vale para todos os dias
+  const achados = gq ? meus.filter((v) => norm(`${v.endereco} ${v.numero}`).includes(gq)) : meus;
+  $("#meus-resumo").textContent = !meus.length ? "" : gq ? `${achados.length} de ${meus.length} ${meus.length === 1 ? "registro" : "registros"}` : `${meus.length} ${meus.length === 1 ? "registro enviado" : "registros enviados"} deste aparelho`;
+  if (!meus.length) { lista.append(el("div", "vazio", "Você ainda não enviou registros por este aparelho.")); return; }
+  if (!achados.length) { lista.append(el("div", "vazio", "Nenhuma rua encontrada.")); return; }
+  const dias = new Map(); // já vem do dia mais novo para o mais antigo; dentro do dia, do primeiro ao último feito
+  achados.forEach((v) => dias.set(v.data, [...(dias.get(v.data) || []), v]));
+  for (const [dia, regs] of dias) {
+    const d = el("details", "dia"), sum = el("summary"), t = el("span");
+    const rotulo = dia === hoje() ? "Hoje" : quando(dia).replace(/^./, (c) => c.toUpperCase());
+    t.append(rotulo, el("small", "", (dia === hoje() ? quando(dia) + " · " : "") + `${regs.length} ${regs.length === 1 ? "registro" : "registros"}`));
+    sum.append(t); d.append(sum);
+    d.open = gq ? true : aberto.has(dia); // buscando, os dias com resultado abrem sozinhos
+    const itens = el("div", "dia-itens"), cards = el("div", "dia-cards"), chips = el("div", "chips");
+    const pintar = (animado) => { // só os cartões são refeitos; os botões ficam, para a troca de cor animar
+      const inv = invertido.has(dia);
+      const q = norm((buscaDia.get(dia) || "").trim());
+      const vis = (inv ? [...regs].reverse() : regs).filter((v) => !q || norm(`${v.endereco} ${v.numero}`).includes(q));
+      cards.replaceChildren(...(vis.length ? vis.map((v, n) => cartao(v, n, false)) : [el("div", "vazio", "Nenhuma rua encontrada neste dia.")]));
+      cards.classList.remove("troca"); if (animado) { void cards.offsetWidth; cards.classList.add("troca"); }
+      chips.querySelectorAll(".chip").forEach((b) => b.setAttribute("aria-pressed", (b.dataset.inv === "1") === inv));
+    };
+    chips.setAttribute("role", "group"); chips.setAttribute("aria-label", "Ordem dos registros");
+    [["Primeiro ao último", false], ["Último ao primeiro", true]].forEach(([txt, v]) => {
+      const b = el("button", "chip", txt); b.type = "button"; b.dataset.inv = v ? "1" : "0";
+      b.onclick = () => {
+        if (invertido.has(dia) === v) return;
+        if (v) invertido.add(dia); else invertido.delete(dia);
+        b.classList.remove("toque"); void b.offsetWidth; b.classList.add("toque");
+        pintar(true);
+      };
+      chips.append(b);
+    });
+    const busca = el("div", "busca"), campo = el("input");
+    busca.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>';
+    campo.type = "search"; campo.placeholder = "Buscar rua"; campo.autocomplete = "off"; campo.setAttribute("aria-label", "Buscar rua neste dia"); campo.value = buscaDia.get(dia) || "";
+    campo.addEventListener("input", () => { buscaDia.set(dia, campo.value); pintar(false); });
+    busca.append(campo);
+    itens.append(busca, chips, cards); pintar(false);
+    // abrir e fechar com a altura animada (o <details> sozinho abre de uma vez)
+    let anim;
+    sum.addEventListener("click", (e) => {
+      e.preventDefault();
+      if (anim) anim.cancel();
+      const abrindo = !d.open;
+      if (abrindo) { d.open = true; aberto.add(dia); } else { aberto.delete(dia); d.classList.add("fechando"); }
+      const h = itens.scrollHeight;
+      itens.style.overflow = "hidden";
+      anim = itens.animate(abrindo ? [{ height: "0px", opacity: 0 }, { height: h + "px", opacity: 1 }] : [{ height: h + "px", opacity: 1 }, { height: "0px", opacity: 0 }], { duration: 350, easing: "cubic-bezier(.22, 1, .36, 1)" });
+      anim.onfinish = () => { itens.style.overflow = ""; if (!abrindo) { d.open = false; d.classList.remove("fechando"); } anim = null; };
+    });
+    d.append(itens); lista.append(d);
+  }
+}
+$("#meus-busca").addEventListener("input", desenharMeus);
+async function carregarMeus() {
+  try {
+    const r = await fetch("/api/visitas?aparelho=" + encodeURIComponent(aparelho));
+    if (!r.ok) throw 0;
+    meus = await r.json(); desenharMeus();
+  } catch { if (!$("#meus-lista").children.length) $("#meus-lista").append(el("div", "vazio", "Não consegui carregar os registros.")); }
+}
+
 $("#busca").addEventListener("input", desenhar);
 $("#filtro-cong").addEventListener("change", (e) => { filtroCong = e.target.value; animar = true; desenhar(); });
 document.querySelectorAll(".chip").forEach((c) => c.addEventListener("click", () => {
@@ -720,7 +822,7 @@ document.querySelectorAll(".chip").forEach((c) => c.addEventListener("click", ()
 // quem deixa a lista aberta vê os registros dos outros chegarem
 setInterval(() => { if (!document.hidden && !$("#registros").hidden) carregar(); }, 15000);
 
-ir(location.hash === "#registros" ? "registros" : "registrar");
+ir(paginaDoHash());
 mostrarFila(); enviarFila(); atualizarRuas(); atualizarCongs();
 </script>
 </body>

@@ -60,6 +60,13 @@ assert c.post("/api/visitas", json={**ok, "endereco": "AVENIDA  borges de medeir
 assert c.post("/api/visitas", json={**ok, "endereco": "rua avenidas"}).status_code == 201
 ends = [x["endereco"] for x in c.get("/api/visitas").get_json()]
 assert "Av. Borges de Medeiros" in ends and "Rua Avenidas" in ends
+# meus registros: só os do aparelho, dia mais novo primeiro, e dentro do dia do primeiro ao último feito
+for n, d in (("A", "2026-12-02"), ("B", "2026-12-03"), ("C", "2026-12-03")):
+    assert c.post("/api/visitas", json={**ok, "nomes": [n], "data": d, "aparelho": "meu-1"}).status_code == 201
+assert c.post("/api/visitas", json={**ok, "nomes": ["Z"], "aparelho": "outro"}).status_code == 201
+meus = c.get("/api/visitas?aparelho=meu-1").get_json()
+assert [(x["nomes"][0], x["data"]) for x in meus] == [("B", "2026-12-03"), ("C", "2026-12-03"), ("A", "2026-12-02")]
+assert "aparelho" not in meus[0] and c.get("/api/visitas?aparelho=nunca").get_json() == []
 t = app.titulo_limpo
 assert t("av. sete DE setembro") == "Av. Sete de Setembro"
 assert t("de gaulle") == "De Gaulle"

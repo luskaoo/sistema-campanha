@@ -25,6 +25,7 @@ SCHEMA = """CREATE TABLE IF NOT EXISTS visitas (
     chave TEXT,
     visita INTEGER,
     congregacao TEXT,
+    aparelho TEXT,
     criado TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 )"""
 
@@ -34,7 +35,7 @@ def db():
     c.row_factory = sqlite3.Row
     c.execute(SCHEMA)
     cols = {r[1] for r in c.execute("PRAGMA table_info(visitas)")}
-    for col, tipo in (("chave", "TEXT"), ("visita", "INTEGER"), ("congregacao", "TEXT")):  # bancos criados antes dessas colunas
+    for col, tipo in (("chave", "TEXT"), ("visita", "INTEGER"), ("congregacao", "TEXT"), ("aparelho", "TEXT")):  # bancos criados antes dessas colunas
         if col not in cols:
             c.execute(f"ALTER TABLE visitas ADD COLUMN {col} {tipo}")
     # chave = código do envio: reenviar o mesmo registro (resposta perdida) não duplica
@@ -132,9 +133,16 @@ def home():
 @app.get("/api/visitas")
 def listar():
     with closing(db()) as c:
-        rows = c.execute(
-            "SELECT id, data, nome, endereco, numero, falou, obs, visita, congregacao FROM visitas ORDER BY data DESC, id DESC"
-        ).fetchall()
+        meu = request.args.get("aparelho", "")[:64]  # código anônimo do aparelho: só os registros enviados por ele
+        if meu:  # dias do mais novo para o mais antigo; dentro do dia, do primeiro ao último feito
+            rows = c.execute(
+                "SELECT id, data, nome, endereco, numero, falou, obs, visita, congregacao FROM visitas WHERE aparelho=? ORDER BY data DESC, id ASC",
+                (meu,),
+            ).fetchall()
+        else:
+            rows = c.execute(
+                "SELECT id, data, nome, endereco, numero, falou, obs, visita, congregacao FROM visitas ORDER BY data DESC, id DESC"
+            ).fetchall()
     return jsonify(
         [
             {
@@ -178,8 +186,8 @@ def criar():
     try:
         with closing(db()) as c, c:
             novo = c.execute(
-                "INSERT INTO visitas (data, nome, endereco, numero, falou, obs, visita, congregacao, chave) VALUES (?,?,?,?,?,?,?,?,?)",
-                (*com_grafia_existente(c, valores), chave),
+                "INSERT INTO visitas (data, nome, endereco, numero, falou, obs, visita, congregacao, aparelho, chave) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                (*com_grafia_existente(c, valores), str(j.get("aparelho") or "")[:64], chave),
             ).lastrowid
     except sqlite3.IntegrityError:  # o mesmo envio chegou duas vezes: já está salvo
         with closing(db()) as c:
