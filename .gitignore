@@ -1,0 +1,8 @@
+dados.db
+*.db
+node_modules/
+package.json
+package-lock.json
+.impeccable/
+.claude/
+__pycache__/

@@ -1,0 +1,686 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ff8000">
+<link rel="icon" type="image/png" href="/img/icone-192.png">
+<link rel="apple-touch-icon" href="/img/icone-192.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="description" content="Registro das casas visitadas na Campanha de Pregação em Porto Alegre.">
+<title>Campanha de Pregação em Porto Alegre</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #ffffff;
+  --ink: #1c1a17;
+  --muted: #6a625a;
+  --line: #d6cabb;
+  --soft: #fff1e0;
+  --orange: #ff8000;
+  --green: #008a17;
+  --green-soft: #e5f4e8;
+  --ease: cubic-bezier(.16, 1, .3, 1);
+  --display: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
+  --body: "Figtree", "Segoe UI", system-ui, sans-serif;
+  /* sombras com tom quente, nunca cinza puro */
+  --sombra-s: 0 1px 2px rgba(90, 50, 10, .08), 0 4px 10px -4px rgba(90, 50, 10, .12);
+  --sombra-m: 0 2px 4px rgba(90, 50, 10, .06), 0 14px 28px -14px rgba(90, 50, 10, .3);
+}
+* { box-sizing: border-box; margin: 0; }
+html { -webkit-text-size-adjust: 100%; overflow-x: clip; }
+body {
+  background: var(--bg); color: var(--ink);
+  font: 400 1rem/1.5 var(--body);
+  min-height: 100dvh; overflow-x: clip;
+  -webkit-tap-highlight-color: transparent;
+}
+::selection { background: var(--orange); color: var(--ink); }
+:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+button { font: inherit; color: inherit; cursor: pointer; border: 0; background: none; }
+
+.wrap { max-width: 32rem; margin: 0 auto; padding-inline: 1.25rem; }
+.app { padding-bottom: calc(7rem + env(safe-area-inset-bottom)); }
+
+/* ---------- cabeçalho ---------- */
+.top {
+  position: relative; z-index: 1;
+  padding: calc(1.75rem + env(safe-area-inset-top)) 0 5.5rem;
+  border-radius: 0 0 2rem 2rem;
+  background:
+    radial-gradient(rgba(255, 255, 255, .16) 1px, transparent 1.6px) 0 0 / 14px 14px,
+    radial-gradient(90% 110% at 8% -15%, rgba(255, 255, 255, .34), transparent 58%),
+    radial-gradient(70% 90% at 100% 110%, rgba(190, 80, 0, .4), transparent 62%),
+    var(--orange);
+  box-shadow: inset 0 -2px 0 rgba(255, 255, 255, .22), 0 22px 34px -20px rgba(150, 60, 0, .6);
+}
+/* bordado das saias dos mascotes, como arremate do topo */
+.top::after {
+  content: ""; position: absolute; left: 1.25rem; right: 1.25rem; bottom: 1.1rem; height: .65rem; opacity: .55;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='11'%3E%3Cpath d='M10 1l6 4.5-6 4.5-6-4.5z' fill='%23fff1e0'/%3E%3C/svg%3E") 0 50% / 20px 11px repeat-x;
+  -webkit-mask-image: linear-gradient(90deg, #000 20%, transparent 62%); mask-image: linear-gradient(90deg, #000 20%, transparent 62%);
+}
+.top .wrap { position: relative; }
+h1 {
+  font: 800 clamp(2.6rem, 13.5vw, 3.7rem)/.95 var(--display);
+  letter-spacing: -.04em; color: var(--ink); text-wrap: balance;
+  text-shadow: 0 2px 3px rgba(255, 255, 255, .28);
+}
+h1 .w, h1 .pa {
+  display: inline-block; opacity: 0; transform: translateY(.7em);
+  animation: word .9s var(--ease) forwards; animation-delay: calc(var(--i) * 100ms + 100ms);
+}
+h1 .pa {
+  background: linear-gradient(180deg, #2b2823, var(--ink)); color: var(--orange); text-shadow: none;
+  padding: .02em .16em .08em; margin-top: .12em; border-radius: .18em; --r: -2deg;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .14), 0 10px 18px -8px rgba(60, 20, 0, .7);
+}
+@keyframes word { to { opacity: 1; transform: rotate(var(--r, 0deg)); } }
+.duo { position: absolute; right: 1.5rem; bottom: -9rem; width: 8.5rem; pointer-events: none; animation: sobe .9s .7s var(--ease) both; }
+.duo img { position: relative; top: -.3rem; display: block; width: 100%; height: auto; filter: drop-shadow(0 6px 6px rgba(60, 20, 0, .3)); animation: balanca 4s 1.8s ease-in-out infinite; transform-origin: 50% 100%; }
+.sol {
+  position: absolute; left: 50%; top: 50%; width: 114%; aspect-ratio: 1; transform: translate(-50%, -50%); border-radius: 50%;
+  background: radial-gradient(circle at 35% 28%, #fffaf3, var(--soft) 62%);
+  box-shadow: 0 0 0 .55rem rgba(255, 241, 224, .38), 0 0 0 1.1rem rgba(255, 241, 224, .18), 0 16px 26px -10px rgba(120, 45, 0, .55);
+}
+@keyframes sobe { from { opacity: 0; transform: translateY(2rem) scale(.9); } }
+@keyframes balanca { 50% { transform: rotate(-1.5deg) translateY(-3px); } }
+
+.rise { opacity: 0; transform: translateY(14px); animation: rise .7s var(--ease) forwards; animation-delay: calc(var(--i, 0) * 70ms + 60ms); }
+@keyframes rise { to { opacity: 1; transform: none; } }
+
+.pop {
+  position: fixed; left: 50%; bottom: calc(4.4rem + env(safe-area-inset-bottom)); z-index: 4;
+  display: flex; align-items: flex-end; gap: .5rem; pointer-events: none;
+  transform: translate(-50%, 130%); opacity: 0;
+}
+.pop img { width: 5.5rem; height: auto; filter: drop-shadow(0 4px 5px rgba(60, 20, 0, .25)); }
+.pop p { margin-bottom: 2.25rem; padding: .45rem .9rem; border-radius: 99px; background: var(--ink); color: #fff; font: 800 1rem/1.2 var(--display); white-space: nowrap; box-shadow: var(--sombra-m); }
+.pop.on { animation: pop 2.4s var(--ease); }
+@keyframes pop { 0% { opacity: 1; transform: translate(-50%, 130%); } 18%, 78% { opacity: 1; transform: translate(-50%, 0); } 100% { opacity: 1; transform: translate(-50%, 130%); } }
+
+/* ---------- páginas ---------- */
+.page[hidden] { display: none; }
+.page { animation: page-in .5s var(--ease); }
+@keyframes page-in { from { opacity: 0; transform: translateY(10px); } }
+h2 { font: 800 1.4rem/1.2 var(--display); letter-spacing: -.01em; margin: 1.75rem 0 1rem; }
+
+/* ---------- formulário ---------- */
+form { display: grid; gap: 1.1rem; }
+.field { display: grid; gap: .4rem; }
+label, legend { font-weight: 600; font-size: .95rem; }
+legend { padding: 0; margin-bottom: .1rem; }
+legend small { font-size: .8rem; font-weight: 500; color: #3f3f40; }
+input, textarea {
+  font: inherit; font-size: 1rem; color: var(--ink);
+  width: 100%; min-height: 3.5rem; padding: .85rem 1rem;
+  background: #fff; border: 1.5px solid var(--line); border-radius: 14px;
+  box-shadow: inset 0 1px 2px rgba(90, 50, 10, .07);
+  transition: border-color .2s, box-shadow .2s;
+}
+textarea { min-height: 6.5rem; resize: vertical; }
+input::placeholder, textarea::placeholder { color: #766e66; }
+input:focus, textarea:focus { outline: none; border-color: var(--ink); box-shadow: inset 0 1px 2px rgba(90, 50, 10, .07), 0 0 0 4px rgba(255, 128, 0, .35); }
+input[type=date] { appearance: none; }
+.row { display: grid; grid-template-columns: 1fr 8.5rem; gap: .75rem; align-items: start; margin-bottom: -1.1rem; }
+input:disabled { background: #f4efe8; color: var(--muted); cursor: not-allowed; }
+.sn { display: flex; align-items: center; justify-content: center; gap: .5rem; min-height: 2.75rem; font-size: .9rem; cursor: pointer; }
+.sn input {
+  appearance: none; flex: none; width: 1.5rem; height: 1.5rem; min-height: 0; padding: 0; border-radius: 7px;
+  box-shadow: none; cursor: pointer;
+}
+.sn input:checked {
+  border-color: var(--orange);
+  background: var(--orange) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231c1a17' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 13l4 4L19 7'/%3E%3C/svg%3E") center / 85% no-repeat;
+}
+.msg { margin: 0; color: #b3261e; font-weight: 600; font-size: .9rem; }
+.msg:empty { display: none; }
+[aria-invalid="true"] { border-color: #b3261e; }
+input[aria-invalid="true"] + span { border-color: #b3261e; }
+.ghost {
+  min-height: 2.75rem; padding: 0 1.1rem; border-radius: 99px; background: #fff; font-weight: 700; font-size: .95rem;
+  border: 1.5px solid var(--line); box-shadow: var(--sombra-s); transition: transform .25s var(--ease);
+}
+.ghost:active { transform: scale(.97); }
+.ghost[hidden] { display: none; }
+#conf { margin: auto; inset: 0; border: 0; padding: 0; border-radius: 24px; width: min(92vw, 26rem); max-height: 90dvh; background: #fff; box-shadow: var(--sombra-m); }
+#conf::backdrop { background: rgba(28, 26, 23, .55); }
+#conf[open] { animation: sobe .4s var(--ease); }
+@keyframes sobe { from { opacity: 0; transform: translateY(1.5rem) scale(.97); } }
+.conf-corpo { padding: 1.4rem 1.25rem 1.25rem; }
+.conf-corpo h3 { margin: 0 0 .2rem; font-size: 1.35rem; }
+.conf-corpo > p { margin: 0 0 1rem; color: #3f3f40; font-size: .95rem; }
+#conf-lista { margin: 0 0 1.25rem; display: grid; gap: .7rem; }
+#conf-lista dt { font-size: .8rem; font-weight: 700; color: #3f3f40; }
+#conf-lista dd { margin: .1rem 0 0; font-weight: 600; overflow-wrap: anywhere; white-space: pre-line; }
+.conf-botoes { display: grid; gap: .6rem; }
+.conf-botoes .send { width: 100%; }
+@media (prefers-reduced-motion: reduce) { #conf[open] { animation: none; } }
+.aviso {
+  position: fixed; left: 50%; top: calc(.75rem + env(safe-area-inset-top)); z-index: 9;
+  transform: translate(-50%, -160%); display: flex; align-items: center; gap: .75rem;
+  width: max-content; max-width: calc(100% - 1.5rem); padding: .6rem .6rem .6rem 1rem; border-radius: 16px;
+  background: var(--ink); color: #fff; font-weight: 600; font-size: .95rem; box-shadow: var(--sombra-m);
+  transition: transform .5s var(--ease);
+}
+.aviso.on { transform: translate(-50%, 0); }
+.aviso button { flex: none; min-height: 2.5rem; padding: 0 1rem; border-radius: 99px; background: var(--orange); color: var(--ink); font-weight: 800; }
+.aviso button[hidden] { display: none; }
+.fila {
+  display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin-top: 1rem;
+  padding: .7rem .7rem .7rem 1rem; border-radius: 14px; background: var(--soft); border: 1.5px solid var(--line);
+  font-weight: 600; font-size: .9rem;
+}
+.fila[hidden] { display: none; }
+.fila button { flex: none; min-height: 2.5rem; padding: 0 1rem; border-radius: 99px; background: var(--orange); color: var(--ink); font-weight: 800; }
+.so-leitor { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+fieldset { border: 0; padding: 0; display: grid; gap: .5rem; min-width: 0; }
+#nomes-lista { display: grid; gap: .6rem; }
+.entra { animation: rise .5s var(--ease) both; }
+.acoes { display: flex; flex-wrap: wrap; gap: .6rem; }
+.linha { display: flex; gap: .6rem; }
+.linha input { flex: 1; min-width: 0; }
+.del {
+  flex: none; width: 3.5rem; height: 3.5rem; display: grid; place-items: center; color: var(--ink);
+  background: linear-gradient(180deg, #ff9122, var(--orange)); border-radius: 14px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .4), 0 8px 14px -8px rgba(200, 90, 0, .8);
+  transition: transform .25s var(--ease), box-shadow .25s;
+}
+.del svg { width: 1.3rem; height: 1.3rem; }
+.del:hover { transform: translateY(-2px); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .4), 0 12px 18px -8px rgba(200, 90, 0, .85); }
+.del:active { transform: scale(.94); }
+.add {
+  display: inline-flex; align-items: center; gap: .5rem;
+  min-height: 2.75rem; padding: 0 1.1rem 0 .85rem; border-radius: 99px; font-weight: 700; font-size: .95rem;
+  background: linear-gradient(180deg, #ff9122, var(--orange)); color: var(--ink);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .4), 0 8px 14px -8px rgba(200, 90, 0, .8);
+  transition: transform .25s var(--ease), box-shadow .25s;
+}
+.add svg { width: 1.2rem; height: 1.2rem; }
+.add:hover { transform: translateY(-2px); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .4), 0 12px 18px -8px rgba(200, 90, 0, .85); }
+.add:active { transform: scale(.97); }
+.add[hidden] { display: none; }
+
+.choice { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; }
+.choice label { position: relative; font-weight: 700; }
+.choice input { position: absolute; inset: 0; opacity: 0; min-height: 0; cursor: pointer; }
+.choice span {
+  display: flex; align-items: center; justify-content: center; gap: .5rem;
+  min-height: 3.5rem; border-radius: 14px; border: 1.5px solid var(--line); background: #fff; box-shadow: var(--sombra-s);
+  transition: background .25s, border-color .25s, color .25s, transform .25s var(--ease);
+}
+.choice span::before { content: ""; width: .8rem; height: .8rem; border-radius: 50%; border: 2px solid currentColor; transition: background .2s; }
+.choice input:active + span { transform: scale(.97); }
+.choice input:focus-visible + span { outline: 3px solid var(--ink); outline-offset: 3px; }
+.choice .sim:checked + span { background: var(--green); border-color: var(--green); color: #fff; }
+.choice .nao:checked + span { background: var(--orange); border-color: var(--orange); color: var(--ink); }
+.choice input:checked + span::before { background: currentColor; box-shadow: inset 0 0 0 2px var(--bg); }
+
+.send {
+  position: relative; overflow: hidden; margin-top: .5rem;
+  min-height: 3.75rem; border-radius: 16px; font-weight: 700; font-size: 1.1rem;
+  background: linear-gradient(180deg, #ff9122, var(--orange)); color: var(--ink);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .4), 0 12px 20px -10px rgba(200, 90, 0, .8);
+  transition: transform .25s var(--ease), background .3s, color .3s, box-shadow .3s;
+}
+.send:hover { transform: translateY(-2px); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .4), 0 16px 24px -10px rgba(200, 90, 0, .85); }
+.send:active { transform: scale(.98); }
+.send:disabled { opacity: .7; cursor: progress; transform: none; }
+.send.ok { background: var(--green); color: #fff; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .25), 0 12px 20px -10px rgba(0, 110, 18, .8); }
+.send svg { width: 1.4rem; height: 1.4rem; vertical-align: -.3rem; margin-right: .4rem; }
+.send path { stroke-dasharray: 24; stroke-dashoffset: 24; animation: draw .5s .1s var(--ease) forwards; }
+@keyframes draw { to { stroke-dashoffset: 0; } }
+.erro { color: #b3261e; font-weight: 600; min-height: 1.5rem; }
+
+/* ---------- registros ---------- */
+.busca { position: relative; margin-top: 1.25rem; }
+.busca svg { position: absolute; left: 1rem; top: 50%; width: 1.3rem; height: 1.3rem; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
+.busca input { padding-left: 2.9rem; }
+.chips { display: flex; gap: .5rem; flex-wrap: wrap; margin-top: .9rem; }
+.chip {
+  min-height: 2.75rem; padding: 0 1.1rem; border-radius: 99px; font-weight: 600;
+  border: 1.5px solid var(--line); background: #fff; box-shadow: var(--sombra-s);
+  transition: background .25s, border-color .25s, transform .25s var(--ease);
+}
+.chip:active { transform: scale(.96); }
+.chip[aria-pressed=true] { background: var(--orange); border-color: var(--orange); font-weight: 700; }
+.resumo { margin: 1rem 0 .25rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+#lista { display: grid; gap: .85rem; margin-top: .75rem; }
+.item { padding: 1.1rem 1.1rem 1rem; border-radius: 18px; background: #fff; border: 1px solid var(--line); box-shadow: var(--sombra-m); }
+.animar .item { animation: rise .6s var(--ease) both; animation-delay: calc(var(--i, 0) * 45ms); }
+.item.novo { animation: flash 1.8s ease-out; }
+@keyframes flash { 0% { background: var(--soft); } 100% { background: #fff; } }
+.item-topo { display: flex; justify-content: space-between; align-items: flex-start; gap: .75rem; }
+.endereco { font: 800 1.3rem/1.15 var(--display); letter-spacing: -.015em; overflow-wrap: anywhere; }
+.data { margin-top: .3rem; color: var(--muted); font-size: .9rem; }
+.data::first-letter { text-transform: uppercase; }
+.nomes { list-style: none; padding: 0; margin-top: .85rem; padding-top: .8rem; border-top: 1px solid var(--line); display: grid; gap: .45rem; }
+.nomes li { display: flex; align-items: center; gap: .55rem; font-size: .9rem; font-weight: 600; overflow-wrap: anywhere; }
+.av {
+  flex: none; width: 1.55rem; height: 1.55rem; border-radius: 50%;
+  display: grid; place-items: center; background: var(--ink); color: var(--orange);
+  font: 800 .8rem/1 var(--display);
+}
+.obs { margin-top: .75rem; overflow-wrap: anywhere; white-space: pre-wrap; color: #3d3832; }
+.pill {
+  flex: none; display: inline-flex; align-items: center; gap: .4rem;
+  padding: .3rem .7rem; border-radius: 99px; font-size: .85rem; font-weight: 700;
+}
+.pill::before { content: ""; width: .5rem; height: .5rem; border-radius: 50%; background: currentColor; }
+.pill.sim { background: var(--green-soft); color: #00700f; }
+.pill.nao { background: var(--soft); color: #8a4500; }
+.vazio img { display: block; width: 7.5rem; height: auto; margin: 0 auto 1rem; filter: drop-shadow(0 4px 5px rgba(60, 20, 0, .2)); }
+.vazio { padding: 2.5rem 0; text-align: center; color: var(--muted); text-wrap: balance; }
+.vazio button { margin-top: 1rem; min-height: 2.75rem; padding: 0 1.25rem; border-radius: 99px; background: var(--orange); color: var(--ink); font-weight: 700; box-shadow: var(--sombra-s); }
+
+/* ---------- barra de baixo ---------- */
+nav {
+  position: fixed; inset: auto 0 0; z-index: 5;
+  background: rgba(255, 255, 255, .94); backdrop-filter: blur(12px);
+  border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom);
+  box-shadow: 0 -14px 26px -18px rgba(90, 50, 10, .35);
+}
+.tabs { position: relative; max-width: 32rem; margin: 0 auto; display: grid; grid-template-columns: 1fr 1fr; padding: .5rem 1.25rem; }
+.tabs::before {
+  content: ""; position: absolute; top: .5rem; bottom: .5rem; left: 1.25rem; width: calc(50% - 1.25rem);
+  background: linear-gradient(180deg, #ff9122, var(--orange)); border-radius: 14px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .4), 0 8px 14px -8px rgba(200, 90, 0, .8);
+  transform: translateX(calc(var(--on, 0) * 100%)); transition: transform .5s var(--ease);
+}
+.tab { position: relative; min-height: 3.5rem; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .1rem; font-size: .85rem; font-weight: 600; color: var(--muted); transition: color .25s; }
+.tab svg { width: 1.5rem; height: 1.5rem; transition: transform .25s var(--ease); }
+.tab[aria-current=page] { color: var(--ink); font-weight: 700; }
+.tab:active svg { transform: scale(.88); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0ms !important; transition-duration: .01ms !important; }
+  .rise, h1 .w, h1 .pa, .duo { opacity: 1; transform: none; }
+  .duo img { animation: none !important; } /* o balanço é infinito: precisa parar de vez */
+}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <h1 aria-label="Campanha de Pregação em Porto Alegre">
+      <span class="w" style="--i:0" aria-hidden="true">Campanha</span>
+      <span class="w" style="--i:1" aria-hidden="true">de</span>
+      <span class="w" style="--i:2" aria-hidden="true">Pregação</span>
+      <span class="w" style="--i:3" aria-hidden="true">em</span>
+      <span class="pa" style="--i:4" aria-hidden="true">Porto Alegre</span>
+    </h1>
+    <div class="duo" aria-hidden="true"><i class="sol"></i><img src="/img/chiminha_e_berguinha.webp" alt="" width="616" height="640"></div>
+  </div>
+</header>
+
+<div class="app wrap">
+  <div class="fila" id="fila" hidden>
+    <span id="fila-txt"></span>
+    <button type="button" id="fila-btn">Enviar agora</button>
+  </div>
+  <main>
+    <section id="registrar" class="page" aria-labelledby="t-registrar">
+      <h2 id="t-registrar">Nova visita</h2>
+      <form id="form" novalidate>
+        <div class="field rise" style="--i:3">
+          <label for="data">Data</label>
+          <input id="data" name="data" type="date" required>
+          <p class="msg" id="m-data" role="alert"></p>
+        </div>
+        <fieldset class="rise" style="--i:4">
+          <legend>Nomes <small>(Nome e sobrenome)</small></legend>
+          <div id="nomes-lista"></div>
+          <p class="msg" id="m-nomes" role="alert"></p>
+          <div class="acoes">
+            <button type="button" class="add" id="add-nome">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+              Adicionar outro nome
+            </button>
+          </div>
+        </fieldset>
+        <div class="row rise" style="--i:5">
+          <div class="field">
+            <label for="endereco">Endereço</label>
+            <input id="endereco" name="endereco" maxlength="160" autocomplete="off" list="ruas" placeholder="Nome da rua" required>
+            <datalist id="ruas"></datalist>
+            <p class="msg" id="m-endereco" role="alert"></p>
+          </div>
+          <div class="field">
+            <label for="numero">Número</label>
+            <input id="numero" name="numero" maxlength="8" inputmode="numeric" pattern="[0-9]*" autocomplete="off" placeholder="123" required>
+            <p class="msg" id="m-numero" role="alert"></p>
+            <label class="sn"><input type="checkbox" id="sem-numero"><span>Sem número</span></label>
+          </div>
+        </div>
+        <fieldset class="rise" style="--i:6">
+          <legend>Conseguiu falar com o morador?</legend>
+          <div class="choice">
+            <label><input class="sim" type="radio" name="falou" value="1"><span>Sim</span></label>
+            <label><input class="nao" type="radio" name="falou" value="0"><span>Não</span></label>
+          </div>
+          <p class="msg" id="m-falou" role="alert"></p>
+        </fieldset>
+        <div class="field rise" style="--i:7">
+          <label for="obs">Observações</label>
+          <textarea id="obs" name="obs" maxlength="1000" placeholder="Algo importante sobre a visita (opcional)"></textarea>
+        </div>
+        <p class="erro" id="erro" role="alert"></p>
+        <button class="send rise" style="--i:8" type="submit">Enviar registro</button>
+      </form>
+    </section>
+
+    <section id="registros" class="page" aria-labelledby="t-registros" hidden>
+      <h2 id="t-registros">Casas visitadas</h2>
+      <div class="busca">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+        <input id="busca" type="search" aria-label="Buscar rua" placeholder="Buscar rua" autocomplete="off">
+      </div>
+      <div class="chips" role="group" aria-label="Filtrar">
+        <button class="chip" data-f="todos" aria-pressed="true">Todas</button>
+        <button class="chip" data-f="sim" aria-pressed="false">Falei</button>
+        <button class="chip" data-f="nao" aria-pressed="false">Não falei</button>
+      </div>
+      <p class="resumo" id="resumo" aria-live="polite"></p>
+      <div id="lista"></div>
+    </section>
+  </main>
+</div>
+
+<dialog id="conf" aria-labelledby="conf-t">
+  <div class="conf-corpo">
+    <h3 id="conf-t">Confirmar envio?</h3>
+    <p>Revise os dados antes de registrar.</p>
+    <dl id="conf-lista"></dl>
+    <div class="conf-botoes">
+      <button class="send" id="conf-ok" type="button">Confirmar e enviar</button>
+      <button class="ghost" id="conf-voltar" type="button">Voltar e corrigir</button>
+    </div>
+  </div>
+</dialog>
+<div class="aviso" id="aviso" role="status"><span></span><button type="button" hidden></button></div>
+
+<div class="pop" id="pop" aria-hidden="true"><img src="/img/chiminha.webp" alt="" width="371" height="640"><p>Tri bom!</p></div>
+
+<nav aria-label="Páginas">
+  <div class="tabs" id="tabs">
+    <button class="tab" data-p="registrar" aria-current="page">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+      Registrar
+    </button>
+    <button class="tab" data-p="registros">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10"/></svg>
+      Registros
+    </button>
+  </div>
+</nav>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const hoje = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
+// durante a edição, nomes e rua do formulário não são "lembrados": são os do registro editado
+const guardar = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
+const ler = (k) => { try { return localStorage.getItem(k) || ""; } catch { return ""; } };
+const el = (tag, cls, txt) => { const n = document.createElement(tag); if (cls) n.className = cls; if (txt !== undefined) n.textContent = txt; return n; };
+
+let dados = [], filtro = "todos", vistos = new Set(), primeira = true, animar = true, carregado = false;
+const MAX_NOMES = 3;
+
+/* ---------- avisos (com botão opcional, ex.: Desfazer) ---------- */
+let avisoT;
+function aviso(txt, acao) {
+  const a = $("#aviso"), b = a.querySelector("button");
+  a.querySelector("span").textContent = txt;
+  b.hidden = !acao; b.textContent = acao ? acao.rotulo : ""; b.onclick = acao ? () => { a.classList.remove("on"); acao.fn(); } : null;
+  a.classList.add("on");
+  clearTimeout(avisoT); avisoT = setTimeout(() => a.classList.remove("on"), acao ? 8000 : 5000);
+}
+
+/* ---------- navegação ---------- */
+function ir(p, empilhar = false) {
+  document.querySelectorAll(".page").forEach((s) => (s.hidden = s.id !== p));
+  document.querySelectorAll(".tab").forEach((t) => (t.dataset.p === p ? t.setAttribute("aria-current", "page") : t.removeAttribute("aria-current")));
+  $("#tabs").style.setProperty("--on", p === "registros" ? 1 : 0);
+  history[empilhar ? "pushState" : "replaceState"](null, "", "#" + p); // Voltar do celular volta de aba, não sai do site
+  window.scrollTo(0, 0);
+  if (p === "registros") { animar = true; carregar(); }
+}
+document.querySelectorAll(".tab").forEach((t) => t.addEventListener("click", () => ir(t.dataset.p, $(".page:not([hidden])").id !== t.dataset.p)));
+window.addEventListener("popstate", () => ir(location.hash === "#registros" ? "registros" : "registrar"));
+
+/* ---------- nomes (de 1 a 3) ---------- */
+const listaNomes = $("#nomes-lista"), addNome = $("#add-nome");
+const campos = () => [...listaNomes.querySelectorAll(".nome-in")];
+const salvarNomes = () => guardar("nomes", JSON.stringify(campos().map((i) => i.value)));
+// a numeração acompanha as exclusões: a caixa que sobra vira a 2
+function numerar() {
+  [...listaNomes.children].forEach((linha, k) => {
+    const i = linha.querySelector(".nome-in");
+    i.placeholder = k === 0 ? "Ex.: Maria Silva" : "Nome " + (k + 1);
+    i.setAttribute("aria-label", "Nome " + (k + 1));
+    const d = linha.querySelector(".del"); if (d) d.setAttribute("aria-label", "Remover nome " + (k + 1));
+  });
+  addNome.hidden = listaNomes.children.length >= MAX_NOMES;
+}
+function campoNome(valor = "", foco = false) {
+  const primeira = !listaNomes.children.length;
+  const linha = el("div", "linha" + (foco ? " entra" : ""));
+  const i = el("input", "nome-in");
+  i.maxLength = 80; i.autocomplete = "off"; i.value = valor; i.required = primeira;
+  i.addEventListener("input", salvarNomes);
+  linha.append(i);
+  if (!primeira) { // só as caixas 2 e 3 têm botão de excluir, cada um exclui a sua
+    const d = el("button", "del"); d.type = "button";
+    d.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12h10l1-12M9 7V4h6v3"/></svg>';
+    d.addEventListener("click", () => { const ant = linha.previousElementSibling; linha.remove(); numerar(); salvarNomes(); ant.querySelector(".nome-in").focus(); });
+    linha.append(d);
+  }
+  listaNomes.append(linha);
+  numerar(); salvarNomes();
+  if (foco) i.focus();
+}
+function definirNomes(lista) {
+  listaNomes.replaceChildren();
+  (lista.length ? lista.slice(0, MAX_NOMES) : [""]).forEach((v) => campoNome(String(v)));
+}
+const nomesDigitados = () => campos().map((i) => i.value.trim()).filter(Boolean);
+let salvos = []; try { salvos = JSON.parse(ler("nomes")) || []; } catch {}
+definirNomes(Array.isArray(salvos) ? salvos : []);
+addNome.addEventListener("click", () => campoNome("", true));
+
+/* ---------- formulário ---------- */
+const form = $("#form"), btn = form.querySelector(".send"), erro = $("#erro");
+const num = $("#numero"), sem = $("#sem-numero"), fim = $("#endereco");
+$("#data").value = hoje();
+$("#data").max = hoje();
+fim.value = ler("endereco"); // a rua fica para a próxima casa; o número, não
+fim.addEventListener("input", (e) => guardar("endereco", e.target.value));
+
+// número: só dígitos; "Sem número" desliga a caixa e envia S/N
+num.addEventListener("input", () => { num.value = num.value.replace(/\D/g, ""); });
+sem.addEventListener("change", () => { num.disabled = sem.checked; if (sem.checked) num.value = ""; else num.focus(); });
+
+function limparCampos() {
+  num.value = $("#obs").value = ""; sem.checked = false; num.disabled = false; $("#data").value = hoje();
+  form.querySelectorAll("input[name=falou]").forEach((x) => (x.checked = false));
+}
+/* ---------- erros por campo ---------- */
+const ALVO = { data: "#data", nomes: ".nome-in", endereco: "#endereco", numero: "#numero", falou: "input[name=falou]" };
+function limparErro(campo) {
+  const m = $("#m-" + campo); if (m) m.textContent = "";
+  document.querySelectorAll(ALVO[campo]).forEach((x) => x.removeAttribute("aria-invalid"));
+}
+const campoDe = (t) => (t.id === "data" ? "data" : t.classList.contains("nome-in") ? "nomes" : t.id === "endereco" ? "endereco" : t.id === "numero" || t.id === "sem-numero" ? "numero" : t.name === "falou" ? "falou" : null);
+["input", "change"].forEach((ev) => form.addEventListener(ev, (e) => { chave = null; const c = campoDe(e.target); if (c) limparErro(c); }));
+function conferir(c) { // devolve [[campo, mensagem], ...] na ordem em que aparecem na tela
+  const f = [];
+  if (!c.data) f.push(["data", "Informe a data."]);
+  else if (c.data > hoje()) f.push(["data", "A data não pode ser no futuro."]);
+  if (!c.nomes.length) f.push(["nomes", "Digite pelo menos um nome."]);
+  if (!c.endereco) f.push(["endereco", "Digite o nome da rua."]);
+  if (!c.numero) f.push(["numero", "Digite o número ou marque Sem número."]);
+  if (c.falou === null) f.push(["falou", "Marque Sim ou Não."]);
+  return f;
+}
+function mostrarErros(lista) {
+  lista.forEach(([c, msg]) => { $("#m-" + c).textContent = msg; document.querySelectorAll(ALVO[c]).forEach((x) => x.setAttribute("aria-invalid", "true")); });
+  const alvo = document.querySelector(ALVO[lista[0][0]]); // o primeiro campo com problema, de cima para baixo
+  alvo.focus(); alvo.scrollIntoView({ block: "center", behavior: "smooth" });
+}
+
+/* ---------- envio, edição e fila offline ---------- */
+const novaChave = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
+let chave = null; // código do envio: se a resposta se perder e a pessoa tocar de novo, o servidor não duplica
+
+// uma chamada à API: {ok, id} | {rede:true} (sem conexão) | {erro, status}
+async function chamar(metodo, url, corpo) {
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 15000); // sinal ruim não trava o botão
+  let r;
+  try {
+    r = await fetch(url, { method: metodo, headers: { "Content-Type": "application/json" }, body: corpo ? JSON.stringify(corpo) : undefined, signal: ctl.signal });
+  } catch { return { rede: true }; } finally { clearTimeout(t); }
+  const j = await r.json().catch(() => ({}));
+  return r.ok ? { ok: true, ...j } : { erro: j.erro || "Não foi possível concluir.", status: r.status };
+}
+const coletar = () => {
+  const f = new FormData(form), falou = f.get("falou");
+  return { data: f.get("data"), nomes: nomesDigitados(), endereco: f.get("endereco").trim(), numero: sem.checked ? "S/N" : num.value.trim(), obs: f.get("obs").trim(), falou: falou === null ? null : falou === "1" };
+};
+
+const lerFila = () => { try { return JSON.parse(ler("fila")) || []; } catch { return []; } };
+function mostrarFila() {
+  const n = lerFila().length;
+  $("#fila").hidden = !n;
+  $("#fila-txt").textContent = n === 1 ? "1 registro guardado no aparelho, aguardando conexão." : `${n} registros guardados no aparelho, aguardando conexão.`;
+}
+let enviandoFila = false;
+async function enviarFila() {
+  if (enviandoFila || !lerFila().length) return;
+  enviandoFila = true; let enviados = 0;
+  try {
+    for (let fila = lerFila(); fila.length; fila = lerFila()) {
+      const res = await chamar("POST", "/api/visitas", fila[0]);
+      if (res.rede) break; // continua sem conexão: tenta de novo mais tarde
+      if (res.erro) aviso("Um registro guardado foi recusado: " + res.erro);
+      else enviados++;
+      guardar("fila", JSON.stringify(lerFila().slice(1)));
+    }
+  } finally { enviandoFila = false; mostrarFila(); }
+  if (enviados) { aviso(enviados === 1 ? "Registro guardado foi enviado." : `${enviados} registros guardados foram enviados.`); atualizarRuas(); if (!$("#registros").hidden) carregar(); }
+}
+$("#fila-btn").addEventListener("click", enviarFila);
+window.addEventListener("online", enviarFila);
+setInterval(enviarFila, 20000);
+
+const conf = $("#conf");
+form.addEventListener("submit", (e) => { // primeiro a revisão; o envio só acontece em "Confirmar"
+  e.preventDefault();
+  erro.textContent = "";
+  const corpo = coletar(), faltam = conferir(corpo);
+  if (faltam.length) { mostrarErros(faltam); return; }
+  const linhas = [["Data", quando(corpo.data)], ["Nomes", corpo.nomes.join(", ")], ["Endereço", `${corpo.endereco}, ${corpo.numero === "S/N" ? "sem número" : corpo.numero}`], ["Falou com o morador", corpo.falou ? "Sim" : "Não"]];
+  if (corpo.obs) linhas.push(["Observações", corpo.obs]);
+  $("#conf-lista").replaceChildren(...linhas.flatMap(([k, v]) => [el("dt", "", k), el("dd", "", v)]));
+  conf.showModal();
+});
+$("#conf-voltar").addEventListener("click", () => conf.close());
+$("#conf-ok").addEventListener("click", async () => {
+  conf.close();
+  const corpo = coletar();
+  const falhar = (msg) => { erro.textContent = msg; btn.textContent = "Enviar registro"; btn.disabled = false; };
+  btn.disabled = true; btn.textContent = "Enviando…";
+  corpo.chave = chave ||= novaChave();
+  const res = await chamar("POST", "/api/visitas", corpo);
+  if (res.erro) return falhar(res.erro);
+  chave = null; limparCampos();
+  if (res.rede) { // sem sinal: guarda no aparelho e segue; o envio acontece sozinho quando a conexão voltar
+    guardar("fila", JSON.stringify([...lerFila(), corpo])); mostrarFila();
+    btn.textContent = "Enviar registro"; btn.disabled = false;
+    aviso("Sem conexão. Registro guardado no aparelho, o envio é automático.");
+    return;
+  }
+  const pop = $("#pop"); pop.classList.remove("on"); void pop.offsetWidth; pop.classList.add("on");
+  btn.classList.add("ok");
+  btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 13l4 4L19 7"/></svg>Registrado!';
+  setTimeout(() => { btn.classList.remove("ok"); btn.textContent = "Enviar registro"; btn.disabled = false; }, 1800);
+  aviso("Registro enviado.");
+  atualizarRuas();
+});
+
+/* ---------- sugestão de ruas ---------- */
+async function atualizarRuas() {
+  try {
+    const r = await fetch("/api/ruas"); if (!r.ok) return;
+    $("#ruas").replaceChildren(...(await r.json()).map((n) => { const o = document.createElement("option"); o.value = n; return o; }));
+  } catch {}
+}
+
+/* ---------- lista ---------- */
+const data = (iso) => { const [y, m, d] = iso.split("-").map(Number); return new Date(y, m - 1, d); };
+const fmt = new Intl.DateTimeFormat("pt-BR", { weekday: "long", day: "numeric", month: "long" });
+const fmtAno = new Intl.DateTimeFormat("pt-BR", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+const quando = (iso) => { const d = data(iso); return (d.getFullYear() === new Date().getFullYear() ? fmt : fmtAno).format(d); };
+const norm = (s) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+
+function desenhar() {
+  const lista = $("#lista"), q = norm($("#busca").value.trim());
+  const itens = dados.filter((v) => (filtro === "todos" || (filtro === "sim") === v.falou) && (!q || norm(`${v.endereco} ${v.numero}`).includes(q)));
+  const falei = dados.filter((v) => v.falou).length;
+  const filtrando = q || filtro !== "todos";
+  $("#resumo").textContent = !dados.length ? "" : filtrando
+    ? `${itens.length} de ${dados.length} ${dados.length === 1 ? "registro" : "registros"}`
+    : `${dados.length} ${dados.length === 1 ? "casa visitada" : "casas visitadas"} · ${falei} ${falei === 1 ? "conversa" : "conversas"}`;
+  lista.replaceChildren();
+  lista.classList.toggle("animar", animar);
+  if (!itens.length) {
+    const v = el("div", "vazio", dados.length ? "Nenhum registro encontrado." : "Ainda não há visitas registradas. A primeira pode ser sua.");
+    if (!dados.length) { const m = el("img"); m.src = "/img/berguinha.webp"; m.alt = ""; m.width = 418; m.height = 640; v.prepend(m); const b = el("button", "", "Registrar visita"); b.onclick = () => ir("registrar", true); v.append(document.createElement("br"), b); }
+    lista.append(v); return;
+  }
+  itens.forEach((v, n) => {
+    const it = el("article", "item" + (!primeira && !vistos.has(v.id) ? " novo" : ""));
+    it.style.setProperty("--i", Math.min(n, 12));
+    const topo = el("div", "item-topo"), end = el("div");
+    end.append(el("p", "endereco", `${v.endereco}, ${v.numero}`), el("p", "data", quando(v.data)));
+    topo.append(end, el("span", "pill " + (v.falou ? "sim" : "nao"), v.falou ? "Falei" : "Não falei"));
+    const nomes = el("ul", "nomes");
+    for (const nome of v.nomes) { const li = el("li"); li.append(el("span", "av", [...nome][0].toUpperCase()), el("span", "", nome)); nomes.append(li); }
+    it.append(topo, nomes);
+    if (v.obs) it.append(el("p", "obs", v.obs));
+    lista.append(it);
+  });
+  vistos = new Set(dados.map((v) => v.id)); primeira = false; animar = false;
+}
+
+async function carregar() {
+  try {
+    const r = await fetch("/api/visitas");
+    if (!r.ok) throw 0;
+    dados = await r.json();
+    carregado = true;
+    desenhar();
+  } catch {
+    if (carregado) return; // falha momentânea: mantém a lista que já está na tela
+    const lista = $("#lista"); lista.replaceChildren();
+    const v = el("div", "vazio", "Não consegui carregar os registros.");
+    const b = el("button", "", "Tentar de novo"); b.onclick = carregar; v.append(document.createElement("br"), b);
+    lista.append(v);
+  }
+}
+$("#busca").addEventListener("input", desenhar);
+document.querySelectorAll(".chip").forEach((c) => c.addEventListener("click", () => {
+  filtro = c.dataset.f; animar = true;
+  document.querySelectorAll(".chip").forEach((x) => x.setAttribute("aria-pressed", x === c));
+  desenhar();
+}));
+// quem deixa a lista aberta vê os registros dos outros chegarem
+setInterval(() => { if (!document.hidden && !$("#registros").hidden) carregar(); }, 15000);
+
+ir(location.hash === "#registros" ? "registros" : "registrar");
+mostrarFila(); enviarFila(); atualizarRuas();
+</script>
+</body>
+</html>

@@ -1,0 +1,54 @@
+import os
+import tempfile
+from datetime import date, timedelta
+
+os.environ["DB_PATH"] = os.path.join(tempfile.mkdtemp(), "t.db")
+import app  # noqa: E402
+
+c = app.app.test_client()
+ok = {"data": "2026-12-03", "nomes": ["ana", " bia  DE  souza "], "endereco": "  rUA  dOs   aNDRADAS ", "numero": "10", "falou": True, "obs": "<b>x</b>"}
+
+assert c.post("/api/visitas", json=ok).status_code == 201
+assert c.post("/api/visitas", json={**ok, "data": "x"}).status_code == 400
+assert c.post("/api/visitas", json={**ok, "nomes": [" ", ""]}).status_code == 400
+assert c.post("/api/visitas", json={**ok, "nomes": ["a", "b", "c", "d"]}).status_code == 400
+assert c.post("/api/visitas", json={**ok, "falou": None}).status_code == 400
+# data no futuro é recusada; amanhã passa (fuso do servidor)
+assert c.post("/api/visitas", json={**ok, "data": "2099-01-01"}).status_code == 400
+assert c.post("/api/visitas", json={**ok, "data": (date.today() + timedelta(days=1)).isoformat()}).status_code == 201
+# número: só dígitos ou S/N
+for ruim in ("12A", "1 2", "abc", "²", "123456789"):
+    assert c.post("/api/visitas", json={**ok, "numero": ruim}).status_code == 400, ruim
+assert c.post("/api/visitas", json={**ok, "numero": "S/N"}).status_code == 201
+# mesma chave = mesmo envio: não duplica
+n = len(c.get("/api/visitas").get_json())
+assert c.post("/api/visitas", json={**ok, "chave": "abc"}).status_code == 201
+assert c.post("/api/visitas", json={**ok, "chave": "abc"}).status_code == 200
+assert len(c.get("/api/visitas").get_json()) == n + 1
+primeiro = [v for v in c.get("/api/visitas").get_json() if v["data"] == "2026-12-03"][-1]
+assert primeiro["falou"] is True and primeiro["obs"] == "<b>x</b>"
+assert primeiro["nomes"] == ["Ana", "Bia de Souza"]
+assert primeiro["endereco"] == "Rua dos Andradas"
+# editar, apagar, ruas
+r = c.post("/api/visitas", json={**ok, "endereco": "rua nova", "numero": "7", "chave": "k1"})
+vid = r.get_json()["id"]
+assert c.post("/api/visitas", json={**ok, "endereco": "rua nova", "numero": "7", "chave": "k1"}).get_json()["id"] == vid  # repetido devolve o mesmo id
+assert c.put(f"/api/visitas/{vid}", json={**ok, "endereco": "rua nova", "numero": "8", "falou": False}).status_code == 200
+v = [x for x in c.get("/api/visitas").get_json() if x["id"] == vid][0]
+assert v["numero"] == "8" and v["falou"] is False
+assert c.put(f"/api/visitas/{vid}", json={**ok, "numero": "x"}).status_code == 400
+assert c.put("/api/visitas/99999", json=ok).status_code == 404
+assert "Rua Nova" in c.get("/api/ruas").get_json()
+assert c.delete(f"/api/visitas/{vid}").status_code == 200
+assert c.delete(f"/api/visitas/{vid}").status_code == 404
+assert all(x["id"] != vid for x in c.get("/api/visitas").get_json())
+t = app.titulo_limpo
+assert t("av. sete DE setembro") == "Av. Sete de Setembro"
+assert t("de gaulle") == "De Gaulle"
+assert t("PRAÇA DA MATRIZ do sul") == "Praça da Matriz do Sul"
+assert t("rua joão XXIII") == "Rua João XXIII" and t("pio xii") == "Pio XII"
+assert t("br-116") == "BR-116" and t("rs 118") == "RS 118"
+assert t("maria e josé") == "Maria e José"
+assert t("d'ávila") == "D'Ávila" and t("josé-maria") == "José-Maria"
+assert t("rua civil") == "Rua Civil" and t("di cavalcanti") == "Di Cavalcanti" and t("li") == "Li"
+print("OK")
