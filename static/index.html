@@ -610,7 +610,7 @@ form.addEventListener("submit", (e) => { // primeiro a revisão; o envio só aco
   erro.textContent = "";
   const corpo = coletar(), faltam = conferir(corpo);
   if (faltam.length) { mostrarErros(faltam); return; }
-  const linhas = [["Data", quando(corpo.data)], ["Congregação", titulo(corpo.congregacao)], ["Nomes", corpo.nomes.join(", ")], ["Endereço", `${corpo.endereco.replace(/\bavenida\b/gi, "Av.")}, ${corpo.numero === "S/N" ? "sem número" : corpo.numero}`], ["Falou com o morador", corpo.falou ? "Sim" : "Não"], ["Visita do dia", corpo.visita + "ª"]];
+  const linhas = [["Data", quando(corpo.data)], ["Congregação", titulo(corpo.congregacao)], ["Nomes dos publicadores", corpo.nomes.join(", ")], ["Endereço", `${corpo.endereco.replace(/\bavenida\b/gi, "Av.")}, ${corpo.numero === "S/N" ? "sem número" : corpo.numero}`], ["Falou com o morador", corpo.falou ? "Sim" : "Não"], ["Visita do dia", corpo.visita + "ª"]];
   if (corpo.obs) linhas.push(["Observações", corpo.obs]);
   $("#conf-lista").replaceChildren(...linhas.flatMap(([k, v]) => [el("dt", "", k), el("dd", "", v)]));
   conf.showModal();
