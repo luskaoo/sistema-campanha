@@ -2,6 +2,7 @@ import mimetypes
 import os
 import re
 import sqlite3
+import unicodedata
 from collections import Counter
 from contextlib import closing
 from datetime import date, timedelta
@@ -23,6 +24,7 @@ SCHEMA = """CREATE TABLE IF NOT EXISTS visitas (
     obs TEXT NOT NULL DEFAULT '',
     chave TEXT,
     visita INTEGER,
+    congregacao TEXT,
     criado TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 )"""
 
@@ -32,7 +34,7 @@ def db():
     c.row_factory = sqlite3.Row
     c.execute(SCHEMA)
     cols = {r[1] for r in c.execute("PRAGMA table_info(visitas)")}
-    for col, tipo in (("chave", "TEXT"), ("visita", "INTEGER")):  # bancos criados antes dessas colunas
+    for col, tipo in (("chave", "TEXT"), ("visita", "INTEGER"), ("congregacao", "TEXT")):  # bancos criados antes dessas colunas
         if col not in cols:
             c.execute(f"ALTER TABLE visitas ADD COLUMN {col} {tipo}")
     # chave = código do envio: reenviar o mesmo registro (resposta perdida) não duplica
@@ -61,12 +63,18 @@ def titulo_limpo(txt):
     return " ".join(_palavra(p, i == 0) for i, p in enumerate(palavras))
 
 
+def rua_limpa(txt):
+    """Como titulo_limpo, e a palavra Avenida (de qualquer jeito) vira Av."""
+    return titulo_limpo(re.sub(r"\bavenida\b", "Av.", txt, flags=re.I))
+
+
 def validar(j):
     """Confere o corpo do pedido. Devolve (valores prontos para o banco, None) ou (None, mensagem de erro)."""
     campos = {k: str(j.get(k, "")).strip() for k in ("data", "endereco", "numero", "obs")}
     nomes = j.get("nomes")
     nomes = [re.sub(r"\s+", " ", str(n)).strip() for n in nomes] if isinstance(nomes, list) else []
     nomes = [n for n in nomes if n]
+    congregacao = re.sub(r"\s+", " ", str(j.get("congregacao") or "")).strip()  # vazia só em registros antigos
     try:
         dia = date.fromisoformat(campos["data"])
     except ValueError:
@@ -84,17 +92,36 @@ def validar(j):
     visita = j.get("visita")  # 1ª, 2ª ou 3ª visita do dia; vazio só em registros antigos
     if visita is not None and (type(visita) is not int or visita not in (1, 2, 3)):
         return None, "Visita do dia inválida."
-    if len(campos["endereco"]) > 160 or len(campos["obs"]) > 1000 or any(len(n) > 80 for n in nomes):
+    if len(campos["endereco"]) > 160 or len(campos["obs"]) > 1000 or any(len(n) > 80 for n in nomes) or len(congregacao) > 60:
         return None, "Algum campo está longo demais."
     return (
         campos["data"],
         "\n".join(titulo_limpo(n) for n in nomes),
-        titulo_limpo(campos["endereco"]),
+        rua_limpa(campos["endereco"]),
         campos["numero"],
         int(j["falou"]),
         campos["obs"],
         visita,
+        titulo_limpo(congregacao) if congregacao else "",
     ), None
+
+
+def _chave_cong(txt):
+    """Congregação sem acento nem maiúscula: 'sarandí' e 'Sarandi' são a mesma."""
+    return "".join(ch for ch in unicodedata.normalize("NFD", txt.casefold()) if unicodedata.category(ch) != "Mn")
+
+
+def _congregacoes(c):
+    """Congregações já usadas, sem repetir; vale a grafia mais usada de cada uma. {chave: grafia}"""
+    grafias = {}
+    for (g,) in c.execute("SELECT congregacao FROM visitas WHERE congregacao <> ''"):
+        grafias.setdefault(_chave_cong(g), Counter())[g] += 1
+    return {k: v.most_common(1)[0][0] for k, v in grafias.items()}
+
+
+def com_grafia_existente(c, valores):
+    """Quem digita 'sarandi' onde já existe 'Sarandí' fica com a que já está na lista."""
+    return (*valores[:-1], _congregacoes(c).get(_chave_cong(valores[-1]), valores[-1]))
 
 
 @app.get("/")
@@ -106,7 +133,7 @@ def home():
 def listar():
     with closing(db()) as c:
         rows = c.execute(
-            "SELECT id, data, nome, endereco, numero, falou, obs, visita FROM visitas ORDER BY data DESC, id DESC"
+            "SELECT id, data, nome, endereco, numero, falou, obs, visita, congregacao FROM visitas ORDER BY data DESC, id DESC"
         ).fetchall()
     return jsonify(
         [
@@ -114,11 +141,12 @@ def listar():
                 "id": r["id"],
                 "data": r["data"],
                 "nomes": [titulo_limpo(n) for n in r["nome"].split("\n")],  # também arruma registros antigos
-                "endereco": titulo_limpo(r["endereco"]),  # também arruma registros antigos
+                "endereco": rua_limpa(r["endereco"]),  # também arruma registros antigos
                 "numero": r["numero"],
                 "falou": bool(r["falou"]),
                 "obs": r["obs"],
                 "visita": r["visita"],
+                "congregacao": titulo_limpo(r["congregacao"] or ""),
             }
             for r in rows
         ]
@@ -129,8 +157,15 @@ def listar():
 def ruas():
     """Ruas já registradas, as mais usadas primeiro: alimentam a sugestão enquanto a pessoa digita."""
     with closing(db()) as c:
-        conta = Counter(titulo_limpo(r[0]) for r in c.execute("SELECT endereco FROM visitas"))
+        conta = Counter(rua_limpa(r[0]) for r in c.execute("SELECT endereco FROM visitas"))
     return jsonify([r for r, _ in sorted(conta.items(), key=lambda x: (-x[1], x[0]))][:300])
+
+
+@app.get("/api/congregacoes")
+def congregacoes():
+    """Congregações já digitadas por qualquer pessoa, em ordem alfabética, sem repetir: alimentam a lista ao lado do nome."""
+    with closing(db()) as c:
+        return jsonify(sorted(_congregacoes(c).values(), key=_chave_cong))
 
 
 @app.post("/api/visitas")
@@ -143,8 +178,8 @@ def criar():
     try:
         with closing(db()) as c, c:
             novo = c.execute(
-                "INSERT INTO visitas (data, nome, endereco, numero, falou, obs, visita, chave) VALUES (?,?,?,?,?,?,?,?)",
-                (*valores, chave),
+                "INSERT INTO visitas (data, nome, endereco, numero, falou, obs, visita, congregacao, chave) VALUES (?,?,?,?,?,?,?,?,?)",
+                (*com_grafia_existente(c, valores), chave),
             ).lastrowid
     except sqlite3.IntegrityError:  # o mesmo envio chegou duas vezes: já está salvo
         with closing(db()) as c:
@@ -159,7 +194,7 @@ def editar(vid):
         return jsonify(erro=erro), 400
     with closing(db()) as c, c:
         achou = c.execute(
-            "UPDATE visitas SET data=?, nome=?, endereco=?, numero=?, falou=?, obs=?, visita=? WHERE id=?", (*valores, vid)
+            "UPDATE visitas SET data=?, nome=?, endereco=?, numero=?, falou=?, obs=?, visita=?, congregacao=? WHERE id=?", (*com_grafia_existente(c, valores), vid)
         ).rowcount
     return (jsonify(ok=True), 200) if achou else (jsonify(erro="Registro não encontrado."), 404)
 

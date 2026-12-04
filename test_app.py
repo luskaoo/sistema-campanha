@@ -21,6 +21,15 @@ for ruim in (0, 4, "2", True, 1.5):
     assert c.post("/api/visitas", json={**ok, "visita": ruim}).status_code == 400, ruim
 assert c.post("/api/visitas", json={**ok, "visita": 3}).status_code == 201
 assert c.get("/api/visitas").get_json()[0]["visita"] in (1, 2, 3)
+# saída de campo: lista de congregações sem repetir, mesma grafia para a mesma congregação
+assert c.get("/api/congregacoes").get_json() == []
+assert c.post("/api/visitas", json={**ok, "congregacao": "sarandi"}).status_code == 201
+assert c.post("/api/visitas", json={**ok, "congregacao": " SARANDI "}).status_code == 201
+assert c.post("/api/visitas", json={**ok, "congregacao": "vila dos  comerciários"}).status_code == 201
+assert c.get("/api/congregacoes").get_json() == ["Sarandi", "Vila dos Comerciários"]
+assert c.post("/api/visitas", json={**ok, "congregacao": "x" * 61}).status_code == 400
+v = c.get("/api/visitas").get_json()
+assert any(x["congregacao"] == "Sarandi" for x in v) and any(x["congregacao"] == "" for x in v)  # antigos: vazia
 # número: só dígitos ou S/N
 for ruim in ("12A", "1 2", "abc", "²", "123456789"):
     assert c.post("/api/visitas", json={**ok, "numero": ruim}).status_code == 400, ruim
@@ -47,6 +56,10 @@ assert "Rua Nova" in c.get("/api/ruas").get_json()
 assert c.delete(f"/api/visitas/{vid}").status_code == 200
 assert c.delete(f"/api/visitas/{vid}").status_code == 404
 assert all(x["id"] != vid for x in c.get("/api/visitas").get_json())
+assert c.post("/api/visitas", json={**ok, "endereco": "AVENIDA  borges de medeiros"}).status_code == 201
+assert c.post("/api/visitas", json={**ok, "endereco": "rua avenidas"}).status_code == 201
+ends = [x["endereco"] for x in c.get("/api/visitas").get_json()]
+assert "Av. Borges de Medeiros" in ends and "Rua Avenidas" in ends
 t = app.titulo_limpo
 assert t("av. sete DE setembro") == "Av. Sete de Setembro"
 assert t("de gaulle") == "De Gaulle"

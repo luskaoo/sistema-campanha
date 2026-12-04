@@ -113,7 +113,7 @@ form { display: grid; gap: 1.1rem; }
 label, legend { font-weight: 600; font-size: .95rem; }
 legend { padding: 0; margin-bottom: .1rem; }
 legend small { font-size: .8rem; font-weight: 500; color: #3f3f40; }
-input, textarea {
+input, textarea, select {
   font: inherit; font-size: 1rem; color: var(--ink);
   width: 100%; min-height: 3.5rem; padding: .85rem 1rem;
   background: #fff; border: 1.5px solid var(--line); border-radius: 14px;
@@ -122,8 +122,12 @@ input, textarea {
 }
 textarea { min-height: 6.5rem; resize: vertical; }
 input::placeholder, textarea::placeholder { color: #766e66; }
-input:focus, textarea:focus { outline: none; border-color: var(--ink); box-shadow: inset 0 1px 2px rgba(90, 50, 10, .07), 0 0 0 4px rgba(255, 128, 0, .35); }
+input:focus, textarea:focus, select:focus { outline: none; border-color: var(--ink); box-shadow: inset 0 1px 2px rgba(90, 50, 10, .07), 0 0 0 4px rgba(255, 128, 0, .35); }
 input[type=date] { appearance: none; }
+#filtro-cong {
+  appearance: none; margin-top: .75rem; min-height: 3rem; cursor: pointer; padding-right: 2.6rem; font-weight: 600;
+  background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231c1a17' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right .9rem center / 1.2rem;
+}
 .row { display: grid; grid-template-columns: 1fr 8.5rem; gap: .75rem; align-items: start; margin-bottom: -1.1rem; }
 input:disabled { background: #f4efe8; color: var(--muted); cursor: not-allowed; }
 .sn { display: flex; align-items: center; justify-content: center; gap: .5rem; min-height: 2.75rem; font-size: .9rem; cursor: pointer; }
@@ -332,8 +336,14 @@ nav {
           <input id="data" name="data" type="date" required>
           <p class="msg" id="m-data" role="alert"></p>
         </div>
+        <div class="field rise" style="--i:4">
+          <label for="congregacao">A saída de campo é de qual congregação?</label>
+          <input id="congregacao" name="congregacao" maxlength="60" autocomplete="off" list="congs" placeholder="Ex.: Sarandi" required>
+          <datalist id="congs"></datalist>
+          <p class="msg" id="m-congregacao" role="alert"></p>
+        </div>
         <fieldset class="rise" style="--i:4">
-          <legend>Nomes <small>(Nome e sobrenome)</small></legend>
+          <legend>Nomes dos publicadores <small>(Nome e sobrenome)</small></legend>
           <div id="nomes-lista"></div>
           <p class="msg" id="m-nomes" role="alert"></p>
           <div class="acoes">
@@ -394,6 +404,7 @@ nav {
         <button class="chip" data-f="sim" aria-pressed="false">Falei</button>
         <button class="chip" data-f="nao" aria-pressed="false">Não falei</button>
       </div>
+      <select id="filtro-cong" aria-label="Filtrar por congregação"><option value="">Todas as congregações</option></select>
       <p class="resumo" id="resumo" aria-live="polite"></p>
       <div id="lista"></div>
     </section>
@@ -436,7 +447,7 @@ const guardar = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
 const ler = (k) => { try { return localStorage.getItem(k) || ""; } catch { return ""; } };
 const el = (tag, cls, txt) => { const n = document.createElement(tag); if (cls) n.className = cls; if (txt !== undefined) n.textContent = txt; return n; };
 
-let dados = [], filtro = "todos", vistos = new Set(), primeira = true, animar = true, carregado = false;
+let dados = [], filtro = "todos", filtroCong = "", vistos = new Set(), primeira = true, animar = true, carregado = false;
 const MAX_NOMES = 3;
 
 /* ---------- avisos (com botão opcional, ex.: Desfazer) ---------- */
@@ -462,6 +473,8 @@ document.querySelectorAll(".tab").forEach((t) => t.addEventListener("click", () 
 window.addEventListener("popstate", () => ir(location.hash === "#registros" ? "registros" : "registrar"));
 
 /* ---------- nomes (de 1 a 3) ---------- */
+// mesma regra do servidor: inicial maiúscula em cada palavra, exceto de/da/do/das/dos/e (o servidor ainda confere ao salvar)
+const titulo = (t) => t.replace(/\s+/g, " ").trim().split(" ").map((p, k) => (k && /^(de|da|do|das|dos|e)$/i.test(p) ? p.toLowerCase() : p.replace(/(^|['’-])(\p{L})(\p{L}*)/gu, (_, a, b, c) => a + b.toUpperCase() + c.toLowerCase()))).join(" ");
 const listaNomes = $("#nomes-lista"), addNome = $("#add-nome");
 const campos = () => [...listaNomes.querySelectorAll(".nome-in")];
 const salvarNomes = () => guardar("nomes", JSON.stringify(campos().map((i) => i.value)));
@@ -497,8 +510,8 @@ function definirNomes(lista) {
   (lista.length ? lista.slice(0, MAX_NOMES) : [""]).forEach((v) => campoNome(String(v)));
 }
 const nomesDigitados = () => campos().map((i) => i.value.trim()).filter(Boolean);
-let salvos = []; try { salvos = JSON.parse(ler("nomes")) || []; } catch {}
-definirNomes(Array.isArray(salvos) ? salvos : []);
+const lerLista = (k) => { try { const v = JSON.parse(ler(k)); return Array.isArray(v) ? v : []; } catch { return []; } };
+definirNomes(lerLista("nomes"));
 addNome.addEventListener("click", () => campoNome("", true));
 
 /* ---------- formulário ---------- */
@@ -508,6 +521,10 @@ $("#data").value = hoje();
 $("#data").max = hoje();
 fim.value = ler("endereco"); // a rua fica para a próxima casa; o número, não
 fim.addEventListener("input", (e) => guardar("endereco", e.target.value));
+const cong = $("#congregacao"); // a congregação da saída de campo também fica para o próximo registro
+cong.value = ler("congregacao");
+cong.addEventListener("input", () => guardar("congregacao", cong.value));
+cong.addEventListener("blur", () => { cong.value = titulo(cong.value); guardar("congregacao", cong.value); });
 
 // número: só dígitos; "Sem número" desliga a caixa e envia S/N
 num.addEventListener("input", () => { num.value = num.value.replace(/\D/g, ""); });
@@ -518,17 +535,18 @@ function limparCampos() {
   form.querySelectorAll("input[name=falou], input[name=visita]").forEach((x) => (x.checked = false));
 }
 /* ---------- erros por campo ---------- */
-const ALVO = { data: "#data", nomes: ".nome-in", endereco: "#endereco", numero: "#numero", falou: "input[name=falou]", visita: "input[name=visita]" };
+const ALVO = { data: "#data", congregacao: "#congregacao", nomes: ".nome-in", endereco: "#endereco", numero: "#numero", falou: "input[name=falou]", visita: "input[name=visita]" };
 function limparErro(campo) {
   const m = $("#m-" + campo); if (m) m.textContent = "";
   document.querySelectorAll(ALVO[campo]).forEach((x) => x.removeAttribute("aria-invalid"));
 }
-const campoDe = (t) => (t.id === "data" ? "data" : t.classList.contains("nome-in") ? "nomes" : t.id === "endereco" ? "endereco" : t.id === "numero" || t.id === "sem-numero" ? "numero" : t.name === "falou" ? "falou" : t.name === "visita" ? "visita" : null);
+const campoDe = (t) => (t.id === "data" ? "data" : t.id === "congregacao" ? "congregacao" : t.classList.contains("nome-in") ? "nomes" : t.id === "endereco" ? "endereco" : t.id === "numero" || t.id === "sem-numero" ? "numero" : t.name === "falou" ? "falou" : t.name === "visita" ? "visita" : null);
 ["input", "change"].forEach((ev) => form.addEventListener(ev, (e) => { chave = null; const c = campoDe(e.target); if (c) limparErro(c); }));
 function conferir(c) { // devolve [[campo, mensagem], ...] na ordem em que aparecem na tela
   const f = [];
   if (!c.data) f.push(["data", "Informe a data."]);
   else if (c.data > hoje()) f.push(["data", "A data não pode ser no futuro."]);
+  if (!c.congregacao) f.push(["congregacao", "Informe a congregação da saída de campo."]);
   if (!c.nomes.length) f.push(["nomes", "Digite pelo menos um nome."]);
   if (!c.endereco) f.push(["endereco", "Digite o nome da rua."]);
   if (!c.numero) f.push(["numero", "Digite o número ou marque Sem número."]);
@@ -558,7 +576,7 @@ async function chamar(metodo, url, corpo) {
 }
 const coletar = () => {
   const f = new FormData(form), falou = f.get("falou"), visita = f.get("visita");
-  return { data: f.get("data"), nomes: nomesDigitados(), endereco: f.get("endereco").trim(), numero: sem.checked ? "S/N" : num.value.trim(), obs: f.get("obs").trim(), falou: falou === null ? null : falou === "1", visita: visita === null ? null : +visita };
+  return { data: f.get("data"), congregacao: f.get("congregacao").trim(), nomes: nomesDigitados(), endereco: f.get("endereco").trim(), numero: sem.checked ? "S/N" : num.value.trim(), obs: f.get("obs").trim(), falou: falou === null ? null : falou === "1", visita: visita === null ? null : +visita };
 };
 
 const lerFila = () => { try { return JSON.parse(ler("fila")) || []; } catch { return []; } };
@@ -580,7 +598,7 @@ async function enviarFila() {
       guardar("fila", JSON.stringify(lerFila().slice(1)));
     }
   } finally { enviandoFila = false; mostrarFila(); }
-  if (enviados) { aviso(enviados === 1 ? "Registro guardado foi enviado." : `${enviados} registros guardados foram enviados.`); atualizarRuas(); if (!$("#registros").hidden) carregar(); }
+  if (enviados) { aviso(enviados === 1 ? "Registro guardado foi enviado." : `${enviados} registros guardados foram enviados.`); atualizarRuas(); atualizarCongs(); if (!$("#registros").hidden) carregar(); }
 }
 $("#fila-btn").addEventListener("click", enviarFila);
 window.addEventListener("online", enviarFila);
@@ -592,7 +610,7 @@ form.addEventListener("submit", (e) => { // primeiro a revisão; o envio só aco
   erro.textContent = "";
   const corpo = coletar(), faltam = conferir(corpo);
   if (faltam.length) { mostrarErros(faltam); return; }
-  const linhas = [["Data", quando(corpo.data)], ["Nomes", corpo.nomes.join(", ")], ["Endereço", `${corpo.endereco}, ${corpo.numero === "S/N" ? "sem número" : corpo.numero}`], ["Falou com o morador", corpo.falou ? "Sim" : "Não"], ["Visita do dia", corpo.visita + "ª"]];
+  const linhas = [["Data", quando(corpo.data)], ["Congregação", titulo(corpo.congregacao)], ["Nomes", corpo.nomes.join(", ")], ["Endereço", `${corpo.endereco.replace(/\bavenida\b/gi, "Av.")}, ${corpo.numero === "S/N" ? "sem número" : corpo.numero}`], ["Falou com o morador", corpo.falou ? "Sim" : "Não"], ["Visita do dia", corpo.visita + "ª"]];
   if (corpo.obs) linhas.push(["Observações", corpo.obs]);
   $("#conf-lista").replaceChildren(...linhas.flatMap(([k, v]) => [el("dt", "", k), el("dd", "", v)]));
   conf.showModal();
@@ -618,8 +636,19 @@ $("#conf-ok").addEventListener("click", async () => {
   btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 13l4 4L19 7"/></svg>Registrado!';
   setTimeout(() => { btn.classList.remove("ok"); btn.textContent = "Enviar registro"; btn.disabled = false; }, 1800);
   aviso("Registro enviado.");
-  atualizarRuas();
+  atualizarRuas(); atualizarCongs();
 });
+
+/* ---------- sugestão de congregações ---------- */
+async function atualizarCongs() {
+  try {
+    const r = await fetch("/api/congregacoes"); if (!r.ok) return;
+    const lista = await r.json(), sel = $("#filtro-cong");
+    sel.replaceChildren(new Option("Todas as congregações", ""), ...lista.map((n) => new Option(n, norm(n))));
+    sel.value = filtroCong; // mantém a escolha quando a lista é atualizada
+    $("#congs").replaceChildren(...lista.map((n) => { const o = document.createElement("option"); o.value = n; return o; }));
+  } catch {}
+}
 
 /* ---------- sugestão de ruas ---------- */
 async function atualizarRuas() {
@@ -638,9 +667,9 @@ const norm = (s) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
 function desenhar() {
   const lista = $("#lista"), q = norm($("#busca").value.trim());
-  const itens = dados.filter((v) => (filtro === "todos" || (filtro === "sim") === v.falou) && (!q || norm(`${v.endereco} ${v.numero}`).includes(q)));
+  const itens = dados.filter((v) => (filtro === "todos" || (filtro === "sim") === v.falou) && (!filtroCong || norm(v.congregacao || "") === filtroCong) && (!q || norm(`${v.endereco} ${v.numero}`).includes(q)));
   const falei = dados.filter((v) => v.falou).length;
-  const filtrando = q || filtro !== "todos";
+  const filtrando = q || filtro !== "todos" || filtroCong;
   $("#resumo").textContent = !dados.length ? "" : filtrando
     ? `${itens.length} de ${dados.length} ${dados.length === 1 ? "registro" : "registros"}`
     : `${dados.length} ${dados.length === 1 ? "casa visitada" : "casas visitadas"} · ${falei} ${falei === 1 ? "conversa" : "conversas"}`;
@@ -655,7 +684,7 @@ function desenhar() {
     const it = el("article", "item" + (!primeira && !vistos.has(v.id) ? " novo" : ""));
     it.style.setProperty("--i", Math.min(n, 12));
     const topo = el("div", "item-topo"), end = el("div");
-    end.append(el("p", "endereco", `${v.endereco}, ${v.numero}`), el("p", "data", quando(v.data) + (v.visita ? ` · ${v.visita}ª visita do dia` : "")));
+    end.append(...(v.congregacao ? [el("p", "data", "Congregação " + v.congregacao)] : []), el("p", "endereco", `${v.endereco}, ${v.numero}`), el("p", "data", quando(v.data) + (v.visita ? ` · ${v.visita}ª visita do dia` : "")));
     topo.append(end, el("span", "pill " + (v.falou ? "sim" : "nao"), v.falou ? "Falei" : "Não falei"));
     const nomes = el("ul", "nomes");
     for (const nome of v.nomes) { const li = el("li"); li.append(el("span", "av", [...nome][0].toUpperCase()), el("span", "", nome)); nomes.append(li); }
@@ -672,7 +701,7 @@ async function carregar() {
     if (!r.ok) throw 0;
     dados = await r.json();
     carregado = true;
-    desenhar();
+    desenhar(); atualizarCongs(); // novas congregações de outras pessoas entram no filtro
   } catch {
     if (carregado) return; // falha momentânea: mantém a lista que já está na tela
     const lista = $("#lista"); lista.replaceChildren();
@@ -682,6 +711,7 @@ async function carregar() {
   }
 }
 $("#busca").addEventListener("input", desenhar);
+$("#filtro-cong").addEventListener("change", (e) => { filtroCong = e.target.value; animar = true; desenhar(); });
 document.querySelectorAll(".chip").forEach((c) => c.addEventListener("click", () => {
   filtro = c.dataset.f; animar = true;
   document.querySelectorAll(".chip").forEach((x) => x.setAttribute("aria-pressed", x === c));
@@ -691,7 +721,7 @@ document.querySelectorAll(".chip").forEach((c) => c.addEventListener("click", ()
 setInterval(() => { if (!document.hidden && !$("#registros").hidden) carregar(); }, 15000);
 
 ir(location.hash === "#registros" ? "registros" : "registrar");
-mostrarFila(); enviarFila(); atualizarRuas();
+mostrarFila(); enviarFila(); atualizarRuas(); atualizarCongs();
 </script>
 </body>
 </html>
