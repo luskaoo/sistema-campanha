@@ -401,8 +401,8 @@ nav {
       </div>
       <div class="chips" role="group" aria-label="Filtrar">
         <button class="chip" data-f="todos" aria-pressed="true">Todas</button>
-        <button class="chip" data-f="sim" aria-pressed="false">Falei</button>
-        <button class="chip" data-f="nao" aria-pressed="false">Não falei</button>
+        <button class="chip" data-f="sim" aria-pressed="false">Atendido</button>
+        <button class="chip" data-f="nao" aria-pressed="false">Não atendido</button>
       </div>
       <select id="filtro-cong" aria-label="Filtrar por congregação"><option value="">Todas as congregações</option></select>
       <p class="resumo" id="resumo" aria-live="polite"></p>
@@ -685,7 +685,7 @@ function desenhar() {
     it.style.setProperty("--i", Math.min(n, 12));
     const topo = el("div", "item-topo"), end = el("div");
     end.append(...(v.congregacao ? [el("p", "data", "Congregação " + v.congregacao)] : []), el("p", "endereco", `${v.endereco}, ${v.numero}`), el("p", "data", quando(v.data) + (v.visita ? ` · ${v.visita}ª visita do dia` : "")));
-    topo.append(end, el("span", "pill " + (v.falou ? "sim" : "nao"), v.falou ? "Falei" : "Não falei"));
+    topo.append(end, el("span", "pill " + (v.falou ? "sim" : "nao"), v.falou ? "Atendido" : "Não atendido"));
     const nomes = el("ul", "nomes");
     for (const nome of v.nomes) { const li = el("li"); li.append(el("span", "av", [...nome][0].toUpperCase()), el("span", "", nome)); nomes.append(li); }
     it.append(topo, nomes);
