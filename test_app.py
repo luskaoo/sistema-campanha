@@ -1,5 +1,6 @@
 import os
 import tempfile
+import threading
 from datetime import date, timedelta
 
 os.environ["DB_PATH"] = os.path.join(tempfile.mkdtemp(), "t.db")
@@ -55,7 +56,7 @@ ends = [x["endereco"] for x in c.get("/api/visitas").get_json()]
 assert "Av. Borges de Medeiros" in ends and "Rua Avenidas" in ends
 # contas: quem não entrou não vê nem grava nada
 fora = app.app.test_client()
-for metodo, url in (("get", "/api/visitas"), ("get", "/api/visitas?aparelho=x"), ("get", "/api/ruas"), ("get", "/api/eu"), ("get", "/api/usuarios"), ("post", "/api/visitas"), ("post", "/api/usuarios"), ("put", "/api/usuarios/1/senha")):
+for metodo, url in (("get", "/api/visitas"), ("get", "/api/visitas?aparelho=x"), ("get", "/api/ruas"), ("get", "/api/eu"), ("get", "/api/usuarios"), ("post", "/api/visitas"), ("post", "/api/convites"), ("put", "/api/usuarios/1/senha")):
     assert getattr(fora, metodo)(url, json=ok).status_code == 401, url
 
 
@@ -64,16 +65,87 @@ def logar(nome, senha):
     return cli, cli.post("/api/entrar", json={"nome": nome, "senha": senha}).status_code
 
 
-novo = {"nome": "maria dirigente", "telefone": "(51) 99999-0000", "senha": "2222", "tipo": "dirigente"}
-assert c.post("/api/usuarios", json=novo).status_code == 201
-assert c.post("/api/usuarios", json={**novo, "nome": "MARIA  Dirigente"}).status_code == 409
-for ruim in ({"senha": "12"}, {"senha": "12345"}, {"senha": "abcd"}, {"senha": 1234}, {"tipo": "chefe"}, {"nome": " "}, {"telefone": "liga"}):
-    assert c.post("/api/usuarios", json={**novo, "nome": "Outra Pessoa", **ruim}).status_code == 400, ruim
-dirigente, s = logar("Maria Dirigente", "2222")
-assert s == 200
-assert dirigente.post("/api/usuarios", json={**novo, "nome": "Pedro Publicador", "senha": "3333", "tipo": "publicador", "telefone": ""}).status_code == 201
-assert dirigente.post("/api/usuarios", json={**novo, "nome": "Rui Publicador", "senha": "4444", "tipo": "publicador"}).status_code == 201
-assert dirigente.post("/api/usuarios", json={**novo, "nome": "Intruso", "tipo": "master"}).status_code == 403
+def usuarios_total():
+    with app.closing(app.db()) as con:
+        return con.execute("SELECT COUNT(*) FROM usuarios").fetchone()[0]
+
+
+def convidar(cli, nome, tipo):
+    r = cli.post("/api/convites", json={"nome": nome, "tipo": tipo})
+    return r.status_code, (r.get_json() or {}).get("token")
+
+
+def aceitar(token, senha, cli=None, **extra):
+    cli = cli or app.app.test_client()
+    return cli, cli.post("/api/convite/aceitar", json={"token": token, "senha": senha, "confirmacao": senha, **extra})
+
+
+# cadastro livre e criação direta não existem mais
+for url in ("/api/cadastro", "/api/usuarios"):
+    assert c.post(url, json={"nome": "Sem Convite", "senha": "1234", "tipo": "publicador"}).status_code in (404, 405), url
+assert usuarios_total() == 1
+# master convida dirigente e publicador; nunca master
+assert convidar(c, "Alguem", "master")[0] == 403 and convidar(c, " ", "publicador")[0] == 400
+assert convidar(c, "chefe  geral", "publicador")[0] == 409  # não mexe em conta que existe
+s, token = convidar(c, "maria  dirigente", "dirigente")
+assert s == 201 and len(token) > 30
+with app.closing(app.db()) as con:
+    assert token not in [r[0] for r in con.execute("SELECT token FROM convites")]  # só o hash
+assert app.app.test_client().post("/api/convite/consultar", json={"token": token}).get_json() == {"nome": "Maria Dirigente"}
+assert aceitar(token, "22")[1].status_code == 400
+assert aceitar(token, "2222", confirmacao="2223")[1].status_code == 400
+dirigente, r = aceitar(token, "2222", tipo="master", nome="Outro Nome")  # perfil e nome vêm do convite
+assert r.status_code == 201 and r.get_json()["tipo"] == "dirigente" and r.get_json()["nome"] == "Maria Dirigente"
+assert dirigente.get("/api/eu").status_code == 200
+# usado uma vez: não vale mais
+assert aceitar(token, "9999")[1].status_code == 410
+assert app.app.test_client().post("/api/convite/consultar", json={"token": token}).status_code == 410
+assert aceitar("inventado", "9999")[1].status_code == 410
+# dirigente convida só publicador; publicador não convida
+assert convidar(dirigente, "X Y", "dirigente")[0] == 403 and convidar(dirigente, "X Y", "master")[0] == 403
+for nome, senha in (("Pedro Publicador", "3333"), ("Rui Publicador", "4444")):
+    assert aceitar(convidar(dirigente, nome, "publicador")[1], senha)[1].status_code == 201
+publicador = app.app.test_client()
+publicador.post("/api/entrar", json={"nome": "Pedro Publicador", "senha": "3333"})
+assert convidar(publicador, "Z W", "publicador")[0] == 403 and convidar(app.app.test_client(), "Z W", "publicador")[0] == 401
+# vencido
+s, token = convidar(c, "Atrasado", "publicador")
+with app.closing(app.db()) as con, con:
+    con.execute("UPDATE convites SET expira=? WHERE token=?", (app.time.time() - 1, app.resumo(token)))
+assert aceitar(token, "1234")[1].status_code == 410
+# vale 48 horas
+s, token = convidar(c, "No Prazo", "publicador")
+with app.closing(app.db()) as con:
+    resta = con.execute("SELECT expira FROM convites WHERE token=?", (app.resumo(token),)).fetchone()[0] - app.time.time()
+assert 47 * 3600 < resta <= 48 * 3600
+# nome ocupado depois do convite: não altera a conta e o convite não é gasto
+s, token = convidar(c, "Ana Repetida", "publicador")
+app.salvar_usuario("Ana Repetida", "", "7777", "publicador")
+assert aceitar(token, "8888")[1].status_code == 409
+assert app.app.test_client().post("/api/entrar", json={"nome": "Ana Repetida", "senha": "7777"}).status_code == 200
+with app.closing(app.db()) as con:
+    assert con.execute("SELECT usado FROM convites WHERE token=?", (app.resumo(token),)).fetchone()[0] == 0
+# duas pessoas aceitando ao mesmo tempo: só uma conta
+for i in range(15):
+    s, token = convidar(c, f"Corrida {i}", "publicador")
+    largada, respostas = threading.Barrier(2), []
+
+    def correr():
+        cli = app.app.test_client()
+        largada.wait()
+        respostas.append(aceitar(token, "1234", cli)[1].status_code)
+
+    fios = [threading.Thread(target=correr) for _ in range(2)]
+    [f.start() for f in fios], [f.join() for f in fios]
+    assert sorted(respostas) == [201, 410], respostas
+# quem convidou perdeu o acesso: o convite deixa de valer
+s, token = convidar(c, "Temporario Dirigente", "dirigente")
+t_dir = aceitar(token, "1234")[0]
+s, pendente = convidar(t_dir, "Convidado Orfao", "publicador")
+tid = t_dir.get("/api/eu").get_json()["id"]
+assert c.put(f"/api/usuarios/{tid}/tipo", json={"tipo": "publicador"}).status_code == 200
+assert aceitar(pendente, "1234")[1].status_code == 410
+assert c.delete(f"/api/usuarios/{tid}").status_code == 200 and aceitar(pendente, "1234")[1].status_code == 410
 assert dirigente.get("/api/usuarios").status_code == 403
 assert dirigente.put("/api/usuarios/1/senha", json={"senha": "0000"}).status_code == 403
 assert dirigente.get("/api/visitas").status_code == 200
@@ -82,7 +154,7 @@ rui, s2 = logar("rui publicador", "4444")
 assert s == s2 == 200
 assert pedro.get("/api/eu").get_json()["tipo"] == "publicador"
 assert pedro.get("/api/visitas").status_code == 200 and pedro.get("/api/ruas").status_code == 200
-assert pedro.post("/api/usuarios", json={**novo, "nome": "Alguem", "tipo": "publicador"}).status_code == 403
+assert convidar(pedro, "Alguem", "publicador")[0] == 403
 assert all("senha" not in u for u in c.get("/api/usuarios").get_json())
 # meus registros: só os da conta, dia mais novo primeiro, e dentro do dia pela hora
 for rua, d, h in (("a", "2026-12-02", "10:00"), ("c", "2026-12-03", "11:00"), ("b", "2026-12-03", "09:00")):
@@ -96,13 +168,6 @@ with app.closing(app.db()) as con, con:
     con.execute("UPDATE visitas SET usuario_id=NULL, aparelho='velho' WHERE endereco='Z'")
 assert [x["endereco"] for x in rui.get("/api/visitas?aparelho=velho").get_json()] == ["Z"]
 assert rui.get("/api/visitas?aparelho=").get_json() == []
-# cadastro de quem está deslogado: sempre publicador, e já sai logado
-visitante = app.app.test_client()
-r = visitante.post("/api/cadastro", json={"nome": "nova  pessoa", "senha": "6666", "tipo": "master"})
-assert r.status_code == 201 and r.get_json()["tipo"] == "publicador" and r.get_json()["nome"] == "Nova Pessoa"
-assert visitante.get("/api/eu").status_code == 200 and visitante.get("/api/visitas").status_code == 200
-assert fora.post("/api/cadastro", json={"nome": "Nova Pessoa", "senha": "7777"}).status_code == 409
-assert fora.post("/api/cadastro", json={"nome": "Outra", "senha": "77"}).status_code == 400
 # master troca a senha: a antiga para de valer e quem estava logado sai
 pid = next(u["id"] for u in c.get("/api/usuarios").get_json() if u["nome"] == "Pedro Publicador")
 assert c.put(f"/api/usuarios/{pid}/senha", json={"senha": "5555"}).status_code == 200
@@ -131,6 +196,24 @@ pedro = logar("Pedro Publicador", "5555")[0]
 assert c.delete(f"/api/usuarios/{pid}").status_code == 200 and c.delete(f"/api/usuarios/{pid}").status_code == 404
 assert pedro.get("/api/eu").status_code == 401 and logar("Pedro Publicador", "5555")[1] == 401
 assert c.get("/api/visitas").headers["X-Total"] == total
+# complemento: opcional, guardado à parte, com número ou sem
+for extra in ({"endereco": "comp um", "numero": "5"}, {"endereco": "comp dois", "numero": "S/N"}):
+    r = c.post("/api/visitas", json={**ok, **extra, "complemento": "  Bloco B,   apto 302 ", "chave": extra["endereco"]})
+    assert r.status_code == 201
+    v = next(x for x in c.get("/api/visitas?limite=1000").get_json() if x["id"] == r.get_json()["id"])
+    assert v["complemento"] == "Bloco B, apto 302" and v["numero"] == extra["numero"]
+assert c.post("/api/visitas", json={**ok, "complemento": "x" * 61}).status_code == 400
+assert c.post("/api/visitas", json={**ok, "numero": ""}).status_code == 400
+r = c.post("/api/visitas", json={**ok, "endereco": "sem comp"})  # envio antigo, sem o campo
+assert next(x for x in c.get("/api/visitas?limite=1000").get_json() if x["id"] == r.get_json()["id"])["complemento"] == ""
+# banco criado antes do complemento: registros continuam lá
+antigo, app.DB = app.DB, os.path.join(tempfile.mkdtemp(), "velho.db")
+with app.closing(app.sqlite3.connect(app.DB)) as con, con:
+    con.execute(app.SCHEMA.replace("    complemento TEXT NOT NULL DEFAULT '',\n", ""))
+    con.execute("INSERT INTO visitas (data, nome, endereco, numero, falou) VALUES ('2026-12-01','A','Rua X','1',1)")
+with app.closing(app.db()) as con:
+    assert tuple(con.execute("SELECT endereco, complemento FROM visitas").fetchone()) == ("Rua X", "")
+app.DB = antigo
 # sair encerra a sessão
 assert dirigente.post("/api/sair").status_code == 200 and dirigente.get("/api/eu").status_code == 401
 # lista geral em páginas, com totais reais nos cabeçalhos

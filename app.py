@@ -35,6 +35,7 @@ SCHEMA = """CREATE TABLE IF NOT EXISTS visitas (
     aparelho TEXT,
     usuario_id INTEGER,
     hora TEXT NOT NULL DEFAULT '',
+    complemento TEXT NOT NULL DEFAULT '',
     criado TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 )"""
 
@@ -51,10 +52,21 @@ SCHEMA_CONTAS = (
         ultimo_erro REAL NOT NULL DEFAULT 0
     )""",
     "CREATE TABLE IF NOT EXISTS sessoes (token TEXT PRIMARY KEY, usuario_id INTEGER NOT NULL, expira REAL NOT NULL)",
+    # convite de cadastro: só o hash do token é guardado; usado=1 depois de virar conta
+    """CREATE TABLE IF NOT EXISTS convites (
+        token TEXT PRIMARY KEY,
+        nome TEXT NOT NULL,
+        tipo TEXT NOT NULL,
+        criado_por INTEGER NOT NULL,
+        expira REAL NOT NULL,
+        usado INTEGER NOT NULL DEFAULT 0
+    )""",
 )
 TIPOS = ("master", "dirigente", "publicador")
 MAX_ERROS, BLOQUEIO = 5, 15 * 60  # senha de 4 números: sem trava, dá para testar todas
 SESSAO = 90 * 24 * 3600
+CONVITE = 48 * 3600
+PODE_CONVIDAR = {"master": ("publicador", "dirigente"), "dirigente": ("publicador",)}  # master nunca sai de convite
 
 
 def db():
@@ -64,7 +76,7 @@ def db():
     for tabela in SCHEMA_CONTAS:
         c.execute(tabela)
     cols = {r[1] for r in c.execute("PRAGMA table_info(visitas)")}
-    for col, tipo in (("chave", "TEXT"), ("visita", "INTEGER"), ("aparelho", "TEXT"), ("usuario_id", "INTEGER"), ("hora", "TEXT NOT NULL DEFAULT ''")):  # bancos criados antes dessas colunas
+    for col, tipo in (("chave", "TEXT"), ("visita", "INTEGER"), ("aparelho", "TEXT"), ("usuario_id", "INTEGER"), ("hora", "TEXT NOT NULL DEFAULT ''"), ("complemento", "TEXT NOT NULL DEFAULT ''")):  # bancos criados antes dessas colunas
         if col not in cols:
             c.execute(f"ALTER TABLE visitas ADD COLUMN {col} {tipo}")
     # chave = código do envio: reenviar o mesmo registro (resposta perdida) não duplica
@@ -121,6 +133,9 @@ def validar(j, nome):
         return None, "Escolha qual foi a tentativa."
     if len(campos["endereco"]) > 160 or len(campos["obs"]) > 1000:
         return None, "Algum campo está longo demais."
+    complemento = " ".join(str(j.get("complemento") or "").split())  # opcional: envio antigo vem sem
+    if len(complemento) > 60:
+        return None, "Complemento longo demais."
     return (
         campos["data"],
         nome,
@@ -130,6 +145,7 @@ def validar(j, nome):
         campos["obs"],
         visita,
         campos["hora"],
+        complemento,
     ), None
 
 
@@ -224,61 +240,88 @@ def usuarios():
         return jsonify([dict(r) for r in c.execute("SELECT id, nome, telefone, tipo FROM usuarios ORDER BY chave_nome")])
 
 
+def inserir_usuario(c, nome, telefone, senha_hash, tipo):
+    """Cria a conta na transação de quem chama; IntegrityError se o nome já existe."""
+    uid = c.execute(
+        "INSERT INTO usuarios (nome, chave_nome, telefone, senha, tipo) VALUES (?,?,?,?,?)",
+        (titulo_limpo(nome), chave_nome(nome), telefone, senha_hash, tipo),
+    ).lastrowid
+    return {"id": uid, "nome": titulo_limpo(nome), "tipo": tipo}
+
+
 def salvar_usuario(nome, telefone, senha, tipo):
     """Devolve a conta criada, ou None se já existe alguém com esse nome."""
     try:
         with closing(db()) as c, c:
-            uid = c.execute(
-                "INSERT INTO usuarios (nome, chave_nome, telefone, senha, tipo) VALUES (?,?,?,?,?)",
-                (titulo_limpo(nome), chave_nome(nome), telefone, generate_password_hash(senha), tipo),
-            ).lastrowid
+            return inserir_usuario(c, nome, telefone, generate_password_hash(senha), tipo)
     except sqlite3.IntegrityError:
         return None
-    return {"id": uid, "nome": titulo_limpo(nome), "tipo": tipo}
 
 
-def ler_conta(j):
-    """Devolve (nome, telefone, senha, None) ou (..., mensagem de erro)."""
-    nome, telefone = (" ".join(str(j.get(k) or "").split()) for k in ("nome", "telefone"))
-    senha, erro = j.get("senha"), None
-    if not 2 <= len(nome) <= 80:
-        erro = "Digite o nome (até 80 letras)."
-    elif not re.fullmatch(r"[0-9 ()+-]{0,20}", telefone):
-        erro = "Telefone inválido."
-    elif not senha_valida(senha):
-        erro = "A senha precisa ter 4 números."
-    return nome, telefone, senha, erro
-
-
-@app.post("/api/cadastro")
-def criar_conta():
-    """Cadastro de quem está deslogado: sempre publicador (outros tipos só por dirigente ou master)."""
-    if muitos_envios("cadastro " + str(request.remote_addr)):
-        return jsonify(erro="Muitos cadastros seguidos. Aguarde um minuto."), 429
-    nome, telefone, senha, erro = ler_conta(corpo())
-    if erro:
-        return jsonify(erro=erro), 400
-    u = salvar_usuario(nome, telefone, senha, "publicador")
-    if not u:
-        return jsonify(erro="Já existe uma conta com esse nome."), 409
-    return abrir_sessao(u), 201
-
-
-@app.post("/api/usuarios")
+# contas novas só nascem de convite (ou de "python app.py master" no servidor)
+@app.post("/api/convites")
 @exige("master", "dirigente")
-def cadastrar():
+def convidar():
     j = corpo()
-    nome, telefone, senha, erro = ler_conta(j)
-    tipo = j.get("tipo")
-    if erro:
-        return jsonify(erro=erro), 400
-    if tipo not in TIPOS:
-        return jsonify(erro="Escolha o tipo de conta."), 400
-    if tipo == "master" and g.eu["tipo"] != "master":
-        return jsonify(erro="Só um master pode cadastrar outro master."), 403
-    if not salvar_usuario(nome, telefone, senha, tipo):
-        return jsonify(erro="Já existe um usuário com esse nome."), 409
-    return jsonify(ok=True), 201
+    nome, tipo = " ".join(str(j.get("nome") or "").split()), j.get("tipo")
+    if not 2 <= len(nome) <= 80:
+        return jsonify(erro="Digite o nome (até 80 letras)."), 400
+    if tipo not in PODE_CONVIDAR[g.eu["tipo"]]:
+        return jsonify(erro="Sua conta não pode convidar esse perfil."), 403
+    token, agora = secrets.token_urlsafe(32), time.time()
+    with closing(db()) as c, c:
+        if c.execute("SELECT 1 FROM usuarios WHERE chave_nome=?", (chave_nome(nome),)).fetchone():
+            return jsonify(erro="Já existe um usuário com esse nome."), 409
+        c.execute("DELETE FROM convites WHERE expira<?", (agora,))
+        c.execute(
+            "INSERT INTO convites (token, nome, tipo, criado_por, expira) VALUES (?,?,?,?,?)",
+            (resumo(token), titulo_limpo(nome), tipo, g.eu["id"], agora + CONVITE),
+        )
+    return jsonify(token=token, nome=titulo_limpo(nome)), 201
+
+
+CONVITE_INVALIDO = "Esse convite venceu, já foi usado ou não existe. Peça um novo."
+
+
+def convite_valido(c, token):
+    """O convite ainda não usado nem vencido, de alguém que continua podendo convidar aquele perfil."""
+    r = c.execute(
+        "SELECT v.nome, v.tipo, u.tipo AS de FROM convites v JOIN usuarios u ON u.id = v.criado_por WHERE v.token=? AND v.usado=0 AND v.expira>?",
+        (resumo(token), time.time()),
+    ).fetchone()
+    return r if r and r["tipo"] in PODE_CONVIDAR.get(r["de"], ()) else None
+
+
+@app.post("/api/convite/consultar")
+def consultar_convite():
+    with closing(db()) as c:
+        convite = convite_valido(c, str(corpo().get("token") or ""))
+    return jsonify(nome=convite["nome"]) if convite else (jsonify(erro=CONVITE_INVALIDO), 410)
+
+
+@app.post("/api/convite/aceitar")
+def aceitar_convite():
+    j = corpo()
+    token, senha = str(j.get("token") or ""), j.get("senha")
+    with closing(db()) as c:
+        if not convite_valido(c, token):
+            return jsonify(erro=CONVITE_INVALIDO), 410
+    if not senha_valida(senha):
+        return jsonify(erro="A senha precisa ter 4 números."), 400
+    if j.get("confirmacao") != senha:
+        return jsonify(erro="As senhas não são iguais."), 400
+    senha_hash = generate_password_hash(senha)  # lento: fora da transação
+    try:
+        with closing(db()) as c, c:  # consumir e criar valem juntos, ou nenhum vale
+            c.execute("BEGIN IMMEDIATE")  # trava a escrita: o segundo pedido ao mesmo tempo já encontra o convite usado
+            convite = convite_valido(c, token)
+            if not convite:
+                return jsonify(erro=CONVITE_INVALIDO), 410
+            c.execute("UPDATE convites SET usado=1 WHERE token=?", (resumo(token),))
+            u = inserir_usuario(c, convite["nome"], "", senha_hash, convite["tipo"])  # nome e perfil vêm do convite salvo
+    except sqlite3.IntegrityError:
+        return jsonify(erro="Já existe uma conta com esse nome. Peça um convite com outro nome."), 409
+    return abrir_sessao(u), 201
 
 
 @app.put("/api/usuarios/<int:uid>/senha")
@@ -348,13 +391,13 @@ def listar():
     with closing(db()) as c:
         if meu:  # dias do mais novo para o mais antigo; dentro do dia, do primeiro ao último feito
             rows = c.execute(
-                "SELECT id, data, nome, endereco, numero, falou, obs, visita, hora FROM visitas" + filtro + " ORDER BY data DESC, hora ASC, id ASC",
+                "SELECT id, data, nome, endereco, numero, falou, obs, visita, hora, complemento FROM visitas" + filtro + " ORDER BY data DESC, hora ASC, id ASC",
                 args,
             ).fetchall()
         else:  # lista geral em páginas: ?limite=N (padrão 50, máx. 1000) devolve os N mais recentes
             limite = min(max(request.args.get("limite", 50, type=int), 1), 1000)
             rows = c.execute(
-                "SELECT id, data, nome, endereco, numero, falou, obs, visita, hora FROM visitas ORDER BY data DESC, hora DESC, id DESC LIMIT ?", (limite,)
+                "SELECT id, data, nome, endereco, numero, falou, obs, visita, hora, complemento FROM visitas ORDER BY data DESC, hora DESC, id DESC LIMIT ?", (limite,)
             ).fetchall()
         total, atendidos = c.execute("SELECT COUNT(*), COALESCE(SUM(falou), 0) FROM visitas" + filtro, args).fetchone()
     resp = jsonify(
@@ -369,6 +412,7 @@ def listar():
                 "obs": r["obs"],
                 "visita": r["visita"],
                 "hora": r["hora"],
+                "complemento": r["complemento"],
             }
             for r in rows
         ]
@@ -410,7 +454,7 @@ def criar():
     try:
         with closing(db()) as c, c:
             novo = c.execute(
-                "INSERT INTO visitas (data, nome, endereco, numero, falou, obs, visita, hora, aparelho, chave, usuario_id) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                "INSERT INTO visitas (data, nome, endereco, numero, falou, obs, visita, hora, complemento, aparelho, chave, usuario_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
                 (*valores, str(j.get("aparelho") or "")[:64], chave, g.eu["id"]),
             ).lastrowid
     except sqlite3.IntegrityError:  # o mesmo envio chegou duas vezes: já está salvo

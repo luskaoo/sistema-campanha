@@ -111,7 +111,7 @@ h2 { font: 800 1.4rem/1.2 var(--display); letter-spacing: -.01em; margin: 1.75re
 
 /* ---------- formulário ---------- */
 form { display: grid; gap: 1.1rem; }
-.field { display: grid; gap: .4rem; }
+.field { display: grid; grid-template-columns: minmax(0, 1fr); gap: .4rem; min-width: 0; }
 label, legend { font-weight: 600; font-size: .95rem; }
 legend { padding: 0; margin-bottom: .1rem; }
 legend small { font-size: .8rem; font-weight: 500; color: #3f3f40; }
@@ -125,13 +125,17 @@ input, textarea, select {
 textarea { min-height: 6.5rem; resize: vertical; }
 input::placeholder, textarea::placeholder { color: #766e66; }
 input:focus, textarea:focus, select:focus { outline: none; border-color: var(--ink); box-shadow: inset 0 1px 2px rgba(90, 50, 10, .07), 0 0 0 4px rgba(255, 128, 0, .35); }
-input[type=date] { appearance: none; }
+/* no iPhone data e hora têm largura própria: sem isto, o campo passa da borda */
+input[type=date], input[type=time] { -webkit-appearance: none; appearance: none; display: block; min-width: 0; max-width: 100%; }
+input::-webkit-date-and-time-value { text-align: left; margin: 0; min-height: 1.5rem; }
 select {
   appearance: none; cursor: pointer; padding-right: 2.6rem;
   background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231c1a17' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right .9rem center / 1.2rem;
 }
-.par { display: grid; grid-template-columns: 1fr 8.5rem; gap: .75rem; align-items: start; }
-.row { display: grid; grid-template-columns: 1fr 8.5rem; gap: .75rem; align-items: start; margin-bottom: -1.1rem; }
+/* lado a lado só quando os dois cabem com folga; senão empilham */
+.par { display: grid; grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); gap: .75rem; align-items: start; }
+.row { display: grid; grid-template-columns: 8.5rem minmax(0, 1fr); gap: .75rem; align-items: start; margin-bottom: -1.1rem; }
+@media (max-width: 21rem) { .row { grid-template-columns: minmax(0, 1fr); margin-bottom: 0; } }
 input:disabled { background: #f4efe8; color: var(--muted); cursor: not-allowed; }
 .sn { display: flex; align-items: center; justify-content: center; gap: .5rem; min-height: 2.75rem; font-size: .9rem; cursor: pointer; }
 .sn input {
@@ -219,6 +223,9 @@ fieldset { border: 0; padding: 0; display: grid; gap: .5rem; min-width: 0; }
 .send:disabled { opacity: .7; cursor: progress; transform: none; }
 form[hidden] { display: none; }
 .trocar { justify-self: center; }
+#convite-nome { font: 800 1.4rem/1.2 var(--display); text-align: center; overflow-wrap: anywhere; }
+#convite-pronto { display: grid; gap: .6rem; margin-top: 1.1rem; }
+#convite-pronto[hidden] { display: none; }
 .send.ok { background: var(--green); color: #fff; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .25), 0 12px 20px -10px rgba(0, 110, 18, .8); }
 .send svg { width: 1.4rem; height: 1.4rem; vertical-align: -.3rem; margin-right: .4rem; }
 .send path { stroke-dasharray: 24; stroke-dashoffset: 24; animation: draw .5s .1s var(--ease) forwards; }
@@ -268,6 +275,7 @@ form[hidden] { display: none; }
 @keyframes flash { 0% { background: var(--soft); } 100% { background: #fff; } }
 .item-topo { display: flex; justify-content: space-between; align-items: flex-start; gap: .75rem; }
 .endereco { font: 800 1.3rem/1.15 var(--display); letter-spacing: -.015em; overflow-wrap: anywhere; }
+.comp { margin-top: .25rem; font-weight: 600; font-size: .95rem; overflow-wrap: anywhere; }
 .data { margin-top: .3rem; color: var(--muted); font-size: .9rem; }
 .data::first-letter { text-transform: uppercase; }
 .nomes { list-style: none; padding: 0; margin-top: .85rem; padding-top: .8rem; border-top: 1px solid var(--line); display: grid; gap: .45rem; }
@@ -391,23 +399,20 @@ nav {
         <p class="erro" id="m-login" role="alert"></p>
         <button class="send rise" style="--i:4" type="submit">Entrar</button>
       </form>
-      <form id="cadastro" novalidate hidden>
-        <div class="field rise" style="--i:1">
-          <label for="c-nome">Nome e sobrenome</label>
-          <input id="c-nome" maxlength="80" autocomplete="username" required>
-        </div>
+      <form id="aceitar" novalidate hidden>
+        <p id="convite-nome"></p>
         <div class="field rise" style="--i:2">
-          <label for="c-telefone">Telefone (opcional)</label>
-          <input id="c-telefone" type="tel" maxlength="20" autocomplete="tel" placeholder="(51) 99999-9999">
-        </div>
-        <div class="field rise" style="--i:3">
-          <label for="c-senha">Crie uma senha (4 números)</label>
+          <label for="c-senha">Crie sua senha (4 números)</label>
           <input id="c-senha" type="password" inputmode="numeric" maxlength="4" autocomplete="new-password" required>
         </div>
-        <p class="erro" id="m-cadastro" role="alert"></p>
-        <button class="send rise" style="--i:4" type="submit">Criar conta</button>
+        <div class="field rise" style="--i:3">
+          <label for="c-confirmacao">Repita a senha</label>
+          <input id="c-confirmacao" type="password" inputmode="numeric" maxlength="4" autocomplete="new-password" required>
+        </div>
+        <p class="erro" id="m-aceitar" role="alert"></p>
+        <button class="send rise" style="--i:4" type="submit">Criar minha conta</button>
       </form>
-      <p style="display:grid; margin-top:1rem"><button class="ghost trocar" id="trocar" type="button">Criar conta</button></p>
+      <p style="display:grid; margin-top:1rem"><button class="ghost trocar" id="ir-entrar" type="button" hidden>Ir para a tela de entrada</button></p>
     </section>
 
     <section id="registrar" class="page" aria-labelledby="t-registrar">
@@ -425,17 +430,21 @@ nav {
             <p class="msg" id="m-hora" role="alert"></p>
           </div>
         </div>
+        <div class="field rise" style="--i:4">
+          <label for="endereco">Endereço</label>
+          <input id="endereco" name="endereco" maxlength="160" autocomplete="off" placeholder="Nome da rua" required>
+          <p class="msg" id="m-endereco" role="alert"></p>
+        </div>
         <div class="row rise" style="--i:5">
-          <div class="field">
-            <label for="endereco">Endereço</label>
-            <input id="endereco" name="endereco" maxlength="160" autocomplete="off" placeholder="Nome da rua" required>
-            <p class="msg" id="m-endereco" role="alert"></p>
-          </div>
           <div class="field">
             <label for="numero">Número</label>
             <input id="numero" name="numero" maxlength="8" inputmode="numeric" pattern="[0-9]*" autocomplete="off" placeholder="123" required>
             <p class="msg" id="m-numero" role="alert"></p>
             <label class="sn"><input type="checkbox" id="sem-numero"><span>Sem número</span></label>
+          </div>
+          <div class="field">
+            <label for="complemento">Complemento</label>
+            <input id="complemento" name="complemento" maxlength="60" autocomplete="off" placeholder="Bloco B, apto 302">
           </div>
         </div>
         <fieldset class="rise" style="--i:6">
@@ -496,24 +505,24 @@ nav {
       <h2 id="t-admin">Área administrativa</h2>
       <form id="novo" novalidate autocomplete="off">
         <div class="field rise" style="--i:1">
-          <label for="u-nome">Nome e sobrenome</label>
+          <label for="u-nome">Nome e sobrenome do convidado</label>
           <input id="u-nome" maxlength="80" required>
         </div>
         <div class="field rise" style="--i:2">
-          <label for="u-telefone">Telefone (opcional)</label>
-          <input id="u-telefone" type="tel" maxlength="20" placeholder="(51) 99999-9999">
-        </div>
-        <div class="field rise" style="--i:3">
-          <label for="u-senha">Senha (4 números)</label>
-          <input id="u-senha" inputmode="numeric" maxlength="4" required>
-        </div>
-        <div class="field rise" style="--i:4">
           <label for="u-tipo">Tipo de conta</label>
           <select id="u-tipo"></select>
         </div>
         <p class="erro" id="m-novo" role="alert"></p>
-        <button class="send rise" style="--i:5" type="submit">Cadastrar usuário</button>
+        <button class="send rise" style="--i:3" type="submit">Gerar convite</button>
       </form>
+      <div id="convite-pronto" hidden>
+        <div class="field">
+          <label for="convite-link" id="convite-para"></label>
+          <input id="convite-link" readonly>
+        </div>
+        <button class="send" id="copiar" type="button">Copiar link</button>
+        <p class="resumo">Envie para a pessoa. Vale por 48 horas e só funciona uma vez.</p>
+      </div>
       <div id="pessoas" hidden>
         <h2>Usuários e senhas</h2>
         <div class="busca">
@@ -616,8 +625,10 @@ let dados = [], filtro = "todos", vistos = new Set(), primeira = true, animar = 
 let eu = null; // quem está logado; a cópia no aparelho deixa registrar mesmo sem sinal (quem manda nas permissões é o servidor)
 try { eu = JSON.parse(ler("eu")); } catch {}
 const PAGINAS = { master: ["registrar", "registros", "meus", "admin"], dirigente: ["registrar", "registros", "meus", "admin"], publicador: ["registrar", "registros", "meus"] };
-const permitidas = () => (eu && PAGINAS[eu.tipo]) || ["entrar"];
-let criando = false; // tela de fora: false = entrar, true = criar conta
+// link de convite: "/#convite=TOKEN" (depois do # o token não vai para o log do servidor)
+const tokenDoLink = () => (location.hash.match(/^#convite=([\w-]+)/) || [])[1] || "";
+let convite = tokenDoLink(); // enquanto houver convite, a tela é a de aceitar, mesmo com alguém logado
+const permitidas = () => (!convite && eu && PAGINAS[eu.tipo]) || ["entrar"];
 // código anônimo deste aparelho: vai junto com cada registro enviado e alimenta "Meus registros"
 let aparelho = ler("aparelho");
 if (!aparelho) { aparelho = crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2); guardar("aparelho", aparelho); }
@@ -638,7 +649,7 @@ function ir(p, empilhar = false) {
   document.querySelectorAll(".page").forEach((s) => (s.hidden = s.id !== p));
   document.querySelectorAll(".tab").forEach((t) => (t.dataset.p === p ? t.setAttribute("aria-current", "page") : t.removeAttribute("aria-current")));
   $("#tabs").style.setProperty("--on", permitidas().indexOf(p));
-  history[empilhar ? "pushState" : "replaceState"](null, "", "#/" + p); // Voltar do celular volta de aba, não sai do site; "#/" não coincide com nenhum id, então o navegador não rola sozinho
+  if (!convite) history[empilhar ? "pushState" : "replaceState"](null, "", "#/" + p); // Voltar do celular volta de aba, não sai do site; "#/" não coincide com nenhum id, então o navegador não rola sozinho
   window.scrollTo(0, 0);
   if (p === "registros") { animar = true; carregar(); }
   if (p === "meus") carregarMeus();
@@ -646,7 +657,7 @@ function ir(p, empilhar = false) {
 }
 document.querySelectorAll(".tab").forEach((t) => t.addEventListener("click", () => ir(t.dataset.p, $(".page:not([hidden])").id !== t.dataset.p)));
 const paginaDoHash = () => { const p = location.hash.replace(/^#\/?/, ""); return ["registros", "meus", "admin"].includes(p) ? p : "registrar"; };
-window.addEventListener("popstate", () => ir(paginaDoHash()));
+window.addEventListener("popstate", () => (tokenDoLink() ? location.reload() : ir(paginaDoHash()))); // link de convite colado na aba já aberta
 
 // mesma regra do servidor: inicial maiúscula em cada palavra, exceto de/da/do/das/dos/e (o servidor ainda confere ao salvar)
 const titulo = (t) => t.replace(/\s+/g, " ").trim().split(" ").map((p, k) => (k && /^(de|da|do|das|dos|e)$/i.test(p) ? p.toLowerCase() : p.replace(/(^|['’-])(\p{L})(\p{L}*)/gu, (_, a, b, c) => a + b.toUpperCase() + c.toLowerCase()))).join(" ");
@@ -667,7 +678,7 @@ num.addEventListener("input", () => { num.value = num.value.replace(/\D/g, ""); 
 sem.addEventListener("change", () => { num.disabled = sem.checked; if (sem.checked) num.value = ""; else num.focus(); });
 
 function limparCampos() {
-  num.value = $("#obs").value = $("#hora").value = $("#tentativa").value = ""; sem.checked = false; num.disabled = false; $("#data").value = hoje();
+  num.value = $("#complemento").value = $("#obs").value = $("#hora").value = $("#tentativa").value = ""; sem.checked = false; num.disabled = false; $("#data").value = hoje();
   form.querySelectorAll("input[name=falou]").forEach((x) => (x.checked = false));
 }
 /* ---------- erros por campo ---------- */
@@ -713,7 +724,7 @@ async function chamar(metodo, url, corpo) {
 }
 const coletar = () => {
   const f = new FormData(form), falou = f.get("falou"), visita = f.get("visita");
-  return { aparelho, usuario: eu?.id, data: f.get("data"), hora: f.get("hora"), endereco: f.get("endereco").trim(), numero: sem.checked ? "S/N" : num.value.trim(), obs: f.get("obs").trim(), falou: falou === null ? null : falou === "1", visita: visita ? +visita : null };
+  return { aparelho, usuario: eu?.id, data: f.get("data"), hora: f.get("hora"), endereco: f.get("endereco").trim(), numero: sem.checked ? "S/N" : num.value.trim(), complemento: f.get("complemento").trim(), obs: f.get("obs").trim(), falou: falou === null ? null : falou === "1", visita: visita ? +visita : null };
 };
 
 const lerFila = () => { try { return JSON.parse(ler("fila")) || []; } catch { return []; } };
@@ -749,6 +760,7 @@ form.addEventListener("submit", (e) => { // primeiro a revisão; o envio só aco
   const corpo = coletar(), faltam = conferir(corpo);
   if (faltam.length) { mostrarErros(faltam); return; }
   const linhas = [["Data e hora", br(corpo.data, corpo.hora)], ["Endereço", `${titulo(corpo.endereco.replace(/\bavenida\b/gi, "Av."))}, ${corpo.numero === "S/N" ? "sem número" : corpo.numero}`], ["Falou com o morador", corpo.falou ? "Sim" : "Não"], ["Tentativa", TENTATIVAS[corpo.visita]]];
+  if (corpo.complemento) linhas.splice(2, 0, ["Complemento", corpo.complemento]);
   if (corpo.obs) linhas.push(["Observações", corpo.obs]);
   $("#conf-lista").replaceChildren(...linhas.flatMap(([k, v]) => [el("dt", "", k), el("dd", "", v)]));
   conf.showModal();
@@ -836,7 +848,9 @@ function cartao(v, n, novo) {
   const it = el("article", "item" + (novo ? " novo" : ""));
   it.style.setProperty("--i", Math.min(n, 12));
   const topo = el("div", "item-topo"), end = el("div");
-  end.append(el("p", "endereco", `${v.endereco}, ${v.numero}`), el("p", "data", br(v.data, v.hora) + (v.visita ? ` · ${TENTATIVAS[v.visita]} tentativa` : "")));
+  end.append(el("p", "endereco", `${v.endereco}, ${v.numero}`));
+  if (v.complemento) end.append(el("p", "comp", v.complemento));
+  end.append(el("p", "data", br(v.data, v.hora) + (v.visita ? ` · ${TENTATIVAS[v.visita]} tentativa` : "")));
   topo.append(end, el("span", "pill " + (v.falou ? "sim" : "nao"), v.falou ? "Atendido" : "Não atendido"));
   const nomes = el("ul", "nomes");
   for (const nome of v.nomes) { const li = el("li"); li.append(el("span", "av", [...nome][0].toUpperCase()), el("span", "", nome)); nomes.append(li); }
@@ -988,11 +1002,11 @@ function fecharAnimado(dlg) { // anima a saída antes de fechar de fato
   };
   const fechar = () => fecharAnimado(inst);
   if (!instalado) {
-    window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); evt = e; if (!dispensado) abrir(); });
+    window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); evt = e; if (!dispensado && !convite) abrir(); });
     if (ios) { // o iPhone não tem prompt automático: ensina o caminho pelo menu Compartilhar
       $("#inst-txt").textContent = "No Safari, toque em Compartilhar e depois em “Adicionar à Tela de Início”.";
       $("#inst-ok").hidden = true; $("#inst-fechar").textContent = "Entendi";
-      if (!dispensado) setTimeout(abrir, 800);
+      if (!dispensado && !convite) setTimeout(abrir, 800);
     }
   }
   inst.addEventListener("cancel", (e) => { e.preventDefault(); fechar(); });
@@ -1005,18 +1019,19 @@ function fecharAnimado(dlg) { // anima a saída antes de fechar de fato
 /* ---------- conta: entrar e sair ---------- */
 const TIPOS = { publicador: "Publicador", dirigente: "Dirigente", master: "Master" };
 function aplicarConta(pagina) {
-  const pode = permitidas(), master = eu?.tipo === "master";
-  document.body.classList.toggle("deslogado", !eu);
+  const pode = permitidas(), master = eu?.tipo === "master", fora = !eu || !!convite;
+  document.body.classList.toggle("deslogado", fora);
+  $("#convite-pronto").hidden = true; $("#convite-link").value = "";
   document.querySelectorAll(".tab").forEach((t) => (t.hidden = !pode.includes(t.dataset.p)));
   $("#tabs").style.setProperty("--n", pode.length);
-  $("#conta").hidden = !eu;
+  $("#conta").hidden = fora;
   if (eu) {
     $("#conta-av").textContent = [...eu.nome][0].toUpperCase();
     $("#conta-nome").textContent = eu.nome.split(" ")[0];
     $("#admin-rotulo").textContent = master ? "Admin" : "Usuários";
-    $("#t-admin").textContent = master ? "Área administrativa" : "Cadastrar usuário";
+    $("#t-admin").textContent = master ? "Área administrativa" : "Convidar publicador";
     $("#pessoas").hidden = !master;
-    $("#u-tipo").replaceChildren(...Object.entries(TIPOS).filter(([v]) => master || v !== "master").map(([v, t]) => new Option(t, v)));
+    $("#u-tipo").replaceChildren(...Object.entries(TIPOS).filter(([v]) => v === "publicador" || (master && v === "dirigente")).map(([v, t]) => new Option(t, v)));
   }
   ir(pagina);
 }
@@ -1032,12 +1047,6 @@ function deslogar() {
   aplicarConta("entrar");
 }
 const PADRAO = $("#balao").textContent;
-function modo(criar) {
-  criando = criar;
-  $("#login").hidden = criar; $("#cadastro").hidden = !criar;
-  $("#trocar").textContent = criar ? "Já tenho conta" : "Criar conta";
-  falar(criar ? "Vivente novo? Bora se cadastrar!" : PADRAO);
-}
 function falar(txt, treme) {
   const b = $("#balao"); b.textContent = txt;
   if (treme) { b.classList.remove("treme"); void b.offsetWidth; b.classList.add("treme"); }
@@ -1059,15 +1068,29 @@ $("#login").addEventListener("submit", async (e) => {
   e.target.reset(); falar(PADRAO);
   entrou(res);
 });
-$("#trocar").addEventListener("click", () => modo(!criando));
-$("#cadastro").addEventListener("submit", async (e) => {
+function sairDoConvite() {
+  convite = ""; history.replaceState(null, "", location.pathname);
+  $("#aceitar").hidden = $("#ir-entrar").hidden = true; $("#login").hidden = false; falar(PADRAO);
+}
+async function abrirConvite() {
+  $("#login").hidden = true; falar("Chegou convite! Só um instante…");
+  const res = await chamar("POST", "/api/convite/consultar", { token: convite });
+  if (res.ok) {
+    $("#convite-nome").textContent = res.nome; $("#aceitar").hidden = $("#ir-entrar").hidden = false;
+    return falar(`Bah, ${res.nome.split(" ")[0]}! Cria tua senha.`);
+  }
+  falar(res.rede ? "Sem conexão. Abre o link de novo." : res.erro, true);
+  $("#ir-entrar").hidden = false;
+}
+$("#ir-entrar").addEventListener("click", () => { sairDoConvite(); aplicarConta("registrar"); });
+$("#aceitar").addEventListener("submit", async (e) => {
   e.preventDefault();
-  const corpo = { nome: $("#c-nome").value.trim(), telefone: $("#c-telefone").value.trim(), senha: $("#c-senha").value }, m = $("#m-cadastro");
-  m.textContent = corpo.nome.length < 2 ? "Digite o nome e o sobrenome." : !/^\d{4}$/.test(corpo.senha) ? "A senha precisa ter 4 números." : "";
+  const senha = $("#c-senha").value, confirmacao = $("#c-confirmacao").value, m = $("#m-aceitar");
+  m.textContent = !/^\d{4}$/.test(senha) ? "A senha precisa ter 4 números." : senha !== confirmacao ? "As senhas não são iguais." : "";
   if (m.textContent) return falar("Faltou coisa aí, tchê!", true);
-  const res = await enviarForm(e, "POST", "/api/cadastro", corpo);
+  const res = await enviarForm(e, "POST", "/api/convite/aceitar", { token: convite, senha, confirmacao });
   if (!res.ok) { m.textContent = res.rede ? SEM_REDE : res.erro; return falar("Bah, não fechou!", true); }
-  e.target.reset(); modo(false);
+  e.target.reset(); sairDoConvite();
   entrou(res); aviso("Conta criada.");
 });
 $("#sair").addEventListener("click", async () => {
@@ -1079,14 +1102,24 @@ $("#sair").addEventListener("click", async () => {
 /* ---------- área administrativa ---------- */
 $("#novo").addEventListener("submit", async (e) => {
   e.preventDefault();
-  const corpo = { nome: $("#u-nome").value.trim(), telefone: $("#u-telefone").value.trim(), senha: $("#u-senha").value, tipo: $("#u-tipo").value }, m = $("#m-novo");
-  m.textContent = corpo.nome.length < 2 ? "Digite o nome." : !/^\d{4}$/.test(corpo.senha) ? "A senha precisa ter 4 números." : "";
+  const corpo = { nome: $("#u-nome").value.trim(), tipo: $("#u-tipo").value }, m = $("#m-novo");
+  m.textContent = corpo.nome.length < 2 ? "Digite o nome." : "";
   if (m.textContent) return;
-  const res = await enviarForm(e, "POST", "/api/usuarios", corpo);
+  $("#convite-pronto").hidden = true;
+  const res = await enviarForm(e, "POST", "/api/convites", corpo);
   if (!res.ok) { m.textContent = res.rede ? SEM_REDE : res.erro; return; }
-  e.target.reset(); aviso("Usuário cadastrado.");
-  const pop = $("#pop"); pop.classList.remove("on"); void pop.offsetWidth; pop.classList.add("on");
-  if (eu?.tipo === "master") carregarUsuarios();
+  e.target.reset();
+  $("#convite-para").textContent = `Link do convite de ${res.nome}`;
+  $("#convite-link").value = `${location.origin}/#convite=${res.token}`;
+  $("#convite-pronto").hidden = false;
+});
+$("#copiar").addEventListener("click", async () => {
+  const campo = $("#convite-link");
+  try { await navigator.clipboard.writeText(campo.value); }
+  catch { // sem HTTPS o navegador não libera a área de transferência
+    campo.select(); if (!document.execCommand("copy")) return aviso("Não deu para copiar. Segure o link e copie.");
+  }
+  aviso("Link copiado.");
 });
 let pessoas = [], trocando = null, excluindo = null;
 function desenharUsuarios(animado) {
@@ -1163,6 +1196,7 @@ $("#excluir-ok").addEventListener("click", async (e) => {
 });
 
 aplicarConta(paginaDoHash());
+if (convite) abrirConvite();
 mostrarFila(); enviarFila();
 chamar("GET", "/api/eu").then((res) => { if (res.ok && (res.id !== eu?.id || res.nome !== eu.nome || res.tipo !== eu.tipo)) entrou(res); });
 </script>
