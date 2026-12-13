@@ -3,7 +3,6 @@ import os
 import re
 import sqlite3
 import time
-import unicodedata
 from collections import Counter
 from contextlib import closing
 from datetime import date, timedelta
@@ -26,7 +25,6 @@ SCHEMA = """CREATE TABLE IF NOT EXISTS visitas (
     obs TEXT NOT NULL DEFAULT '',
     chave TEXT,
     visita INTEGER,
-    congregacao TEXT,
     aparelho TEXT,
     criado TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 )"""
@@ -37,7 +35,7 @@ def db():
     c.row_factory = sqlite3.Row
     c.execute(SCHEMA)
     cols = {r[1] for r in c.execute("PRAGMA table_info(visitas)")}
-    for col, tipo in (("chave", "TEXT"), ("visita", "INTEGER"), ("congregacao", "TEXT"), ("aparelho", "TEXT")):  # bancos criados antes dessas colunas
+    for col, tipo in (("chave", "TEXT"), ("visita", "INTEGER"), ("aparelho", "TEXT")):  # bancos criados antes dessas colunas
         if col not in cols:
             c.execute(f"ALTER TABLE visitas ADD COLUMN {col} {tipo}")
     # chave = código do envio: reenviar o mesmo registro (resposta perdida) não duplica
@@ -77,7 +75,6 @@ def validar(j):
     nomes = j.get("nomes")
     nomes = [re.sub(r"\s+", " ", str(n)).strip() for n in nomes[:10]] if isinstance(nomes, list) else []
     nomes = [n for n in nomes if n]
-    congregacao = re.sub(r"\s+", " ", str(j.get("congregacao") or "")).strip()
     try:
         dia = date.fromisoformat(campos["data"])
     except ValueError:
@@ -95,9 +92,7 @@ def validar(j):
     visita = j.get("visita")  # 1ª, 2ª ou 3ª visita do dia
     if type(visita) is not int or visita not in (1, 2, 3):
         return None, "Visita do dia inválida."
-    if not congregacao:
-        return None, "Informe a congregação da saída de campo."
-    if len(campos["endereco"]) > 160 or len(campos["obs"]) > 1000 or any(len(n) > 80 for n in nomes) or len(congregacao) > 60:
+    if len(campos["endereco"]) > 160 or len(campos["obs"]) > 1000 or any(len(n) > 80 for n in nomes):
         return None, "Algum campo está longo demais."
     return (
         campos["data"],
@@ -107,26 +102,7 @@ def validar(j):
         int(j["falou"]),
         campos["obs"],
         visita,
-        titulo_limpo(congregacao) if congregacao else "",
     ), None
-
-
-def _chave_cong(txt):
-    """Congregação sem acento nem maiúscula: 'sarandí' e 'Sarandi' são a mesma."""
-    return "".join(ch for ch in unicodedata.normalize("NFD", txt.casefold()) if unicodedata.category(ch) != "Mn")
-
-
-def _congregacoes(c):
-    """Congregações já usadas, sem repetir; vale a grafia mais usada de cada uma. {chave: grafia}"""
-    grafias = {}
-    for (g,) in c.execute("SELECT congregacao FROM visitas WHERE congregacao <> ''"):
-        grafias.setdefault(_chave_cong(g), Counter())[g] += 1
-    return {k: v.most_common(1)[0][0] for k, v in grafias.items()}
-
-
-def com_grafia_existente(c, valores):
-    """Quem digita 'sarandi' onde já existe 'Sarandí' fica com a que já está na lista."""
-    return (*valores[:-1], _congregacoes(c).get(_chave_cong(valores[-1]), valores[-1]))
 
 
 @app.get("/")
@@ -140,13 +116,13 @@ def listar():
         meu = request.args.get("aparelho", "")[:64]  # código anônimo do aparelho: só os registros enviados por ele
         if meu:  # dias do mais novo para o mais antigo; dentro do dia, do primeiro ao último feito
             rows = c.execute(
-                "SELECT id, data, nome, endereco, numero, falou, obs, visita, congregacao FROM visitas WHERE aparelho=? ORDER BY data DESC, id ASC",
+                "SELECT id, data, nome, endereco, numero, falou, obs, visita FROM visitas WHERE aparelho=? ORDER BY data DESC, id ASC",
                 (meu,),
             ).fetchall()
         else:  # lista geral em páginas: ?limite=N (padrão 50, máx. 1000) devolve os N mais recentes
             limite = min(max(request.args.get("limite", 50, type=int), 1), 1000)
             rows = c.execute(
-                "SELECT id, data, nome, endereco, numero, falou, obs, visita, congregacao FROM visitas ORDER BY data DESC, id DESC LIMIT ?", (limite,)
+                "SELECT id, data, nome, endereco, numero, falou, obs, visita FROM visitas ORDER BY data DESC, id DESC LIMIT ?", (limite,)
             ).fetchall()
         total, atendidos = c.execute("SELECT COUNT(*), COALESCE(SUM(falou), 0) FROM visitas" + (" WHERE aparelho=?" if meu else ""), (meu,) if meu else ()).fetchone()
     resp = jsonify(
@@ -160,7 +136,6 @@ def listar():
                 "falou": bool(r["falou"]),
                 "obs": r["obs"],
                 "visita": r["visita"],
-                "congregacao": titulo_limpo(r["congregacao"] or ""),
             }
             for r in rows
         ]
@@ -175,13 +150,6 @@ def ruas():
     with closing(db()) as c:
         conta = Counter(rua_limpa(r[0]) for r in c.execute("SELECT endereco FROM visitas"))
     return jsonify([r for r, _ in sorted(conta.items(), key=lambda x: (-x[1], x[0]))][:300])
-
-
-@app.get("/api/congregacoes")
-def congregacoes():
-    """Congregações já digitadas por qualquer pessoa, em ordem alfabética, sem repetir: alimentam a lista ao lado do nome."""
-    with closing(db()) as c:
-        return jsonify(sorted(_congregacoes(c).values(), key=_chave_cong))
 
 
 ENVIOS = {}  # ip -> horários dos últimos envios
@@ -207,8 +175,8 @@ def criar():
     try:
         with closing(db()) as c, c:
             novo = c.execute(
-                "INSERT INTO visitas (data, nome, endereco, numero, falou, obs, visita, congregacao, aparelho, chave) VALUES (?,?,?,?,?,?,?,?,?,?)",
-                (*com_grafia_existente(c, valores), str(j.get("aparelho") or "")[:64], chave),
+                "INSERT INTO visitas (data, nome, endereco, numero, falou, obs, visita, aparelho, chave) VALUES (?,?,?,?,?,?,?,?,?)",
+                (*valores, str(j.get("aparelho") or "")[:64], chave),
             ).lastrowid
     except sqlite3.IntegrityError:  # o mesmo envio chegou duas vezes: já está salvo
         with closing(db()) as c:

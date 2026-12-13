@@ -7,7 +7,7 @@ import app  # noqa: E402
 
 c = app.app.test_client()
 limite, app.muitos_envios = app.muitos_envios, lambda ip: False  # os testes enviam muito mais que 30 por minuto
-ok = {"data": "2026-12-03", "nomes": ["ana", " bia  DE  souza "], "endereco": "  rUA  dOs   aNDRADAS ", "numero": "10", "falou": True, "visita": 2, "congregacao": "sarandi", "obs": "<b>x</b>"}
+ok = {"data": "2026-12-03", "nomes": ["ana", " bia  DE  souza "], "endereco": "  rUA  dOs   aNDRADAS ", "numero": "10", "falou": True, "visita": 2, "obs": "<b>x</b>"}
 
 assert c.post("/api/visitas", json=ok).status_code == 201
 assert c.post("/api/visitas", json={**ok, "data": "x"}).status_code == 400
@@ -23,15 +23,6 @@ for ruim in (None, 0, 4, "2", True, 1.5):
 assert c.post("/api/visitas", json={k: v for k, v in ok.items() if k != "visita"}).status_code == 400
 assert c.post("/api/visitas", json={**ok, "visita": 3}).status_code == 201
 assert c.get("/api/visitas").get_json()[0]["visita"] in (1, 2, 3)
-# saída de campo: lista de congregações sem repetir, mesma grafia para a mesma congregação
-for ruim in ("", "  ", None):
-    assert c.post("/api/visitas", json={**ok, "congregacao": ruim}).status_code == 400, ruim
-assert c.post("/api/visitas", json={k: v for k, v in ok.items() if k != "congregacao"}).status_code == 400
-assert c.post("/api/visitas", json={**ok, "congregacao": "sarandi"}).status_code == 201
-assert c.post("/api/visitas", json={**ok, "congregacao": " SARANDI "}).status_code == 201
-assert c.post("/api/visitas", json={**ok, "congregacao": "vila dos  comerciários"}).status_code == 201
-assert c.get("/api/congregacoes").get_json() == ["Sarandi", "Vila dos Comerciários"]
-assert c.post("/api/visitas", json={**ok, "congregacao": "x" * 61}).status_code == 400
 # número: só dígitos ou S/N
 for ruim in ("12A", "1 2", "abc", "²", "123456789"):
     assert c.post("/api/visitas", json={**ok, "numero": ruim}).status_code == 400, ruim
