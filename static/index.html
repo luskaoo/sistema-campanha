@@ -283,6 +283,10 @@ form[hidden] { display: none; }
 .grupo { font: 800 1.1rem/1.2 var(--display); margin: 1.4rem 0 .7rem; }
 .tag { display: inline-block; margin-top: .5rem; margin-right: .35rem; padding: .25rem .6rem; border-radius: 99px; background: var(--soft); color: #6b3600; font-size: .8rem; font-weight: 700; }
 .tag.alerta { background: #fdecea; color: #b3261e; }
+.legenda { display: grid; gap: .3rem; margin: .8rem 0 0; font-size: .85rem; color: var(--muted); }
+.legenda div { display: flex; gap: .6rem; }
+.legenda dt { min-width: 1.8rem; font-weight: 800; color: #6b3600; }
+.legenda dd { margin: 0; }
 .historico-fechado, .secao { margin-top: .9rem; border: 1px solid var(--line); border-radius: 14px; padding: 0 .8rem; }
 .historico-fechado summary, .secao summary { min-height: 3rem; display: flex; align-items: center; font-weight: 700; cursor: pointer; }
 .historico-fechado[open], .secao[open] { padding-bottom: .8rem; }
@@ -607,6 +611,11 @@ nav {
         <button class="chip" type="button" data-a="re" aria-pressed="false">RE</button>
         <button class="chip" type="button" data-a="eb" aria-pressed="false">EB</button>
       </div>
+      <dl class="legenda" aria-label="Legenda das siglas">
+        <div><dt>RE</dt><dd>Revisitar: voltar para conversar de novo</dd></div>
+        <div><dt>EB</dt><dd>Estudo bíblico: a pessoa demonstrou interesse</dd></div>
+        <div><dt>NC</dt><dd>Não em casa: ninguém atendeu</dd></div>
+      </dl>
       <div id="agenda-lista"></div>
     </section>
 
