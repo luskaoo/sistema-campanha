@@ -721,4 +721,8 @@ papel = env(d, endereco="Rua Papelzinho", hora="", em_nome=f"id:{beto_id}")["id"
 corrigir(d, papel, endereco="Rua Papelzinho", hora="", obs="ok")
 assert um(beto, "rua papelzinho")["tentativas"][0]["pode_corrigir"]
 assert fora.put(f"/api/visitas/{e}", json=base).status_code == 401
+# tema claro travado e cor da campanha no navegador e no app instalado
+pagina = fora.get("/").get_data(as_text=True)
+assert '<meta name="color-scheme" content="only light">' in pagina and "color-scheme: only light;" in pagina and 'content="#ff8000"' in pagina
+assert fora.get("/manifest.webmanifest").get_json(force=True)["theme_color"] == "#ff8000"
 print("OK")
