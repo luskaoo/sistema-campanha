@@ -1361,7 +1361,7 @@ $("#novo").addEventListener("submit", async (e) => {
   if (!res.ok) { m.textContent = res.rede ? SEM_REDE : res.erro; return; }
   e.target.reset();
   $("#convite-para").textContent = `Link do convite de ${res.nome}`;
-  $("#convite-link").value = `${location.origin}/#convite=${res.token}`;
+  $("#convite-link").value = res.link || `${location.origin}/#convite=${res.token}`; // sem ANOTAR_PUBLIC_URL (no PC), vale o endereço aberto
   $("#convite-pronto").hidden = false;
 });
 $("#copiar").addEventListener("click", async () => {

@@ -1,4 +1,5 @@
 import os
+import sys
 import tempfile
 import threading
 from datetime import date, timedelta
@@ -546,4 +547,22 @@ with app.closing(app.sqlite3.connect(app.DB)) as con, con:
 with app.closing(app.db()) as con:
     assert tuple(con.execute("SELECT endereco, obs, resultado, acomp_id, digitado_por FROM visitas").fetchone()) == ("Rua X", "o", "", None, None)
 app.DB = antigo
+# link do convite: com ANOTAR_PUBLIC_URL sai o endereço público, seja qual for o Host do pedido; sem ela, o navegador monta
+def novo_convite(nome):
+    interno = "http://127.0.0.1:8000"  # pedido chegando pelo endereço interno, como atrás de um proxy
+    chefe = app.app.test_client()
+    chefe.post("/api/entrar", json={"nome": "Mestre Um", "senha": "1111"}, base_url=interno)
+    return chefe.post("/api/convites", json={"nome": nome, "tipo": "publicador"}, base_url=interno).get_json()
+
+
+app.PUBLIC_URL = ""
+assert novo_convite("Link Local")["link"] == ""
+app.PUBLIC_URL = "https://anotar.fgc.app.br"
+r = novo_convite("Link Publico")
+assert r["link"] == "https://anotar.fgc.app.br/#convite=" + r["token"] and r["link"].startswith("https://anotar.fgc.app.br/")
+assert fora.post("/api/convite/consultar", json={"token": r["token"]}).status_code == 200
+import subprocess  # a variável é lida ao iniciar, e a barra no fim não duplica
+lido = subprocess.run([sys.executable, "-c", "import app; print(app.PUBLIC_URL)"], env={**os.environ, "ANOTAR_PUBLIC_URL": "https://anotar.fgc.app.br/"}, capture_output=True, text=True, cwd=os.path.dirname(os.path.abspath(__file__))).stdout.strip()
+assert lido == "https://anotar.fgc.app.br", lido
+app.PUBLIC_URL = ""
 print("OK")

@@ -20,6 +20,9 @@ mimetypes.add_type("application/manifest+json", ".webmanifest")
 app = Flask(__name__, static_folder="static", static_url_path="")
 app.config["MAX_CONTENT_LENGTH"] = 20_000  # um registro real tem poucos KB; pedido maior é recusado (413)
 DB = os.environ.get("DB_PATH", os.path.join(os.path.dirname(__file__), "dados.db"))
+# endereço que vai nos convites (em produção: https://anotar.fgc.app.br). Vazio: o navegador usa o endereço que está aberto.
+# Nunca vem do cabeçalho Host, que quem faz o pedido escolhe.
+PUBLIC_URL = os.environ.get("ANOTAR_PUBLIC_URL", "").strip().rstrip("/")
 
 # "nome" é o publicador logado (registros antigos têm até 3 nomes, um por linha); "visita" é o número da tentativa
 SCHEMA = """CREATE TABLE IF NOT EXISTS visitas (
@@ -331,7 +334,8 @@ def convidar():
             "INSERT INTO convites (token, nome, tipo, criado_por, expira) VALUES (?,?,?,?,?)",
             (resumo(token), titulo_limpo(nome), tipo, g.eu["id"], agora + CONVITE),
         )
-    return jsonify(token=token, nome=titulo_limpo(nome)), 201
+    link = f"{PUBLIC_URL}/#convite={token}" if PUBLIC_URL else ""
+    return jsonify(token=token, nome=titulo_limpo(nome), link=link), 201
 
 
 CONVITE_INVALIDO = "Esse convite venceu, já foi usado ou não existe. Peça um novo."
