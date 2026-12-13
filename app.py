@@ -36,6 +36,10 @@ SCHEMA = """CREATE TABLE IF NOT EXISTS visitas (
     usuario_id INTEGER,
     hora TEXT NOT NULL DEFAULT '',
     complemento TEXT NOT NULL DEFAULT '',
+    publicador_id INTEGER,
+    digitado_por INTEGER,
+    resultado TEXT NOT NULL DEFAULT '',
+    acomp_id INTEGER,
     criado TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 )"""
 
@@ -61,6 +65,47 @@ SCHEMA_CONTAS = (
         expira REAL NOT NULL,
         usado INTEGER NOT NULL DEFAULT 0
     )""",
+    # publicador que anota no papel e não usa o app; usuario_id é preenchido se um dia ganhar conta
+    """CREATE TABLE IF NOT EXISTS publicadores (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        nome TEXT NOT NULL,
+        chave_nome TEXT NOT NULL UNIQUE,
+        usuario_id INTEGER,
+        criado_por INTEGER NOT NULL
+    )""",
+    # local = rua|número|unidade, vazio quando não dá para identificar a casa; estado: ativo, encerrado, nao_visitar
+    """CREATE TABLE IF NOT EXISTS acompanhamentos (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        local TEXT NOT NULL,
+        endereco TEXT NOT NULL,
+        numero TEXT NOT NULL,
+        complemento TEXT NOT NULL DEFAULT '',
+        tipo TEXT NOT NULL,
+        estado TEXT NOT NULL DEFAULT 'ativo',
+        responsavel_id INTEGER NOT NULL,
+        contato TEXT NOT NULL DEFAULT '',
+        telefone TEXT NOT NULL DEFAULT '',
+        dia TEXT NOT NULL DEFAULT '',
+        hora TEXT NOT NULL DEFAULT ''
+    )""",
+    "CREATE UNIQUE INDEX IF NOT EXISTS ix_acomp_local ON acompanhamentos(local) WHERE estado='ativo' AND local<>''",
+    """CREATE TABLE IF NOT EXISTS historico (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        acomp_id INTEGER NOT NULL,
+        quando REAL NOT NULL,
+        autor TEXT NOT NULL,
+        texto TEXT NOT NULL
+    )""",
+    """CREATE TABLE IF NOT EXISTS transferencias (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        acomp_id INTEGER NOT NULL,
+        de INTEGER NOT NULL,
+        para INTEGER NOT NULL,
+        estado TEXT NOT NULL DEFAULT 'pendente'
+    )""",
+    "CREATE UNIQUE INDEX IF NOT EXISTS ix_transf_pendente ON transferencias(acomp_id) WHERE estado='pendente'",
+    # permissão explícita para ver (não mexer) uma ficha
+    "CREATE TABLE IF NOT EXISTS acessos (acomp_id INTEGER NOT NULL, usuario_id INTEGER NOT NULL, PRIMARY KEY (acomp_id, usuario_id))",
 )
 TIPOS = ("master", "dirigente", "publicador")
 MAX_ERROS, BLOQUEIO = 5, 15 * 60  # senha de 4 números: sem trava, dá para testar todas
@@ -76,7 +121,7 @@ def db():
     for tabela in SCHEMA_CONTAS:
         c.execute(tabela)
     cols = {r[1] for r in c.execute("PRAGMA table_info(visitas)")}
-    for col, tipo in (("chave", "TEXT"), ("visita", "INTEGER"), ("aparelho", "TEXT"), ("usuario_id", "INTEGER"), ("hora", "TEXT NOT NULL DEFAULT ''"), ("complemento", "TEXT NOT NULL DEFAULT ''")):  # bancos criados antes dessas colunas
+    for col, tipo in (("chave", "TEXT"), ("visita", "INTEGER"), ("aparelho", "TEXT"), ("usuario_id", "INTEGER"), ("hora", "TEXT NOT NULL DEFAULT ''"), ("complemento", "TEXT NOT NULL DEFAULT ''"), ("publicador_id", "INTEGER"), ("digitado_por", "INTEGER"), ("resultado", "TEXT NOT NULL DEFAULT ''"), ("acomp_id", "INTEGER")):  # bancos criados antes dessas colunas
         if col not in cols:
             c.execute(f"ALTER TABLE visitas ADD COLUMN {col} {tipo}")
     # chave = código do envio: reenviar o mesmo registro (resposta perdida) não duplica
@@ -110,7 +155,7 @@ def rua_limpa(txt):
     return titulo_limpo(re.sub(r"\bavenida\b", "Av.", txt, flags=re.I))
 
 
-def validar(j, nome):
+def validar(j, nome, sem_hora=False):
     """Confere o corpo do pedido. Devolve (valores prontos para o banco, None) ou (None, mensagem de erro)."""
     campos = {k: str(j.get(k, "")).strip() for k in ("data", "hora", "endereco", "numero", "obs")}
     try:
@@ -120,7 +165,7 @@ def validar(j, nome):
     if dia > date.today() + timedelta(days=1):  # +1 dia: tolera o fuso horário do servidor
         return None, "A data não pode ser no futuro."
     # registro guardado offline pela versão antiga (tem "nomes") não tinha hora: aceita para não se perder
-    if not (campos["hora"] == "" and "nomes" in j) and not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", campos["hora"], re.ASCII):
+    if not (campos["hora"] == "" and ("nomes" in j or sem_hora)) and not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", campos["hora"], re.ASCII):
         return None, "Informe a hora da tentativa."
     if not campos["endereco"] or not campos["numero"]:
         return None, "Preencha endereço e número."
@@ -377,6 +422,12 @@ def excluir_usuario(uid):
     if uid == g.eu["id"]:  # assim sempre sobra pelo menos um master
         return jsonify(erro="Você não pode excluir a sua própria conta."), 403
     with closing(db()) as c, c:
+        n = c.execute("SELECT COUNT(*) FROM acompanhamentos WHERE responsavel_id=? AND estado='ativo'", (uid,)).fetchone()[0]
+        if n:  # ficha sem responsável ninguém vê: primeiro a pessoa transfere ou encerra
+            return jsonify(erro=f"Essa conta responde por {n} acompanhamento(s). Transfira ou encerre antes de excluir."), 409
+        c.execute("UPDATE transferencias SET estado='cancelada' WHERE para=? AND estado='pendente'", (uid,))
+        c.execute("DELETE FROM acessos WHERE usuario_id=?", (uid,))
+        c.execute("UPDATE publicadores SET usuario_id=NULL WHERE usuario_id=?", (uid,))
         if not c.execute("DELETE FROM usuarios WHERE id=?", (uid,)).rowcount:
             return jsonify(erro="Usuário não encontrado."), 404
         c.execute("DELETE FROM sessoes WHERE usuario_id=?", (uid,))  # os registros feitos continuam na lista
@@ -400,9 +451,11 @@ def home():
     return app.send_static_file("index.html")
 
 
-COLUNAS = "id, data, nome, endereco, numero, falou, obs, visita, hora, complemento, usuario_id"
+COLUNAS = "id, data, nome, endereco, numero, falou, obs, visita, hora, complemento, usuario_id, publicador_id, digitado_por, acomp_id"
 # registro sem conta atual (antigo, ou de conta excluída): só o nome gravado identifica quem fez
-SEM_CONTA = "(usuario_id IS NULL OR usuario_id NOT IN (SELECT id FROM usuarios))"
+SEM_CONTA = "(publicador_id IS NULL AND (usuario_id IS NULL OR usuario_id NOT IN (SELECT id FROM usuarios)))"
+# visitas feitas pela conta: as dela e as lançadas em papel quando ela ainda não usava o app
+DA_CONTA = "usuario_id=? OR publicador_id IN (SELECT id FROM publicadores WHERE usuario_id=?)"
 
 
 def plano(txt):
@@ -431,7 +484,10 @@ def filtros(a):
         args.append(ate)
     tipo, _, valor = a.get("publicador", "").partition(":")
     if tipo == "id":
-        onde.append("usuario_id = ?")
+        onde.append(DA_CONTA)
+        args += [int(valor)] * 2
+    elif tipo == "pub":
+        onde.append("publicador_id = ?")
         args.append(int(valor))
     elif tipo == "nome":
         onde.append(SEM_CONTA + " AND tem_nome(nome, ?)")
@@ -457,8 +513,8 @@ def listar():
         c.create_function("plano", 1, plano, deterministic=True)
         c.create_function("tem_nome", 2, lambda nomes, n: any(chave_nome(x) == n for x in nomes.split("\n")), deterministic=True)
         if meu:  # os da conta, mais os antigos (sem conta) que saíram deste aparelho
-            onde = ["usuario_id=? OR (usuario_id IS NULL AND aparelho<>'' AND aparelho=?)"]
-            args = [g.eu["id"], request.args.get("aparelho", "")[:64]]
+            onde = [DA_CONTA + " OR (usuario_id IS NULL AND publicador_id IS NULL AND aparelho<>'' AND aparelho=?)"]
+            args = [g.eu["id"], g.eu["id"], request.args.get("aparelho", "")[:64]]
             # dias do mais novo para o mais antigo; dentro do dia, do primeiro ao último feito
             rows = c.execute(f"SELECT {COLUNAS} FROM visitas{onde_sql(onde)} ORDER BY data DESC, hora ASC, id ASC", args).fetchall()
         else:  # lista geral, uma página por vez: ?antes=data|hora|id é o último item que a tela já tem
@@ -477,25 +533,39 @@ def listar():
             ).fetchall()
             mais, rows = len(rows) > limite, rows[:limite]
         total, atendidos = c.execute(f"SELECT COUNT(*), COALESCE(SUM(falou), 0) FROM visitas{onde_sql(onde)}", args).fetchone()
-    ve_tudo = meu or g.eu["tipo"] in ("master", "dirigente")
-    resp = jsonify(
-        [
-            {
-                "id": r["id"],
-                "data": r["data"],
-                "nomes": [titulo_limpo(n) for n in r["nome"].split("\n")],  # também arruma registros antigos
-                "endereco": rua_limpa(r["endereco"]),  # também arruma registros antigos
-                "numero": r["numero"],
-                "falou": bool(r["falou"]),
-                # observações: só quem registrou e os responsáveis
-                "obs": r["obs"] if ve_tudo or r["usuario_id"] == g.eu["id"] else "",
-                "visita": r["visita"],
-                "hora": r["hora"],
-                "complemento": r["complemento"],
-            }
-            for r in rows
-        ]
-    )
+    responsaveis = g.eu["tipo"] in ("master", "dirigente")
+    with closing(db()) as c:
+        nomes = {r["id"]: r["nome"] for r in c.execute("SELECT id, nome FROM usuarios")}
+        meus_pubs = {r["id"] for r in c.execute("SELECT id FROM publicadores WHERE usuario_id=?", (g.eu["id"],))}
+        fichas = c.execute("SELECT id, local, estado FROM acompanhamentos WHERE estado<>'encerrado'").fetchall()
+        libero = {r[0] for r in c.execute("SELECT acomp_id FROM acessos WHERE usuario_id=? UNION SELECT id FROM acompanhamentos WHERE responsavel_id=?", (g.eu["id"], g.eu["id"]))}
+    marcados = {e: ({f["id"] for f in fichas if f["estado"] == e}, {f["local"] for f in fichas if f["estado"] == e and f["local"]}) for e in ("ativo", "nao_visitar")}
+
+    def item(r):
+        autor = meu or r["usuario_id"] == g.eu["id"] or r["publicador_id"] in meus_pubs
+        # visita de um acompanhamento: observações só para quem fez, responde ou recebeu acesso
+        ve_obs = autor or (r["acomp_id"] in libero if r["acomp_id"] else responsaveis)
+        local = local_de(r["endereco"], r["numero"], r["complemento"])
+        tem = lambda e: r["acomp_id"] in marcados[e][0] or local in marcados[e][1]
+        digitou = r["digitado_por"]
+        em_nome = digitou and (r["publicador_id"] or digitou != r["usuario_id"])
+        return {
+            "id": r["id"],
+            "data": r["data"],
+            "nomes": [titulo_limpo(n) for n in r["nome"].split("\n")],  # também arruma registros antigos
+            "endereco": rua_limpa(r["endereco"]),  # também arruma registros antigos
+            "numero": r["numero"],
+            "falou": bool(r["falou"]),
+            "obs": r["obs"] if ve_obs else "",
+            "visita": r["visita"],
+            "hora": r["hora"],
+            "complemento": r["complemento"],
+            "acompanhado": tem("ativo"),
+            "nao_visitar": tem("nao_visitar"),
+            "digitado_por": nomes.get(digitou, "conta excluída") if em_nome and (responsaveis or autor or digitou == g.eu["id"]) else "",
+        }
+
+    resp = jsonify([item(r) for r in rows])
     # totais reais do que foi filtrado, mesmo com a lista em páginas
     resp.headers["X-Total"], resp.headers["X-Atendidos"], resp.headers["X-Mais"] = str(total), str(atendidos), str(int(mais))
     return resp
@@ -504,14 +574,52 @@ def listar():
 @app.get("/api/publicadores")
 @exige()
 def publicadores():
-    """Opções do filtro: contas atuais (pelo ID) e nomes gravados em registros sem conta."""
+    """Opções do filtro: contas (pelo ID), publicadores sem acesso e nomes gravados em registros antigos."""
     with closing(db()) as c:
         contas = [{"valor": f"id:{r['id']}", "nome": r["nome"]} for r in c.execute("SELECT id, nome FROM usuarios ORDER BY chave_nome")]
+        sem = [{"valor": f"pub:{r['id']}", "nome": f"{r['nome']} (sem acesso)"} for r in c.execute("SELECT id, nome FROM publicadores WHERE usuario_id IS NULL ORDER BY chave_nome")]
         antigos = {}
         for r in c.execute("SELECT DISTINCT nome FROM visitas WHERE " + SEM_CONTA):
             for n in r["nome"].split("\n"):
                 antigos[chave_nome(n)] = titulo_limpo(n)
-    return jsonify(contas + [{"valor": f"nome:{k}", "nome": f"{v} (registros antigos)"} for k, v in sorted(antigos.items()) if k])
+    return jsonify(contas + sem + [{"valor": f"nome:{k}", "nome": f"{v} (registros antigos)"} for k, v in sorted(antigos.items()) if k])
+
+
+@app.get("/api/equipe")
+@exige()
+def equipe():
+    """Nomes para escolher quem fez a visita, quem responde, para quem transferir ou liberar acesso."""
+    with closing(db()) as c:
+        contas = [dict(r) for r in c.execute("SELECT id, nome, tipo FROM usuarios ORDER BY chave_nome")]
+        sem = [dict(r) for r in c.execute("SELECT id, nome FROM publicadores WHERE usuario_id IS NULL ORDER BY chave_nome")] if g.eu["tipo"] != "publicador" else []
+    return jsonify(contas=contas, sem_acesso=sem)
+
+
+@app.post("/api/publicadores")
+@exige("master", "dirigente")
+def criar_publicador():
+    nome = " ".join(str(corpo().get("nome") or "").split())
+    if not 2 <= len(nome) <= 80:
+        return jsonify(erro="Digite o nome (até 80 letras)."), 400
+    with closing(db()) as c, c:
+        chave = chave_nome(nome)
+        if c.execute("SELECT 1 FROM usuarios WHERE chave_nome=? UNION SELECT 1 FROM publicadores WHERE chave_nome=?", (chave, chave)).fetchone():
+            return jsonify(erro="Já existe alguém com esse nome: procure na lista."), 409
+        pid = c.execute("INSERT INTO publicadores (nome, chave_nome, criado_por) VALUES (?,?,?)", (titulo_limpo(nome), chave, g.eu["id"])).lastrowid
+    return jsonify(id=pid, nome=titulo_limpo(nome)), 201
+
+
+@app.post("/api/publicadores/<int:pid>/vincular")
+@exige("master")
+def vincular_publicador(pid):
+    """A pessoa passou a usar o app: liga a conta ao cadastro. Nada é reescrito nem transferido."""
+    uid = corpo().get("usuario")
+    with closing(db()) as c, c:
+        if not c.execute("SELECT 1 FROM usuarios WHERE id=?", (uid,)).fetchone():
+            return jsonify(erro="Escolha a conta."), 400
+        if not c.execute("UPDATE publicadores SET usuario_id=? WHERE id=? AND usuario_id IS NULL", (uid, pid)).rowcount:
+            return jsonify(erro="Publicador não encontrado ou já vinculado."), 404
+    return jsonify(ok=True)
 
 
 def unidade(complemento):
@@ -526,7 +634,8 @@ def ultima():
     """Última tentativa no mesmo local. Só data, hora e status; na dúvida sobre a unidade, nada."""
     j = corpo()
     rua, numero, comp = (str(j.get(k) or "").strip()[:160] for k in ("endereco", "numero", "complemento"))
-    if not rua or not re.fullmatch(r"\d{1,8}", numero, re.ASCII):  # sem número não dá para saber qual casa é
+    local = local_de(rua, numero, comp)
+    if not local:  # sem número não dá para saber qual casa é
         return jsonify({})
     with closing(db()) as c:
         c.create_function("plano", 1, plano, deterministic=True)
@@ -534,11 +643,21 @@ def ultima():
             "SELECT data, hora, falou, complemento FROM visitas WHERE plano(endereco)=? AND ltrim(numero, '0')=? ORDER BY data DESC, hora DESC, id DESC",
             (plano(rua), numero.lstrip("0")),
         ).fetchall()
-    # sem complemento num número que tem unidades: pode ser qualquer uma delas
-    if not unidade(comp) and any(unidade(r["complemento"]) for r in rows):
-        return jsonify({})
-    r = next((r for r in rows if unidade(r["complemento"]) == unidade(comp)), None)
-    return jsonify({"data": r["data"], "hora": r["hora"], "falou": bool(r["falou"])} if r else {})
+        fichas = c.execute("SELECT id, estado, responsavel_id FROM acompanhamentos WHERE local=? AND estado<>'encerrado'", (local,)).fetchall()
+    resp = {}
+    # sem complemento num número que tem unidades: a última tentativa pode ser de qualquer uma delas
+    if unidade(comp) or not any(unidade(r["complemento"]) for r in rows):
+        r = next((r for r in rows if unidade(r["complemento"]) == unidade(comp)), None)
+        if r:
+            resp = {"data": r["data"], "hora": r["hora"], "falou": bool(r["falou"])}
+    if any(f["estado"] == "nao_visitar" for f in fichas):
+        resp["nao_visitar"] = True
+    ativa = next((f for f in fichas if f["estado"] == "ativo"), None)
+    if ativa:
+        resp["acompanhado"] = True
+        if ativa["responsavel_id"] == g.eu["id"]:
+            resp["meu"] = ativa["id"]
+    return jsonify(resp)
 
 
 @app.get("/api/ruas")
@@ -548,6 +667,297 @@ def ruas():
     with closing(db()) as c:
         conta = Counter(rua_limpa(r[0]) for r in c.execute("SELECT endereco FROM visitas"))
     return jsonify([r for r, _ in sorted(conta.items(), key=lambda x: (-x[1], x[0]))][:300])
+
+
+RESULTADOS = {
+    "nc": "NC · Não em casa",
+    "conversa": "Conversou",
+    "re": "RE · Revisitar",
+    "eb": "EB · Interesse em estudo bíblico",
+    "sem_interesse": "Sem interesse no momento",
+    "nao_visitar": "Pediu para não receber visitas",
+}
+TIPOS_FICHA = {"re": "RE", "eb": "EB (interesse)", "estudo": "Estudo em andamento"}
+AVISO_NAO_VISITAR = "O morador pediu para não receber visitas: nenhum retorno foi aberto."
+
+
+def local_de(rua, numero, complemento):
+    """Identifica a casa. Vazio se não dá para ter certeza (sem número)."""
+    numero = str(numero).strip()
+    if not rua.strip() or not re.fullmatch(r"\d{1,8}", numero, re.ASCII):
+        return ""
+    return f"{plano(rua)}|{numero.lstrip('0')}|{unidade(complemento)}"
+
+
+def br(dia, hora=""):
+    if not dia:
+        return "a combinar"
+    return "/".join(reversed(dia.split("-"))) + (f" {hora}" if hora else "")
+
+
+def ler_compromisso(j, campo_dia="dia", campo_hora="hora"):
+    """(dia, hora) do próximo contato: os dois opcionais, mas hora só com dia. ValueError se inválido."""
+    dia, hora = (str(j.get(k) or "").strip() for k in (campo_dia, campo_hora))
+    if dia:
+        date.fromisoformat(dia)
+    if hora and (not dia or not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", hora, re.ASCII)):
+        raise ValueError("compromisso")
+    return dia, hora
+
+
+def ler_contato(j):
+    """(nome, telefone) do morador. Só se guarda quando a pessoa concordou."""
+    nome, tel = (" ".join(str(j.get(k) or "").split()) for k in ("contato", "contato_tel"))
+    if len(nome) > 80 or not re.fullmatch(r"[0-9 ()+-]{0,20}", tel):
+        raise ValueError("contato")
+    if (nome or tel) and j.get("consentiu") is not True:
+        raise ValueError("consentimento")
+    return nome, tel
+
+
+def anotar(c, aid, texto):
+    c.execute("INSERT INTO historico (acomp_id, quando, autor, texto) VALUES (?,?,?,?)", (aid, time.time(), g.eu["nome"], texto))
+
+
+def marcar(c, f, dia, hora):
+    """Troca o próximo compromisso, deixando no histórico a data anterior e a nova."""
+    if (dia, hora) == (f["dia"], f["hora"]):
+        return
+    c.execute("UPDATE acompanhamentos SET dia=?, hora=? WHERE id=?", (dia, hora, f["id"]))
+    if not dia:
+        anotar(c, f["id"], f"Compromisso cancelado (era {br(f['dia'], f['hora'])})")
+    else:
+        anotar(c, f["id"], f"Reagendado: {br(f['dia'], f['hora'])} → {br(dia, hora)}" if f["dia"] else f"Compromisso marcado: {br(dia, hora)}")
+
+
+def encerrar(c, aid, estado, texto):
+    """Sai da agenda ativa, mas a ficha e o histórico ficam."""
+    c.execute("UPDATE acompanhamentos SET estado=?, dia='', hora='' WHERE id=?", (estado, aid))
+    c.execute("UPDATE transferencias SET estado='cancelada' WHERE acomp_id=? AND estado='pendente'", (aid,))
+    anotar(c, aid, texto)
+
+
+def abrir_ficha(c, local, rua, numero, comp, tipo, responsavel, estado="ativo"):
+    return c.execute(
+        "INSERT INTO acompanhamentos (local, endereco, numero, complemento, tipo, estado, responsavel_id) VALUES (?,?,?,?,?,?,?)",
+        (local, rua, numero, comp, tipo, estado, responsavel),
+    ).lastrowid
+
+
+def acompanhar(c, j, v, autor_conta, responsavel):
+    """Efeito de uma tentativa nos acompanhamentos. Devolve (id da ficha ou None, aviso ou None)."""
+    res, local = v["resultado"], local_de(v["endereco"], v["numero"], v["complemento"])
+    donos = {g.eu["id"], autor_conta, responsavel}
+    f = None
+    if type(j.get("acomp")) is int:  # veio da ficha: vale mesmo em casa sem número
+        f = c.execute("SELECT * FROM acompanhamentos WHERE id=? AND estado='ativo'", (j["acomp"],)).fetchone()
+        if f and f["responsavel_id"] not in donos:
+            f = None
+    if not f and local:
+        f = c.execute("SELECT * FROM acompanhamentos WHERE local=? AND estado='ativo'", (local,)).fetchone()
+    quem = f"Tentativa de {v['nome']} em {br(v['data'], v['hora'])}: {RESULTADOS[res]}"
+    if v["nome"] != g.eu["nome"]:
+        quem += f" (digitada por {g.eu['nome']})"
+
+    if res == "nao_visitar":  # vale para a casa toda, seja de quem for o acompanhamento
+        alvos = [f] if f else []
+        if local:
+            alvos += c.execute("SELECT * FROM acompanhamentos WHERE local=? AND estado<>'nao_visitar' AND id<>?", (local, f["id"] if f else 0)).fetchall()
+        for alvo in alvos:
+            encerrar(c, alvo["id"], "nao_visitar", quem + ". Retornos cancelados.")
+        if alvos:
+            return alvos[0]["id"], None
+        aid = abrir_ficha(c, local, v["endereco"], v["numero"], v["complemento"], "re", responsavel, "nao_visitar")
+        anotar(c, aid, quem)
+        return aid, None
+
+    if not f:
+        if res not in ("re", "eb"):
+            return None, None
+        if local and c.execute("SELECT 1 FROM acompanhamentos WHERE local=? AND estado='nao_visitar'", (local,)).fetchone():
+            return None, AVISO_NAO_VISITAR
+        aid = abrir_ficha(c, local, v["endereco"], v["numero"], v["complemento"], res, responsavel)
+        anotar(c, aid, f"Acompanhamento aberto ({TIPOS_FICHA[res]}). {quem}")
+        c.execute("UPDATE acompanhamentos SET contato=?, telefone=? WHERE id=?", (*ler_contato(j), aid))
+        marcar(c, c.execute("SELECT * FROM acompanhamentos WHERE id=?", (aid,)).fetchone(), *ler_compromisso(j, "proximo_dia", "proximo_hora"))
+        return aid, None
+
+    anotar(c, f["id"], quem)
+    if f["responsavel_id"] not in donos:  # outra pessoa visitou: fica registrado, sem mexer na ficha
+        return f["id"], "Esse endereço já tem acompanhamento com outro publicador." if res in ("re", "eb") else None
+    if res == "sem_interesse":
+        encerrar(c, f["id"], "encerrado", "Encerrado: sem interesse no momento")
+        return f["id"], None
+    if res == "eb" and f["tipo"] == "re":
+        c.execute("UPDATE acompanhamentos SET tipo='eb' WHERE id=?", (f["id"],))
+        anotar(c, f["id"], "Passou de RE para EB (interesse)")
+    nome, tel = ler_contato(j)
+    if nome or tel:
+        c.execute("UPDATE acompanhamentos SET contato=?, telefone=? WHERE id=?", (nome or f["contato"], tel or f["telefone"], f["id"]))
+        anotar(c, f["id"], "Contato atualizado")
+    dia, hora = ler_compromisso(j, "proximo_dia", "proximo_hora")
+    if dia:
+        marcar(c, f, dia, hora)
+    elif f["dia"] and f["dia"] <= v["data"]:  # o compromisso que havia foi cumprido
+        c.execute("UPDATE acompanhamentos SET dia='', hora='' WHERE id=?", (f["id"],))
+        anotar(c, f["id"], f"Compromisso de {br(f['dia'], f['hora'])} cumprido")
+    return f["id"], None
+
+
+def resumo_ficha(f, completo=True):
+    d = {k: f[k] for k in ("id", "endereco", "numero", "complemento", "dia", "hora")}
+    if completo:  # quem ainda não aceitou uma transferência não vê interesse nem contato
+        visivel = f["estado"] != "nao_visitar"
+        d.update(tipo=f["tipo"], estado=f["estado"], contato=f["contato"] if visivel else "", telefone=f["telefone"] if visivel else "")
+    return d
+
+
+def ficha_visivel(c, aid, agir=False):
+    """A ficha, se a pessoa é a responsável (ou, só para ver, tem acesso liberado)."""
+    f = c.execute("SELECT * FROM acompanhamentos WHERE id=?", (aid,)).fetchone()
+    if f and (f["responsavel_id"] == g.eu["id"] or (not agir and c.execute("SELECT 1 FROM acessos WHERE acomp_id=? AND usuario_id=?", (aid, g.eu["id"])).fetchone())):
+        return f
+    return None
+
+
+NAO_ACHOU = "Acompanhamento não encontrado."
+
+
+@app.get("/api/agenda")
+@exige()
+def agenda():
+    with closing(db()) as c:
+        minhas = c.execute("SELECT * FROM acompanhamentos WHERE responsavel_id=? ORDER BY dia, hora, id", (g.eu["id"],)).fetchall()
+        outras = c.execute("SELECT a.* FROM acompanhamentos a JOIN acessos x ON x.acomp_id=a.id WHERE x.usuario_id=? ORDER BY a.dia, a.hora", (g.eu["id"],)).fetchall()
+        pedidos = c.execute(
+            "SELECT t.id AS pedido, u.nome AS de_nome, a.* FROM transferencias t JOIN acompanhamentos a ON a.id=t.acomp_id JOIN usuarios u ON u.id=t.de WHERE t.para=? AND t.estado='pendente'",
+            (g.eu["id"],),
+        ).fetchall()
+    return jsonify(
+        minhas=[resumo_ficha(f) for f in minhas],
+        compartilhadas=[resumo_ficha(f) for f in outras],
+        pedidos=[{**resumo_ficha(p, completo=False), "pedido": p["pedido"], "de": p["de_nome"]} for p in pedidos],
+    )
+
+
+@app.get("/api/acompanhamentos/<int:aid>")
+@exige()
+def ver_ficha(aid):
+    with closing(db()) as c:
+        f = ficha_visivel(c, aid)
+        if not f:
+            return jsonify(erro=NAO_ACHOU), 404
+        dono = f["responsavel_id"] == g.eu["id"]
+        historico = [dict(r) for r in c.execute("SELECT quando, autor, texto FROM historico WHERE acomp_id=? ORDER BY id DESC", (aid,))]
+        pendente = c.execute("SELECT u.nome FROM transferencias t JOIN usuarios u ON u.id=t.para WHERE t.acomp_id=? AND t.estado='pendente'", (aid,)).fetchone()
+        acessos = [dict(r) for r in c.execute("SELECT u.id, u.nome FROM acessos x JOIN usuarios u ON u.id=x.usuario_id WHERE x.acomp_id=?", (aid,))] if dono else []
+        responsavel = c.execute("SELECT nome FROM usuarios WHERE id=?", (f["responsavel_id"],)).fetchone()
+    return jsonify(
+        **resumo_ficha(f), dono=dono, historico=historico, acessos=acessos,
+        transferindo_para=pendente["nome"] if pendente else "", responsavel=responsavel["nome"] if responsavel else "",
+    )
+
+
+def mexer(aid, agir):
+    """Roda `agir(c, ficha, corpo)` numa transação, só para o responsável por uma ficha ativa."""
+    with closing(db()) as c, c:
+        c.execute("BEGIN IMMEDIATE")
+        f = ficha_visivel(c, aid, agir=True)
+        if not f:
+            return jsonify(erro=NAO_ACHOU), 404
+        if f["estado"] != "ativo":
+            return jsonify(erro="Esse acompanhamento já foi encerrado."), 409
+        erro = agir(c, f, corpo())
+    return (jsonify(erro=erro), 400) if erro else jsonify(ok=True)
+
+
+@app.post("/api/acompanhamentos/<int:aid>/agendar")
+@exige()
+def agendar(aid):
+    def agir(c, f, j):
+        try:
+            marcar(c, f, *ler_compromisso(j))
+        except ValueError:
+            return "Data ou hora inválida (a hora precisa de um dia)."
+    return mexer(aid, agir)
+
+
+@app.post("/api/acompanhamentos/<int:aid>/estudo")
+@exige()
+def iniciar_estudo(aid):
+    def agir(c, f, j):
+        if f["tipo"] != "estudo":
+            c.execute("UPDATE acompanhamentos SET tipo='estudo' WHERE id=?", (aid,))
+            anotar(c, aid, "Estudo em andamento")
+    return mexer(aid, agir)
+
+
+@app.post("/api/acompanhamentos/<int:aid>/encerrar")
+@exige()
+def encerrar_ficha(aid):
+    def agir(c, f, j):
+        motivos = {"sem_interesse": "Encerrado: sem interesse no momento", "outro": "Encerrado pelo responsável", "nao_visitar": "Pediu para não receber visitas. Retornos cancelados."}
+        motivo = j.get("motivo")
+        if motivo not in motivos:
+            return "Escolha o motivo."
+        if motivo != "nao_visitar":
+            encerrar(c, aid, "encerrado", motivos[motivo])
+        else:
+            outras = c.execute("SELECT id FROM acompanhamentos WHERE local=? AND local<>'' AND estado<>'nao_visitar' AND id<>?", (f["local"], aid)).fetchall()
+            for i in [aid, *(r["id"] for r in outras)]:
+                encerrar(c, i, "nao_visitar", motivos[motivo])
+    return mexer(aid, agir)
+
+
+@app.post("/api/acompanhamentos/<int:aid>/transferir")
+@exige()
+def transferir(aid):
+    def agir(c, f, j):
+        para = j.get("para")
+        if para is None:  # desistiu do pedido
+            if c.execute("UPDATE transferencias SET estado='cancelada' WHERE acomp_id=? AND estado='pendente'", (aid,)).rowcount:
+                anotar(c, aid, "Pedido de transferência cancelado")
+            return
+        u = c.execute("SELECT nome FROM usuarios WHERE id=? AND id<>? AND tipo IN ('publicador','dirigente')", (para, g.eu["id"])).fetchone()
+        if not u:
+            return "Escolha um publicador ou dirigente."
+        if c.execute("SELECT 1 FROM transferencias WHERE acomp_id=? AND estado='pendente'", (aid,)).fetchone():
+            return "Já existe um pedido esperando resposta."
+        c.execute("INSERT INTO transferencias (acomp_id, de, para) VALUES (?,?,?)", (aid, g.eu["id"], para))
+        anotar(c, aid, f"Transferência pedida para {u['nome']}")
+    return mexer(aid, agir)
+
+
+@app.post("/api/transferencias/<int:tid>/<decisao>")
+@exige()
+def responder_transferencia(tid, decisao):
+    if decisao not in ("aceitar", "recusar"):
+        return jsonify(erro="Resposta inválida."), 400
+    with closing(db()) as c, c:
+        c.execute("BEGIN IMMEDIATE")
+        t = c.execute("SELECT * FROM transferencias WHERE id=? AND para=? AND estado='pendente'", (tid, g.eu["id"])).fetchone()
+        if not t:
+            return jsonify(erro="Esse pedido não está mais disponível."), 404
+        aceitou = decisao == "aceitar"
+        c.execute("UPDATE transferencias SET estado=? WHERE id=?", ("aceita" if aceitou else "recusada", tid))
+        if aceitou:  # a mesma ficha muda de responsável, com o compromisso junto
+            c.execute("UPDATE acompanhamentos SET responsavel_id=? WHERE id=?", (g.eu["id"], t["acomp_id"]))
+            c.execute("DELETE FROM acessos WHERE acomp_id=?", (t["acomp_id"],))  # o novo responsável decide quem vê
+        anotar(c, t["acomp_id"], "Transferência aceita" if aceitou else "Transferência recusada")
+    return jsonify(ok=True)
+
+
+@app.post("/api/acompanhamentos/<int:aid>/acesso")
+@exige()
+def acesso(aid):
+    def agir(c, f, j):
+        uid, pode = j.get("usuario"), j.get("pode")
+        u = c.execute("SELECT nome FROM usuarios WHERE id=? AND id<>?", (uid, g.eu["id"])).fetchone()
+        if not u or not isinstance(pode, bool):
+            return "Escolha a pessoa."
+        c.execute("INSERT OR IGNORE INTO acessos VALUES (?,?)" if pode else "DELETE FROM acessos WHERE acomp_id=? AND usuario_id=?", (aid, uid))
+        anotar(c, aid, f"Acesso {'liberado para' if pode else 'retirado de'} {u['nome']}")
+    return mexer(aid, agir)
 
 
 ENVIOS = {}  # ip -> horários dos últimos envios
@@ -569,20 +979,52 @@ def criar():
     j = corpo()
     if j.get("usuario") not in (None, g.eu["id"]):  # visita guardada por outra conta neste aparelho: não troca de dono
         return jsonify(erro="Essa visita é de outra conta. Entre com ela para enviar."), 409
-    valores, erro = validar(j, g.eu["nome"])
+    res = j.get("resultado")
+    if res is not None:
+        if res not in RESULTADOS:
+            return jsonify(erro="Escolha o resultado da visita."), 400
+        j["falou"] = res != "nc"
+    em_nome = str(j.get("em_nome") or "")  # "id:N" (tem conta) ou "pub:N" (sem acesso): ficha de papel
+    if em_nome and g.eu["tipo"] not in ("master", "dirigente"):
+        return jsonify(erro="Sua conta não pode registrar em nome de outra pessoa."), 403
+    valores, erro = validar(j, g.eu["nome"], sem_hora=bool(em_nome))
     if erro:
         return jsonify(erro=erro), 400
-    chave = str(j.get("chave") or "")[:64] or None
     try:
-        with closing(db()) as c, c:
-            novo = c.execute(
-                "INSERT INTO visitas (data, nome, endereco, numero, falou, obs, visita, hora, complemento, aparelho, chave, usuario_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
-                (*valores, str(j.get("aparelho") or "")[:64], chave, g.eu["id"]),
-            ).lastrowid
-    except sqlite3.IntegrityError:  # o mesmo envio chegou duas vezes: já está salvo
-        with closing(db()) as c:
-            return jsonify(ok=True, id=c.execute("SELECT id FROM visitas WHERE chave=?", (chave,)).fetchone()["id"]), 200
-    return jsonify(ok=True, id=novo), 201
+        ler_compromisso(j, "proximo_dia", "proximo_hora")
+        ler_contato(j)
+    except ValueError as e:
+        return jsonify(erro="Marque que a pessoa concordou em guardar o contato." if str(e) == "consentimento" else "Confira o próximo retorno e o contato."), 400
+    chave = str(j.get("chave") or "")[:64] or None
+    v = dict(zip(("data", "nome", "endereco", "numero", "falou", "obs", "visita", "hora", "complemento"), valores))
+    v["resultado"] = res or ("conversa" if v["falou"] else "nc")  # envio antigo não traz o resultado
+    with closing(db()) as c, c:  # visita e acompanhamento gravam juntos: reenviar não repete o histórico
+        c.create_function("plano", 1, plano, deterministic=True)
+        c.execute("BEGIN IMMEDIATE")
+        ja = chave and c.execute("SELECT id FROM visitas WHERE chave=?", (chave,)).fetchone()
+        if ja:  # o mesmo envio chegou duas vezes: já está salvo
+            return jsonify(ok=True, id=ja["id"]), 200
+        autor_conta, publicador = g.eu["id"], None
+        if em_nome:
+            tipo, _, n = em_nome.partition(":")
+            tabela = {"id": "usuarios", "pub": "publicadores"}.get(tipo)
+            pessoa = tabela and n.isascii() and n.isdigit() and c.execute(f"SELECT * FROM {tabela} WHERE id=?", (int(n),)).fetchone()
+            if not pessoa:
+                return jsonify(erro="Escolha quem fez a visita."), 400
+            v["nome"] = pessoa["nome"]
+            autor_conta, publicador = (pessoa["id"], None) if tipo == "id" else (pessoa["usuario_id"], pessoa["id"])
+        responsavel = autor_conta or g.eu["id"]  # quem fez, se usa o app; senão quem está lançando
+        if em_nome and j.get("responsavel") is not None:
+            if not c.execute("SELECT 1 FROM usuarios WHERE id=?", (j["responsavel"],)).fetchone():
+                return jsonify(erro="Escolha quem responde pelo próximo contato."), 400
+            responsavel = j["responsavel"]
+        acomp, aviso = acompanhar(c, j, v, autor_conta, responsavel)
+        v.update(
+            aparelho="" if em_nome else str(j.get("aparelho") or "")[:64],  # ficha de papel não vira "minha" pelo aparelho
+            chave=chave, usuario_id=None if publicador else autor_conta, publicador_id=publicador, digitado_por=g.eu["id"], acomp_id=acomp,
+        )
+        novo = c.execute(f"INSERT INTO visitas ({', '.join(v)}) VALUES ({','.join('?' * len(v))})", tuple(v.values())).lastrowid
+    return jsonify(ok=True, id=novo, **({"aviso": aviso} if aviso else {})), 201
 
 
 if __name__ == "__main__":

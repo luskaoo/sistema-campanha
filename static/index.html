@@ -156,12 +156,12 @@ input[aria-invalid="true"] + span { border-color: #b3261e; }
 }
 .ghost:active { transform: scale(.97); }
 .ghost[hidden], #inst-ok[hidden] { display: none; }
-#conf, #instalar, #senha, #excluir { margin: auto; inset: 0; border: 0; padding: 0; border-radius: 24px; width: min(92vw, 26rem); max-height: 90dvh; background: #fff; box-shadow: var(--sombra-m); }
-#conf::backdrop, #instalar::backdrop, #senha::backdrop, #excluir::backdrop { background: rgba(28, 26, 23, .55); }
-#conf[open], #instalar[open], #senha[open], #excluir[open] { animation: sobe .4s var(--ease); }
-#instalar[open]::backdrop, #senha[open]::backdrop, #excluir[open]::backdrop { animation: aparece .4s; }
-#instalar.saindo, #senha.saindo, #excluir.saindo { animation: some .25s ease-in forwards; }
-#instalar.saindo::backdrop, #senha.saindo::backdrop, #excluir.saindo::backdrop { animation: some .25s ease-in forwards; }
+#conf, #instalar, #senha, #excluir, #ficha { margin: auto; inset: 0; border: 0; padding: 0; border-radius: 24px; width: min(92vw, 26rem); max-height: 90dvh; background: #fff; box-shadow: var(--sombra-m); }
+#conf::backdrop, #instalar::backdrop, #senha::backdrop, #excluir::backdrop, #ficha::backdrop { background: rgba(28, 26, 23, .55); }
+#conf[open], #instalar[open], #senha[open], #excluir[open], #ficha[open] { animation: sobe .4s var(--ease); }
+#instalar[open]::backdrop, #senha[open]::backdrop, #excluir[open]::backdrop, #ficha[open]::backdrop { animation: aparece .4s; }
+#instalar.saindo, #senha.saindo, #excluir.saindo, #ficha.saindo { animation: some .25s ease-in forwards; }
+#instalar.saindo::backdrop, #senha.saindo::backdrop, #excluir.saindo::backdrop, #ficha.saindo::backdrop { animation: some .25s ease-in forwards; }
 @keyframes aparece { from { opacity: 0; } }
 @keyframes some { to { opacity: 0; transform: translateY(1rem) scale(.97); } }
 @keyframes sobe { from { opacity: 0; transform: translateY(1.5rem) scale(.97); } }
@@ -173,7 +173,7 @@ input[aria-invalid="true"] + span { border-color: #b3261e; }
 #conf-lista dd { margin: .1rem 0 0; font-weight: 600; overflow-wrap: anywhere; white-space: pre-line; }
 .conf-botoes { display: grid; gap: .6rem; }
 .conf-botoes .send { width: 100%; }
-@media (prefers-reduced-motion: reduce) { #conf[open], #instalar[open], #senha[open], #excluir[open] { animation: none; } }
+@media (prefers-reduced-motion: reduce) { #conf[open], #instalar[open], #senha[open], #excluir[open], #ficha[open] { animation: none; } }
 #instalar .icone { display: block; width: 4.5rem; height: 4.5rem; margin: 0 auto .8rem; border-radius: 18px; box-shadow: var(--sombra-s); }
 #instalar h3, #instalar > .conf-corpo > p { text-align: center; }
 .aviso {
@@ -274,6 +274,26 @@ form[hidden] { display: none; }
 #filtros .ghost { justify-self: start; }
 .ultima { padding: .6rem .9rem; border-radius: 12px; background: var(--soft); border: 1.5px solid var(--line); font-size: .9rem; font-weight: 600; }
 .ultima[hidden] { display: none; }
+.ultima.alerta { border-color: #b3261e; color: #b3261e; }
+#em-nome-campo[hidden], #quem-bloco[hidden], #seguimento[hidden], #resp-campo[hidden], #aviso-nao[hidden], #sem-acesso[hidden] { display: none; }
+#quem-bloco, #seguimento { display: grid; gap: 1.1rem; }
+#em-nome-campo { justify-content: flex-start; }
+.consentir { display: flex; gap: .6rem; align-items: flex-start; font-weight: 500; font-size: .9rem; }
+.consentir input { width: 1.4rem; height: 1.4rem; min-height: 0; flex: none; accent-color: var(--orange); }
+.grupo { font: 800 1.1rem/1.2 var(--display); margin: 1.4rem 0 .7rem; }
+.tag { display: inline-block; margin-top: .5rem; margin-right: .35rem; padding: .25rem .6rem; border-radius: 99px; background: var(--soft); color: #6b3600; font-size: .8rem; font-weight: 700; }
+.tag.alerta { background: #fdecea; color: #b3261e; }
+.historico-fechado, .secao { margin-top: .9rem; border: 1px solid var(--line); border-radius: 14px; padding: 0 .8rem; }
+.historico-fechado summary, .secao summary { min-height: 3rem; display: flex; align-items: center; font-weight: 700; cursor: pointer; }
+.historico-fechado[open], .secao[open] { padding-bottom: .8rem; }
+.secao > * + * { margin-top: .7rem; }
+.secao .ghost { margin-right: .4rem; }
+#ficha-corpo h3 { font-size: 1.25rem; overflow-wrap: anywhere; }
+#ficha-corpo > .send { width: 100%; margin-top: 1rem; }
+#ficha-corpo > .ghost { margin-top: 1rem; width: 100%; }
+.historico { list-style: none; padding: 0; display: grid; gap: .7rem; }
+.historico li { display: grid; font-size: .9rem; overflow-wrap: anywhere; }
+.historico small { color: var(--muted); }
 .letras { justify-self: start; min-height: 2.25rem; font-size: .85rem; }
 .resumo { margin: 1rem 0 .25rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 
@@ -431,6 +451,16 @@ nav {
     <section id="registrar" class="page" aria-labelledby="t-registrar">
       <h2 id="t-registrar">Nova visita</h2>
       <form id="form" novalidate>
+        <label class="sn" id="em-nome-campo" hidden><input type="checkbox" id="em-nome"><span>Registrar em nome de outro publicador</span></label>
+        <div id="quem-bloco" hidden>
+          <div class="field">
+            <label for="quem-busca">Quem fez a visita?</label>
+            <input id="quem-busca" type="search" placeholder="Buscar por nome" autocomplete="off">
+            <select id="quem" aria-label="Quem fez a visita"><option value="">Escolha quem fez</option></select>
+            <p class="msg" id="m-quem" role="alert"></p>
+          </div>
+          <button class="ghost letras" id="novo-pub" type="button">Cadastrar publicador sem acesso</button>
+        </div>
         <div class="par rise" style="--i:3">
           <div class="field">
             <label for="data">Data da tentativa</label>
@@ -438,7 +468,7 @@ nav {
             <p class="msg" id="m-data" role="alert"></p>
           </div>
           <div class="field">
-            <label for="hora">Hora</label>
+            <label for="hora" id="hora-rotulo">Hora</label>
             <input id="hora" name="hora" type="time" required>
             <p class="msg" id="m-hora" role="alert"></p>
           </div>
@@ -461,14 +491,51 @@ nav {
           </div>
         </div>
         <p class="ultima" id="ultima" role="status" hidden></p>
-        <fieldset class="rise" style="--i:6">
-          <legend>Conseguiu falar com o morador?</legend>
-          <div class="choice">
-            <label><input class="sim" type="radio" name="falou" value="1"><span>Sim</span></label>
-            <label><input class="nao" type="radio" name="falou" value="0"><span>Não</span></label>
+        <div class="field rise" style="--i:6">
+          <label for="resultado">Resultado</label>
+          <select id="resultado">
+            <option value="">Escolha o resultado</option>
+            <option value="nc">NC · Não em casa</option>
+            <option value="conversa">Conversou</option>
+            <option value="re">RE · Revisitar</option>
+            <option value="eb">EB · Interesse em estudo bíblico</option>
+            <option value="sem_interesse">Sem interesse no momento</option>
+            <option value="nao_visitar">Pediu para não receber visitas</option>
+          </select>
+          <p class="msg" id="m-resultado" role="alert"></p>
+          <p class="ultima alerta" id="aviso-nao" hidden>Os retornos marcados para este endereço serão cancelados.</p>
+        </div>
+        <div id="seguimento" hidden>
+          <div class="field">
+            <div class="par">
+              <div class="field">
+                <label for="p-dia">Próximo retorno (opcional)</label>
+                <input id="p-dia" type="date">
+              </div>
+              <div class="field">
+                <label for="p-hora">Hora (opcional)</label>
+                <input id="p-hora" type="time">
+              </div>
+            </div>
+            <p class="msg" id="m-proximo" role="alert"></p>
           </div>
-          <p class="msg" id="m-falou" role="alert"></p>
-        </fieldset>
+          <div class="field">
+            <label for="contato">Nome do morador (opcional)</label>
+            <input id="contato" maxlength="80" autocomplete="off">
+          </div>
+          <div class="field">
+            <label for="contato-tel">Telefone do morador (opcional)</label>
+            <input id="contato-tel" type="tel" maxlength="20" autocomplete="off">
+          </div>
+          <div class="field">
+            <label class="consentir"><input type="checkbox" id="consentiu"><span>A pessoa concordou com o acompanhamento e em guardar o contato</span></label>
+            <p class="msg" id="m-consentiu" role="alert"></p>
+          </div>
+          <div class="field" id="resp-campo" hidden>
+            <label for="resp">Quem responde pelo próximo contato</label>
+            <select id="resp"></select>
+          </div>
+        </div>
         <div class="field rise" style="--i:7">
           <label for="tentativa">Tentativa</label>
           <select id="tentativa" name="visita">
@@ -533,6 +600,16 @@ nav {
       <div id="lista"></div>
     </section>
 
+    <section id="agenda" class="page" aria-labelledby="t-agenda" hidden>
+      <h2 id="t-agenda">Minha agenda</h2>
+      <div class="chips" role="group" aria-label="Filtrar agenda">
+        <button class="chip" type="button" data-a="todos" aria-pressed="true">Todos</button>
+        <button class="chip" type="button" data-a="re" aria-pressed="false">RE</button>
+        <button class="chip" type="button" data-a="eb" aria-pressed="false">EB</button>
+      </div>
+      <div id="agenda-lista"></div>
+    </section>
+
     <section id="admin" class="page" aria-labelledby="t-admin" hidden>
       <h2 id="t-admin">Área administrativa</h2>
       <form id="novo" novalidate autocomplete="off">
@@ -563,9 +640,17 @@ nav {
         </div>
         <div id="usuarios-lista" class="dia-cards" style="margin-top:.9rem"></div>
       </div>
+      <div id="sem-acesso" hidden>
+        <h2>Publicadores sem acesso</h2>
+        <div id="sem-acesso-lista" class="dia-cards"></div>
+      </div>
     </section>
   </main>
 </div>
+
+<dialog id="ficha" aria-labelledby="ficha-t">
+  <div class="conf-corpo" id="ficha-corpo"></div>
+</dialog>
 
 <dialog id="excluir" aria-labelledby="excluir-t">
   <div class="conf-corpo">
@@ -634,6 +719,10 @@ nav {
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h14v16H5zM9 9h6M9 13h6M9 17h3"/></svg>
       Meus registros
     </button>
+    <button class="tab" data-p="agenda">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"/></svg>
+      <span id="agenda-rotulo">Agenda</span>
+    </button>
     <button class="tab" data-p="admin">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-3.5 2.7-5.5 6-5.5s6 2 6 5.5M16 5a3.5 3.5 0 0 1 0 6.5M18 15c2 .8 3 2.5 3 5"/></svg>
       <span id="admin-rotulo">Admin</span>
@@ -664,7 +753,7 @@ let total = 0, atendidos = 0, mais = false, pedido = 0, buscando = false; // a l
 let dados = [], filtro = "todos", vistos = new Set(), primeira = true, animar = true, carregado = false;
 let eu = null; // quem está logado; a cópia no aparelho deixa registrar mesmo sem sinal (quem manda nas permissões é o servidor)
 try { eu = JSON.parse(ler("eu")); } catch {}
-const PAGINAS = { master: ["registrar", "registros", "meus", "admin"], dirigente: ["registrar", "registros", "meus", "admin"], publicador: ["registrar", "registros", "meus"] };
+const PAGINAS = { master: ["registrar", "registros", "meus", "agenda", "admin"], dirigente: ["registrar", "registros", "meus", "agenda", "admin"], publicador: ["registrar", "registros", "meus", "agenda"] };
 // link de convite: "/#convite=TOKEN" (depois do # o token não vai para o log do servidor)
 const tokenDoLink = () => (location.hash.match(/^#convite=([\w-]+)/) || [])[1] || "";
 let convite = tokenDoLink(); // enquanto houver convite, a tela é a de aceitar, mesmo com alguém logado
@@ -693,10 +782,12 @@ function ir(p, empilhar = false) {
   window.scrollTo(0, 0);
   if (p === "registros") { animar = true; carregar(); carregarPublicadores(); }
   if (p === "meus") carregarMeus();
-  if (p === "admin" && eu.tipo === "master") carregarUsuarios();
+  if (p === "agenda") carregarAgenda();
+  if (p === "registrar" && eu && eu.tipo !== "publicador") carregarEquipe();
+  if (p === "admin" && eu.tipo === "master") { carregarUsuarios(); carregarSemAcesso(); }
 }
 document.querySelectorAll(".tab").forEach((t) => t.addEventListener("click", () => ir(t.dataset.p, $(".page:not([hidden])").id !== t.dataset.p)));
-const paginaDoHash = () => { const p = location.hash.replace(/^#\/?/, ""); return ["registros", "meus", "admin"].includes(p) ? p : "registrar"; };
+const paginaDoHash = () => { const p = location.hash.replace(/^#\/?/, ""); return ["registros", "meus", "agenda", "admin"].includes(p) ? p : "registrar"; };
 window.addEventListener("popstate", () => (tokenDoLink() ? location.reload() : ir(paginaDoHash()))); // link de convite colado na aba já aberta
 
 // mesma regra do servidor: inicial maiúscula em cada palavra, exceto de/da/do/das/dos/e (o servidor ainda confere ao salvar)
@@ -720,25 +811,28 @@ sem.addEventListener("change", () => { num.disabled = sem.checked; if (sem.check
 function limparCampos() {
   $("#ultima").hidden = true; ultimaChave = "";
   num.value = $("#complemento").value = $("#obs").value = $("#hora").value = $("#tentativa").value = ""; sem.checked = false; num.disabled = false; $("#data").value = hoje();
-  form.querySelectorAll("input[name=falou]").forEach((x) => (x.checked = false));
+  limparExtras();
 }
 /* ---------- erros por campo ---------- */
-const ALVO = { data: "#data", hora: "#hora", endereco: "#endereco", numero: "#numero", falou: "input[name=falou]", visita: "#tentativa" };
+const ALVO = { data: "#data", hora: "#hora", endereco: "#endereco", numero: "#numero", quem: "#quem", resultado: "#resultado", proximo: "#p-dia", consentiu: "#consentiu", visita: "#tentativa" };
 function limparErro(campo) {
   const m = $("#m-" + campo); if (m) m.textContent = "";
   document.querySelectorAll(ALVO[campo]).forEach((x) => x.removeAttribute("aria-invalid"));
 }
-const campoDe = (t) => (t.id === "data" ? "data" : t.id === "hora" ? "hora" : t.id === "endereco" ? "endereco" : t.id === "numero" || t.id === "sem-numero" ? "numero" : t.name === "falou" ? "falou" : t.name === "visita" ? "visita" : null);
+const campoDe = (t) => (t.id === "data" ? "data" : t.id === "hora" ? "hora" : t.id === "endereco" ? "endereco" : t.id === "numero" || t.id === "sem-numero" ? "numero" : t.id === "quem" || t.id === "quem-busca" ? "quem" : t.id === "resultado" ? "resultado" : t.id === "p-dia" || t.id === "p-hora" ? "proximo" : t.id === "consentiu" ? "consentiu" : t.name === "visita" ? "visita" : null);
 ["input", "change"].forEach((ev) => form.addEventListener(ev, (e) => { chave = null; const c = campoDe(e.target); if (c) limparErro(c); }));
 function conferir(c) { // devolve [[campo, mensagem], ...] na ordem em que aparecem na tela
   const f = [];
+  if (c.em_nome === "") f.push(["quem", "Escolha quem fez a visita."]);
   if (!c.data) f.push(["data", "Informe a data."]);
   else if (c.data > hoje()) f.push(["data", "A data não pode ser no futuro."]);
-  if (!c.hora) f.push(["hora", "Marque a hora."]);
+  if (!c.hora) { if (!c.em_nome) f.push(["hora", "Marque a hora."]); }
   else if (c.data === hoje() && c.hora > agora()) f.push(["hora", "Essa hora ainda não chegou."]);
   if (!c.endereco) f.push(["endereco", "Digite o nome da rua."]);
   if (!c.numero) f.push(["numero", "Digite o número ou marque Sem número."]);
-  if (c.falou === null) f.push(["falou", "Marque Sim ou Não."]);
+  if (!c.resultado) f.push(["resultado", "Escolha o resultado."]);
+  if (c.proximo_hora && !c.proximo_dia) f.push(["proximo", "Para marcar hora, escolha o dia."]);
+  if ((c.contato || c.contato_tel) && !c.consentiu) f.push(["consentiu", "Só guarde o contato se a pessoa concordar."]);
   if (c.visita === null) f.push(["visita", "Escolha qual foi a tentativa."]);
   return f;
 }
@@ -764,8 +858,8 @@ async function chamar(metodo, url, corpo) {
   return r.ok ? { ok: true, ...j } : { erro: j.erro || "Não foi possível concluir.", status: r.status };
 }
 const coletar = () => {
-  const f = new FormData(form), falou = f.get("falou"), visita = f.get("visita");
-  return { aparelho, usuario: eu?.id, data: f.get("data"), hora: f.get("hora"), endereco: f.get("endereco").trim(), numero: sem.checked ? "S/N" : num.value.trim(), complemento: f.get("complemento").trim(), obs: f.get("obs").trim(), falou: falou === null ? null : falou === "1", visita: visita ? +visita : null };
+  const f = new FormData(form), visita = f.get("visita");
+  return { aparelho, usuario: eu?.id, data: f.get("data"), hora: f.get("hora"), endereco: f.get("endereco").trim(), numero: sem.checked ? "S/N" : num.value.trim(), complemento: f.get("complemento").trim(), obs: f.get("obs").trim(), visita: visita ? +visita : null, ...extras() };
 };
 
 const lerFila = () => { try { return JSON.parse(ler("fila")) || []; } catch { return []; } };
@@ -789,7 +883,7 @@ function mostrarFila() {
 }
 // só é "enviado" com o número do registro devolvido pelo servidor (página de Wi-Fi com login responde 200 sem ele)
 const enviado = (res) => res.ok && !!res.id;
-const recusado = (res) => res.status === 400 || res.status === 413;
+const recusado = (res) => [400, 403, 413].includes(res.status);
 const conferirConta = () => chamar("GET", "/api/eu").then((res) => { if (res.ok && res.id && res.id !== eu?.id) entrou(res); });
 async function enviarFila(manual) {
   if (enviandoFila || !eu) return;
@@ -799,7 +893,7 @@ async function enviarFila(manual) {
     for (let item; eu && (item = lerFila().find((v) => minha(v) && v.chave !== emEnvio && !tentadas.has(v.chave) && (manual || !v.erro))); ) {
       tentadas.add(item.chave);
       const res = await chamar("POST", "/api/visitas", item);
-      if (enviado(res)) { tirarDaFila(item.chave); enviados++; }
+      if (enviado(res)) { tirarDaFila(item.chave); enviados++; if (res.aviso) aviso(res.aviso); }
       else if (recusado(res)) gravarFila(lerFila().map((v) => (v.chave === item.chave ? { ...v, erro: res.erro } : v))); // fica guardada até a pessoa descartar
       else { // sem conexão, sessão vencida ou servidor com problema: fica na fila, com a mesma chave
         motivo = res.erro || "sem conexão";
@@ -822,8 +916,11 @@ form.addEventListener("submit", (e) => { // primeiro a revisão; o envio só aco
   erro.textContent = "";
   const corpo = coletar(), faltam = conferir(corpo);
   if (faltam.length) { mostrarErros(faltam); return; }
-  const linhas = [["Data e hora", br(corpo.data, corpo.hora)], ["Endereço", `${titulo(corpo.endereco.replace(/\bavenida\b/gi, "Av."))}, ${corpo.numero === "S/N" ? "sem número" : corpo.numero}`], ["Falou com o morador", corpo.falou ? "Sim" : "Não"], ["Tentativa", TENTATIVAS[corpo.visita]]];
+  const linhas = [["Data e hora", br(corpo.data, corpo.hora) + (corpo.hora ? "" : " · Hora não informada")], ["Endereço", `${titulo(corpo.endereco.replace(/\bavenida\b/gi, "Av."))}, ${corpo.numero === "S/N" ? "sem número" : corpo.numero}`], ["Resultado", RESULTADOS[corpo.resultado]], ["Tentativa", TENTATIVAS[corpo.visita]]];
   if (corpo.complemento) linhas.splice(2, 0, ["Complemento", corpo.complemento]);
+  if (corpo.em_nome) linhas.unshift(["Quem fez a visita", $("#quem").selectedOptions[0].text]);
+  if (corpo.proximo_dia) linhas.push(["Próximo retorno", br(corpo.proximo_dia, corpo.proximo_hora)]);
+  if (corpo.contato || corpo.contato_tel) linhas.push(["Morador", [corpo.contato, corpo.contato_tel].filter(Boolean).join(" · ")]);
   if (corpo.obs) linhas.push(["Observações", corpo.obs]);
   $("#conf-lista").replaceChildren(...linhas.flatMap(([k, v]) => [el("dt", "", k), el("dd", "", v)]));
   conf.showModal();
@@ -855,7 +952,7 @@ $("#conf-ok").addEventListener("click", async () => {
   btn.classList.add("ok");
   btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 13l4 4L19 7"/></svg>Registrado!';
   setTimeout(() => { btn.classList.remove("ok"); btn.textContent = "Enviar registro"; btn.disabled = false; }, 1800);
-  aviso("Enviado.");
+  aviso(res.aviso ? "Enviado. " + res.aviso : "Enviado.");
 });
 
 /* ---------- última tentativa no mesmo local (só com sinal; sem ele, não aparece e não atrapalha) ---------- */
@@ -867,15 +964,13 @@ function verUltima() {
     const c = JSON.stringify(local);
     if (c === ultimaChave) return;
     ultimaChave = c;
-    const p = $("#ultima"); p.hidden = true;
+    mostrarUltima({});
     if (!local.endereco || !local.numero || !eu) return;
     try {
       const r = await fetch("/api/ultima", { method: "POST", headers: { "Content-Type": "application/json" }, body: c });
       const u = r.ok ? await r.json() : {};
       if (c !== ultimaChave) return;
-      if (!u.data) return;
-      p.textContent = `Última tentativa aqui: ${br(u.data, u.hora)} · ${u.falou ? "Atendido" : "Não atendido"}`;
-      p.hidden = false;
+      mostrarUltima(u);
     } catch { ultimaChave = ""; }
   }, 600);
 }
@@ -945,11 +1040,15 @@ function cartao(v, n, novo) {
   const topo = el("div", "item-topo"), end = el("div");
   end.append(el("p", "endereco", `${v.endereco}, ${v.numero}`));
   if (v.complemento) end.append(el("p", "comp", v.complemento));
-  end.append(el("p", "data", br(v.data, v.hora) + (v.visita ? ` · ${TENTATIVAS[v.visita]} tentativa` : "")));
+  end.append(el("p", "data", br(v.data, v.hora) + (v.hora ? "" : " · Hora não informada") + (v.visita ? ` · ${TENTATIVAS[v.visita]} tentativa` : "")));
   topo.append(end, el("span", "pill " + (v.falou ? "sim" : "nao"), v.falou ? "Atendido" : "Não atendido"));
   const nomes = el("ul", "nomes");
   for (const nome of v.nomes) { const li = el("li"); li.append(el("span", "av", [...nome][0].toUpperCase()), el("span", "", nome)); nomes.append(li); }
-  it.append(topo, nomes);
+  it.append(topo);
+  if (v.nao_visitar) it.append(el("span", "tag alerta", "Pediu para não receber visitas"));
+  else if (v.acompanhado) it.append(el("span", "tag", "Já tem acompanhamento"));
+  it.append(nomes);
+  if (v.digitado_por) it.append(el("p", "data", `Digitado por ${v.digitado_por}`));
   if (v.obs) it.append(el("p", "obs", v.obs));
   return it;
 }
@@ -1043,6 +1142,7 @@ $("#limpar-filtros").addEventListener("click", () => { $("#busca").value = $("#f
 // conta saiu: nada do que ela via fica na tela para a próxima
 function limparListas() {
   pedido++; dados = []; meus = []; carregado = false; mais = false; buscando = false;
+  limparAgenda();
   $("#lista").replaceChildren(); $("#meus-lista").replaceChildren(); $("#resumo").textContent = $("#meus-resumo").textContent = "";
 }
 
@@ -1175,8 +1275,9 @@ function aplicarConta(pagina) {
     $("#pessoas").hidden = !master;
     $("#u-tipo").replaceChildren(...Object.entries(TIPOS).filter(([v]) => v === "publicador" || (master && v === "dirigente")).map(([v, t]) => new Option(t, v)));
   }
-  mostrarFila();
+  mostrarFila(); ajustarForm();
   ir(pagina);
+  if (!fora) carregarAgenda(); // já mostra na aba os pedidos de transferência
 }
 function entrou(u) {
   eu = { id: u.id, nome: u.nome, tipo: u.tipo };
@@ -1356,10 +1457,7 @@ $("#excluir-ok").addEventListener("click", async (e) => {
   pessoas = pessoas.filter((u) => u.id !== excluindo.id); desenharUsuarios();
 });
 
-aplicarConta(paginaDoHash());
-if (convite) abrirConvite();
-enviarFila();
-chamar("GET", "/api/eu").then((res) => { if (res.ok && (res.id !== eu?.id || res.nome !== eu.nome || res.tipo !== eu.tipo)) entrou(res); });
 </script>
+<script src="/agenda.js"></script>
 </body>
 </html>

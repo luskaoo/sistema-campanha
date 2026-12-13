@@ -349,4 +349,201 @@ assert logar("Mestre Um", "1111")[1] == 401
 r = app.app.test_client().post("/api/entrar", json={"nome": "Mestre Um", "senha": "chimarrao2026"})
 assert r.status_code == 200 and "fraca" not in r.get_json()
 assert m.put(f"/api/usuarios/{ids['beto']}/senha", json={"senha": "8888"}).status_code == 200  # publicador segue com 4 números
+
+# ---------- acompanhamentos, agenda, transferência e ficha de papel (banco novo) ----------
+app.DB = os.path.join(tempfile.mkdtemp(), "v4.db")
+for nome, senha, tipo in (("Mestre Um", "1111", "master"), ("Diri Gente", "2222", "dirigente"), ("Ana Pub", "3333", "publicador"), ("Beto Pub", "4444", "publicador")):
+    app.salvar_usuario(nome, "", senha, tipo)
+m, d, ana, beto = (logar(n, s)[0] for n, s in (("Mestre Um", "1111"), ("Diri Gente", "2222"), ("Ana Pub", "3333"), ("Beto Pub", "4444")))
+mid, did, aid_ana, bid = (x.get("/api/eu").get_json()["id"] for x in (m, d, ana, beto))
+base = {"data": "2026-12-01", "hora": "10:00", "endereco": "Rua Teste", "numero": "1", "visita": 1, "resultado": "conversa", "obs": ""}
+
+
+def reg(cli, ok=201, **x):
+    r = cli.post("/api/visitas", json={**base, **x})
+    assert r.status_code == ok, (r.status_code, r.get_json())
+    return r.get_json()
+
+
+def agenda(cli):
+    return cli.get("/api/agenda").get_json()
+
+
+def ficha(cli, i):
+    return cli.get(f"/api/acompanhamentos/{i}").get_json()
+
+
+def acao(cli, i, nome, ok=200, **x):
+    r = cli.post(f"/api/acompanhamentos/{i}/{nome}", json=x)
+    assert r.status_code == ok, (nome, r.status_code, r.get_json())
+
+
+def textos(cli, i):
+    return " | ".join(h["texto"] for h in ficha(cli, i)["historico"])
+
+
+def da_lista(cli, rua, **q):
+    return [v for v in cli.get("/api/visitas", query_string={"q": rua, **q}).get_json()]
+
+
+# interesse → NC → reagendamento → perda de interesse
+reg(ana, resultado="eb", endereco="Rua Interesse", contato="Seu Zé", contato_tel="51 9999", consentiu=False, ok=400)  # sem concordar, não guarda
+reg(ana, resultado="eb", endereco="Rua Interesse", contato="Seu Zé", contato_tel="51 9999", consentiu=True, obs="gosta de mate", proximo_dia="2026-12-05", chave="eb-1")
+reg(ana, ok=200, resultado="eb", endereco="Rua Interesse", chave="eb-1")  # reenvio não repete nada
+[f] = agenda(ana)["minhas"]
+assert (f["tipo"], f["dia"], f["hora"], f["contato"], f["estado"]) == ("eb", "2026-12-05", "", "Seu Zé", "ativo")
+fid = f["id"]
+reg(ana, resultado="nc", endereco="rua  interesse", data="2026-12-05")
+[f] = agenda(ana)["minhas"]
+assert f["tipo"] == "eb" and f["dia"] == "" and f["estado"] == "ativo"  # NC não apaga o interesse; compromisso cumprido
+acao(ana, fid, "agendar", dia="2026-12-09", hora="19:00")
+acao(ana, fid, "agendar", dia="2026-12-12")
+acao(ana, fid, "agendar", hora="19:00", ok=400)  # hora sem dia
+acao(ana, fid, "agendar")  # cancela só o compromisso
+assert ficha(ana, fid)["estado"] == "ativo"
+reg(ana, resultado="sem_interesse", endereco="Rua Interesse", data="2026-12-12")
+[f] = agenda(ana)["minhas"]
+assert f["estado"] == "encerrado"
+h = textos(ana, fid)
+for trecho in ("Acompanhamento aberto (EB (interesse))", "NC · Não em casa", "09/12/2026 19:00 → 12/12/2026", "Compromisso cancelado (era 12/12/2026)", "sem interesse no momento"):
+    assert trecho in h, (trecho, h)
+assert h.count("Acompanhamento aberto") == 1 and all(x["autor"] == "Ana Pub" and x["quando"] > 0 for x in ficha(ana, fid)["historico"])
+acao(ana, fid, "agendar", ok=409, dia="2026-12-20")
+
+# RE que evolui para EB: a mesma ficha; compromisso sem hora e sem data
+reg(ana, resultado="re", endereco="Rua Evolui")
+f = next(x for x in agenda(ana)["minhas"] if x["endereco"] == "Rua Evolui")
+assert (f["tipo"], f["dia"]) == ("re", "")  # A combinar
+reg(ana, resultado="eb", endereco="Rua Evolui", proximo_dia="2026-12-30")
+fichas = [x for x in agenda(ana)["minhas"] if x["endereco"] == "Rua Evolui"]
+assert len(fichas) == 1 and (fichas[0]["tipo"], fichas[0]["dia"], fichas[0]["hora"]) == ("eb", "2026-12-30", "")
+assert "Passou de RE para EB" in textos(ana, fichas[0]["id"])
+reg(ana, resultado="re", endereco="Rua Evolui")
+assert ficha(ana, fichas[0]["id"])["tipo"] == "eb"  # não rebaixa
+acao(ana, fichas[0]["id"], "estudo")
+assert ficha(ana, fichas[0]["id"])["tipo"] == "estudo"
+evolui = fichas[0]["id"]
+
+# privacidade: outra conta não vê nada além de "Já tem acompanhamento"
+reg(ana, resultado="re", endereco="Rua Segredo", contato="Dona Rosa", consentiu=True, obs="doente")
+seg = next(x for x in agenda(ana)["minhas"] if x["endereco"] == "Rua Segredo")["id"]
+for cli in (beto, d, m):
+    [v] = da_lista(cli, "segredo")
+    assert v["acompanhado"] and v["obs"] == "" and not v["nao_visitar"]
+    assert not {"tipo", "resultado", "contato", "telefone", "acomp_id"} & set(v), v
+    assert cli.get(f"/api/acompanhamentos/{seg}").status_code == 404
+    for nome, corpo_ in (("agendar", {}), ("encerrar", {"motivo": "outro"}), ("transferir", {"para": bid}), ("acesso", {"usuario": bid, "pode": True}), ("estudo", {})):
+        assert cli.post(f"/api/acompanhamentos/{seg}/{nome}", json=corpo_).status_code == 404, nome
+    assert not any(x["id"] == seg for x in agenda(cli)["minhas"])
+    assert da_lista(cli, "Dona Rosa") == [] and da_lista(cli, "doente") == []
+assert fora.get("/api/agenda").status_code == 401 and fora.get(f"/api/acompanhamentos/{seg}").status_code == 401
+assert da_lista(ana, "segredo")[0]["obs"] == "doente"
+u = beto.post("/api/ultima", json={"endereco": "Rua Segredo", "numero": "1"}).get_json()
+assert u["acompanhado"] and "meu" not in u and ana.post("/api/ultima", json={"endereco": "Rua Segredo", "numero": "1"}).get_json()["meu"] == seg
+r = reg(beto, resultado="re", endereco="Rua Segredo", acomp=seg, proximo_dia="2027-01-01")  # outro publicador não duplica nem mexe
+assert "outro publicador" in r["aviso"] and ficha(ana, seg)["dia"] == "" and not agenda(beto)["minhas"]
+assert "Tentativa de Beto Pub" in textos(ana, seg)
+# permissão explícita: só ver
+acao(ana, seg, "acesso", usuario=did, pode=True)
+assert ficha(d, seg)["contato"] == "Dona Rosa" and not ficha(d, seg)["dono"] and da_lista(d, "segredo", publicador=f"id:{aid_ana}")[0]["obs"] == "doente"
+assert d.post(f"/api/acompanhamentos/{seg}/agendar", json={"dia": "2027-01-01"}).status_code == 404
+acao(ana, seg, "acesso", usuario=did, pode=False)
+assert d.get(f"/api/acompanhamentos/{seg}").status_code == 404
+
+# transferência recusada e aceita, sem duplicar a agenda
+acao(ana, evolui, "transferir", para=mid, ok=400)  # master não recebe por aqui
+acao(ana, evolui, "transferir", para=bid)
+acao(ana, evolui, "transferir", para=did, ok=400)
+[p] = agenda(beto)["pedidos"]
+assert p["de"] == "Ana Pub" and p["dia"] == "2026-12-30" and not {"contato", "telefone", "tipo"} & set(p)
+assert beto.get(f"/api/acompanhamentos/{evolui}").status_code == 404 and ficha(ana, evolui)["dono"]  # até aceitar, nada muda
+assert d.post(f"/api/transferencias/{p['pedido']}/aceitar", json={}).status_code == 404
+assert beto.post(f"/api/transferencias/{p['pedido']}/recusar", json={}).status_code == 200
+assert ficha(ana, evolui)["dono"] and not agenda(beto)["pedidos"] and not agenda(beto)["minhas"]
+acao(ana, evolui, "transferir", para=bid)
+p = agenda(beto)["pedidos"][0]["pedido"]
+assert beto.post(f"/api/transferencias/{p}/aceitar", json={}).status_code == 200
+assert beto.post(f"/api/transferencias/{p}/aceitar", json={}).status_code == 404
+assert [(x["id"], x["dia"]) for x in agenda(beto)["minhas"]] == [(evolui, "2026-12-30")]
+assert not any(x["id"] == evolui for x in agenda(ana)["minhas"]) and ana.get(f"/api/acompanhamentos/{evolui}").status_code == 404
+h = textos(beto, evolui)
+assert "Transferência pedida para Beto Pub" in h and "Transferência recusada" in h and "Transferência aceita" in h
+# conta com acompanhamento ativo não é excluída (a ficha ficaria sem ninguém)
+assert m.delete(f"/api/usuarios/{bid}").status_code == 409
+
+# pedido para não visitar
+reg(ana, resultado="re", endereco="Rua Nao", proximo_dia="2026-12-25", contato="Sr. X", consentiu=True)
+nao = next(x for x in agenda(ana)["minhas"] if x["endereco"] == "Rua Nao")["id"]
+acao(ana, nao, "transferir", para=bid)
+reg(d, resultado="nao_visitar", endereco="Rua Nao", obs="ficou brabo")  # quem ouviu o pedido, mesmo não sendo o responsável
+f = ficha(ana, nao)
+assert (f["estado"], f["dia"], f["contato"]) == ("nao_visitar", "", "") and not agenda(beto)["pedidos"]
+[v] = [x for x in da_lista(beto, "rua nao") if x["nomes"] == ["Ana Pub"]]
+assert v["nao_visitar"] and not v["acompanhado"] and all(x["obs"] == "" for x in da_lista(beto, "rua nao"))
+assert beto.post("/api/ultima", json={"endereco": "Rua Nao", "numero": "1"}).get_json()["nao_visitar"]
+r = reg(beto, resultado="re", endereco="Rua Nao")
+assert "não receber visitas" in r["aviso"] and not any(x["endereco"] == "Rua Nao" for x in agenda(beto)["minhas"])
+# sem ficha anterior, o pedido também fica marcado
+reg(ana, resultado="nao_visitar", endereco="Rua Jamais")
+assert da_lista(beto, "jamais")[0]["nao_visitar"]
+# casa sem número: não dá para ter certeza, então não junta fichas
+reg(ana, resultado="re", endereco="Rua Sn", numero="S/N")
+reg(ana, resultado="re", endereco="Rua Sn", numero="S/N")
+assert sum(x["endereco"] == "Rua Sn" for x in agenda(ana)["minhas"]) == 2
+
+# ficha de papel: dirigente lança visita de ontem, sem hora, de quem não tem conta, e assume a revisita
+assert ana.post("/api/publicadores", json={"nome": "Vó Lurdes"}).status_code == 403
+pid = d.post("/api/publicadores", json={"nome": "vó  lurdes"}).get_json()["id"]
+for repetido in ("Vó Lurdes", "ana pub"):
+    assert d.post("/api/publicadores", json={"nome": repetido}).status_code == 409
+reg(ana, ok=403, em_nome=f"pub:{pid}")
+reg(ana, ok=403, em_nome=f"id:{bid}")
+reg(d, ok=400, em_nome="pub:999")
+reg(d, ok=400, hora="")  # sem ser ficha de papel, a hora continua obrigatória
+ontem = (date.today() - timedelta(days=1)).isoformat()
+reg(d, em_nome=f"pub:{pid}", data=ontem, hora="", resultado="re", endereco="Rua Papel", aparelho="cel-do-dirigente", responsavel=did)
+[v] = da_lista(beto, "papel")
+assert v["nomes"] == ["Vó Lurdes"] and v["hora"] == "" and v["data"] == ontem and v["digitado_por"] == ""
+assert da_lista(m, "papel")[0]["digitado_por"] == "Diri Gente"
+assert not any(x["endereco"] == "Rua Papel" for x in d.get("/api/visitas?aparelho=cel-do-dirigente").get_json())  # não vira "meu registro" de quem digitou
+assert [x["id"] for x in da_lista(m, "", publicador=f"pub:{pid}")] == [v["id"]]
+papel = next(x for x in agenda(d)["minhas"] if x["endereco"] == "Rua Papel")
+assert papel["dia"] == ""
+assert "Tentativa de Vó Lurdes" in textos(d, papel["id"]) and "digitada por Diri Gente" in textos(d, papel["id"])
+with app.closing(app.db()) as con:
+    linha = con.execute("SELECT usuario_id, publicador_id, digitado_por, criado FROM visitas WHERE id=?", (v["id"],)).fetchone()
+    assert tuple(linha)[:3] == (None, pid, did) and linha["criado"]
+# para um publicador com conta: aparece nos registros e na agenda dele
+reg(d, em_nome=f"id:{aid_ana}", resultado="re", endereco="Rua Conta", data=ontem, hora="", responsavel=aid_ana)
+assert any(x["endereco"] == "Rua Conta" and x["digitado_por"] == "Diri Gente" for x in ana.get("/api/visitas?aparelho=z").get_json())
+assert any(x["endereco"] == "Rua Conta" for x in agenda(ana)["minhas"]) and not any(x["endereco"] == "Rua Conta" for x in agenda(d)["minhas"])
+# depois a pessoa ganha conta: vincula sem duplicar, sem reescrever e sem passar compromisso
+app.salvar_usuario("Lurdes Silva", "", "7777", "publicador")
+lur = logar("Lurdes Silva", "7777")[0]
+lid = lur.get("/api/eu").get_json()["id"]
+assert d.post(f"/api/publicadores/{pid}/vincular", json={"usuario": lid}).status_code == 403
+assert m.post(f"/api/publicadores/{pid}/vincular", json={"usuario": lid}).status_code == 200
+assert m.post(f"/api/publicadores/{pid}/vincular", json={"usuario": bid}).status_code == 404
+[meu] = lur.get("/api/visitas?aparelho=z").get_json()
+assert meu["id"] == v["id"] and meu["nomes"] == ["Vó Lurdes"] and meu["digitado_por"] == "Diri Gente"
+assert [x["id"] for x in da_lista(m, "", publicador=f"id:{lid}")] == [v["id"]]
+opcoes = [o["valor"] for o in m.get("/api/publicadores").get_json()]
+assert f"pub:{pid}" not in opcoes and f"id:{lid}" in opcoes and not m.get("/api/equipe").get_json()["sem_acesso"]
+assert agenda(lur)["minhas"] == [] and any(x["id"] == papel["id"] for x in agenda(d)["minhas"])
+with app.closing(app.db()) as con:
+    assert tuple(con.execute("SELECT usuario_id, publicador_id, digitado_por FROM visitas WHERE id=?", (v["id"],)).fetchone()) == (None, pid, did)
+    assert con.execute("SELECT COUNT(*) FROM visitas WHERE endereco='Rua Papel'").fetchone()[0] == 1
+
+# banco da versão anterior: ganha as colunas sem perder registro
+antigo, app.DB = app.DB, os.path.join(tempfile.mkdtemp(), "v3velho.db")
+velho = app.SCHEMA
+for coluna in ("    publicador_id INTEGER,\n", "    digitado_por INTEGER,\n", "    resultado TEXT NOT NULL DEFAULT '',\n", "    acomp_id INTEGER,\n"):
+    velho = velho.replace(coluna, "")
+assert "acomp_id" not in velho
+with app.closing(app.sqlite3.connect(app.DB)) as con, con:
+    con.execute(velho)
+    con.execute("INSERT INTO visitas (data, nome, endereco, numero, falou, obs) VALUES ('2026-10-01','A','Rua X','1',1,'o')")
+with app.closing(app.db()) as con:
+    assert tuple(con.execute("SELECT endereco, obs, resultado, acomp_id, digitado_por FROM visitas").fetchone()) == ("Rua X", "o", "", None, None)
+app.DB = antigo
 print("OK")
