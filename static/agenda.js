@@ -7,6 +7,7 @@ const lugar = (f) => `${f.endereco}, ${f.numero}${f.complemento ? " · " + f.com
 
 /* ---------- campos extras do formulário ---------- */
 let acompFicha = null, acompMeu = null; // acompanhamento ligado à visita que está sendo digitada
+let continua = null; // "Nova tentativa": o card em que a visita digitada vai entrar
 let equipe = { contas: [], sem_acesso: [] };
 try { equipe = JSON.parse(ler("equipe")) || equipe; } catch {}
 const emNome = () => !$("#em-nome-campo").hidden && $("#em-nome").checked;
@@ -62,6 +63,7 @@ function extras() {
   if (emNome()) d.em_nome = $("#quem").value;
   const ficha = acompFicha || acompMeu;
   if (ficha) d.acomp = ficha;
+  if (continua && !emNome()) d.continua = continua;
   if (segueFicha()) {
     Object.assign(d, { proximo_dia: $("#p-dia").value, proximo_hora: $("#p-hora").value, contato: $("#contato").value.trim(), contato_tel: $("#contato-tel").value.trim(), consentiu: $("#consentiu").checked });
     if (emNome() && $("#resp").value) d.responsavel = +$("#resp").value;
@@ -72,7 +74,7 @@ function extras() {
 function limparExtras() {
   ["#resultado", "#p-dia", "#p-hora", "#contato", "#contato-tel"].forEach((s) => ($(s).value = ""));
   $("#consentiu").checked = false;
-  acompFicha = acompMeu = null;
+  acompFicha = acompMeu = continua = null;
   if (emNome()) $("#data").value = ""; // ficha de papel: a data é a anotada, não a de hoje
   ajustarForm();
 }
@@ -99,7 +101,7 @@ $("#em-nome").addEventListener("change", () => {
 $("#quem-busca").addEventListener("input", () => { opcoesQuem(); sugerirResponsavel(); });
 $("#quem").addEventListener("change", sugerirResponsavel);
 $("#resultado").addEventListener("change", ajustarForm);
-[fim, num, $("#complemento"), sem].forEach((x) => x.addEventListener("input", () => { acompFicha = null; ajustarForm(); }));
+[fim, num, $("#complemento"), sem].forEach((x) => x.addEventListener("input", () => { acompFicha = continua = null; ajustarForm(); }));
 $("#novo-pub").addEventListener("click", async () => {
   const nome = $("#quem-busca").value.trim(), m = $("#m-quem");
   if (nome.length < 2) { m.textContent = "Digite o nome na busca e toque de novo."; return; }
@@ -188,7 +190,7 @@ async function carregarAgenda() {
 }
 
 function limparAgenda() {
-  agenda = null; fichaAberta = null; acompFicha = acompMeu = null;
+  agenda = null; fichaAberta = null; acompFicha = acompMeu = continua = null;
   $("#agenda-lista").replaceChildren(); $("#agenda-rotulo").textContent = "Agenda";
   $("#ficha-corpo").replaceChildren(); $("#ficha").close();
 }
@@ -229,17 +231,64 @@ async function acaoFicha(nome, corpo, feito) {
   carregarAgenda(); abrirFicha(id);
 }
 
-function registrarTentativa(f) {
-  $("#ficha").close();
+/* preenche o formulário com o local; o resultado quem escolhe é a pessoa */
+function abrirTentativa(local) {
   ir("registrar", true);
   limparCampos(); $("#em-nome").checked = false;
-  fim.value = f.endereco; guardar("endereco", f.endereco);
-  sem.checked = f.numero === "S/N"; num.disabled = sem.checked; num.value = sem.checked ? "" : f.numero;
-  $("#complemento").value = f.complemento;
-  $("#data").value = hoje();
-  acompFicha = f.id;
+  fim.value = local.endereco; guardar("endereco", local.endereco);
+  sem.checked = local.numero === "S/N"; num.disabled = sem.checked; num.value = sem.checked ? "" : local.numero;
+  $("#complemento").value = local.complemento;
+  $("#data").value = hoje(); $("#hora").value = agora();
+  chave = null;
   ajustarForm(); verUltima();
+}
+function registrarTentativa(f) {
+  $("#ficha").close();
+  abrirTentativa(f);
+  acompFicha = f.id;
+  ajustarForm();
   aviso("Preencha a tentativa. Se quiser, marque o próximo retorno.");
+}
+function novaTentativa(card) {
+  abrirTentativa(card);
+  $("#tentativa").value = card.proxima;
+  continua = card.id; acompFicha = card.acomp;
+  ajustarForm();
+  aviso("Endereço preenchido. Escolha o resultado.");
+}
+
+function corrigirRegistro(t) {
+  const c = $("#ficha-corpo");
+  const titulo = el("h3", "", "Corrigir registro"); titulo.id = "ficha-t";
+  const entrada = (id, tipo, valor) => { const i = el(tipo === "textarea" ? "textarea" : "input"); i.id = id; if (tipo !== "textarea") i.type = tipo; i.value = valor; return i; };
+  const campos = {
+    data: entrada("co-data", "date", t.data), hora: entrada("co-hora", "time", t.hora),
+    endereco: entrada("co-endereco", "text", t.endereco), numero: entrada("co-numero", "text", t.numero), complemento: entrada("co-comp", "text", t.complemento),
+    resultado: escolha("co-resultado", Object.entries(RESULTADOS)),
+    visita: escolha("co-visita", [1, 2, 3, 4, 5].map((n) => [n, TENTATIVAS[n]])),
+    obs: entrada("co-obs", "textarea", t.obs),
+  };
+  campos.resultado.value = t.resultado; campos.visita.value = t.visita || 1;
+  const msg = el("p", "msg"); msg.setAttribute("role", "alert");
+  let confirmar = false;
+  const salvar = botao("Salvar correção", "send", async (b) => {
+    const corpo = Object.fromEntries(Object.entries(campos).map(([k, x]) => [k, x.value.trim()]));
+    corpo.visita = +corpo.visita;
+    if (/^s\/?n$/i.test(corpo.numero)) corpo.numero = "S/N";
+    b.disabled = true;
+    const res = await chamar("PUT", `/api/visitas/${t.id}`, { ...corpo, confirmar });
+    b.disabled = false;
+    if (res.status === 409) { confirmar = true; msg.textContent = res.erro; b.textContent = "Confirmar correção"; return; }
+    if (!res.ok) { msg.textContent = res.rede ? "Sem conexão: a correção precisa de sinal." : res.erro; return; }
+    fecharAnimado($("#ficha"));
+    aviso("Registro corrigido.");
+    if (!$("#registros").hidden) carregar(); else carregarMeus();
+    carregarAgenda();
+  });
+  c.replaceChildren(titulo, campo("Data", campos.data), campo("Hora", campos.hora), campo("Endereço", campos.endereco), campo("Número (ou S/N)", campos.numero), campo("Complemento", campos.complemento),
+    campo("Resultado", campos.resultado), campo("Tentativa", campos.visita), campo("Observações", campos.obs), msg, salvar, botao("Voltar", "ghost", () => fecharAnimado($("#ficha"))));
+  c.oninput = () => { confirmar = false; salvar.textContent = "Salvar correção"; msg.textContent = ""; }; // mudou algo: avisa de novo
+  $("#ficha").showModal();
 }
 
 async function abrirFicha(id) {
@@ -252,6 +301,7 @@ async function abrirFicha(id) {
   } catch { return aviso(SEM_REDE); }
   fichaAberta = id;
   const c = $("#ficha-corpo"), ativo = f.estado === "ativo";
+  c.oninput = null;
   const titulo = el("h3", "", lugar(f)); titulo.id = "ficha-t";
   const situacao = f.estado === "nao_visitar" ? "Pediu para não receber visitas" : f.estado === "encerrado" ? "Encerrado" : `${TIPOS_FICHA[f.tipo]} · ${compromisso(f)}`;
   c.replaceChildren(titulo, el("p", "", situacao), el("p", "data", `Responsável: ${f.responsavel}`));

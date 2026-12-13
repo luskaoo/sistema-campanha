@@ -43,12 +43,12 @@ primeiro = [v for v in c.get("/api/visitas").get_json() if v["data"] == "2026-12
 assert primeiro["falou"] is True and primeiro["obs"] == "<b>x</b>"
 assert primeiro["nomes"] == ["Chefe Geral"] and "hora" in primeiro  # o nome vem de quem está logado
 assert primeiro["endereco"] == "Rua dos Andradas"
-# ruas; sem editar nem apagar pela API
+# ruas; sem apagar pela API (corrigir tem regras próprias, testadas no fim)
 r = c.post("/api/visitas", json={**ok, "endereco": "rua nova", "numero": "7", "chave": "k1"})
 vid = r.get_json()["id"]
 assert c.post("/api/visitas", json={**ok, "endereco": "rua nova", "numero": "7", "chave": "k1"}).get_json()["id"] == vid  # repetido devolve o mesmo id
 assert "Rua Nova" in c.get("/api/ruas").get_json()
-assert c.put(f"/api/visitas/{vid}", json=ok).status_code == 405
+assert c.put(f"/api/visitas/{vid}", json=ok).status_code == 400  # correção sem resultado
 assert c.delete(f"/api/visitas/{vid}").status_code == 405
 assert any(x["id"] == vid for x in c.get("/api/visitas").get_json())
 assert c.post("/api/visitas", json={**ok, "endereco": "AVENIDA  borges de medeiros"}).status_code == 201
@@ -441,9 +441,8 @@ assert fora.get("/api/agenda").status_code == 401 and fora.get(f"/api/acompanham
 assert da_lista(ana, "segredo")[0]["obs"] == "doente"
 u = beto.post("/api/ultima", json={"endereco": "Rua Segredo", "numero": "1"}).get_json()
 assert u["acompanhado"] and "meu" not in u and ana.post("/api/ultima", json={"endereco": "Rua Segredo", "numero": "1"}).get_json()["meu"] == seg
-r = reg(beto, resultado="re", endereco="Rua Segredo", acomp=seg, proximo_dia="2027-01-01")  # outro publicador não duplica nem mexe
-assert "outro publicador" in r["aviso"] and ficha(ana, seg)["dia"] == "" and not agenda(beto)["minhas"]
-assert "Tentativa de Beto Pub" in textos(ana, seg)
+r = reg(beto, ok=403, resultado="re", endereco="Rua Segredo", acomp=seg, proximo_dia="2027-01-01")  # o retorno fica com quem acompanha
+assert "quem acompanha" in r["erro"] and ficha(ana, seg)["dia"] == "" and not agenda(beto)["minhas"]
 # permissão explícita: só ver
 acao(ana, seg, "acesso", usuario=did, pode=True)
 assert ficha(d, seg)["contato"] == "Dona Rosa" and not ficha(d, seg)["dono"] and da_lista(d, "segredo", publicador=f"id:{aid_ana}")[0]["obs"] == "doente"
@@ -482,8 +481,8 @@ assert (f["estado"], f["dia"], f["contato"]) == ("nao_visitar", "", "") and not 
 [v] = [x for x in da_lista(beto, "rua nao") if x["nomes"] == ["Ana Pub"]]
 assert v["nao_visitar"] and not v["acompanhado"] and all(x["obs"] == "" for x in da_lista(beto, "rua nao"))
 assert beto.post("/api/ultima", json={"endereco": "Rua Nao", "numero": "1"}).get_json()["nao_visitar"]
-r = reg(beto, resultado="re", endereco="Rua Nao")
-assert "não receber visitas" in r["aviso"] and not any(x["endereco"] == "Rua Nao" for x in agenda(beto)["minhas"])
+r = reg(beto, ok=403, resultado="re", endereco="Rua Nao")
+assert "não receber visitas" in r["erro"] and not any(x["endereco"] == "Rua Nao" for x in agenda(beto)["minhas"])
 # sem ficha anterior, o pedido também fica marcado
 reg(ana, resultado="nao_visitar", endereco="Rua Jamais")
 assert da_lista(beto, "jamais")[0]["nao_visitar"]
@@ -565,4 +564,161 @@ import subprocess  # a variável é lida ao iniciar, e a barra no fim não dupli
 lido = subprocess.run([sys.executable, "-c", "import app; print(app.PUBLIC_URL)"], env={**os.environ, "ANOTAR_PUBLIC_URL": "https://anotar.fgc.app.br/"}, capture_output=True, text=True, cwd=os.path.dirname(os.path.abspath(__file__))).stdout.strip()
 assert lido == "https://anotar.fgc.app.br", lido
 app.PUBLIC_URL = ""
+# ---------- cards por endereço, nova tentativa e correção (banco novo) ----------
+app.DB, app.PUBLIC_URL = os.path.join(tempfile.mkdtemp(), "v6.db"), ""
+app.ENVIOS.clear()
+for nome, senha, tipo in (("Mestre Um", "1111", "master"), ("Diri Gente", "2222", "dirigente"), ("Ana Pub", "3333", "publicador"), ("Beto Pub", "4444", "publicador")):
+    app.salvar_usuario(nome, "", senha, tipo)
+m, d, ana, beto = (logar(n, s)[0] for n, s in (("Mestre Um", "1111"), ("Diri Gente", "2222"), ("Ana Pub", "3333"), ("Beto Pub", "4444")))
+hj = date.today().isoformat()
+base = {"data": hj, "hora": "00:01", "endereco": "Rua Card", "numero": "10", "visita": 1, "resultado": "nc", "obs": ""}
+
+
+def env(cli, ok=201, **x):
+    app.ENVIOS.clear()
+    r = cli.post("/api/visitas", json={**base, **x})
+    assert r.status_code == ok, (r.status_code, r.get_json())
+    return r.get_json()
+
+
+def cards(cli, q="", **p):
+    r = cli.get("/api/visitas", query_string={"agrupar": 1, "q": q, "hoje": hj, **p})
+    assert r.status_code == 200, r.get_json()
+    return r.get_json(), r.headers
+
+
+def meus(cli):
+    return cards(cli, aparelho="z")[0]
+
+
+def um(cli, q):
+    [c] = cards(cli, q)[0]
+    return c
+
+
+# NC de manhã → nova tentativa à tarde → RE, no mesmo card
+v1 = env(ana, hora="00:01")["id"]
+c = um(ana, "rua card")
+assert (c["falou"], c["proxima"], c["pode_tentar"], len(c["tentativas"])) == (False, 2, True, 1)
+assert meus(ana)[0]["nc_hoje"]
+env(ana, hora="00:02", visita=2, resultado="re", continua=v1, chave="tarde", contato="Seu Rui", consentiu=True, proximo_dia="2027-01-05")
+env(ana, ok=200, hora="00:02", visita=2, resultado="re", continua=v1, chave="tarde")  # reenvio offline não duplica
+c = um(ana, "rua card")
+assert [t["resultado"] for t in c["tentativas"]] == ["nc", "re"] and c["resultado"] == "re" and c["falou"] and c["acomp"]
+assert not meus(ana)[0]["nc_hoje"] and len(agenda(ana)["minhas"]) == 1
+env(ana, hora="00:03", visita=3, resultado="eb", continua=v1)  # mesmo caso: a mesma ficha
+assert [(f["tipo"], f["dia"]) for f in agenda(ana)["minhas"]] == [("eb", "2027-01-05")]
+# outro perfil: só atendido/não atendido e "já tem acompanhamento", nunca RE/EB
+c = um(beto, "rua card")
+assert c["acompanhado"] and not c["pode_tentar"] and c["acomp"] is None
+assert [t["resultado"] for t in c["tentativas"]] == ["nc", "", ""] and not any(t["pode_corrigir"] or t["obs"] or t["correcoes"] for t in c["tentativas"])
+env(beto, ok=403, hora="00:04", continua=v1)  # card desatualizado: o servidor segura
+env(beto, ok=403, hora="00:04")  # digitando o endereço à mão também
+
+# unidades no mesmo número e Sem número não se misturam
+env(ana, endereco="Rua Predio", complemento="Apto 101")
+env(beto, endereco="Rua Predio", complemento="apartamento 101")
+env(ana, endereco="Rua Predio", complemento="Apto 202")
+env(ana, endereco="Rua Predio")  # sem complemento num prédio: duvidosa
+env(beto, endereco="Rua Predio")
+lista, h = cards(ana, "rua predio")
+assert sorted(len(c["tentativas"]) for c in lista) == [1, 1, 1, 2] and h["X-Total"] == "4" and h["X-Tentativas"] == "5"
+sn = env(ana, endereco="Rua Sn", numero="S/N")["id"]
+env(ana, endereco="Rua Sn", numero="S/N")
+assert len(cards(ana, "rua sn")[0]) == 2
+env(ana, endereco="Rua Sn", numero="S/N", visita=2, hora="00:05", continua=sn, resultado="re")  # "Nova tentativa" liga de propósito
+assert sorted(len(c["tentativas"]) for c in cards(ana, "rua sn")[0]) == [1, 2]
+ligado = next(c for c in cards(ana, "rua sn")[0] if len(c["tentativas"]) == 2)
+assert ligado["acomp"]
+env(ana, endereco="Rua Sn", numero="S/N", visita=3, hora="00:06", continua=sn, resultado="re")
+assert sum(f["endereco"] == "Rua Sn" for f in agenda(ana)["minhas"]) == 1  # a ficha sem número não duplica
+
+# retorno em NC de colega; e o atalho "NC de hoje" some sem contar o que o colega viu
+nc = env(ana, endereco="Rua Colega")["id"]
+assert um(beto, "rua colega")["pode_tentar"]
+env(beto, endereco="Rua Colega", visita=2, hora="00:07", resultado="conversa", continua=nc)
+c = um(beto, "rua colega")
+assert len(c["tentativas"]) == 2 and c["nomes"] == ["Beto Pub"]
+[meu] = [c for c in meus(ana) if c["endereco"] == "Rua Colega"]
+assert not meu["nc_hoje"] and len(meu["tentativas"]) == 1 and meu["resultado"] == "nc" and "Beto" not in str(meu)
+env(d, ok=403, endereco="Rua Colega", visita=3, hora="00:08", continua=nc)  # já não está como NC
+
+# bloqueio por pedido para não visitar, inclusive com card velho
+nv = env(ana, endereco="Rua Parar")["id"]
+env(ana, endereco="Rua Parar", hora="00:09", resultado="nao_visitar", continua=nv)
+assert not um(beto, "rua parar")["pode_tentar"] and not um(ana, "rua parar")["pode_tentar"]
+env(beto, ok=403, endereco="Rua Parar", continua=nv)
+env(ana, ok=403, endereco="Rua Parar", continua=nv)
+assert not any(c["nc_hoje"] for c in meus(ana) if c["endereco"] == "Rua Parar")
+
+# paginação por local e filtros
+todos, h = cards(m)
+total = int(h["X-Total"])
+assert total == len(todos) and int(h["X-Tentativas"]) > total
+vistos, antes = [], ""
+while True:
+    pagina, h = cards(m, limite=3, antes=antes)
+    vistos += [c["chave"] for c in pagina]
+    assert h["X-Total"] == str(total)
+    if h["X-Mais"] == "0":
+        break
+    u = pagina[-1]
+    antes = f"{u['data']}|{u['hora']}|{u['id']}"
+assert vistos == [c["chave"] for c in todos] and len(set(vistos)) == total
+nao = cards(m, falou="nao")[0]
+assert nao and not any(c["falou"] for c in nao) and "rua|10|" not in [c["chave"] for c in nao]
+beto_id = beto.get("/api/eu").get_json()["id"]
+assert {c["endereco"] for c in cards(m, publicador=f"id:{beto_id}")[0]} == {"Rua Predio", "Rua Colega"}
+assert cards(m, de="2020-01-01")[0] == []
+
+
+# correção: muda só aquela tentativa, anota o que mudou e não mexe na agenda sem avisar
+def corrigir(cli, i, ok=200, **x):
+    r = cli.put(f"/api/visitas/{i}", json={**base, **x})
+    assert r.status_code == ok, (r.status_code, r.get_json())
+    return r.get_json()
+
+
+def contar():
+    with app.closing(app.db()) as con:
+        return con.execute("SELECT COUNT(*) FROM visitas").fetchone()[0], con.execute("SELECT COUNT(*) FROM acompanhamentos").fetchone()[0]
+
+
+e = env(ana, endereco="Rua Erro", hora="00:10", obs="antes")["id"]
+n = contar()
+corrigir(beto, e, ok=404, endereco="Rua Erro", hora="00:11")
+corrigir(d, e, ok=404, endereco="Rua Erro", hora="00:11")  # dirigente sem relação com o registro
+corrigir(ana, e, endereco="Rua Erro", hora="00:11", obs="depois")
+[t] = um(ana, "rua erro")["tentativas"]
+assert (t["hora"], t["obs"], t["pode_corrigir"]) == ("00:11", "depois", True) and contar() == n
+[x] = t["correcoes"]
+assert x["autor"] == "Ana Pub" and "Hora: 00:10 → 00:11" in x["texto"] and "antes" not in x["texto"] and x["quando"] > 0
+assert um(beto, "rua erro")["tentativas"][0]["correcoes"] == []
+r = corrigir(ana, e, ok=409, endereco="Rua Erro", hora="00:11", resultado="re", obs="depois")
+assert "aberto" in r["erro"] and contar() == n  # sem confirmar, nada muda
+corrigir(ana, e, endereco="Rua Erro", hora="00:11", resultado="re", obs="depois", confirmar=True)
+assert contar() == (n[0], n[1] + 1)
+fid = um(ana, "rua erro")["acomp"]
+acao(ana, fid, "agendar", dia="2027-02-02")
+r = corrigir(ana, e, ok=409, endereco="Rua Certa", hora="00:11", resultado="re", obs="depois")
+assert "endereço do acompanhamento" in r["erro"]
+corrigir(ana, e, endereco="Rua Certa", hora="00:11", resultado="re", obs="depois", confirmar=True)
+f = ficha(ana, fid)
+assert (f["endereco"], f["dia"], f["estado"], f["dono"]) == ("Rua Certa", "2027-02-02", "ativo", True)
+r = corrigir(ana, e, ok=409, endereco="Rua Certa", hora="00:11", resultado="nc", obs="depois")
+assert "continuam como estão" in r["erro"]
+corrigir(ana, e, endereco="Rua Certa", hora="00:11", resultado="nc", obs="depois", confirmar=True)
+f = ficha(ana, fid)
+assert (f["dia"], f["estado"], f["tipo"]) == ("2027-02-02", "ativo", "re") and "Resultado: RE · Revisitar → NC" in textos(ana, fid)
+assert contar() == (n[0], n[1] + 1)
+# master e dirigente: o que digitaram, ou o de uma ficha liberada para eles
+corrigir(d, e, ok=404, endereco="Rua Certa", hora="00:12")
+did = d.get("/api/eu").get_json()["id"]
+acao(ana, fid, "acesso", usuario=did, pode=True)
+corrigir(d, e, endereco="Rua Certa", hora="00:12", obs="depois")
+assert ficha(ana, fid)["dono"] and um(ana, "rua certa")["tentativas"][0]["correcoes"][-1]["autor"] == "Diri Gente"
+papel = env(d, endereco="Rua Papelzinho", hora="", em_nome=f"id:{beto_id}")["id"]
+corrigir(d, papel, endereco="Rua Papelzinho", hora="", obs="ok")
+assert um(beto, "rua papelzinho")["tentativas"][0]["pode_corrigir"]
+assert fora.put(f"/api/visitas/{e}", json=base).status_code == 401
 print("OK")

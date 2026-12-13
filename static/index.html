@@ -268,7 +268,21 @@ form[hidden] { display: none; }
 .dia-itens .chip.toque { animation: toque .4s var(--ease); }
 @keyframes toque { 40% { transform: scale(1.07); } }
 .dia-itens .chip { flex: 1; min-width: 0; padding: 0 .5rem; font-size: .85rem; }
-.filtrar { margin-top: .9rem; }
+/* filtros numa linha só, também no iPhone estreito */
+#registros .chips { flex-wrap: nowrap; gap: .4rem; }
+#registros .chip { flex: 1 1 auto; min-width: 0; padding: 0 .5rem; font-size: .9rem; white-space: nowrap; }
+@media (max-width: 360px) { #registros .chips { gap: .25rem; } #registros .chip { padding: 0 .25rem; font-size: .8rem; letter-spacing: -.01em; } }
+.funil { position: relative; flex: none; width: 2.75rem; height: 2.75rem; display: grid; place-items: center; border-radius: 99px; border: 1.5px solid var(--line); background: #fff; box-shadow: var(--sombra-s); }
+.funil svg { width: 1.25rem; height: 1.25rem; }
+.funil[aria-expanded=true] { border-color: var(--orange); background: var(--soft); }
+.funil.ativo::after { content: ""; position: absolute; top: .1rem; right: .1rem; width: .7rem; height: .7rem; border-radius: 50%; background: var(--orange); border: 2px solid #fff; }
+.tentativas { margin-top: .7rem; border-top: 1px solid var(--line); }
+.tentativas summary { min-height: 2.75rem; display: flex; align-items: center; font-weight: 700; font-size: .9rem; cursor: pointer; }
+.tentativas ol { list-style: none; margin: 0; padding: 0; display: grid; gap: .6rem; }
+.tentativas li { display: grid; gap: .15rem; padding: .6rem .7rem; border-radius: 12px; background: var(--soft); font-size: .9rem; overflow-wrap: anywhere; }
+.tentativas small { color: var(--muted); }
+.tentativas .ghost { justify-self: start; }
+.item > .send { width: 100%; margin-top: .7rem; }
 #filtros { display: grid; gap: .9rem; margin-top: .9rem; }
 #filtros[hidden] { display: none; }
 #filtros .ghost { justify-self: start; }
@@ -567,6 +581,7 @@ nav {
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
         <input id="meus-busca" type="search" aria-label="Buscar rua em todos os dias" placeholder="Buscar rua em todos os dias" autocomplete="off">
       </div>
+      <div class="chips"><button class="chip" type="button" id="meus-nc" aria-pressed="false">NC de hoje</button></div>
       <p class="resumo" id="meus-resumo" aria-live="polite"></p>
       <div id="meus-lista"></div>
     </section>
@@ -581,8 +596,10 @@ nav {
         <button class="chip" data-f="todos" aria-pressed="true">Todas</button>
         <button class="chip" data-f="sim" aria-pressed="false">Atendido</button>
         <button class="chip" data-f="nao" aria-pressed="false">Não atendido</button>
+        <button class="funil" id="abrir-filtros" type="button" aria-label="Filtros" aria-expanded="false" aria-controls="filtros">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h18l-7 8v5l-4 2v-7z"/></svg>
+        </button>
       </div>
-      <button class="ghost filtrar" id="abrir-filtros" type="button" aria-expanded="false" aria-controls="filtros">Filtros</button>
       <div id="filtros" hidden>
         <div class="par">
           <div class="field">
@@ -758,7 +775,7 @@ const guardar = (k, v) => { try { localStorage.setItem(k, v); return true; } cat
 const ler = (k) => { try { return localStorage.getItem(k) || ""; } catch { return ""; } };
 const el = (tag, cls, txt) => { const n = document.createElement(tag); if (cls) n.className = cls; if (txt !== undefined) n.textContent = txt; return n; };
 
-let total = 0, atendidos = 0, mais = false, pedido = 0, buscando = false; // a lista geral vem em páginas; "pedido" descarta resposta atrasada
+let total = 0, tentativas = 0, mais = false, pedido = 0, buscando = false; // a lista geral vem em páginas; "pedido" descarta resposta atrasada
 let dados = [], filtro = "todos", vistos = new Set(), primeira = true, animar = true, carregado = false;
 let eu = null; // quem está logado; a cópia no aparelho deixa registrar mesmo sem sinal (quem manda nas permissões é o servidor)
 try { eu = JSON.parse(ler("eu")); } catch {}
@@ -876,6 +893,8 @@ const gravarFila = (itens) => guardar("fila", JSON.stringify(itens));
 const tirarDaFila = (c) => gravarFila(lerFila().filter((v) => v.chave !== c));
 const minha = (v) => !v.usuario || v.usuario === eu?.id;
 const visitas = (n) => (n === 1 ? "1 visita" : `${n} visitas`);
+const locais = (n) => (n === 1 ? "1 local" : `${n} locais`);
+const nTentativas = (n) => (n === 1 ? "1 tentativa" : `${n} tentativas`);
 let emEnvio = null, enviandoFila = false; // emEnvio: a que o botão Confirmar está mandando agora
 function mostrarFila() {
   const f = lerFila(), dentro = !!eu && !convite, minhas = dentro ? f.filter(minha) : [];
@@ -1043,13 +1062,15 @@ const fmtAno = new Intl.DateTimeFormat("pt-BR", { weekday: "long", day: "numeric
 const quando = (iso) => { const d = data(iso); return (d.getFullYear() === new Date().getFullYear() ? fmt : fmtAno).format(d); };
 const norm = (s) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
+const abertos = new Set(); // cards com o histórico aberto continuam abertos quando a lista se redesenha
+const rotuloResultado = (v) => RESULTADOS[v.resultado] || (v.falou ? "Atendido" : "NC · Não em casa");
 function cartao(v, n, novo) {
   const it = el("article", "item" + (novo ? " novo" : ""));
   it.style.setProperty("--i", Math.min(n, 12));
   const topo = el("div", "item-topo"), end = el("div");
   end.append(el("p", "endereco", `${v.endereco}, ${v.numero}`));
   if (v.complemento) end.append(el("p", "comp", v.complemento));
-  end.append(el("p", "data", br(v.data, v.hora) + (v.hora ? "" : " · Hora não informada") + (v.visita ? ` · ${TENTATIVAS[v.visita]} tentativa` : "")));
+  end.append(el("p", "data", br(v.data, v.hora) + (v.hora ? "" : " · Hora não informada") + (v.resultado ? ` · ${RESULTADOS[v.resultado]}` : "")));
   topo.append(end, el("span", "pill " + (v.falou ? "sim" : "nao"), v.falou ? "Atendido" : "Não atendido"));
   const nomes = el("ul", "nomes");
   for (const nome of v.nomes) { const li = el("li"); li.append(el("span", "av", [...nome][0].toUpperCase()), el("span", "", nome)); nomes.append(li); }
@@ -1057,8 +1078,23 @@ function cartao(v, n, novo) {
   if (v.nao_visitar) it.append(el("span", "tag alerta", "Pediu para não receber visitas"));
   else if (v.acompanhado) it.append(el("span", "tag", "Já tem acompanhamento"));
   it.append(nomes);
-  if (v.digitado_por) it.append(el("p", "data", `Digitado por ${v.digitado_por}`));
-  if (v.obs) it.append(el("p", "obs", v.obs));
+
+  const d = el("details", "tentativas"), lista = el("ol");
+  d.open = abertos.has(v.chave);
+  d.addEventListener("toggle", () => (d.open ? abertos.add(v.chave) : abertos.delete(v.chave)));
+  d.append(el("summary", "", v.tentativas.length === 1 ? "Histórico · 1 tentativa" : `Histórico · ${v.tentativas.length} tentativas`), lista);
+  for (const t of v.tentativas) {
+    const li = el("li");
+    li.append(el("strong", "", br(t.data, t.hora) + (t.hora ? "" : " · Hora não informada")));
+    li.append(el("span", "", [t.visita ? `${TENTATIVAS[t.visita]} tentativa` : "", rotuloResultado(t), t.nomes.join(", ")].filter(Boolean).join(" · ")));
+    if (t.digitado_por) li.append(el("small", "", `Digitado por ${t.digitado_por}`));
+    if (t.obs) li.append(el("p", "obs", t.obs));
+    for (const c of t.correcoes) li.append(el("small", "", `Corrigido por ${c.autor} em ${new Date(c.quando * 1000).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}: ${c.texto}`));
+    if (t.pode_corrigir) { const b = el("button", "ghost", "Corrigir registro"); b.type = "button"; b.onclick = () => corrigirRegistro(t); li.append(b); }
+    lista.append(li);
+  }
+  it.append(d);
+  if (v.pode_tentar) { const b = el("button", "send", "Nova tentativa"); b.type = "button"; b.onclick = () => novaTentativa(v); it.append(b); }
   return it;
 }
 
@@ -1066,9 +1102,7 @@ const filtrando = () => !!($("#busca").value.trim() || $("#f-de").value || $("#f
 
 function desenhar() {
   const lista = $("#lista"), comFiltro = filtrando();
-  $("#resumo").textContent = !total ? "" : comFiltro
-    ? `${total} ${total === 1 ? "registro encontrado" : "registros encontrados"}`
-    : `${total} ${total === 1 ? "casa visitada" : "casas visitadas"} · ${atendidos} ${atendidos === 1 ? "conversa" : "conversas"}`;
+  $("#resumo").textContent = !total ? "" : `${locais(total)}${comFiltro ? "" : " visitado" + (total === 1 ? "" : "s")} · ${nTentativas(tentativas)}`;
   lista.replaceChildren();
   lista.classList.toggle("animar", animar);
   if (!dados.length) {
@@ -1092,7 +1126,7 @@ async function carregar(modo) {
   if (modo === "novidades" && (buscando || !carregado)) return;
   if (!modo) { pedido++; carregado = false; }
   const meu = pedido, ultimo = dados[dados.length - 1];
-  const q = new URLSearchParams({ q: $("#busca").value.trim(), de: $("#f-de").value, ate: $("#f-ate").value, publicador: $("#f-pub").value, falou: filtro });
+  const q = new URLSearchParams({ q: $("#busca").value.trim(), de: $("#f-de").value, ate: $("#f-ate").value, publicador: $("#f-pub").value, falou: filtro, agrupar: 1 });
   if (modo === "mais" && ultimo) q.set("antes", [ultimo.data, ultimo.hora, ultimo.id].join("|"));
   buscando = true;
   try {
@@ -1101,14 +1135,15 @@ async function carregar(modo) {
     if (!r.ok) throw 0;
     const pagina = await r.json(), temMais = r.headers.get("X-Mais") === "1";
     if (meu !== pedido) return; // os filtros mudaram enquanto esperava
-    const antes = total;
-    total = +r.headers.get("X-Total") || 0; atendidos = +r.headers.get("X-Atendidos") || 0;
-    const tenho = new Set(dados.map((v) => v.id)), novos = pagina.filter((v) => !tenho.has(v.id));
-    if (modo === "mais") { dados = [...dados, ...novos]; mais = temMais; }
-    else if (modo === "novidades" && !(temMais && novos.length === pagina.length)) {
-      if (!novos.length && antes === total) return;
+    const antes = `${total}|${tentativas}`;
+    total = +r.headers.get("X-Total") || 0; tentativas = +r.headers.get("X-Tentativas") || 0;
+    const tenho = new Set(dados.map((v) => v.chave)), vieram = new Set(pagina.map((v) => v.chave));
+    if (modo === "mais") { dados = [...dados, ...pagina.filter((v) => !tenho.has(v.chave))]; mais = temMais; }
+    else if (modo === "novidades" && !(temMais && !pagina.some((v) => tenho.has(v.chave)))) {
       const chaveDe = (v) => `${v.data}|${v.hora}|${String(v.id).padStart(12, "0")}`;
-      dados = [...novos, ...dados].sort((a, b) => (chaveDe(a) < chaveDe(b) ? 1 : -1));
+      const juntos = [...pagina, ...dados.filter((v) => !vieram.has(v.chave))].sort((a, b) => (chaveDe(a) < chaveDe(b) ? 1 : -1));
+      if (antes === `${total}|${tentativas}` && JSON.stringify(juntos) === JSON.stringify(dados)) return; // nada mudou: não redesenha
+      dados = juntos;
     } else { dados = pagina; mais = temMais; } // lista nova (ou chegou mais de uma página de novidades)
     carregado = true;
     desenhar();
@@ -1129,7 +1164,9 @@ let esperaFiltro;
 function refiltrar(ms) { // qualquer filtro mudou: a lista recomeça
   clearTimeout(esperaFiltro); pedido++; // a resposta que estiver a caminho já não vale
   const n = [$("#f-de").value || $("#f-ate").value, $("#f-pub").value].filter(Boolean).length;
-  $("#abrir-filtros").textContent = n ? `Filtros (${n})` : "Filtros";
+  const funil = $("#abrir-filtros");
+  funil.classList.toggle("ativo", !!n);
+  funil.setAttribute("aria-label", n ? `Filtros, ${n} ${n === 1 ? "ativo" : "ativos"}` : "Filtros");
   esperaFiltro = setTimeout(() => { animar = true; dados = []; carregar(); }, ms);
 }
 function chip(f) {
@@ -1145,14 +1182,14 @@ async function carregarPublicadores() {
     s.value = atual;
   } catch {} // sem sinal: fica a lista que já estava
 }
-$("#abrir-filtros").addEventListener("click", (e) => { const f = $("#filtros"); f.hidden = !f.hidden; e.target.setAttribute("aria-expanded", !f.hidden); });
+$("#abrir-filtros").addEventListener("click", (e) => { const f = $("#filtros"); f.hidden = !f.hidden; e.currentTarget.setAttribute("aria-expanded", !f.hidden); });
 ["#f-de", "#f-ate", "#f-pub"].forEach((x) => $(x).addEventListener("change", () => refiltrar(0)));
 $("#limpar-filtros").addEventListener("click", () => { $("#busca").value = $("#f-de").value = $("#f-ate").value = $("#f-pub").value = ""; chip("todos"); refiltrar(0); });
 // conta saiu: nada do que ela via fica na tela para a próxima
 function limparListas() {
   pedido++; dados = []; meus = []; carregado = false; mais = false; buscando = false;
   limparAgenda();
-  $("#lista").replaceChildren(); $("#meus-lista").replaceChildren(); $("#resumo").textContent = $("#meus-resumo").textContent = "";
+  abertos.clear(); $("#lista").replaceChildren(); $("#meus-lista").replaceChildren(); $("#resumo").textContent = $("#meus-resumo").textContent = "";
 }
 
 /* ---------- meus registros: um bloco fechado por dia ---------- */
@@ -1160,18 +1197,20 @@ let meus = [], aberto = new Set(), invertido = new Set(), buscaDia = new Map(); 
 function desenharMeus() {
   const lista = $("#meus-lista"); lista.replaceChildren();
   const gq = norm($("#meus-busca").value.trim()); // busca geral: vale para todos os dias
-  const achados = gq ? meus.filter((v) => norm(`${v.endereco} ${v.numero}`).includes(gq)) : meus;
-  $("#meus-resumo").textContent = !meus.length ? "" : gq ? `${achados.length} de ${meus.length} ${meus.length === 1 ? "registro" : "registros"}` : `${meus.length} ${meus.length === 1 ? "registro enviado" : "registros enviados"} por você`;
+  const soNc = $("#meus-nc").getAttribute("aria-pressed") === "true";
+  const achados = meus.filter((v) => (!gq || norm(`${v.endereco} ${v.numero}`).includes(gq)) && (!soNc || v.nc_hoje));
+  const soma = (itens) => itens.reduce((t, v) => t + v.tentativas.length, 0);
+  $("#meus-resumo").textContent = !meus.length ? "" : `${locais(achados.length)} · ${nTentativas(soma(achados))}`;
   if (!meus.length) { lista.append(el("div", "vazio", "Você ainda não enviou registros.")); return; }
-  if (!achados.length) { lista.append(el("div", "vazio", "Nenhuma rua encontrada.")); return; }
+  if (!achados.length) { lista.append(el("div", "vazio", soNc ? "Nenhum NC em aberto hoje." : "Nenhuma rua encontrada.")); return; }
   const dias = new Map(); // já vem do dia mais novo para o mais antigo; dentro do dia, do primeiro ao último feito
   achados.forEach((v) => dias.set(v.data, [...(dias.get(v.data) || []), v]));
   for (const [dia, regs] of dias) {
     const d = el("details", "dia"), sum = el("summary"), t = el("span");
     const rotulo = dia === hoje() ? "Hoje" : quando(dia).replace(/^./, (c) => c.toUpperCase());
-    t.append(rotulo, el("small", "", (dia === hoje() ? quando(dia) + " · " : "") + `${regs.length} ${regs.length === 1 ? "registro" : "registros"}`));
+    t.append(rotulo, el("small", "", (dia === hoje() ? quando(dia) + " · " : "") + locais(regs.length)));
     sum.append(t); d.append(sum);
-    d.open = gq ? true : aberto.has(dia); // buscando, os dias com resultado abrem sozinhos
+    d.open = gq || soNc ? true : aberto.has(dia); // buscando, os dias com resultado abrem sozinhos
     const itens = el("div", "dia-itens"), cards = el("div", "dia-cards"), chips = el("div", "chips");
     const pintar = (animado) => { // só os cartões são refeitos; os botões ficam, para a troca de cor animar
       const inv = invertido.has(dia);
@@ -1215,9 +1254,10 @@ function desenharMeus() {
   }
 }
 $("#meus-busca").addEventListener("input", desenharMeus);
+$("#meus-nc").addEventListener("click", (e) => { e.currentTarget.setAttribute("aria-pressed", e.currentTarget.getAttribute("aria-pressed") !== "true"); desenharMeus(); });
 async function carregarMeus() {
   try {
-    const r = await fetch("/api/visitas?aparelho=" + encodeURIComponent(aparelho));
+    const r = await fetch("/api/visitas?" + new URLSearchParams({ aparelho, hoje: hoje(), agrupar: 1 }));
     if (r.status === 401) return deslogar();
     if (!r.ok) throw 0;
     meus = await r.json(); desenharMeus();

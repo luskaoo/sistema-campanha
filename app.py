@@ -43,6 +43,7 @@ SCHEMA = """CREATE TABLE IF NOT EXISTS visitas (
     digitado_por INTEGER,
     resultado TEXT NOT NULL DEFAULT '',
     acomp_id INTEGER,
+    grupo INTEGER,
     criado TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 )"""
 
@@ -107,6 +108,8 @@ SCHEMA_CONTAS = (
         estado TEXT NOT NULL DEFAULT 'pendente'
     )""",
     "CREATE UNIQUE INDEX IF NOT EXISTS ix_transf_pendente ON transferencias(acomp_id) WHERE estado='pendente'",
+    # o que mudou em cada registro corrigido, quem corrigiu e quando
+    "CREATE TABLE IF NOT EXISTS correcoes (id INTEGER PRIMARY KEY AUTOINCREMENT, visita_id INTEGER NOT NULL, quando REAL NOT NULL, autor TEXT NOT NULL, texto TEXT NOT NULL)",
     # permissão explícita para ver (não mexer) uma ficha
     "CREATE TABLE IF NOT EXISTS acessos (acomp_id INTEGER NOT NULL, usuario_id INTEGER NOT NULL, PRIMARY KEY (acomp_id, usuario_id))",
 )
@@ -124,7 +127,7 @@ def db():
     for tabela in SCHEMA_CONTAS:
         c.execute(tabela)
     cols = {r[1] for r in c.execute("PRAGMA table_info(visitas)")}
-    for col, tipo in (("chave", "TEXT"), ("visita", "INTEGER"), ("aparelho", "TEXT"), ("usuario_id", "INTEGER"), ("hora", "TEXT NOT NULL DEFAULT ''"), ("complemento", "TEXT NOT NULL DEFAULT ''"), ("publicador_id", "INTEGER"), ("digitado_por", "INTEGER"), ("resultado", "TEXT NOT NULL DEFAULT ''"), ("acomp_id", "INTEGER")):  # bancos criados antes dessas colunas
+    for col, tipo in (("chave", "TEXT"), ("visita", "INTEGER"), ("aparelho", "TEXT"), ("usuario_id", "INTEGER"), ("hora", "TEXT NOT NULL DEFAULT ''"), ("complemento", "TEXT NOT NULL DEFAULT ''"), ("publicador_id", "INTEGER"), ("digitado_por", "INTEGER"), ("resultado", "TEXT NOT NULL DEFAULT ''"), ("acomp_id", "INTEGER"), ("grupo", "INTEGER")):  # bancos criados antes dessas colunas
         if col not in cols:
             c.execute(f"ALTER TABLE visitas ADD COLUMN {col} {tipo}")
     # chave = código do envio: reenviar o mesmo registro (resposta perdida) não duplica
@@ -455,7 +458,7 @@ def home():
     return app.send_static_file("index.html")
 
 
-COLUNAS = "id, data, nome, endereco, numero, falou, obs, visita, hora, complemento, usuario_id, publicador_id, digitado_por, acomp_id"
+COLUNAS = "id, data, nome, endereco, numero, falou, obs, visita, hora, complemento, usuario_id, publicador_id, digitado_por, acomp_id, resultado, grupo"
 # registro sem conta atual (antigo, ou de conta excluída): só o nome gravado identifica quem fez
 SEM_CONTA = "(publicador_id IS NULL AND (usuario_id IS NULL OR usuario_id NOT IN (SELECT id FROM usuarios)))"
 # visitas feitas pela conta: as dela e as lançadas em papel quando ela ainda não usava o app
@@ -506,6 +509,22 @@ def filtros(a):
 
 def onde_sql(partes):
     return " WHERE " + " AND ".join(f"({p})" for p in partes) if partes else ""
+
+
+def chave_local(r, com_unidades):
+    """Visitas do mesmo card. Sem número ou unidade duvidosa não se juntam sozinhas: só pelo "Nova tentativa" (grupo)."""
+    local = local_de(r["endereco"], r["numero"], r["complemento"])
+    if local and (unidade(r["complemento"]) or (not r["complemento"].strip() and local not in com_unidades)):
+        return local
+    return f"v{r['grupo'] or r['id']}"
+
+
+def numeros_com_unidade(rows):
+    """Locais "rua|número|" que têm apartamentos: neles, visita sem complemento é duvidosa."""
+    return {local_de(r["endereco"], r["numero"], "") for r in rows if unidade(r["complemento"])}
+
+
+ordem = lambda r: (r["data"], r["hora"], r["id"])
 
 
 @app.get("/api/visitas")
@@ -569,10 +588,194 @@ def listar():
             "digitado_por": nomes.get(digitou, "conta excluída") if em_nome and (responsaveis or autor or digitou == g.eu["id"]) else "",
         }
 
+    if request.args.get("agrupar"):
+        return cards(meu, item)
     resp = jsonify([item(r) for r in rows])
     # totais reais do que foi filtrado, mesmo com a lista em páginas
     resp.headers["X-Total"], resp.headers["X-Atendidos"], resp.headers["X-Mais"] = str(total), str(atendidos), str(int(mais))
     return resp
+
+
+def cards(meu, item):
+    """shortcut: lê todas as visitas a cada pedido; serve para alguns milhares. Se crescer, gravar a chave do local numa coluna."""
+    a = request.args
+    with closing(db()) as c:
+        c.create_function("plano", 1, plano, deterministic=True)
+        c.create_function("tem_nome", 2, lambda nomes, n: any(chave_nome(x) == n for x in nomes.split("\n")), deterministic=True)
+        todas = c.execute(f"SELECT {COLUNAS} FROM visitas").fetchall()
+        if meu:
+            onde, args = [DA_CONTA + " OR (usuario_id IS NULL AND publicador_id IS NULL AND aparelho<>'' AND aparelho=?)"], [g.eu["id"], g.eu["id"], a.get("aparelho", "")[:64]]
+            antes = ""
+        else:
+            try:  # "Atendido/Não atendido" vale para o resultado mais recente do local, por isso fica de fora do SQL
+                onde, args = filtros({k: v for k, v in a.items() if k != "falou"})
+                antes = a.get("antes", "")
+                if antes:
+                    d, h, i = antes.split("|")
+                    antes = (d, h, int(i))
+            except ValueError:
+                return jsonify(erro="Filtro inválido."), 400
+        servem = {r["id"] for r in c.execute(f"SELECT id FROM visitas{onde_sql(onde)}", args)}
+        meus_pubs = {r["id"] for r in c.execute("SELECT id FROM publicadores WHERE usuario_id=?", (g.eu["id"],))}
+        fichas = c.execute("SELECT id, local FROM acompanhamentos WHERE estado='ativo' AND responsavel_id=?", (g.eu["id"],)).fetchall()
+        correcoes = {}
+        for x in c.execute("SELECT visita_id, quando, autor, texto FROM correcoes ORDER BY id"):
+            correcoes.setdefault(x["visita_id"], []).append({"quando": x["quando"], "autor": x["autor"], "texto": x["texto"]})
+
+    com_unidades = numeros_com_unidade(todas)
+    grupos = {}
+    for r in sorted(todas, key=ordem):
+        grupos.setdefault(chave_local(r, com_unidades), []).append(r)
+    hoje_dele = a.get("hoje", "")
+    lista = []
+    for chave, rows in grupos.items():
+        ultima_de_todos = rows[-1]
+        if meu:  # em "Meus registros" o card só tem as tentativas da própria pessoa
+            rows = [r for r in rows if r["id"] in servem]
+        if not rows or not any(r["id"] in servem for r in rows):
+            continue
+        ultima = rows[-1]
+        if not meu and a.get("falou") in ("sim", "nao") and bool(ultima["falou"]) != (a["falou"] == "sim"):
+            continue
+        lista.append((ordem(ultima), chave, rows, ultima_de_todos))
+    lista.sort(key=lambda x: x[0], reverse=True)
+    total, tentativas, atendidos = len(lista), sum(len(x[2]) for x in lista), sum(x[2][-1]["falou"] for x in lista)
+    mais = False
+    if not meu:
+        limite = min(max(a.get("limite", 50, type=int), 1), 100)
+        if antes:
+            lista = [x for x in lista if x[0] < antes]
+        mais, lista = len(lista) > limite, lista[:limite]
+
+    saida = []
+    for _, chave, rows, ultima_de_todos in lista:
+        itens = [{**item(r), **detalhes(r, correcoes, meus_pubs)} for r in rows]
+        ultima = itens[-1]
+        locais = {local_de(r["endereco"], r["numero"], r["complemento"]) for r in rows} - {""}
+        ids = {r["acomp_id"] for r in rows}
+        minha_ficha = next((f["id"] for f in fichas if f["id"] in ids or f["local"] in locais), None)
+        nao_visitar = any(t["nao_visitar"] for t in itens)
+        acompanhado = any(t["acompanhado"] for t in itens)
+        e_meu = any(r["usuario_id"] == g.eu["id"] or r["publicador_id"] in meus_pubs for r in rows)
+        saida.append({
+            **{k: ultima[k] for k in ("id", "data", "hora", "endereco", "numero", "complemento", "falou", "resultado", "nomes")},
+            "chave": chave,
+            "tentativas": itens,
+            "acompanhado": acompanhado,
+            "nao_visitar": nao_visitar,
+            "acomp": minha_ficha,
+            "proxima": min(max((r["visita"] or 0 for r in rows), default=0) + 1, 5),
+            # o servidor confere de novo no envio: o card pode estar desatualizado
+            "pode_tentar": not nao_visitar and (not acompanhado or bool(minha_ficha)) and (e_meu or not ultima_de_todos["falou"]),
+            # só diz se o NC continua aberto; quem resolveu e como, não
+            "nc_hoje": meu and not nao_visitar and not ultima_de_todos["falou"] and any(r["data"] == hoje_dele for r in rows),
+        })
+    resp = jsonify(saida)
+    resp.headers["X-Total"], resp.headers["X-Tentativas"] = str(total), str(tentativas)
+    resp.headers["X-Atendidos"], resp.headers["X-Mais"] = str(atendidos), str(int(mais))
+    return resp
+
+
+def pode_corrigir(c, r, meus_pubs):
+    """A própria visita; master e dirigente, também a que digitaram ou a de uma ficha que podem ver."""
+    if r["usuario_id"] == g.eu["id"] or r["publicador_id"] in meus_pubs:
+        return True
+    if g.eu["tipo"] not in ("master", "dirigente"):
+        return False
+    return bool(ficha_visivel(c, r["acomp_id"])) if r["acomp_id"] else r["digitado_por"] == g.eu["id"]
+
+
+def detalhes(r, correcoes, meus_pubs):
+    """O que cada tentativa do card acrescenta. Sem permissão, só atendido ou não: nunca RE/EB."""
+    with closing(db()) as c:
+        pode = pode_corrigir(c, r, meus_pubs)
+        ve = pode or bool(r["acomp_id"] and ficha_visivel(c, r["acomp_id"])) or (not r["acomp_id"] and g.eu["tipo"] in ("master", "dirigente"))
+    return {
+        "resultado": (r["resultado"] or ("conversa" if r["falou"] else "nc")) if ve or not r["falou"] else "",
+        "pode_corrigir": pode,
+        "correcoes": correcoes.get(r["id"], []) if ve else [],
+    }
+
+
+@app.put("/api/visitas/<int:vid>")
+@exige()
+def corrigir(vid):
+    """Corrige uma tentativa, sem criar outra, e deixa escrito o que mudou. Nunca reatribui nem apaga a agenda."""
+    j = corpo()
+    res = j.get("resultado")
+    if res not in RESULTADOS:
+        return jsonify(erro="Escolha o resultado da visita."), 400
+    j["falou"] = res != "nc"
+    with closing(db()) as c, c:
+        c.create_function("plano", 1, plano, deterministic=True)
+        c.execute("BEGIN IMMEDIATE")
+        r = c.execute("SELECT * FROM visitas WHERE id=?", (vid,)).fetchone()
+        meus_pubs = {x["id"] for x in c.execute("SELECT id FROM publicadores WHERE usuario_id=?", (g.eu["id"],))}
+        if not r or not pode_corrigir(c, r, meus_pubs):
+            return jsonify(erro="Registro não encontrado."), 404
+        valores, erro = validar(j, r["nome"], sem_hora=not r["hora"])  # ficha de papel continua podendo ficar sem hora
+        if erro:
+            return jsonify(erro=erro), 400
+        v = dict(zip(("data", "nome", "endereco", "numero", "falou", "obs", "visita", "hora", "complemento"), valores))
+        v["resultado"] = res
+        antes = {**dict(r), "endereco": rua_limpa(r["endereco"]), "resultado": r["resultado"] or ("conversa" if r["falou"] else "nc")}
+        rotulos = {"data": "Data", "hora": "Hora", "endereco": "Endereço", "numero": "Número", "complemento": "Complemento", "visita": "Tentativa", "resultado": "Resultado", "obs": "Observações"}
+        mudou = [k for k in rotulos if v[k] != antes[k]]
+        if not mudou:
+            return jsonify(ok=True)
+        ver = lambda k, x: br(x) if k == "data" else RESULTADOS[x] if k == "resultado" else str(x or "—")
+        texto = "; ".join("Observações alteradas" if k == "obs" else f"{rotulos[k]}: {ver(k, antes[k])} → {ver(k, v[k])}" for k in mudou)
+
+        local = local_de(v["endereco"], v["numero"], v["complemento"])
+        ficha = c.execute("SELECT * FROM acompanhamentos WHERE id=?", (r["acomp_id"],)).fetchone() if r["acomp_id"] else None
+        if not ficha and local:
+            ficha = c.execute("SELECT * FROM acompanhamentos WHERE local=? AND estado='ativo'", (local,)).fetchone()
+        minha = bool(ficha) and ficha["responsavel_id"] == g.eu["id"]
+        mudou_resultado = "resultado" in mudou
+        mudou_local = bool({"endereco", "numero", "complemento"} & set(mudou))
+        cancelar = mudou_resultado and res == "nao_visitar"
+        abrir = mudou_resultado and res in ("re", "eb") and not (ficha and ficha["estado"] == "ativo")
+        subir = mudou_resultado and res == "eb" and minha and ficha["tipo"] == "re" and ficha["estado"] == "ativo"
+        mover = (
+            mudou_local and minha and ficha["id"] == r["acomp_id"]
+            and c.execute("SELECT COUNT(*) FROM visitas WHERE acomp_id=?", (ficha["id"],)).fetchone()[0] == 1
+            and not c.execute("SELECT 1 FROM acompanhamentos WHERE local=? AND local<>'' AND estado<>'encerrado' AND id<>?", (local, ficha["id"])).fetchone()
+        )
+        if (mudou_resultado or mudou_local) and (ficha or abrir or cancelar) and j.get("confirmar") is not True:
+            efeitos = [t for t, vale in (
+                ("os retornos deste endereço serão cancelados", cancelar),
+                ("um acompanhamento será aberto, a combinar", abrir),
+                ("o acompanhamento passa de RE para EB", subir),
+                ("o endereço do acompanhamento também será corrigido", mover),
+            ) if vale]
+            aviso = "; ".join(efeitos) or "o acompanhamento e a agenda continuam como estão (se precisar, ajuste na ficha)"
+            return jsonify(erro=f"Essa correção envolve um acompanhamento: {aviso}. Confirmar?"), 409
+
+        aid = r["acomp_id"]
+        if cancelar:
+            alvos = {ficha["id"]} if ficha else set()
+            if local:
+                alvos |= {x["id"] for x in c.execute("SELECT id FROM acompanhamentos WHERE local=? AND estado<>'nao_visitar'", (local,))}
+            if not alvos:
+                alvos = {abrir_ficha(c, local, v["endereco"], v["numero"], v["complemento"], "re", r["usuario_id"] or g.eu["id"], "nao_visitar")}
+            for i in alvos:
+                encerrar(c, i, "nao_visitar", "Pediu para não receber visitas (correção). Retornos cancelados.")
+            aid = aid or min(alvos)
+        elif abrir and not (local and c.execute("SELECT 1 FROM acompanhamentos WHERE local=? AND estado='nao_visitar'", (local,)).fetchone()):
+            aid = abrir_ficha(c, local, v["endereco"], v["numero"], v["complemento"], res, r["usuario_id"] or g.eu["id"])
+            anotar(c, aid, "Acompanhamento aberto por correção de registro")
+        elif subir:
+            c.execute("UPDATE acompanhamentos SET tipo='eb' WHERE id=?", (ficha["id"],))
+            anotar(c, ficha["id"], "Passou de RE para EB (correção)")
+        if mover:
+            c.execute("UPDATE acompanhamentos SET local=?, endereco=?, numero=?, complemento=? WHERE id=?", (local, v["endereco"], v["numero"], v["complemento"], ficha["id"]))
+        if ficha:
+            anotar(c, ficha["id"], f"Visita de {br(r['data'])} corrigida. {texto}")
+        v["acomp_id"] = aid
+        del v["nome"]
+        c.execute(f"UPDATE visitas SET {', '.join(k + '=?' for k in v)} WHERE id=?", (*v.values(), vid))
+        c.execute("INSERT INTO correcoes (visita_id, quando, autor, texto) VALUES (?,?,?,?)", (vid, time.time(), g.eu["nome"], texto))
+    return jsonify(ok=True)
 
 
 @app.get("/api/publicadores")
@@ -1022,6 +1225,30 @@ def criar():
             if not c.execute("SELECT 1 FROM usuarios WHERE id=?", (j["responsavel"],)).fetchone():
                 return jsonify(erro="Escolha quem responde pelo próximo contato."), 400
             responsavel = j["responsavel"]
+        local = local_de(v["endereco"], v["numero"], v["complemento"])
+        alvo = type(j.get("continua")) is int and not em_nome and c.execute("SELECT * FROM visitas WHERE id=?", (j["continua"],)).fetchone()
+        casa = lambda r: (plano(r["endereco"]), r["numero"].lstrip("0"), unidade(r["complemento"]))
+        grupo = []
+        if alvo and casa(alvo) == casa(v):  # endereço mudado depois de tocar em "Nova tentativa": vira registro comum
+            todas = c.execute("SELECT * FROM visitas").fetchall()
+            com_unidades = numeros_com_unidade(todas)
+            chave_alvo = chave_local(alvo, com_unidades)
+            grupo = [r for r in todas if chave_local(r, com_unidades) == chave_alvo]
+            v["grupo"] = alvo["grupo"] or alvo["id"]
+        ids = {r["acomp_id"] for r in grupo if r["acomp_id"]}
+        fichas = [f for f in c.execute("SELECT * FROM acompanhamentos WHERE estado<>'encerrado'") if f["id"] in ids or (local and f["local"] == local)]
+        if not em_nome and v["resultado"] != "nao_visitar":  # ficha de papel já aconteceu; "não visitar" sempre é aceito
+            if any(f["estado"] == "nao_visitar" for f in fichas):
+                return jsonify(erro="O morador pediu para não receber visitas."), 403
+            if any(f["responsavel_id"] != g.eu["id"] for f in fichas):
+                return jsonify(erro="Esse endereço já tem acompanhamento: o retorno fica com quem acompanha."), 403
+        if grupo:
+            meus_pubs = {r["id"] for r in c.execute("SELECT id FROM publicadores WHERE usuario_id=?", (g.eu["id"],))}
+            e_meu = any(r["usuario_id"] == g.eu["id"] or r["publicador_id"] in meus_pubs for r in grupo)
+            if not e_meu and max(grupo, key=ordem)["falou"] and v["resultado"] != "nao_visitar":
+                return jsonify(erro="Esse local já não está como NC. Atualize a lista."), 403
+            if not j.get("acomp"):
+                j["acomp"] = next((f["id"] for f in fichas if f["estado"] == "ativo"), None)
         acomp, aviso = acompanhar(c, j, v, autor_conta, responsavel)
         v.update(
             aparelho="" if em_nome else str(j.get("aparelho") or "")[:64],  # ficha de papel não vira "minha" pelo aparelho
