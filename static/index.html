@@ -148,6 +148,7 @@ input:disabled { background: #f4efe8; color: var(--muted); cursor: not-allowed; 
   border-color: var(--orange);
   background: var(--orange) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231c1a17' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 13l4 4L19 7'/%3E%3C/svg%3E") center / 85% no-repeat;
 }
+.sn.consentir { justify-content: flex-start; }
 .msg { margin: 0; color: #b3261e; font-weight: 600; font-size: .9rem; }
 .msg:empty { display: none; }
 [aria-invalid="true"] { border-color: #b3261e; }
@@ -294,8 +295,6 @@ form[hidden] { display: none; }
 #em-nome-campo[hidden], #quem-bloco[hidden], #seguimento[hidden], #resp-campo[hidden], #aviso-nao[hidden], #sem-acesso[hidden] { display: none; }
 #quem-bloco, #seguimento { display: grid; gap: 1.1rem; }
 #em-nome-campo { justify-content: flex-start; }
-.consentir { display: flex; gap: .6rem; align-items: flex-start; font-weight: 500; font-size: .9rem; }
-.consentir input { width: 1.4rem; height: 1.4rem; min-height: 0; flex: none; accent-color: var(--orange); }
 .grupo { font: 800 1.1rem/1.2 var(--display); margin: 1.4rem 0 .7rem; }
 .tag { display: inline-block; margin-top: .5rem; margin-right: .35rem; padding: .25rem .6rem; border-radius: 99px; background: var(--soft); color: #6b3600; font-size: .8rem; font-weight: 700; }
 .tag.alerta { background: #fdecea; color: #b3261e; }
@@ -548,25 +547,13 @@ nav {
             <input id="contato-tel" type="tel" maxlength="20" autocomplete="off">
           </div>
           <div class="field">
-            <label class="consentir"><input type="checkbox" id="consentiu"><span>A pessoa concordou com o acompanhamento e em guardar o contato</span></label>
+            <label class="sn consentir"><input type="checkbox" id="consentiu"><span>A pessoa concordou com o acompanhamento e em guardar o contato</span></label>
             <p class="msg" id="m-consentiu" role="alert"></p>
           </div>
           <div class="field" id="resp-campo" hidden>
             <label for="resp">Quem responde pelo próximo contato</label>
             <select id="resp"></select>
           </div>
-        </div>
-        <div class="field rise" style="--i:7">
-          <label for="tentativa">Tentativa</label>
-          <select id="tentativa" name="visita">
-            <option value="">Escolha a tentativa</option>
-            <option value="1">Primeira</option>
-            <option value="2">Segunda</option>
-            <option value="3">Terceira</option>
-            <option value="4">Quarta</option>
-            <option value="5">Quinta</option>
-          </select>
-          <p class="msg" id="m-visita" role="alert"></p>
         </div>
         <div class="field rise" style="--i:7">
           <label for="obs">Observações</label>
@@ -820,7 +807,7 @@ window.addEventListener("popstate", () => (tokenDoLink() ? location.reload() : i
 
 // mesma regra do servidor: inicial maiúscula em cada palavra, exceto de/da/do/das/dos/e (o servidor ainda confere ao salvar)
 const titulo = (t) => t.replace(/\s+/g, " ").trim().split(" ").map((p, k) => (k && /^(de|da|do|das|dos|e)$/i.test(p) ? p.toLowerCase() : p.replace(/(^|['’-])(\p{L})(\p{L}*)/gu, (_, a, b, c) => a + b.toUpperCase() + c.toLowerCase()))).join(" ");
-const TENTATIVAS = ["", "Primeira", "Segunda", "Terceira", "Quarta", "Quinta"];
+const ordinal = (n) => `${n}ª tentativa`;
 const br = (iso, hora) => iso.split("-").reverse().join("/") + (hora ? " - " + hora : ""); // dd/mm/aaaa - HH:mm
 const agora = () => new Date().toTimeString().slice(0, 5);
 
@@ -838,16 +825,16 @@ sem.addEventListener("change", () => { num.disabled = sem.checked; if (sem.check
 
 function limparCampos() {
   $("#ultima").hidden = true; ultimaChave = "";
-  num.value = $("#complemento").value = $("#obs").value = $("#hora").value = $("#tentativa").value = ""; sem.checked = false; num.disabled = false; $("#data").value = hoje();
+  num.value = $("#complemento").value = $("#obs").value = $("#hora").value = ""; sem.checked = false; num.disabled = false; $("#data").value = hoje();
   limparExtras();
 }
 /* ---------- erros por campo ---------- */
-const ALVO = { data: "#data", hora: "#hora", endereco: "#endereco", numero: "#numero", quem: "#quem", resultado: "#resultado", proximo: "#p-dia", consentiu: "#consentiu", visita: "#tentativa" };
+const ALVO = { data: "#data", hora: "#hora", endereco: "#endereco", numero: "#numero", quem: "#quem", resultado: "#resultado", proximo: "#p-dia", consentiu: "#consentiu" };
 function limparErro(campo) {
   const m = $("#m-" + campo); if (m) m.textContent = "";
   document.querySelectorAll(ALVO[campo]).forEach((x) => x.removeAttribute("aria-invalid"));
 }
-const campoDe = (t) => (t.id === "data" ? "data" : t.id === "hora" ? "hora" : t.id === "endereco" ? "endereco" : t.id === "numero" || t.id === "sem-numero" ? "numero" : t.id === "quem" || t.id === "quem-busca" ? "quem" : t.id === "resultado" ? "resultado" : t.id === "p-dia" || t.id === "p-hora" ? "proximo" : t.id === "consentiu" ? "consentiu" : t.name === "visita" ? "visita" : null);
+const campoDe = (t) => (t.id === "data" ? "data" : t.id === "hora" ? "hora" : t.id === "endereco" ? "endereco" : t.id === "numero" || t.id === "sem-numero" ? "numero" : t.id === "quem" || t.id === "quem-busca" ? "quem" : t.id === "resultado" ? "resultado" : t.id === "p-dia" || t.id === "p-hora" ? "proximo" : t.id === "consentiu" ? "consentiu" : null);
 ["input", "change"].forEach((ev) => form.addEventListener(ev, (e) => { chave = null; const c = campoDe(e.target); if (c) limparErro(c); }));
 function conferir(c) { // devolve [[campo, mensagem], ...] na ordem em que aparecem na tela
   const f = [];
@@ -861,7 +848,6 @@ function conferir(c) { // devolve [[campo, mensagem], ...] na ordem em que apare
   if (!c.resultado) f.push(["resultado", "Escolha o resultado."]);
   if (c.proximo_hora && !c.proximo_dia) f.push(["proximo", "Para marcar hora, escolha o dia."]);
   if ((c.contato || c.contato_tel) && !c.consentiu) f.push(["consentiu", "Só guarde o contato se a pessoa concordar."]);
-  if (c.visita === null) f.push(["visita", "Escolha qual foi a tentativa."]);
   return f;
 }
 function mostrarErros(lista) {
@@ -886,8 +872,8 @@ async function chamar(metodo, url, corpo) {
   return r.ok ? { ok: true, ...j } : { erro: j.erro || "Não foi possível concluir.", status: r.status };
 }
 const coletar = () => {
-  const f = new FormData(form), visita = f.get("visita");
-  return { aparelho, usuario: eu?.id, data: f.get("data"), hora: f.get("hora"), endereco: f.get("endereco").trim(), numero: sem.checked ? "S/N" : num.value.trim(), complemento: f.get("complemento").trim(), obs: f.get("obs").trim(), visita: visita ? +visita : null, ...extras() };
+  const f = new FormData(form);
+  return { aparelho, usuario: eu?.id, data: f.get("data"), hora: f.get("hora"), endereco: f.get("endereco").trim(), numero: sem.checked ? "S/N" : num.value.trim(), complemento: f.get("complemento").trim(), obs: f.get("obs").trim(), ...extras() };
 };
 
 const lerFila = () => { try { return JSON.parse(ler("fila")) || []; } catch { return []; } };
@@ -903,7 +889,7 @@ function mostrarFila() {
   const recusadas = minhas.filter((v) => v.erro), pendentes = minhas.length - recusadas.length, outras = dentro ? f.length - minhas.length : 0;
   const txt = [];
   if (!dentro) txt.push(`Salvo neste aparelho: ${visitas(f.length)} ainda sem enviar. Entre com a sua conta para enviar.`);
-  if (pendentes) txt.push(`Salvo neste aparelho: ${visitas(pendentes)} ainda sem enviar.`);
+  if (pendentes) txt.push(`Salvo neste aparelho: ${visitas(pendentes)} ainda sem enviar. Número atribuído ao sincronizar.`);
   if (recusadas.length) txt.push(`Recusado pelo servidor: ${recusadas.map((v) => `${v.endereco}, ${v.numero} (${v.erro})`).join("; ")}.`);
   if (outras) txt.push(`${visitas(outras)} de outra conta: entre com ela para enviar.`);
   $("#fila").hidden = !f.length;
@@ -946,7 +932,7 @@ form.addEventListener("submit", (e) => { // primeiro a revisão; o envio só aco
   erro.textContent = "";
   const corpo = coletar(), faltam = conferir(corpo);
   if (faltam.length) { mostrarErros(faltam); return; }
-  const linhas = [["Data e hora", br(corpo.data, corpo.hora) + (corpo.hora ? "" : " · Hora não informada")], ["Endereço", `${titulo(corpo.endereco.replace(/\bavenida\b/gi, "Av."))}, ${corpo.numero === "S/N" ? "sem número" : corpo.numero}`], ["Resultado", RESULTADOS[corpo.resultado]], ["Tentativa", TENTATIVAS[corpo.visita]]];
+  const linhas = [["Data e hora", br(corpo.data, corpo.hora) + (corpo.hora ? "" : " · Hora não informada")], ["Endereço", `${titulo(corpo.endereco.replace(/\bavenida\b/gi, "Av."))}, ${corpo.numero === "S/N" ? "sem número" : corpo.numero}`], ["Resultado", RESULTADOS[corpo.resultado]], ["Tentativa", "Número atribuído ao sincronizar"]];
   if (corpo.complemento) linhas.splice(2, 0, ["Complemento", corpo.complemento]);
   if (corpo.em_nome) linhas.unshift(["Quem fez a visita", $("#quem").selectedOptions[0].text]);
   if (corpo.proximo_dia) linhas.push(["Próximo retorno", br(corpo.proximo_dia, corpo.proximo_hora)]);
@@ -982,7 +968,7 @@ $("#conf-ok").addEventListener("click", async () => {
   btn.classList.add("ok");
   btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 13l4 4L19 7"/></svg>Registrado!';
   setTimeout(() => { btn.classList.remove("ok"); btn.textContent = "Enviar registro"; btn.disabled = false; }, 1800);
-  aviso(res.aviso ? "Enviado. " + res.aviso : "Enviado.");
+  aviso([`Enviado: ${ordinal(res.visita)}.`, res.aviso].filter(Boolean).join(" "));
 });
 
 /* ---------- última tentativa no mesmo local (só com sinal; sem ele, não aparece e não atrapalha) ---------- */
@@ -1011,11 +997,15 @@ fim.addEventListener("blur", verUltima);
 /* ---------- Photon (OpenStreetMap): sugere e padroniza o nome da rua ---------- */
 async function ruasDoMaps(q) {
   if (q.trim().length < 3) return [];
-  try {
-    const r = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=10&osm_tag=highway&bbox=-74,-34,-34,6`);
-    if (!r.ok) return [];
-    return [...new Set((await r.json()).features.map((f) => f.properties.name).filter(Boolean))];
-  } catch { return []; }
+  const buscar = async (bbox) => {
+    try {
+      const r = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=10&osm_tag=highway&bbox=${bbox}`);
+      return r.ok ? (await r.json()).features.map((f) => f.properties) : [];
+    } catch { return []; }
+  };
+  const [poa, brasil] = await Promise.all([buscar("-51.31,-30.27,-51.01,-29.93"), buscar("-74,-34,-34,6")]);
+  const ordem = [...poa.filter((p) => p.city === "Porto Alegre"), ...brasil];
+  return [...new Set(ordem.map((p) => p.name).filter(Boolean))].slice(0, 10);
 }
 let esperaMaps;
 const caixa = Object.assign(document.createElement("ul"), { className: "sugestoes", hidden: true });
@@ -1072,7 +1062,7 @@ function cartao(v, n, novo) {
   const topo = el("div", "item-topo"), end = el("div");
   end.append(el("p", "endereco", `${v.endereco}, ${v.numero}`));
   if (v.complemento) end.append(el("p", "comp", v.complemento));
-  end.append(el("p", "data", br(v.data, v.hora) + (v.hora ? "" : " · Hora não informada") + (v.resultado ? ` · ${RESULTADOS[v.resultado]}` : "")));
+  end.append(el("p", "data", br(v.data, v.hora) + (v.hora ? "" : " · Hora não informada") + (v.visita ? ` · ${ordinal(v.visita)}` : "") + (v.resultado ? ` · ${RESULTADOS[v.resultado]}` : "")));
   topo.append(end, el("span", "pill " + (v.falou ? "sim" : "nao"), v.falou ? "Atendido" : "Não atendido"));
   const nomes = el("ul", "nomes");
   for (const nome of v.nomes) { const li = el("li"); li.append(el("span", "av", [...nome][0].toUpperCase()), el("span", "", nome)); nomes.append(li); }
@@ -1088,7 +1078,7 @@ function cartao(v, n, novo) {
   for (const t of v.tentativas) {
     const li = el("li");
     li.append(el("strong", "", br(t.data, t.hora) + (t.hora ? "" : " · Hora não informada")));
-    li.append(el("span", "", [t.visita ? `${TENTATIVAS[t.visita]} tentativa` : "", rotuloResultado(t), t.nomes.join(", ")].filter(Boolean).join(" · ")));
+    li.append(el("span", "", [t.visita ? ordinal(t.visita) : "", rotuloResultado(t), t.nomes.join(", ")].filter(Boolean).join(" · ")));
     if (t.digitado_por) li.append(el("small", "", `Digitado por ${t.digitado_por}`));
     if (t.obs) li.append(el("p", "obs", t.obs));
     for (const c of t.correcoes) li.append(el("small", "", `Corrigido por ${c.autor} em ${new Date(c.quando * 1000).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}: ${c.texto}`));

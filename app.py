@@ -179,9 +179,6 @@ def validar(j, nome, sem_hora=False):
         return None, "Número inválido: use só números ou marque Sem número."
     if not isinstance(j.get("falou"), bool):
         return None, "Marque se conseguiu falar com o morador."
-    visita = j.get("visita")  # tentativa: da primeira à quinta
-    if type(visita) is not int or visita not in (1, 2, 3, 4, 5):
-        return None, "Escolha qual foi a tentativa."
     if len(campos["endereco"]) > 160 or len(campos["obs"]) > 1000:
         return None, "Algum campo está longo demais."
     complemento = " ".join(str(j.get("complemento") or "").split())  # opcional: envio antigo vem sem
@@ -194,7 +191,7 @@ def validar(j, nome, sem_hora=False):
         campos["numero"],
         int(j["falou"]),
         campos["obs"],
-        visita,
+        None,  # número da tentativa: quem dá é o servidor, ao gravar (o que vier no pedido é ignorado)
         campos["hora"],
         complemento,
     ), None
@@ -658,13 +655,12 @@ def cards(meu, item):
         acompanhado = any(t["acompanhado"] for t in itens)
         e_meu = any(r["usuario_id"] == g.eu["id"] or r["publicador_id"] in meus_pubs for r in rows)
         saida.append({
-            **{k: ultima[k] for k in ("id", "data", "hora", "endereco", "numero", "complemento", "falou", "resultado", "nomes")},
+            **{k: ultima[k] for k in ("id", "data", "hora", "endereco", "numero", "complemento", "falou", "resultado", "nomes", "visita")},
             "chave": chave,
             "tentativas": itens,
             "acompanhado": acompanhado,
             "nao_visitar": nao_visitar,
             "acomp": minha_ficha,
-            "proxima": min(max((r["visita"] or 0 for r in rows), default=0) + 1, 5),
             # o servidor confere de novo no envio: o card pode estar desatualizado
             "pode_tentar": not nao_visitar and (not acompanhado or bool(minha_ficha)) and (e_meu or not ultima_de_todos["falou"]),
             # só diz se o NC continua aberto; quem resolveu e como, não
@@ -717,9 +713,9 @@ def corrigir(vid):
         if erro:
             return jsonify(erro=erro), 400
         v = dict(zip(("data", "nome", "endereco", "numero", "falou", "obs", "visita", "hora", "complemento"), valores))
-        v["resultado"] = res
+        v["resultado"], v["visita"] = res, r["visita"]  # o número da tentativa é o original
         antes = {**dict(r), "endereco": rua_limpa(r["endereco"]), "resultado": r["resultado"] or ("conversa" if r["falou"] else "nc")}
-        rotulos = {"data": "Data", "hora": "Hora", "endereco": "Endereço", "numero": "Número", "complemento": "Complemento", "visita": "Tentativa", "resultado": "Resultado", "obs": "Observações"}
+        rotulos = {"data": "Data", "hora": "Hora", "endereco": "Endereço", "numero": "Número", "complemento": "Complemento", "resultado": "Resultado", "obs": "Observações"}
         mudou = [k for k in rotulos if v[k] != antes[k]]
         if not mudou:
             return jsonify(ok=True)
@@ -1208,9 +1204,9 @@ def criar():
     with closing(db()) as c, c:  # visita e acompanhamento gravam juntos: reenviar não repete o histórico
         c.create_function("plano", 1, plano, deterministic=True)
         c.execute("BEGIN IMMEDIATE")
-        ja = chave and c.execute("SELECT id FROM visitas WHERE chave=?", (chave,)).fetchone()
+        ja = chave and c.execute("SELECT id, visita FROM visitas WHERE chave=?", (chave,)).fetchone()
         if ja:  # o mesmo envio chegou duas vezes: já está salvo
-            return jsonify(ok=True, id=ja["id"]), 200
+            return jsonify(ok=True, id=ja["id"], visita=ja["visita"]), 200
         autor_conta, publicador = g.eu["id"], None
         if em_nome:
             tipo, _, n = em_nome.partition(":")
@@ -1228,6 +1224,12 @@ def criar():
         local = local_de(v["endereco"], v["numero"], v["complemento"])
         alvo = type(j.get("continua")) is int and not em_nome and c.execute("SELECT * FROM visitas WHERE id=?", (j["continua"],)).fetchone()
         casa = lambda r: (plano(r["endereco"]), r["numero"].lstrip("0"), unidade(r["complemento"]))
+        do_card = bool(alvo)
+        if not alvo and not em_nome and type(j.get("acomp")) is int:  # veio da agenda: casa sem número continua no card da ficha
+            alvo = c.execute(
+                "SELECT v.* FROM visitas v JOIN acompanhamentos a ON a.id=v.acomp_id WHERE a.id=? AND a.responsavel_id=? ORDER BY v.data DESC, v.hora DESC, v.id DESC",
+                (j["acomp"], g.eu["id"]),
+            ).fetchone()
         grupo = []
         if alvo and casa(alvo) == casa(v):  # endereço mudado depois de tocar em "Nova tentativa": vira registro comum
             todas = c.execute("SELECT * FROM visitas").fetchall()
@@ -1242,7 +1244,7 @@ def criar():
                 return jsonify(erro="O morador pediu para não receber visitas."), 403
             if any(f["responsavel_id"] != g.eu["id"] for f in fichas):
                 return jsonify(erro="Esse endereço já tem acompanhamento: o retorno fica com quem acompanha."), 403
-        if grupo:
+        if grupo and do_card:
             meus_pubs = {r["id"] for r in c.execute("SELECT id FROM publicadores WHERE usuario_id=?", (g.eu["id"],))}
             e_meu = any(r["usuario_id"] == g.eu["id"] or r["publicador_id"] in meus_pubs for r in grupo)
             if not e_meu and max(grupo, key=ordem)["falou"] and v["resultado"] != "nao_visitar":
@@ -1254,8 +1256,15 @@ def criar():
             aparelho="" if em_nome else str(j.get("aparelho") or "")[:64],  # ficha de papel não vira "minha" pelo aparelho
             chave=chave, usuario_id=None if publicador else autor_conta, publicador_id=publicador, digitado_por=g.eu["id"], acomp_id=acomp,
         )
+        # sequência do local (a mesma regra dos cards): maior número já salvo + 1, sem limite e sem renumerar as antigas.
+        # A transação (BEGIN IMMEDIATE) impede que dois envios peguem o mesmo número.
+        todas = c.execute("SELECT * FROM visitas").fetchall()
+        nova = {**v, "id": 0, "grupo": v.get("grupo")}
+        com_unidades = numeros_com_unidade([*todas, nova])
+        meu_local = chave_local(nova, com_unidades)
+        v["visita"] = 1 + max((r["visita"] or 0 for r in todas if chave_local(r, com_unidades) == meu_local), default=0)
         novo = c.execute(f"INSERT INTO visitas ({', '.join(v)}) VALUES ({','.join('?' * len(v))})", tuple(v.values())).lastrowid
-    return jsonify(ok=True, id=novo, **({"aviso": aviso} if aviso else {})), 201
+    return jsonify(ok=True, id=novo, visita=v["visita"], **({"aviso": aviso} if aviso else {})), 201
 
 
 if __name__ == "__main__":

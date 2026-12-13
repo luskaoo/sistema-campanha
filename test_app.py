@@ -24,12 +24,11 @@ assert c.post("/api/visitas", json={**ok, "falou": None}).status_code == 400
 # data no futuro é recusada; amanhã passa (fuso do servidor)
 assert c.post("/api/visitas", json={**ok, "data": "2099-01-01"}).status_code == 400
 assert c.post("/api/visitas", json={**ok, "data": (date.today() + timedelta(days=1)).isoformat()}).status_code == 201
-# tentativa: 1 a 5
-for ruim in (None, 0, 6, "2", True, 1.5):
-    assert c.post("/api/visitas", json={**ok, "visita": ruim}).status_code == 400, ruim
-assert c.post("/api/visitas", json={k: v for k, v in ok.items() if k != "visita"}).status_code == 400
-assert c.post("/api/visitas", json={**ok, "visita": 5}).status_code == 201
-assert c.get("/api/visitas").get_json()[0]["visita"] in (1, 2, 3, 4, 5)
+# o número da tentativa é do servidor: o que um formulário antigo mandar (ou não mandar) não vale
+for velho in (None, 0, 99, "2"):
+    assert c.post("/api/visitas", json={**ok, "visita": velho}).status_code == 201, velho
+assert c.post("/api/visitas", json={k: v for k, v in ok.items() if k != "visita"}).status_code == 201
+assert all(v["visita"] != 99 for v in c.get("/api/visitas").get_json())
 # número: só dígitos ou S/N
 for ruim in ("12A", "1 2", "abc", "²", "123456789"):
     assert c.post("/api/visitas", json={**ok, "numero": ruim}).status_code == 400, ruim
@@ -599,7 +598,7 @@ def um(cli, q):
 # NC de manhã → nova tentativa à tarde → RE, no mesmo card
 v1 = env(ana, hora="00:01")["id"]
 c = um(ana, "rua card")
-assert (c["falou"], c["proxima"], c["pode_tentar"], len(c["tentativas"])) == (False, 2, True, 1)
+assert (c["falou"], c["visita"], c["pode_tentar"], len(c["tentativas"])) == (False, 1, True, 1)
 assert meus(ana)[0]["nc_hoje"]
 env(ana, hora="00:02", visita=2, resultado="re", continua=v1, chave="tarde", contato="Seu Rui", consentiu=True, proximo_dia="2027-01-05")
 env(ana, ok=200, hora="00:02", visita=2, resultado="re", continua=v1, chave="tarde")  # reenvio offline não duplica
@@ -725,4 +724,43 @@ assert fora.put(f"/api/visitas/{e}", json=base).status_code == 401
 pagina = fora.get("/").get_data(as_text=True)
 assert '<meta name="color-scheme" content="only light">' in pagina and "color-scheme: only light;" in pagina and 'content="#ff8000"' in pagina
 assert fora.get("/manifest.webmanifest").get_json(force=True)["theme_color"] == "#ff8000"
+# ---------- numeração automática (banco novo) ----------
+app.DB = os.path.join(tempfile.mkdtemp(), "v7.db")
+for nome, senha, tipo in (("Diri Gente", "2222", "dirigente"), ("Ana Pub", "3333", "publicador")):
+    app.salvar_usuario(nome, "", senha, tipo)
+d, ana = (logar(n, s)[0] for n, s in (("Diri Gente", "2222"), ("Ana Pub", "3333")))
+ontem = (date.today() - timedelta(days=1)).isoformat()
+base = {"data": ontem, "hora": "10:00", "endereco": "Rua Num", "numero": "3", "resultado": "nc", "obs": ""}
+um_dia = env(ana, chave="a")
+assert um_dia["visita"] == 1
+assert env(ana, data=hj, hora="00:01", continua=um_dia["id"])["visita"] == 2  # retorno no dia seguinte não reinicia
+assert env(ana, ok=200, chave="a")["visita"] == 1  # reenvio offline: mesmo registro e número
+assert [env(ana, data=hj, hora="00:01")["visita"] for _ in range(4)] == [3, 4, 5, 6]  # sem limite de cinco
+papel = env(d, data="2026-01-02", hora="", em_nome=f"id:{ana.get('/api/eu').get_json()['id']}")
+assert papel["visita"] == 7  # ficha de papel antiga não renumera as outras
+linha = um(ana, "rua num")["tentativas"]
+assert [t["visita"] for t in linha] == [7, 1, 2, 3, 4, 5, 6] and linha[0]["data"] == "2026-01-02" and um(ana, "rua num")["visita"] == 6
+corrigir(ana, um_dia["id"], data=ontem, hora="10:30", endereco="Rua Num", numero="3", resultado="nc", visita=50)
+assert next(t for t in um(ana, "rua num")["tentativas"] if t["id"] == um_dia["id"])["visita"] == 1
+# apartamentos não se misturam
+assert [env(ana, endereco="Rua Ap", complemento=x)["visita"] for x in ("Apto 1", "Apto 2", "apartamento 1")] == [1, 1, 2]
+# Sem número: sozinho começa do 1; pelo card ou pela ficha da agenda continua a sequência
+sn = env(ana, endereco="Rua Sem", numero="S/N")
+assert env(ana, endereco="Rua Sem", numero="S/N")["visita"] == 1
+r = env(ana, endereco="Rua Sem", numero="S/N", hora="10:05", continua=sn["id"], resultado="re")
+assert r["visita"] == 2
+ficha_sn = agenda(ana)["minhas"][0]["id"]
+assert env(ana, endereco="Rua Sem", numero="S/N", hora="10:06", acomp=ficha_sn)["visita"] == 3
+assert sorted(len(x["tentativas"]) for x in cards(ana, "rua sem")[0]) == [1, 3]
+# dois envios simultâneos no mesmo local
+import threading
+clientes = [logar(n, s)[0] for n, s in (("Ana Pub", "3333"), ("Diri Gente", "2222"))] * 4
+saiu = []
+app.ENVIOS.clear()
+fios = [threading.Thread(target=lambda c=c: saiu.append(c.post("/api/visitas", json={**base, "endereco": "Rua Junto"}).get_json()["visita"])) for c in clientes]
+for f in fios:
+    f.start()
+for f in fios:
+    f.join()
+assert sorted(saiu) == list(range(1, 9)), saiu
 print("OK")

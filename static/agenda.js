@@ -251,7 +251,6 @@ function registrarTentativa(f) {
 }
 function novaTentativa(card) {
   abrirTentativa(card);
-  $("#tentativa").value = card.proxima;
   continua = card.id; acompFicha = card.acomp;
   ajustarForm();
   aviso("Endereço preenchido. Escolha o resultado.");
@@ -265,15 +264,13 @@ function corrigirRegistro(t) {
     data: entrada("co-data", "date", t.data), hora: entrada("co-hora", "time", t.hora),
     endereco: entrada("co-endereco", "text", t.endereco), numero: entrada("co-numero", "text", t.numero), complemento: entrada("co-comp", "text", t.complemento),
     resultado: escolha("co-resultado", Object.entries(RESULTADOS)),
-    visita: escolha("co-visita", [1, 2, 3, 4, 5].map((n) => [n, TENTATIVAS[n]])),
     obs: entrada("co-obs", "textarea", t.obs),
   };
-  campos.resultado.value = t.resultado; campos.visita.value = t.visita || 1;
+  campos.resultado.value = t.resultado;
   const msg = el("p", "msg"); msg.setAttribute("role", "alert");
   let confirmar = false;
   const salvar = botao("Salvar correção", "send", async (b) => {
     const corpo = Object.fromEntries(Object.entries(campos).map(([k, x]) => [k, x.value.trim()]));
-    corpo.visita = +corpo.visita;
     if (/^s\/?n$/i.test(corpo.numero)) corpo.numero = "S/N";
     b.disabled = true;
     const res = await chamar("PUT", `/api/visitas/${t.id}`, { ...corpo, confirmar });
@@ -286,7 +283,7 @@ function corrigirRegistro(t) {
     carregarAgenda();
   });
   c.replaceChildren(titulo, campo("Data", campos.data), campo("Hora", campos.hora), campo("Endereço", campos.endereco), campo("Número (ou S/N)", campos.numero), campo("Complemento", campos.complemento),
-    campo("Resultado", campos.resultado), campo("Tentativa", campos.visita), campo("Observações", campos.obs), msg, salvar, botao("Voltar", "ghost", () => fecharAnimado($("#ficha"))));
+    campo("Resultado", campos.resultado), campo("Observações", campos.obs), msg, salvar, botao("Voltar", "ghost", () => fecharAnimado($("#ficha"))));
   c.oninput = () => { confirmar = false; salvar.textContent = "Salvar correção"; msg.textContent = ""; }; // mudou algo: avisa de novo
   $("#ficha").showModal();
 }
