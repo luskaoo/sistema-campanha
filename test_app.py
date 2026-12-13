@@ -237,4 +237,116 @@ assert t("br-116") == "BR-116" and t("rs 118") == "RS 118"
 assert t("maria e josé") == "Maria e José"
 assert t("d'ávila") == "D'Ávila" and t("josé-maria") == "José-Maria"
 assert t("rua civil") == "Rua Civil" and t("di cavalcanti") == "Di Cavalcanti" and t("li") == "Li"
+
+# ---------- páginas, filtros, última tentativa, fila, privacidade e senhas (banco novo) ----------
+app.muitos_envios = lambda *a: False
+app.DB = os.path.join(tempfile.mkdtemp(), "v3.db")
+for nome, senha, tipo in (("Mestre Um", "1111", "master"), ("Diri Gente", "2222", "dirigente"), ("Ana Pub", "3333", "publicador"), ("Beto Pub", "4444", "publicador")):
+    app.salvar_usuario(nome, "", senha, tipo)
+m, d, ana, beto = (logar(n, s)[0] for n, s in (("Mestre Um", "1111"), ("Diri Gente", "2222"), ("Ana Pub", "3333"), ("Beto Pub", "4444")))
+ids = {k: x.get("/api/eu").get_json()["id"] for k, x in (("ana", ana), ("beto", beto))}
+base = {"data": "2026-12-10", "hora": "10:00", "endereco": "rua das flores", "numero": "1", "falou": True, "visita": 1, "obs": "segredo"}
+
+
+def grava(cli, **x):
+    r = cli.post("/api/visitas", json={**base, **x})
+    assert r.status_code in (200, 201), r.get_json()
+    return r.get_json()["id"]
+
+
+def lista(cli, **q):
+    r = cli.get("/api/visitas", query_string=q)
+    assert r.status_code == 200, r.get_json()
+    return r.get_json(), int(r.headers["X-Total"]), r.headers["X-Mais"] == "1"
+
+
+velha = grava(ana, data="2026-01-05", endereco="Avenida Borges, de Medeiros", numero="900")
+for i in range(1100):  # mais que o antigo teto de 1000, com muitos empates de data e hora
+    with app.closing(app.db()) as con, con:
+        con.execute("INSERT INTO visitas (data, nome, endereco, numero, falou, visita, hora, usuario_id) VALUES (?,?,?,?,?,?,?,?)",
+                    (f"2026-11-{1 + i % 3:02d}", "Beto Pub" if i % 2 else "Ana Pub", "Rua Lote", str(i), int(i % 4 == 0), 1, "09:00", ids["beto"] if i % 2 else ids["ana"]))
+pagina, total, mais = lista(m)
+assert len(pagina) == 50 and total == 1101 and mais and velha not in [v["id"] for v in pagina]
+vistos = [v["id"] for v in pagina]
+while mais:
+    ult = pagina[-1]
+    pagina, total, mais = lista(m, antes=f"{ult['data']}|{ult['hora']}|{ult['id']}")
+    assert total == 1101 and len(pagina) <= 50
+    vistos += [v["id"] for v in pagina]
+assert len(vistos) == len(set(vistos)) == 1101 and vistos[-1] == velha
+assert len(lista(m, limite=5000)[0]) == 100
+# a visita antiga aparece pela busca, sem depender da primeira página
+for q in ("borges", "BORGES de medeiros 900", "Av. Borges", "avenida borges"):
+    assert [v["id"] for v in lista(m, q=q)[0]] == [velha], q
+# filtros combinados, com mais de 50 resultados
+p1, total, mais = lista(m, publicador=f"id:{ids['ana']}", de="2026-11-01", ate="2026-11-02", falou="nao", q="lote")
+esperado = sum(1 for i in range(1100) if i % 2 == 0 and i % 3 in (0, 1) and i % 4 != 0)
+assert total == esperado > 50 and len(p1) == 50 and mais
+ult = p1[-1]
+p2 = lista(m, publicador=f"id:{ids['ana']}", de="2026-11-01", ate="2026-11-02", falou="nao", q="lote", antes=f"{ult['data']}|{ult['hora']}|{ult['id']}")[0]
+assert not {v["id"] for v in p1} & {v["id"] for v in p2}
+assert all(v["nomes"] == ["Ana Pub"] and not v["falou"] and v["data"] < "2026-11-03" for v in p1 + p2)
+assert lista(m, de="2026-11-02")[1] == sum(1 for i in range(1100) if i % 3 == 1)  # um dia só
+assert lista(m, ate="2026-01-31")[1] == 1
+for ruim in ({"de": "ontem"}, {"antes": "x"}, {"publicador": "id:abc"}, {"publicador": "qualquer:1"}):
+    assert m.get("/api/visitas", query_string=ruim).status_code == 400, ruim
+# nomes gravados em registros antigos (sem conta) continuam pesquisáveis
+with app.closing(app.db()) as con, con:
+    con.execute("INSERT INTO visitas (data, nome, endereco, numero, falou, obs) VALUES ('2025-10-01', 'joão antigo\nMaria Velha', 'Rua Velha', '3', 1, 'obs antiga')")
+opcoes = {o["valor"]: o["nome"] for o in ana.get("/api/publicadores").get_json()}
+assert opcoes[f"id:{ids['ana']}"] == "Ana Pub" and opcoes["nome:maria velha"] == "Maria Velha (registros antigos)"
+assert lista(m, publicador="nome:maria velha")[1] == 1 and lista(m, publicador="nome:joao antigo")[1] == 1
+assert fora.get("/api/publicadores").status_code == 401 and fora.post("/api/ultima", json={}).status_code == 401
+
+# observações: quem registrou, dirigente e master; para os outros vai vazio
+alvo = grava(ana, endereco="rua sigilo", obs="só da ana")
+for cli, ve in ((ana, True), (d, True), (m, True), (beto, False)):
+    v = lista(cli, q="sigilo")[0][0]
+    assert v["obs"] == ("só da ana" if ve else "") and v["nomes"] == ["Ana Pub"] and v["id"] == alvo
+assert lista(beto, q="velha")[0][0]["obs"] == "" and lista(d, q="velha")[0][0]["obs"] == "obs antiga"
+assert lista(m, q="só da ana")[1] == 0  # a busca não lê as observações
+
+
+# última tentativa: dois apartamentos no mesmo número não se confundem
+def ultima(**x):
+    return ana.post("/api/ultima", json={"endereco": "Rua das Flores", "numero": "50", "complemento": "", **x}).get_json()
+
+
+grava(beto, numero="50", complemento="Bloco B, apto 302", data="2026-12-01", hora="08:15", falou=False)
+grava(beto, numero="50", complemento="Bloco B, apto 303", data="2026-12-02", hora="19:40", falou=True)
+assert ultima(complemento="bl. B ap 302") == {"data": "2026-12-01", "hora": "08:15", "falou": False}
+assert ultima(complemento="Bloco B apartamento 303")["hora"] == "19:40"
+for comp in ("", "apto 302", "Bloco A, apto 302", "Bloco B, apto 30"):
+    assert ultima(complemento=comp) == {}, comp
+grava(beto, numero="60", data="2026-12-03", hora="11:11")
+assert ultima(numero="060")["hora"] == "11:11" and ultima(numero="60", complemento="fundos") == {}
+assert ultima(numero="S/N") == {} and ultima(numero="") == {} and ultima(numero="61") == {}
+grava(beto, numero="S/N", complemento="casa azul")
+assert ultima(numero="S/N", complemento="casa azul") == {}
+
+# fila offline: sessão vence, login de novo e a mesma chave sincroniza uma vez só
+item = {**base, "endereco": "rua fila", "chave": "fila-1", "usuario": ids["ana"]}
+assert ana.post("/api/sair", json={}).status_code == 200 and ana.post("/api/visitas", json=item).status_code == 401
+assert beto.post("/api/visitas", json=item).status_code == 409  # outra conta não leva a visita
+assert lista(m, q="rua fila")[1] == 0
+ana = logar("Ana Pub", "3333")[0]
+r1, r2 = ana.post("/api/visitas", json=item), ana.post("/api/visitas", json=item)
+assert (r1.status_code, r2.status_code) == (201, 200) and r1.get_json()["id"] == r2.get_json()["id"]
+assert lista(m, q="rua fila")[1] == 1
+
+# senhas de master: o PIN atual continua entrando; a nova precisa ser forte
+r = app.app.test_client().post("/api/entrar", json={"nome": "Mestre Um", "senha": "1111"})
+assert r.status_code == 200 and r.get_json()["fraca"] is True
+mid = m.get("/api/eu").get_json()["id"]
+url = f"/api/usuarios/{mid}/senha"
+assert m.put(url, json={"senha": "9999", "atual": "1111"}).status_code == 400
+for ruim in ("curta1", "somenteletras", "1234567890"):
+    assert m.put(url, json={"senha": ruim, "atual": "1111"}).status_code == 400, ruim
+assert m.put(url, json={"senha": "chimarrao2026", "atual": "0000"}).status_code == 400
+assert logar("Mestre Um", "1111")[1] == 200  # nada mudou até aqui
+assert m.put(url, json={"senha": "chimarrao2026", "atual": "1111"}).status_code == 200 and m.get("/api/eu").status_code == 200
+assert logar("Mestre Um", "1111")[1] == 401
+r = app.app.test_client().post("/api/entrar", json={"nome": "Mestre Um", "senha": "chimarrao2026"})
+assert r.status_code == 200 and "fraca" not in r.get_json()
+assert m.put(f"/api/usuarios/{ids['beto']}/senha", json={"senha": "8888"}).status_code == 200  # publicador segue com 4 números
 print("OK")

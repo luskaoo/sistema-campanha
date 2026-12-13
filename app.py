@@ -159,6 +159,14 @@ def senha_valida(senha):
     return isinstance(senha, str) and re.fullmatch(r"\d{4}", senha, re.ASCII) is not None
 
 
+def senha_forte(senha):
+    """Exigida de master: 8 ou mais caracteres, com letras e números."""
+    return isinstance(senha, str) and 8 <= len(senha) <= 64 and any(c.isalpha() for c in senha) and any(c.isdigit() for c in senha)
+
+
+SENHA_FRACA = "Senha de master: pelo menos 8 caracteres, com letras e números."
+
+
 def resumo(token):
     return hashlib.sha256(token.encode()).hexdigest()  # o banco não guarda o token em si
 
@@ -203,16 +211,17 @@ def entrar():
         if not u or not check_password_hash(u["senha"], str(j.get("senha") or "")):
             return jsonify(erro="Nome ou senha não conferem."), 401
         c.execute("UPDATE usuarios SET erros=0 WHERE id=?", (u["id"],))
-    return abrir_sessao(u)
+    # master ainda com PIN: a tela lembra de trocar, sem forçar nem bloquear o acesso
+    return abrir_sessao(u, **({"fraca": True} if u["tipo"] == "master" and senha_valida(j.get("senha")) else {}))
 
 
-def abrir_sessao(u):
+def abrir_sessao(u, **extra):
     """Resposta de quem acabou de entrar: dados da conta e o cookie da sessão."""
     token, agora = secrets.token_urlsafe(32), time.time()
     with closing(db()) as c, c:
         c.execute("DELETE FROM sessoes WHERE expira<?", (agora,))
         c.execute("INSERT INTO sessoes VALUES (?,?,?)", (resumo(token), u["id"], agora + SESSAO))
-    resp = jsonify(id=u["id"], nome=u["nome"], tipo=u["tipo"])
+    resp = jsonify(id=u["id"], nome=u["nome"], tipo=u["tipo"], **extra)
     https = request.is_secure or request.headers.get("X-Forwarded-Proto") == "https"  # o PythonAnywhere recebe o HTTPS no proxy
     resp.set_cookie("sessao", token, max_age=SESSAO, httponly=True, samesite="Lax", secure=https)
     return resp
@@ -327,12 +336,22 @@ def aceitar_convite():
 @app.put("/api/usuarios/<int:uid>/senha")
 @exige("master")
 def trocar_senha(uid):
-    senha = corpo().get("senha")
-    if not senha_valida(senha):
-        return jsonify(erro="A senha precisa ter 4 números."), 400
+    j = corpo()
+    senha = j.get("senha")
     with closing(db()) as c, c:
-        if not c.execute("UPDATE usuarios SET senha=?, erros=0 WHERE id=?", (generate_password_hash(senha), uid)).rowcount:
+        u = c.execute("SELECT tipo, senha FROM usuarios WHERE id=?", (uid,)).fetchone()
+        if not u:
             return jsonify(erro="Usuário não encontrado."), 404
+        if u["tipo"] == "master" and not senha_forte(senha):
+            return jsonify(erro=SENHA_FRACA), 400
+        if u["tipo"] != "master" and not senha_valida(senha):
+            return jsonify(erro="A senha precisa ter 4 números."), 400
+        if uid == g.eu["id"]:  # a própria senha: quem pega o aparelho aberto não troca
+            if muitos_envios(f"senha {uid}", 5):
+                return jsonify(erro="Muitas tentativas. Aguarde um minuto."), 429
+            if not check_password_hash(u["senha"], str(j.get("atual") or "")):
+                return jsonify(erro="A senha atual não confere."), 400
+        c.execute("UPDATE usuarios SET senha=?, erros=0 WHERE id=?", (generate_password_hash(senha), uid))
         # quem estava logado com a senha antiga sai (menos o aparelho de quem está trocando)
         c.execute("DELETE FROM sessoes WHERE usuario_id=? AND token<>?", (uid, resumo(request.cookies.get("sessao", ""))))
     return jsonify(ok=True)
@@ -367,9 +386,9 @@ def excluir_usuario(uid):
 def criar_master():
     """python app.py master: cria o primeiro master, ou troca a senha se o nome já existe."""
     nome = " ".join(input("Nome do master: ").split())
-    senha = getpass.getpass("Senha de 4 números (não aparece ao digitar): ")
-    if len(nome) < 2 or len(nome) > 80 or not senha_valida(senha):
-        sys.exit("Nada feito: informe o nome e exatamente 4 números.")
+    senha = getpass.getpass("Senha (8+ caracteres, letras e números; não aparece ao digitar): ")
+    if len(nome) < 2 or len(nome) > 80 or not senha_forte(senha):
+        sys.exit("Nada feito. " + SENHA_FRACA)
     if not salvar_usuario(nome, "", senha, "master"):
         with closing(db()) as c, c:
             c.execute("UPDATE usuarios SET senha=?, tipo='master', erros=0 WHERE chave_nome=?", (generate_password_hash(senha), chave_nome(nome)))
@@ -381,25 +400,84 @@ def home():
     return app.send_static_file("index.html")
 
 
+COLUNAS = "id, data, nome, endereco, numero, falou, obs, visita, hora, complemento, usuario_id"
+# registro sem conta atual (antigo, ou de conta excluída): só o nome gravado identifica quem fez
+SEM_CONTA = "(usuario_id IS NULL OR usuario_id NOT IN (SELECT id FROM usuarios))"
+
+
+def plano(txt):
+    """Forma de comparar textos: sem acento, maiúscula, vírgula ou ponto; Avenida e Av. são iguais."""
+    return chave_nome(re.sub(r"[.,]", " ", re.sub(r"\bavenida\b", "av", txt, flags=re.I)))
+
+
+def filtros(a):
+    """WHERE da lista geral a partir da URL: q (rua/número), de, ate, publicador e falou. ValueError se inválido."""
+    onde, args = [], []
+    q = plano(a.get("q", "")[:160])
+    if q:
+        onde.append("instr(plano(endereco || ' ' || numero), ?) > 0")
+        args.append(q)
+    de, ate = a.get("de", ""), a.get("ate", "")
+    for d in (de, ate):
+        if d:
+            date.fromisoformat(d)
+    if de and not ate:  # só a primeira data: aquele dia
+        ate = de
+    if de:
+        onde.append("data >= ?")
+        args.append(de)
+    if ate:
+        onde.append("data <= ?")
+        args.append(ate)
+    tipo, _, valor = a.get("publicador", "").partition(":")
+    if tipo == "id":
+        onde.append("usuario_id = ?")
+        args.append(int(valor))
+    elif tipo == "nome":
+        onde.append(SEM_CONTA + " AND tem_nome(nome, ?)")
+        args.append(valor)
+    elif tipo:
+        raise ValueError(tipo)
+    if a.get("falou") in ("sim", "nao"):
+        onde.append("falou = ?")
+        args.append(int(a["falou"] == "sim"))
+    return onde, args
+
+
+def onde_sql(partes):
+    return " WHERE " + " AND ".join(f"({p})" for p in partes) if partes else ""
+
+
 @app.get("/api/visitas")
 @exige()
 def listar():
     meu = "aparelho" in request.args
-    # "meus": os da conta, mais os antigos (sem conta) que saíram deste aparelho
-    filtro = " WHERE usuario_id=? OR (usuario_id IS NULL AND aparelho<>'' AND aparelho=?)" if meu else ""
-    args = (g.eu["id"], request.args.get("aparelho", "")[:64]) if meu else ()
+    mais = False
     with closing(db()) as c:
-        if meu:  # dias do mais novo para o mais antigo; dentro do dia, do primeiro ao último feito
+        c.create_function("plano", 1, plano, deterministic=True)
+        c.create_function("tem_nome", 2, lambda nomes, n: any(chave_nome(x) == n for x in nomes.split("\n")), deterministic=True)
+        if meu:  # os da conta, mais os antigos (sem conta) que saíram deste aparelho
+            onde = ["usuario_id=? OR (usuario_id IS NULL AND aparelho<>'' AND aparelho=?)"]
+            args = [g.eu["id"], request.args.get("aparelho", "")[:64]]
+            # dias do mais novo para o mais antigo; dentro do dia, do primeiro ao último feito
+            rows = c.execute(f"SELECT {COLUNAS} FROM visitas{onde_sql(onde)} ORDER BY data DESC, hora ASC, id ASC", args).fetchall()
+        else:  # lista geral, uma página por vez: ?antes=data|hora|id é o último item que a tela já tem
+            try:
+                onde, args = filtros(request.args)
+                antes = request.args.get("antes", "")
+                if antes:
+                    d, h, i = antes.split("|")
+                    cursor = [d, h, int(i)]
+            except ValueError:
+                return jsonify(erro="Filtro inválido."), 400
+            limite = min(max(request.args.get("limite", 50, type=int), 1), 100)
+            partes, valores = (onde + ["(data, hora, id) < (?,?,?)"], args + cursor) if antes else (onde, args)
             rows = c.execute(
-                "SELECT id, data, nome, endereco, numero, falou, obs, visita, hora, complemento FROM visitas" + filtro + " ORDER BY data DESC, hora ASC, id ASC",
-                args,
+                f"SELECT {COLUNAS} FROM visitas{onde_sql(partes)} ORDER BY data DESC, hora DESC, id DESC LIMIT ?", (*valores, limite + 1)
             ).fetchall()
-        else:  # lista geral em páginas: ?limite=N (padrão 50, máx. 1000) devolve os N mais recentes
-            limite = min(max(request.args.get("limite", 50, type=int), 1), 1000)
-            rows = c.execute(
-                "SELECT id, data, nome, endereco, numero, falou, obs, visita, hora, complemento FROM visitas ORDER BY data DESC, hora DESC, id DESC LIMIT ?", (limite,)
-            ).fetchall()
-        total, atendidos = c.execute("SELECT COUNT(*), COALESCE(SUM(falou), 0) FROM visitas" + filtro, args).fetchone()
+            mais, rows = len(rows) > limite, rows[:limite]
+        total, atendidos = c.execute(f"SELECT COUNT(*), COALESCE(SUM(falou), 0) FROM visitas{onde_sql(onde)}", args).fetchone()
+    ve_tudo = meu or g.eu["tipo"] in ("master", "dirigente")
     resp = jsonify(
         [
             {
@@ -409,7 +487,8 @@ def listar():
                 "endereco": rua_limpa(r["endereco"]),  # também arruma registros antigos
                 "numero": r["numero"],
                 "falou": bool(r["falou"]),
-                "obs": r["obs"],
+                # observações: só quem registrou e os responsáveis
+                "obs": r["obs"] if ve_tudo or r["usuario_id"] == g.eu["id"] else "",
                 "visita": r["visita"],
                 "hora": r["hora"],
                 "complemento": r["complemento"],
@@ -417,8 +496,49 @@ def listar():
             for r in rows
         ]
     )
-    resp.headers["X-Total"], resp.headers["X-Atendidos"] = str(total), str(atendidos)  # totais reais, mesmo com a lista cortada
+    # totais reais do que foi filtrado, mesmo com a lista em páginas
+    resp.headers["X-Total"], resp.headers["X-Atendidos"], resp.headers["X-Mais"] = str(total), str(atendidos), str(int(mais))
     return resp
+
+
+@app.get("/api/publicadores")
+@exige()
+def publicadores():
+    """Opções do filtro: contas atuais (pelo ID) e nomes gravados em registros sem conta."""
+    with closing(db()) as c:
+        contas = [{"valor": f"id:{r['id']}", "nome": r["nome"]} for r in c.execute("SELECT id, nome FROM usuarios ORDER BY chave_nome")]
+        antigos = {}
+        for r in c.execute("SELECT DISTINCT nome FROM visitas WHERE " + SEM_CONTA):
+            for n in r["nome"].split("\n"):
+                antigos[chave_nome(n)] = titulo_limpo(n)
+    return jsonify(contas + [{"valor": f"nome:{k}", "nome": f"{v} (registros antigos)"} for k, v in sorted(antigos.items()) if k])
+
+
+def unidade(complemento):
+    """'Bloco B, Apto. 302' e 'bl b ap 302' são a mesma unidade; ordem ou texto diferente, não."""
+    iguais = {"apartamento": "ap", "apto": "ap", "apt": "ap", "bloco": "bl"}
+    return " ".join(iguais.get(p, p) for p in re.findall(r"[a-z]+|\d+", chave_nome(complemento)))
+
+
+@app.post("/api/ultima")  # POST: o endereço não fica no log do servidor
+@exige()
+def ultima():
+    """Última tentativa no mesmo local. Só data, hora e status; na dúvida sobre a unidade, nada."""
+    j = corpo()
+    rua, numero, comp = (str(j.get(k) or "").strip()[:160] for k in ("endereco", "numero", "complemento"))
+    if not rua or not re.fullmatch(r"\d{1,8}", numero, re.ASCII):  # sem número não dá para saber qual casa é
+        return jsonify({})
+    with closing(db()) as c:
+        c.create_function("plano", 1, plano, deterministic=True)
+        rows = c.execute(
+            "SELECT data, hora, falou, complemento FROM visitas WHERE plano(endereco)=? AND ltrim(numero, '0')=? ORDER BY data DESC, hora DESC, id DESC",
+            (plano(rua), numero.lstrip("0")),
+        ).fetchall()
+    # sem complemento num número que tem unidades: pode ser qualquer uma delas
+    if not unidade(comp) and any(unidade(r["complemento"]) for r in rows):
+        return jsonify({})
+    r = next((r for r in rows if unidade(r["complemento"]) == unidade(comp)), None)
+    return jsonify({"data": r["data"], "hora": r["hora"], "falou": bool(r["falou"])} if r else {})
 
 
 @app.get("/api/ruas")
@@ -447,6 +567,8 @@ def criar():
     if muitos_envios(request.remote_addr):
         return jsonify(erro="Muitos envios seguidos. Aguarde um minuto."), 429
     j = corpo()
+    if j.get("usuario") not in (None, g.eu["id"]):  # visita guardada por outra conta neste aparelho: não troca de dono
+        return jsonify(erro="Essa visita é de outra conta. Entre com ela para enviar."), 409
     valores, erro = validar(j, g.eu["nome"])
     if erro:
         return jsonify(erro=erro), 400
