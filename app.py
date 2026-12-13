@@ -1,20 +1,27 @@
+import getpass
+import hashlib
 import mimetypes
 import os
 import re
+import secrets
 import sqlite3
+import sys
 import time
+import unicodedata
 from collections import Counter
 from contextlib import closing
 from datetime import date, timedelta
+from functools import wraps
 
-from flask import Flask, jsonify, request
+from flask import Flask, g, jsonify, request
+from werkzeug.security import check_password_hash, generate_password_hash
 
 mimetypes.add_type("application/manifest+json", ".webmanifest")
 app = Flask(__name__, static_folder="static", static_url_path="")
 app.config["MAX_CONTENT_LENGTH"] = 20_000  # um registro real tem poucos KB; pedido maior é recusado (413)
 DB = os.environ.get("DB_PATH", os.path.join(os.path.dirname(__file__), "dados.db"))
 
-# "nome" guarda de 1 a 3 nomes separados por quebra de linha (não precisa mudar o banco)
+# "nome" é o publicador logado (registros antigos têm até 3 nomes, um por linha); "visita" é o número da tentativa
 SCHEMA = """CREATE TABLE IF NOT EXISTS visitas (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     data TEXT NOT NULL,
@@ -26,16 +33,38 @@ SCHEMA = """CREATE TABLE IF NOT EXISTS visitas (
     chave TEXT,
     visita INTEGER,
     aparelho TEXT,
+    usuario_id INTEGER,
+    hora TEXT NOT NULL DEFAULT '',
     criado TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 )"""
+
+# chave_nome: nome sem acento nem maiúscula, é por ele que a pessoa entra
+SCHEMA_CONTAS = (
+    """CREATE TABLE IF NOT EXISTS usuarios (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        nome TEXT NOT NULL,
+        chave_nome TEXT NOT NULL UNIQUE,
+        telefone TEXT NOT NULL DEFAULT '',
+        senha TEXT NOT NULL,
+        tipo TEXT NOT NULL,
+        erros INTEGER NOT NULL DEFAULT 0,
+        ultimo_erro REAL NOT NULL DEFAULT 0
+    )""",
+    "CREATE TABLE IF NOT EXISTS sessoes (token TEXT PRIMARY KEY, usuario_id INTEGER NOT NULL, expira REAL NOT NULL)",
+)
+TIPOS = ("master", "dirigente", "publicador")
+MAX_ERROS, BLOQUEIO = 5, 15 * 60  # senha de 4 números: sem trava, dá para testar todas
+SESSAO = 90 * 24 * 3600
 
 
 def db():
     c = sqlite3.connect(DB)
     c.row_factory = sqlite3.Row
     c.execute(SCHEMA)
+    for tabela in SCHEMA_CONTAS:
+        c.execute(tabela)
     cols = {r[1] for r in c.execute("PRAGMA table_info(visitas)")}
-    for col, tipo in (("chave", "TEXT"), ("visita", "INTEGER"), ("aparelho", "TEXT")):  # bancos criados antes dessas colunas
+    for col, tipo in (("chave", "TEXT"), ("visita", "INTEGER"), ("aparelho", "TEXT"), ("usuario_id", "INTEGER"), ("hora", "TEXT NOT NULL DEFAULT ''")):  # bancos criados antes dessas colunas
         if col not in cols:
             c.execute(f"ALTER TABLE visitas ADD COLUMN {col} {tipo}")
     # chave = código do envio: reenviar o mesmo registro (resposta perdida) não duplica
@@ -69,40 +98,239 @@ def rua_limpa(txt):
     return titulo_limpo(re.sub(r"\bavenida\b", "Av.", txt, flags=re.I))
 
 
-def validar(j):
+def validar(j, nome):
     """Confere o corpo do pedido. Devolve (valores prontos para o banco, None) ou (None, mensagem de erro)."""
-    campos = {k: str(j.get(k, "")).strip() for k in ("data", "endereco", "numero", "obs")}
-    nomes = j.get("nomes")
-    nomes = [re.sub(r"\s+", " ", str(n)).strip() for n in nomes[:10]] if isinstance(nomes, list) else []
-    nomes = [n for n in nomes if n]
+    campos = {k: str(j.get(k, "")).strip() for k in ("data", "hora", "endereco", "numero", "obs")}
     try:
         dia = date.fromisoformat(campos["data"])
     except ValueError:
         return None, "Data inválida."
     if dia > date.today() + timedelta(days=1):  # +1 dia: tolera o fuso horário do servidor
         return None, "A data não pode ser no futuro."
-    if not nomes or not campos["endereco"] or not campos["numero"]:
-        return None, "Preencha nome, endereço e número."
+    # registro guardado offline pela versão antiga (tem "nomes") não tinha hora: aceita para não se perder
+    if not (campos["hora"] == "" and "nomes" in j) and not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", campos["hora"], re.ASCII):
+        return None, "Informe a hora da tentativa."
+    if not campos["endereco"] or not campos["numero"]:
+        return None, "Preencha endereço e número."
     if campos["numero"] != "S/N" and not re.fullmatch(r"\d{1,8}", campos["numero"], re.ASCII):
         return None, "Número inválido: use só números ou marque Sem número."
-    if len(nomes) > 3:
-        return None, "No máximo 3 nomes."
     if not isinstance(j.get("falou"), bool):
         return None, "Marque se conseguiu falar com o morador."
-    visita = j.get("visita")  # 1ª, 2ª ou 3ª visita do dia
-    if type(visita) is not int or visita not in (1, 2, 3):
-        return None, "Visita do dia inválida."
-    if len(campos["endereco"]) > 160 or len(campos["obs"]) > 1000 or any(len(n) > 80 for n in nomes):
+    visita = j.get("visita")  # tentativa: da primeira à quinta
+    if type(visita) is not int or visita not in (1, 2, 3, 4, 5):
+        return None, "Escolha qual foi a tentativa."
+    if len(campos["endereco"]) > 160 or len(campos["obs"]) > 1000:
         return None, "Algum campo está longo demais."
     return (
         campos["data"],
-        "\n".join(titulo_limpo(n) for n in nomes),
+        nome,
         rua_limpa(campos["endereco"]),
         campos["numero"],
         int(j["falou"]),
         campos["obs"],
         visita,
+        campos["hora"],
     ), None
+
+
+def chave_nome(nome):
+    """'  JOÃO da  Silva ' e 'joao da silva' são a mesma pessoa."""
+    plano = unicodedata.normalize("NFD", " ".join(nome.split()).casefold())
+    return "".join(ch for ch in plano if unicodedata.category(ch) != "Mn")
+
+
+def senha_valida(senha):
+    return isinstance(senha, str) and re.fullmatch(r"\d{4}", senha, re.ASCII) is not None
+
+
+def resumo(token):
+    return hashlib.sha256(token.encode()).hexdigest()  # o banco não guarda o token em si
+
+
+def corpo():
+    j = request.get_json(silent=True)  # só aceita JSON: formulário de outro site não passa
+    return j if isinstance(j, dict) else {}
+
+
+def exige(*tipos):
+    """Só deixa passar quem está logado e, se informado, é de um dos tipos."""
+    def decorar(f):
+        @wraps(f)
+        def rota(*a, **k):
+            with closing(db()) as c:
+                g.eu = c.execute(
+                    "SELECT u.id, u.nome, u.tipo FROM sessoes s JOIN usuarios u ON u.id = s.usuario_id WHERE s.token=? AND s.expira>?",
+                    (resumo(request.cookies.get("sessao", "")), time.time()),
+                ).fetchone()
+            if not g.eu:
+                return jsonify(erro="Entre com seu nome e senha."), 401
+            if tipos and g.eu["tipo"] not in tipos:
+                return jsonify(erro="Sua conta não tem acesso a isso."), 403
+            return f(*a, **k)
+        return rota
+    return decorar
+
+
+@app.post("/api/entrar")
+def entrar():
+    j, agora = corpo(), time.time()
+    with closing(db()) as c, c:
+        u = c.execute("SELECT * FROM usuarios WHERE chave_nome=?", (chave_nome(str(j.get("nome") or "")),)).fetchone()
+        if u:  # a tentativa é contada antes de conferir: pedidos ao mesmo tempo não furam a trava
+            livre = c.execute(
+                "UPDATE usuarios SET erros=erros+1, ultimo_erro=? WHERE id=? AND (erros<? OR ultimo_erro<?)",
+                (agora, u["id"], MAX_ERROS, agora - BLOQUEIO),
+            ).rowcount
+            c.commit()
+            if not livre:
+                return jsonify(erro="Muitas tentativas. Espere 15 minutos ou peça uma senha nova ao master."), 429
+        if not u or not check_password_hash(u["senha"], str(j.get("senha") or "")):
+            return jsonify(erro="Nome ou senha não conferem."), 401
+        c.execute("UPDATE usuarios SET erros=0 WHERE id=?", (u["id"],))
+    return abrir_sessao(u)
+
+
+def abrir_sessao(u):
+    """Resposta de quem acabou de entrar: dados da conta e o cookie da sessão."""
+    token, agora = secrets.token_urlsafe(32), time.time()
+    with closing(db()) as c, c:
+        c.execute("DELETE FROM sessoes WHERE expira<?", (agora,))
+        c.execute("INSERT INTO sessoes VALUES (?,?,?)", (resumo(token), u["id"], agora + SESSAO))
+    resp = jsonify(id=u["id"], nome=u["nome"], tipo=u["tipo"])
+    https = request.is_secure or request.headers.get("X-Forwarded-Proto") == "https"  # o PythonAnywhere recebe o HTTPS no proxy
+    resp.set_cookie("sessao", token, max_age=SESSAO, httponly=True, samesite="Lax", secure=https)
+    return resp
+
+
+@app.post("/api/sair")
+def sair():
+    with closing(db()) as c, c:
+        c.execute("DELETE FROM sessoes WHERE token=?", (resumo(request.cookies.get("sessao", "")),))
+    resp = jsonify(ok=True)
+    resp.delete_cookie("sessao")
+    return resp
+
+
+@app.get("/api/eu")
+@exige()
+def eu():
+    return jsonify(dict(g.eu))
+
+
+@app.get("/api/usuarios")
+@exige("master")
+def usuarios():
+    with closing(db()) as c:
+        return jsonify([dict(r) for r in c.execute("SELECT id, nome, telefone, tipo FROM usuarios ORDER BY chave_nome")])
+
+
+def salvar_usuario(nome, telefone, senha, tipo):
+    """Devolve a conta criada, ou None se já existe alguém com esse nome."""
+    try:
+        with closing(db()) as c, c:
+            uid = c.execute(
+                "INSERT INTO usuarios (nome, chave_nome, telefone, senha, tipo) VALUES (?,?,?,?,?)",
+                (titulo_limpo(nome), chave_nome(nome), telefone, generate_password_hash(senha), tipo),
+            ).lastrowid
+    except sqlite3.IntegrityError:
+        return None
+    return {"id": uid, "nome": titulo_limpo(nome), "tipo": tipo}
+
+
+def ler_conta(j):
+    """Devolve (nome, telefone, senha, None) ou (..., mensagem de erro)."""
+    nome, telefone = (" ".join(str(j.get(k) or "").split()) for k in ("nome", "telefone"))
+    senha, erro = j.get("senha"), None
+    if not 2 <= len(nome) <= 80:
+        erro = "Digite o nome (até 80 letras)."
+    elif not re.fullmatch(r"[0-9 ()+-]{0,20}", telefone):
+        erro = "Telefone inválido."
+    elif not senha_valida(senha):
+        erro = "A senha precisa ter 4 números."
+    return nome, telefone, senha, erro
+
+
+@app.post("/api/cadastro")
+def criar_conta():
+    """Cadastro de quem está deslogado: sempre publicador (outros tipos só por dirigente ou master)."""
+    if muitos_envios("cadastro " + str(request.remote_addr)):
+        return jsonify(erro="Muitos cadastros seguidos. Aguarde um minuto."), 429
+    nome, telefone, senha, erro = ler_conta(corpo())
+    if erro:
+        return jsonify(erro=erro), 400
+    u = salvar_usuario(nome, telefone, senha, "publicador")
+    if not u:
+        return jsonify(erro="Já existe uma conta com esse nome."), 409
+    return abrir_sessao(u), 201
+
+
+@app.post("/api/usuarios")
+@exige("master", "dirigente")
+def cadastrar():
+    j = corpo()
+    nome, telefone, senha, erro = ler_conta(j)
+    tipo = j.get("tipo")
+    if erro:
+        return jsonify(erro=erro), 400
+    if tipo not in TIPOS:
+        return jsonify(erro="Escolha o tipo de conta."), 400
+    if tipo == "master" and g.eu["tipo"] != "master":
+        return jsonify(erro="Só um master pode cadastrar outro master."), 403
+    if not salvar_usuario(nome, telefone, senha, tipo):
+        return jsonify(erro="Já existe um usuário com esse nome."), 409
+    return jsonify(ok=True), 201
+
+
+@app.put("/api/usuarios/<int:uid>/senha")
+@exige("master")
+def trocar_senha(uid):
+    senha = corpo().get("senha")
+    if not senha_valida(senha):
+        return jsonify(erro="A senha precisa ter 4 números."), 400
+    with closing(db()) as c, c:
+        if not c.execute("UPDATE usuarios SET senha=?, erros=0 WHERE id=?", (generate_password_hash(senha), uid)).rowcount:
+            return jsonify(erro="Usuário não encontrado."), 404
+        # quem estava logado com a senha antiga sai (menos o aparelho de quem está trocando)
+        c.execute("DELETE FROM sessoes WHERE usuario_id=? AND token<>?", (uid, resumo(request.cookies.get("sessao", ""))))
+    return jsonify(ok=True)
+
+
+@app.put("/api/usuarios/<int:uid>/tipo")
+@exige("master")
+def trocar_tipo(uid):
+    tipo = corpo().get("tipo")
+    if tipo not in TIPOS:
+        return jsonify(erro="Escolha o tipo de conta."), 400
+    if uid == g.eu["id"]:  # assim sempre sobra pelo menos um master
+        return jsonify(erro="Você não pode mudar o seu próprio tipo."), 403
+    with closing(db()) as c, c:
+        if not c.execute("UPDATE usuarios SET tipo=? WHERE id=?", (tipo, uid)).rowcount:
+            return jsonify(erro="Usuário não encontrado."), 404
+    return jsonify(ok=True)
+
+
+@app.delete("/api/usuarios/<int:uid>")
+@exige("master")
+def excluir_usuario(uid):
+    if uid == g.eu["id"]:  # assim sempre sobra pelo menos um master
+        return jsonify(erro="Você não pode excluir a sua própria conta."), 403
+    with closing(db()) as c, c:
+        if not c.execute("DELETE FROM usuarios WHERE id=?", (uid,)).rowcount:
+            return jsonify(erro="Usuário não encontrado."), 404
+        c.execute("DELETE FROM sessoes WHERE usuario_id=?", (uid,))  # os registros feitos continuam na lista
+    return jsonify(ok=True)
+
+
+def criar_master():
+    """python app.py master: cria o primeiro master, ou troca a senha se o nome já existe."""
+    nome = " ".join(input("Nome do master: ").split())
+    senha = getpass.getpass("Senha de 4 números (não aparece ao digitar): ")
+    if len(nome) < 2 or len(nome) > 80 or not senha_valida(senha):
+        sys.exit("Nada feito: informe o nome e exatamente 4 números.")
+    if not salvar_usuario(nome, "", senha, "master"):
+        with closing(db()) as c, c:
+            c.execute("UPDATE usuarios SET senha=?, tipo='master', erros=0 WHERE chave_nome=?", (generate_password_hash(senha), chave_nome(nome)))
+    print("Pronto. Entre no site com esse nome e senha.")
 
 
 @app.get("/")
@@ -111,20 +339,24 @@ def home():
 
 
 @app.get("/api/visitas")
+@exige()
 def listar():
+    meu = "aparelho" in request.args
+    # "meus": os da conta, mais os antigos (sem conta) que saíram deste aparelho
+    filtro = " WHERE usuario_id=? OR (usuario_id IS NULL AND aparelho<>'' AND aparelho=?)" if meu else ""
+    args = (g.eu["id"], request.args.get("aparelho", "")[:64]) if meu else ()
     with closing(db()) as c:
-        meu = request.args.get("aparelho", "")[:64]  # código anônimo do aparelho: só os registros enviados por ele
         if meu:  # dias do mais novo para o mais antigo; dentro do dia, do primeiro ao último feito
             rows = c.execute(
-                "SELECT id, data, nome, endereco, numero, falou, obs, visita FROM visitas WHERE aparelho=? ORDER BY data DESC, id ASC",
-                (meu,),
+                "SELECT id, data, nome, endereco, numero, falou, obs, visita, hora FROM visitas" + filtro + " ORDER BY data DESC, hora ASC, id ASC",
+                args,
             ).fetchall()
         else:  # lista geral em páginas: ?limite=N (padrão 50, máx. 1000) devolve os N mais recentes
             limite = min(max(request.args.get("limite", 50, type=int), 1), 1000)
             rows = c.execute(
-                "SELECT id, data, nome, endereco, numero, falou, obs, visita FROM visitas ORDER BY data DESC, id DESC LIMIT ?", (limite,)
+                "SELECT id, data, nome, endereco, numero, falou, obs, visita, hora FROM visitas ORDER BY data DESC, hora DESC, id DESC LIMIT ?", (limite,)
             ).fetchall()
-        total, atendidos = c.execute("SELECT COUNT(*), COALESCE(SUM(falou), 0) FROM visitas" + (" WHERE aparelho=?" if meu else ""), (meu,) if meu else ()).fetchone()
+        total, atendidos = c.execute("SELECT COUNT(*), COALESCE(SUM(falou), 0) FROM visitas" + filtro, args).fetchone()
     resp = jsonify(
         [
             {
@@ -136,6 +368,7 @@ def listar():
                 "falou": bool(r["falou"]),
                 "obs": r["obs"],
                 "visita": r["visita"],
+                "hora": r["hora"],
             }
             for r in rows
         ]
@@ -145,6 +378,7 @@ def listar():
 
 
 @app.get("/api/ruas")
+@exige()
 def ruas():
     """Ruas já registradas, as mais usadas primeiro: alimentam a sugestão enquanto a pessoa digita."""
     with closing(db()) as c:
@@ -164,19 +398,20 @@ def muitos_envios(ip, max_por_min=30):
 
 
 @app.post("/api/visitas")
+@exige()
 def criar():
     if muitos_envios(request.remote_addr):
         return jsonify(erro="Muitos envios seguidos. Aguarde um minuto."), 429
-    j = request.get_json(silent=True) or {}
-    valores, erro = validar(j)
+    j = corpo()
+    valores, erro = validar(j, g.eu["nome"])
     if erro:
         return jsonify(erro=erro), 400
     chave = str(j.get("chave") or "")[:64] or None
     try:
         with closing(db()) as c, c:
             novo = c.execute(
-                "INSERT INTO visitas (data, nome, endereco, numero, falou, obs, visita, aparelho, chave) VALUES (?,?,?,?,?,?,?,?,?)",
-                (*valores, str(j.get("aparelho") or "")[:64], chave),
+                "INSERT INTO visitas (data, nome, endereco, numero, falou, obs, visita, hora, aparelho, chave, usuario_id) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                (*valores, str(j.get("aparelho") or "")[:64], chave, g.eu["id"]),
             ).lastrowid
     except sqlite3.IntegrityError:  # o mesmo envio chegou duas vezes: já está salvo
         with closing(db()) as c:
@@ -185,5 +420,8 @@ def criar():
 
 
 if __name__ == "__main__":
+    if sys.argv[1:] == ["master"]:
+        criar_master()
+        sys.exit()
     # 0.0.0.0 deixa o celular na mesma rede Wi-Fi abrir o site pelo IP do PC
     app.run(host="0.0.0.0", port=5000)

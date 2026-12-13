@@ -78,6 +78,8 @@ h1 .pa {
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .14), 0 10px 18px -8px rgba(60, 20, 0, .7);
 }
 @keyframes word { to { opacity: 1; transform: rotate(var(--r, 0deg)); } }
+.cong { margin-top: .8rem; font-weight: 700; font-size: .9rem; animation: cong .8s 1.2s var(--ease) both; }
+@keyframes cong { from { opacity: 0; transform: translateX(-1.5rem); letter-spacing: .12em; } }
 .duo { position: absolute; right: 1.5rem; bottom: -9rem; width: 8.5rem; pointer-events: none; animation: sobe .9s .7s var(--ease) both; }
 .duo img { position: relative; top: -.3rem; display: block; width: 100%; height: auto; filter: drop-shadow(0 6px 6px rgba(60, 20, 0, .3)); animation: balanca 4s 1.8s ease-in-out infinite; transform-origin: 50% 100%; }
 .sol {
@@ -124,6 +126,11 @@ textarea { min-height: 6.5rem; resize: vertical; }
 input::placeholder, textarea::placeholder { color: #766e66; }
 input:focus, textarea:focus, select:focus { outline: none; border-color: var(--ink); box-shadow: inset 0 1px 2px rgba(90, 50, 10, .07), 0 0 0 4px rgba(255, 128, 0, .35); }
 input[type=date] { appearance: none; }
+select {
+  appearance: none; cursor: pointer; padding-right: 2.6rem;
+  background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231c1a17' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right .9rem center / 1.2rem;
+}
+.par { display: grid; grid-template-columns: 1fr 8.5rem; gap: .75rem; align-items: start; }
 .row { display: grid; grid-template-columns: 1fr 8.5rem; gap: .75rem; align-items: start; margin-bottom: -1.1rem; }
 input:disabled { background: #f4efe8; color: var(--muted); cursor: not-allowed; }
 .sn { display: flex; align-items: center; justify-content: center; gap: .5rem; min-height: 2.75rem; font-size: .9rem; cursor: pointer; }
@@ -145,12 +152,12 @@ input[aria-invalid="true"] + span { border-color: #b3261e; }
 }
 .ghost:active { transform: scale(.97); }
 .ghost[hidden], #inst-ok[hidden] { display: none; }
-#conf, #instalar { margin: auto; inset: 0; border: 0; padding: 0; border-radius: 24px; width: min(92vw, 26rem); max-height: 90dvh; background: #fff; box-shadow: var(--sombra-m); }
-#conf::backdrop, #instalar::backdrop { background: rgba(28, 26, 23, .55); }
-#conf[open], #instalar[open] { animation: sobe .4s var(--ease); }
-#instalar[open]::backdrop { animation: aparece .4s; }
-#instalar.saindo { animation: some .25s ease-in forwards; }
-#instalar.saindo::backdrop { animation: some .25s ease-in forwards; }
+#conf, #instalar, #senha, #excluir { margin: auto; inset: 0; border: 0; padding: 0; border-radius: 24px; width: min(92vw, 26rem); max-height: 90dvh; background: #fff; box-shadow: var(--sombra-m); }
+#conf::backdrop, #instalar::backdrop, #senha::backdrop, #excluir::backdrop { background: rgba(28, 26, 23, .55); }
+#conf[open], #instalar[open], #senha[open], #excluir[open] { animation: sobe .4s var(--ease); }
+#instalar[open]::backdrop, #senha[open]::backdrop, #excluir[open]::backdrop { animation: aparece .4s; }
+#instalar.saindo, #senha.saindo, #excluir.saindo { animation: some .25s ease-in forwards; }
+#instalar.saindo::backdrop, #senha.saindo::backdrop, #excluir.saindo::backdrop { animation: some .25s ease-in forwards; }
 @keyframes aparece { from { opacity: 0; } }
 @keyframes some { to { opacity: 0; transform: translateY(1rem) scale(.97); } }
 @keyframes sobe { from { opacity: 0; transform: translateY(1.5rem) scale(.97); } }
@@ -162,7 +169,7 @@ input[aria-invalid="true"] + span { border-color: #b3261e; }
 #conf-lista dd { margin: .1rem 0 0; font-weight: 600; overflow-wrap: anywhere; white-space: pre-line; }
 .conf-botoes { display: grid; gap: .6rem; }
 .conf-botoes .send { width: 100%; }
-@media (prefers-reduced-motion: reduce) { #conf[open], #instalar[open], #instalar.saindo { animation: none; } }
+@media (prefers-reduced-motion: reduce) { #conf[open], #instalar[open], #senha[open], #excluir[open] { animation: none; } }
 #instalar .icone { display: block; width: 4.5rem; height: 4.5rem; margin: 0 auto .8rem; border-radius: 18px; box-shadow: var(--sombra-s); }
 #instalar h3, #instalar > .conf-corpo > p { text-align: center; }
 .aviso {
@@ -185,34 +192,7 @@ input[aria-invalid="true"] + span { border-color: #b3261e; }
 .so-leitor { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 fieldset { border: 0; padding: 0; display: grid; gap: .5rem; min-width: 0; }
-#nomes-lista { display: grid; gap: .6rem; }
-.entra { animation: rise .5s var(--ease) both; }
-.acoes { display: flex; flex-wrap: wrap; gap: .6rem; }
-.linha { display: flex; gap: .6rem; }
-.linha input { flex: 1; min-width: 0; }
-.del {
-  flex: none; width: 3.5rem; height: 3.5rem; display: grid; place-items: center; color: var(--ink);
-  background: linear-gradient(180deg, #ff9122, var(--orange)); border-radius: 14px;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .4), 0 8px 14px -8px rgba(200, 90, 0, .8);
-  transition: transform .25s var(--ease), box-shadow .25s;
-}
-.del svg { width: 1.3rem; height: 1.3rem; }
-.del:hover { transform: translateY(-2px); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .4), 0 12px 18px -8px rgba(200, 90, 0, .85); }
-.del:active { transform: scale(.94); }
-.add {
-  display: inline-flex; align-items: center; gap: .5rem;
-  min-height: 2.75rem; padding: 0 1.1rem 0 .85rem; border-radius: 99px; font-weight: 700; font-size: .95rem;
-  background: linear-gradient(180deg, #ff9122, var(--orange)); color: var(--ink);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .4), 0 8px 14px -8px rgba(200, 90, 0, .8);
-  transition: transform .25s var(--ease), box-shadow .25s;
-}
-.add svg { width: 1.2rem; height: 1.2rem; }
-.add:hover { transform: translateY(-2px); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .4), 0 12px 18px -8px rgba(200, 90, 0, .85); }
-.add:active { transform: scale(.97); }
-.add[hidden] { display: none; }
-
 .choice { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; }
-.choice.um { grid-template-columns: 1fr; }
 .choice label { position: relative; font-weight: 700; }
 .choice input { position: absolute; inset: 0; opacity: 0; min-height: 0; cursor: pointer; }
 .choice span {
@@ -237,6 +217,8 @@ fieldset { border: 0; padding: 0; display: grid; gap: .5rem; min-width: 0; }
 .send:hover { transform: translateY(-2px); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .4), 0 16px 24px -10px rgba(200, 90, 0, .85); }
 .send:active { transform: scale(.98); }
 .send:disabled { opacity: .7; cursor: progress; transform: none; }
+form[hidden] { display: none; }
+.trocar { justify-self: center; }
 .send.ok { background: var(--green); color: #fff; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .25), 0 12px 20px -10px rgba(0, 110, 18, .8); }
 .send svg { width: 1.4rem; height: 1.4rem; vertical-align: -.3rem; margin-right: .4rem; }
 .send path { stroke-dasharray: 24; stroke-dashoffset: 24; animation: draw .5s .1s var(--ease) forwards; }
@@ -312,6 +294,32 @@ fieldset { border: 0; padding: 0; display: grid; gap: .5rem; min-width: 0; }
 @keyframes desce { 50% { transform: translateY(4px); } }
 .vazio button { margin-top: 1rem; min-height: 2.75rem; padding: 0 1.25rem; border-radius: 99px; background: var(--orange); color: var(--ink); font-weight: 700; box-shadow: var(--sombra-s); }
 
+/* ---------- conta e login ---------- */
+body.deslogado .duo, body.deslogado nav, body.deslogado .fila { display: none; }
+body.deslogado .top { padding-bottom: 2.75rem; }
+body.deslogado .erro:empty { display: none; }
+.conta { display: flex; align-items: center; gap: .55rem; margin-top: 1rem; max-width: calc(100% - 10rem); font-weight: 700; font-size: .9rem; animation: page-in .5s var(--ease); }
+.conta[hidden] { display: none; }
+#conta-nome { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.conta .ghost { flex: none; min-height: 2.25rem; padding: 0 .85rem; font-size: .85rem; }
+.fala { display: grid; grid-template-columns: 5.25rem 1fr 5.25rem; align-items: end; gap: .6rem; margin: 1.1rem 0; }
+.fala img { display: block; width: 100%; height: auto; transform-origin: 50% 100%; filter: drop-shadow(0 5px 5px rgba(60, 20, 0, .25)); animation: chega .8s var(--ease) both, balanca 4s 1.2s ease-in-out infinite; }
+.fala img:last-child { --de: 3rem; animation-delay: .15s, 2.2s; }
+@keyframes chega { from { opacity: 0; transform: translateX(var(--de, -3rem)) rotate(0); } }
+.balao { position: relative; align-self: center; padding: .85rem .8rem; border-radius: 18px; background: var(--ink); color: #fff; font: 800 1.05rem/1.25 var(--display); text-align: center; text-wrap: balance; box-shadow: var(--sombra-m); animation: sobe .6s .5s var(--ease) both; }
+.balao::before, .balao::after { content: ""; position: absolute; top: calc(50% - .4rem); width: .8rem; height: .8rem; background: var(--ink); transform: rotate(45deg); }
+.balao::before { left: -.35rem; }
+.balao::after { right: -.35rem; }
+.balao.treme { animation: treme .4s var(--ease); }
+@keyframes treme { 25% { translate: -7px; } 75% { translate: 7px; } }
+.pessoa { display: grid; gap: .7rem; }
+.pessoa .item-topo { align-items: center; }
+.pessoa .endereco { font-size: 1.1rem; }
+.pessoa-acoes { display: flex; flex-wrap: wrap; gap: .6rem; }
+.pessoa-acoes select { flex: 1; width: auto; min-width: 9rem; min-height: 2.75rem; padding-block: .4rem; font-weight: 600; font-size: .95rem; }
+.pessoa .ghost.perigo { color: #b3261e; }
+.pill.master { background: var(--ink); color: var(--orange); }
+
 /* ---------- barra de baixo ---------- */
 nav {
   position: fixed; inset: auto 0 0; z-index: 5;
@@ -319,14 +327,15 @@ nav {
   border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom);
   box-shadow: 0 -14px 26px -18px rgba(90, 50, 10, .35);
 }
-.tabs { position: relative; max-width: 32rem; margin: 0 auto; display: grid; grid-template-columns: repeat(3, 1fr); padding: .5rem 1.25rem; }
+.tabs { position: relative; max-width: 32rem; margin: 0 auto; display: grid; grid-template-columns: repeat(var(--n, 3), 1fr); padding: .5rem .75rem; }
 .tabs::before {
-  content: ""; position: absolute; top: .5rem; bottom: .5rem; left: 1.25rem; width: calc((100% - 2.5rem) / 3);
+  content: ""; position: absolute; top: .5rem; bottom: .5rem; left: .75rem; width: calc((100% - 1.5rem) / var(--n, 3));
   background: linear-gradient(180deg, #ff9122, var(--orange)); border-radius: 14px;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .4), 0 8px 14px -8px rgba(200, 90, 0, .8);
   transform: translateX(calc(var(--on, 0) * 100%)); transition: transform .5s var(--ease);
 }
-.tab { position: relative; min-height: 3.5rem; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .1rem; font-size: .85rem; font-weight: 600; color: var(--muted); transition: color .25s; }
+.tab { position: relative; min-height: 3.5rem; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .1rem; font-size: .8rem; line-height: 1.15; text-align: center; font-weight: 600; color: var(--muted); transition: color .25s; }
+.tab[hidden] { display: none; }
 .tab svg { width: 1.5rem; height: 1.5rem; transition: transform .25s var(--ease); }
 .tab[aria-current=page] { color: var(--ink); font-weight: 700; }
 .tab:active svg { transform: scale(.88); }
@@ -334,7 +343,7 @@ nav {
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0ms !important; transition-duration: .01ms !important; }
   .rise, h1 .w, h1 .pa, .duo { opacity: 1; transform: none; }
-  .duo img { animation: none !important; } /* o balanço é infinito: precisa parar de vez */
+  .duo img, .fala img { animation: none !important; } /* o balanço é infinito: precisa parar de vez */
 }
 </style>
 </head>
@@ -348,35 +357,74 @@ nav {
       <span class="w" style="--i:3" aria-hidden="true">em</span>
       <span class="pa" style="--i:4" aria-hidden="true">Porto Alegre</span>
     </h1>
+    <p class="cong">Congregação Sarandi</p>
     <div class="duo" aria-hidden="true"><i class="sol"></i><img src="/img/chiminha_e_berguinha.webp" alt="" width="616" height="640"></div>
   </div>
 </header>
 
 <div class="app wrap">
+  <div class="conta" id="conta" hidden>
+    <span class="av" id="conta-av" aria-hidden="true"></span>
+    <span id="conta-nome"></span>
+    <button class="ghost" id="sair" type="button">Sair</button>
+  </div>
   <div class="fila" id="fila" hidden>
     <span id="fila-txt"></span>
     <button type="button" id="fila-btn">Enviar agora</button>
   </div>
   <main>
+    <section id="entrar" class="page" aria-label="Entrar" hidden>
+      <div class="fala">
+        <img src="/img/chiminha.webp" alt="" width="371" height="640">
+        <p class="balao" id="balao" aria-live="polite">Bah, chega mais! Quem é tu?</p>
+        <img src="/img/berguinha.webp" alt="" width="418" height="640">
+      </div>
+      <form id="login" novalidate>
+        <div class="field rise" style="--i:2">
+          <label for="l-nome">Nome e sobrenome</label>
+          <input id="l-nome" maxlength="80" autocomplete="username" required>
+        </div>
+        <div class="field rise" style="--i:3">
+          <label for="l-senha">Senha (4 números)</label>
+          <input id="l-senha" type="password" inputmode="numeric" maxlength="4" autocomplete="current-password" required>
+        </div>
+        <p class="erro" id="m-login" role="alert"></p>
+        <button class="send rise" style="--i:4" type="submit">Entrar</button>
+      </form>
+      <form id="cadastro" novalidate hidden>
+        <div class="field rise" style="--i:1">
+          <label for="c-nome">Nome e sobrenome</label>
+          <input id="c-nome" maxlength="80" autocomplete="username" required>
+        </div>
+        <div class="field rise" style="--i:2">
+          <label for="c-telefone">Telefone (opcional)</label>
+          <input id="c-telefone" type="tel" maxlength="20" autocomplete="tel" placeholder="(51) 99999-9999">
+        </div>
+        <div class="field rise" style="--i:3">
+          <label for="c-senha">Crie uma senha (4 números)</label>
+          <input id="c-senha" type="password" inputmode="numeric" maxlength="4" autocomplete="new-password" required>
+        </div>
+        <p class="erro" id="m-cadastro" role="alert"></p>
+        <button class="send rise" style="--i:4" type="submit">Criar conta</button>
+      </form>
+      <p style="display:grid; margin-top:1rem"><button class="ghost trocar" id="trocar" type="button">Criar conta</button></p>
+    </section>
+
     <section id="registrar" class="page" aria-labelledby="t-registrar">
       <h2 id="t-registrar">Nova visita</h2>
       <form id="form" novalidate>
-        <div class="field rise" style="--i:3">
-          <label for="data">Data</label>
-          <input id="data" name="data" type="date" required>
-          <p class="msg" id="m-data" role="alert"></p>
-        </div>
-        <fieldset class="rise" style="--i:4">
-          <legend>Nomes dos publicadores <small>(Nome e sobrenome)</small></legend>
-          <div id="nomes-lista"></div>
-          <p class="msg" id="m-nomes" role="alert"></p>
-          <div class="acoes">
-            <button type="button" class="add" id="add-nome">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
-              Adicionar mais um publicador
-            </button>
+        <div class="par rise" style="--i:3">
+          <div class="field">
+            <label for="data">Data da tentativa</label>
+            <input id="data" name="data" type="date" required>
+            <p class="msg" id="m-data" role="alert"></p>
           </div>
-        </fieldset>
+          <div class="field">
+            <label for="hora">Hora</label>
+            <input id="hora" name="hora" type="time" required>
+            <p class="msg" id="m-hora" role="alert"></p>
+          </div>
+        </div>
         <div class="row rise" style="--i:5">
           <div class="field">
             <label for="endereco">Endereço</label>
@@ -398,15 +446,18 @@ nav {
           </div>
           <p class="msg" id="m-falou" role="alert"></p>
         </fieldset>
-        <fieldset class="rise" style="--i:7">
-          <legend>Qual visita do dia foi esta?</legend>
-          <div class="choice um">
-            <label><input class="nao" type="radio" name="visita" value="1"><span>1ª Visita do dia</span></label>
-            <label><input class="nao" type="radio" name="visita" value="2"><span>2ª Visita do dia</span></label>
-            <label><input class="nao" type="radio" name="visita" value="3"><span>3ª Visita do dia</span></label>
-          </div>
+        <div class="field rise" style="--i:7">
+          <label for="tentativa">Tentativa</label>
+          <select id="tentativa" name="visita">
+            <option value="">Escolha a tentativa</option>
+            <option value="1">Primeira</option>
+            <option value="2">Segunda</option>
+            <option value="3">Terceira</option>
+            <option value="4">Quarta</option>
+            <option value="5">Quinta</option>
+          </select>
           <p class="msg" id="m-visita" role="alert"></p>
-        </fieldset>
+        </div>
         <div class="field rise" style="--i:7">
           <label for="obs">Observações</label>
           <textarea id="obs" name="obs" maxlength="1000" placeholder="Algo importante sobre a visita (opcional)"></textarea>
@@ -440,8 +491,70 @@ nav {
       <p class="resumo" id="resumo" aria-live="polite"></p>
       <div id="lista"></div>
     </section>
+
+    <section id="admin" class="page" aria-labelledby="t-admin" hidden>
+      <h2 id="t-admin">Área administrativa</h2>
+      <form id="novo" novalidate autocomplete="off">
+        <div class="field rise" style="--i:1">
+          <label for="u-nome">Nome e sobrenome</label>
+          <input id="u-nome" maxlength="80" required>
+        </div>
+        <div class="field rise" style="--i:2">
+          <label for="u-telefone">Telefone (opcional)</label>
+          <input id="u-telefone" type="tel" maxlength="20" placeholder="(51) 99999-9999">
+        </div>
+        <div class="field rise" style="--i:3">
+          <label for="u-senha">Senha (4 números)</label>
+          <input id="u-senha" inputmode="numeric" maxlength="4" required>
+        </div>
+        <div class="field rise" style="--i:4">
+          <label for="u-tipo">Tipo de conta</label>
+          <select id="u-tipo"></select>
+        </div>
+        <p class="erro" id="m-novo" role="alert"></p>
+        <button class="send rise" style="--i:5" type="submit">Cadastrar usuário</button>
+      </form>
+      <div id="pessoas" hidden>
+        <h2>Usuários e senhas</h2>
+        <div class="busca">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+          <input id="u-busca" type="search" aria-label="Buscar usuário" placeholder="Buscar usuário" autocomplete="off">
+        </div>
+        <div id="usuarios-lista" class="dia-cards" style="margin-top:.9rem"></div>
+      </div>
+    </section>
   </main>
 </div>
+
+<dialog id="excluir" aria-labelledby="excluir-t">
+  <div class="conf-corpo">
+    <h3 id="excluir-t">Excluir conta?</h3>
+    <p id="excluir-quem"></p>
+    <p class="msg" id="m-excluir" role="alert"></p>
+    <div class="conf-botoes">
+      <button class="send" id="excluir-ok" type="button">Excluir conta</button>
+      <button class="ghost" id="excluir-voltar" type="button">Cancelar</button>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="senha" aria-labelledby="senha-t">
+  <form class="conf-corpo" id="senha-form" novalidate autocomplete="off">
+    <div>
+      <h3 id="senha-t">Trocar senha</h3>
+      <p id="senha-quem"></p>
+    </div>
+    <div class="field">
+      <label for="s-nova">Nova senha (4 números)</label>
+      <input id="s-nova" inputmode="numeric" maxlength="4" required>
+      <p class="msg" id="m-senha" role="alert"></p>
+    </div>
+    <div class="conf-botoes">
+      <button class="send" type="submit">Salvar senha</button>
+      <button class="ghost" id="senha-voltar" type="button">Cancelar</button>
+    </div>
+  </form>
+</dialog>
 
 <dialog id="conf" aria-labelledby="conf-t">
   <div class="conf-corpo">
@@ -472,6 +585,10 @@ nav {
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h14v16H5zM9 9h6M9 13h6M9 17h3"/></svg>
       Meus registros
     </button>
+    <button class="tab" data-p="admin">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-3.5 2.7-5.5 6-5.5s6 2 6 5.5M16 5a3.5 3.5 0 0 1 0 6.5M18 15c2 .8 3 2.5 3 5"/></svg>
+      <span id="admin-rotulo">Admin</span>
+    </button>
   </div>
 </nav>
 
@@ -496,7 +613,11 @@ const el = (tag, cls, txt) => { const n = document.createElement(tag); if (cls) 
 
 let limite = 50, total = 0, atendidos = 0; // a lista geral vem em páginas: "Mostrar mais" aumenta o limite
 let dados = [], filtro = "todos", vistos = new Set(), primeira = true, animar = true, carregado = false;
-const MAX_NOMES = 3;
+let eu = null; // quem está logado; a cópia no aparelho deixa registrar mesmo sem sinal (quem manda nas permissões é o servidor)
+try { eu = JSON.parse(ler("eu")); } catch {}
+const PAGINAS = { master: ["registrar", "registros", "meus", "admin"], dirigente: ["registrar", "registros", "meus", "admin"], publicador: ["registrar", "registros", "meus"] };
+const permitidas = () => (eu && PAGINAS[eu.tipo]) || ["entrar"];
+let criando = false; // tela de fora: false = entrar, true = criar conta
 // código anônimo deste aparelho: vai junto com cada registro enviado e alimenta "Meus registros"
 let aparelho = ler("aparelho");
 if (!aparelho) { aparelho = crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2); guardar("aparelho", aparelho); }
@@ -513,59 +634,25 @@ function aviso(txt, acao) {
 
 /* ---------- navegação ---------- */
 function ir(p, empilhar = false) {
+  if (!permitidas().includes(p)) p = permitidas()[0]; // endereço digitado não abre aba que a conta não tem
   document.querySelectorAll(".page").forEach((s) => (s.hidden = s.id !== p));
   document.querySelectorAll(".tab").forEach((t) => (t.dataset.p === p ? t.setAttribute("aria-current", "page") : t.removeAttribute("aria-current")));
-  $("#tabs").style.setProperty("--on", { registrar: 0, registros: 1, meus: 2 }[p]);
+  $("#tabs").style.setProperty("--on", permitidas().indexOf(p));
   history[empilhar ? "pushState" : "replaceState"](null, "", "#/" + p); // Voltar do celular volta de aba, não sai do site; "#/" não coincide com nenhum id, então o navegador não rola sozinho
   window.scrollTo(0, 0);
   if (p === "registros") { animar = true; carregar(); }
   if (p === "meus") carregarMeus();
+  if (p === "admin" && eu.tipo === "master") carregarUsuarios();
 }
 document.querySelectorAll(".tab").forEach((t) => t.addEventListener("click", () => ir(t.dataset.p, $(".page:not([hidden])").id !== t.dataset.p)));
-const paginaDoHash = () => { const p = location.hash.replace(/^#\/?/, ""); return ["registros", "meus"].includes(p) ? p : "registrar"; };
+const paginaDoHash = () => { const p = location.hash.replace(/^#\/?/, ""); return ["registros", "meus", "admin"].includes(p) ? p : "registrar"; };
 window.addEventListener("popstate", () => ir(paginaDoHash()));
 
-/* ---------- nomes (de 1 a 3) ---------- */
 // mesma regra do servidor: inicial maiúscula em cada palavra, exceto de/da/do/das/dos/e (o servidor ainda confere ao salvar)
 const titulo = (t) => t.replace(/\s+/g, " ").trim().split(" ").map((p, k) => (k && /^(de|da|do|das|dos|e)$/i.test(p) ? p.toLowerCase() : p.replace(/(^|['’-])(\p{L})(\p{L}*)/gu, (_, a, b, c) => a + b.toUpperCase() + c.toLowerCase()))).join(" ");
-const listaNomes = $("#nomes-lista"), addNome = $("#add-nome");
-const campos = () => [...listaNomes.querySelectorAll(".nome-in")];
-const salvarNomes = () => guardar("nomes", JSON.stringify(campos().map((i) => i.value)));
-// a numeração acompanha as exclusões: a caixa que sobra vira a 2
-function numerar() {
-  [...listaNomes.children].forEach((linha, k) => {
-    const i = linha.querySelector(".nome-in");
-    i.placeholder = k === 0 ? "Ex.: Maria Silva" : "Nome " + (k + 1);
-    i.setAttribute("aria-label", "Nome " + (k + 1));
-    const d = linha.querySelector(".del"); if (d) d.setAttribute("aria-label", "Remover nome " + (k + 1));
-  });
-  addNome.hidden = listaNomes.children.length >= MAX_NOMES;
-}
-function campoNome(valor = "", foco = false) {
-  const primeira = !listaNomes.children.length;
-  const linha = el("div", "linha" + (foco ? " entra" : ""));
-  const i = el("input", "nome-in");
-  i.maxLength = 80; i.autocomplete = "off"; i.value = valor; i.required = primeira;
-  i.addEventListener("input", salvarNomes);
-  linha.append(i);
-  if (!primeira) { // só as caixas 2 e 3 têm botão de excluir, cada um exclui a sua
-    const d = el("button", "del"); d.type = "button";
-    d.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12h10l1-12M9 7V4h6v3"/></svg>';
-    d.addEventListener("click", () => { const ant = linha.previousElementSibling; linha.remove(); numerar(); salvarNomes(); ant.querySelector(".nome-in").focus(); });
-    linha.append(d);
-  }
-  listaNomes.append(linha);
-  numerar(); salvarNomes();
-  if (foco) i.focus();
-}
-function definirNomes(lista) {
-  listaNomes.replaceChildren();
-  (lista.length ? lista.slice(0, MAX_NOMES) : [""]).forEach((v) => campoNome(String(v)));
-}
-const nomesDigitados = () => campos().map((i) => i.value.trim()).filter(Boolean);
-const lerLista = (k) => { try { const v = JSON.parse(ler(k)); return Array.isArray(v) ? v : []; } catch { return []; } };
-definirNomes(lerLista("nomes"));
-addNome.addEventListener("click", () => campoNome("", true));
+const TENTATIVAS = ["", "Primeira", "Segunda", "Terceira", "Quarta", "Quinta"];
+const br = (iso, hora) => iso.split("-").reverse().join("/") + (hora ? " - " + hora : ""); // dd/mm/aaaa - HH:mm
+const agora = () => new Date().toTimeString().slice(0, 5);
 
 /* ---------- formulário ---------- */
 const form = $("#form"), btn = form.querySelector(".send"), erro = $("#erro");
@@ -580,26 +667,27 @@ num.addEventListener("input", () => { num.value = num.value.replace(/\D/g, ""); 
 sem.addEventListener("change", () => { num.disabled = sem.checked; if (sem.checked) num.value = ""; else num.focus(); });
 
 function limparCampos() {
-  num.value = $("#obs").value = ""; sem.checked = false; num.disabled = false; $("#data").value = hoje();
-  form.querySelectorAll("input[name=falou], input[name=visita]").forEach((x) => (x.checked = false));
+  num.value = $("#obs").value = $("#hora").value = $("#tentativa").value = ""; sem.checked = false; num.disabled = false; $("#data").value = hoje();
+  form.querySelectorAll("input[name=falou]").forEach((x) => (x.checked = false));
 }
 /* ---------- erros por campo ---------- */
-const ALVO = { data: "#data", nomes: ".nome-in", endereco: "#endereco", numero: "#numero", falou: "input[name=falou]", visita: "input[name=visita]" };
+const ALVO = { data: "#data", hora: "#hora", endereco: "#endereco", numero: "#numero", falou: "input[name=falou]", visita: "#tentativa" };
 function limparErro(campo) {
   const m = $("#m-" + campo); if (m) m.textContent = "";
   document.querySelectorAll(ALVO[campo]).forEach((x) => x.removeAttribute("aria-invalid"));
 }
-const campoDe = (t) => (t.id === "data" ? "data" : t.classList.contains("nome-in") ? "nomes" : t.id === "endereco" ? "endereco" : t.id === "numero" || t.id === "sem-numero" ? "numero" : t.name === "falou" ? "falou" : t.name === "visita" ? "visita" : null);
+const campoDe = (t) => (t.id === "data" ? "data" : t.id === "hora" ? "hora" : t.id === "endereco" ? "endereco" : t.id === "numero" || t.id === "sem-numero" ? "numero" : t.name === "falou" ? "falou" : t.name === "visita" ? "visita" : null);
 ["input", "change"].forEach((ev) => form.addEventListener(ev, (e) => { chave = null; const c = campoDe(e.target); if (c) limparErro(c); }));
 function conferir(c) { // devolve [[campo, mensagem], ...] na ordem em que aparecem na tela
   const f = [];
   if (!c.data) f.push(["data", "Informe a data."]);
   else if (c.data > hoje()) f.push(["data", "A data não pode ser no futuro."]);
-  if (!c.nomes.length) f.push(["nomes", "Digite pelo menos um nome."]);
+  if (!c.hora) f.push(["hora", "Marque a hora."]);
+  else if (c.data === hoje() && c.hora > agora()) f.push(["hora", "Essa hora ainda não chegou."]);
   if (!c.endereco) f.push(["endereco", "Digite o nome da rua."]);
   if (!c.numero) f.push(["numero", "Digite o número ou marque Sem número."]);
   if (c.falou === null) f.push(["falou", "Marque Sim ou Não."]);
-  if (c.visita === null) f.push(["visita", "Marque qual visita do dia foi esta."]);
+  if (c.visita === null) f.push(["visita", "Escolha qual foi a tentativa."]);
   return f;
 }
 function mostrarErros(lista) {
@@ -619,31 +707,33 @@ async function chamar(metodo, url, corpo) {
   try {
     r = await fetch(url, { method: metodo, headers: { "Content-Type": "application/json" }, body: corpo ? JSON.stringify(corpo) : undefined, signal: ctl.signal });
   } catch { return { rede: true }; } finally { clearTimeout(t); }
+  if (r.status === 401 && url !== "/api/entrar") deslogar(); // sessão venceu ou a senha foi trocada
   const j = await r.json().catch(() => ({}));
   return r.ok ? { ok: true, ...j } : { erro: j.erro || "Não foi possível concluir.", status: r.status };
 }
 const coletar = () => {
   const f = new FormData(form), falou = f.get("falou"), visita = f.get("visita");
-  return { aparelho, data: f.get("data"), nomes: nomesDigitados(), endereco: f.get("endereco").trim(), numero: sem.checked ? "S/N" : num.value.trim(), obs: f.get("obs").trim(), falou: falou === null ? null : falou === "1", visita: visita === null ? null : +visita };
+  return { aparelho, usuario: eu?.id, data: f.get("data"), hora: f.get("hora"), endereco: f.get("endereco").trim(), numero: sem.checked ? "S/N" : num.value.trim(), obs: f.get("obs").trim(), falou: falou === null ? null : falou === "1", visita: visita ? +visita : null };
 };
 
 const lerFila = () => { try { return JSON.parse(ler("fila")) || []; } catch { return []; } };
+const minha = (v) => !v.usuario || v.usuario === eu?.id;
 function mostrarFila() {
-  const n = lerFila().length;
+  const n = lerFila().filter(minha).length;
   $("#fila").hidden = !n;
   $("#fila-txt").textContent = n === 1 ? "1 registro guardado no aparelho, aguardando conexão." : `${n} registros guardados no aparelho, aguardando conexão.`;
 }
 let enviandoFila = false;
 async function enviarFila() {
-  if (enviandoFila || !lerFila().length) return;
+  if (enviandoFila || !eu || !lerFila().some(minha)) return;
   enviandoFila = true; let enviados = 0;
   try {
-    for (let fila = lerFila(); fila.length; fila = lerFila()) {
-      const res = await chamar("POST", "/api/visitas", fila[0]);
-      if (res.rede || res.status >= 500 || res.status === 429) break; // sem conexão ou servidor com problema: o registro fica na fila e tenta de novo depois
+    for (let item; eu && (item = lerFila().find(minha)); ) {
+      const res = await chamar("POST", "/api/visitas", item);
+      if (res.rede || res.status >= 500 || res.status === 429 || res.status === 401) break; // sem conexão ou servidor com problema: o registro fica na fila e tenta de novo depois
       if (res.erro) aviso("Um registro guardado foi recusado: " + res.erro);
       else enviados++;
-      guardar("fila", JSON.stringify(lerFila().slice(1)));
+      guardar("fila", JSON.stringify(lerFila().filter((v) => v.chave !== item.chave)));
     }
   } finally { enviandoFila = false; mostrarFila(); }
   if (enviados) { aviso(enviados === 1 ? "Registro guardado foi enviado." : `${enviados} registros guardados foram enviados.`); if (!$("#registros").hidden) carregar(); if (!$("#meus").hidden) carregarMeus(); }
@@ -658,7 +748,7 @@ form.addEventListener("submit", (e) => { // primeiro a revisão; o envio só aco
   erro.textContent = "";
   const corpo = coletar(), faltam = conferir(corpo);
   if (faltam.length) { mostrarErros(faltam); return; }
-  const linhas = [["Data", quando(corpo.data)], ["Nomes dos publicadores", corpo.nomes.map(titulo).join(", ")], ["Endereço", `${titulo(corpo.endereco.replace(/\bavenida\b/gi, "Av."))},${corpo.numero === "S/N" ? "sem número" : corpo.numero}`], ["Falou com o morador", corpo.falou ? "Sim" : "Não"], ["Visita do dia", corpo.visita + "ª"]];
+  const linhas = [["Data e hora", br(corpo.data, corpo.hora)], ["Endereço", `${titulo(corpo.endereco.replace(/\bavenida\b/gi, "Av."))}, ${corpo.numero === "S/N" ? "sem número" : corpo.numero}`], ["Falou com o morador", corpo.falou ? "Sim" : "Não"], ["Tentativa", TENTATIVAS[corpo.visita]]];
   if (corpo.obs) linhas.push(["Observações", corpo.obs]);
   $("#conf-lista").replaceChildren(...linhas.flatMap(([k, v]) => [el("dt", "", k), el("dd", "", v)]));
   conf.showModal();
@@ -746,7 +836,7 @@ function cartao(v, n, novo) {
   const it = el("article", "item" + (novo ? " novo" : ""));
   it.style.setProperty("--i", Math.min(n, 12));
   const topo = el("div", "item-topo"), end = el("div");
-  end.append(el("p", "endereco", `${v.endereco}, ${v.numero}`), el("p", "data", quando(v.data) + (v.visita ? ` · ${v.visita}ª visita do dia` : "")));
+  end.append(el("p", "endereco", `${v.endereco}, ${v.numero}`), el("p", "data", br(v.data, v.hora) + (v.visita ? ` · ${TENTATIVAS[v.visita]} tentativa` : "")));
   topo.append(end, el("span", "pill " + (v.falou ? "sim" : "nao"), v.falou ? "Atendido" : "Não atendido"));
   const nomes = el("ul", "nomes");
   for (const nome of v.nomes) { const li = el("li"); li.append(el("span", "av", [...nome][0].toUpperCase()), el("span", "", nome)); nomes.append(li); }
@@ -782,6 +872,7 @@ function desenhar() {
 async function carregar() {
   try {
     const r = await fetch("/api/visitas?limite=" + limite);
+    if (r.status === 401) return deslogar();
     if (!r.ok) throw 0;
     dados = await r.json();
     total = +r.headers.get("X-Total") || dados.length; atendidos = +r.headers.get("X-Atendidos") || 0;
@@ -801,8 +892,8 @@ function desenharMeus() {
   const lista = $("#meus-lista"); lista.replaceChildren();
   const gq = norm($("#meus-busca").value.trim()); // busca geral: vale para todos os dias
   const achados = gq ? meus.filter((v) => norm(`${v.endereco} ${v.numero}`).includes(gq)) : meus;
-  $("#meus-resumo").textContent = !meus.length ? "" : gq ? `${achados.length} de ${meus.length} ${meus.length === 1 ? "registro" : "registros"}` : `${meus.length} ${meus.length === 1 ? "registro enviado" : "registros enviados"} deste aparelho`;
-  if (!meus.length) { lista.append(el("div", "vazio", "Você ainda não enviou registros por este aparelho.")); return; }
+  $("#meus-resumo").textContent = !meus.length ? "" : gq ? `${achados.length} de ${meus.length} ${meus.length === 1 ? "registro" : "registros"}` : `${meus.length} ${meus.length === 1 ? "registro enviado" : "registros enviados"} por você`;
+  if (!meus.length) { lista.append(el("div", "vazio", "Você ainda não enviou registros.")); return; }
   if (!achados.length) { lista.append(el("div", "vazio", "Nenhuma rua encontrada.")); return; }
   const dias = new Map(); // já vem do dia mais novo para o mais antigo; dentro do dia, do primeiro ao último feito
   achados.forEach((v) => dias.set(v.data, [...(dias.get(v.data) || []), v]));
@@ -858,6 +949,7 @@ $("#meus-busca").addEventListener("input", desenharMeus);
 async function carregarMeus() {
   try {
     const r = await fetch("/api/visitas?aparelho=" + encodeURIComponent(aparelho));
+    if (r.status === 401) return deslogar();
     if (!r.ok) throw 0;
     meus = await r.json(); desenharMeus();
   } catch { if (!$("#meus-lista").children.length) $("#meus-lista").append(el("div", "vazio", "Não consegui carregar os registros.")); }
@@ -871,6 +963,13 @@ document.querySelectorAll(".chip").forEach((c) => c.addEventListener("click", ()
 }));
 // quem deixa a lista aberta vê os registros dos outros chegarem
 setInterval(() => { if (!document.hidden && !$("#registros").hidden) carregar(); }, 15000);
+
+function fecharAnimado(dlg) { // anima a saída antes de fechar de fato
+  if (!dlg.open || dlg.classList.contains("saindo")) return;
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return dlg.close();
+  dlg.classList.add("saindo");
+  dlg.addEventListener("animationend", () => { dlg.classList.remove("saindo"); dlg.close(); }, { once: true });
+}
 
 // pop-up "adicionar à tela inicial": abre sozinho no máximo 1x por dia
 {
@@ -887,11 +986,7 @@ setInterval(() => { if (!document.hidden && !$("#registros").hidden) carregar();
     }
     if (!inst.open) inst.showModal();
   };
-  const fechar = () => { // anima a saída antes de fechar de fato
-    if (!inst.open || inst.classList.contains("saindo")) return;
-    inst.classList.add("saindo");
-    inst.addEventListener("animationend", () => { inst.classList.remove("saindo"); inst.close(); }, { once: true });
-  };
+  const fechar = () => fecharAnimado(inst);
   if (!instalado) {
     window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); evt = e; if (!dispensado) abrir(); });
     if (ios) { // o iPhone não tem prompt automático: ensina o caminho pelo menu Compartilhar
@@ -907,8 +1002,169 @@ setInterval(() => { if (!document.hidden && !$("#registros").hidden) carregar();
   $("#inst-ok").addEventListener("click", () => { fechar(); if (evt) { evt.prompt(); evt = null; } });
 }
 
-ir(paginaDoHash());
+/* ---------- conta: entrar e sair ---------- */
+const TIPOS = { publicador: "Publicador", dirigente: "Dirigente", master: "Master" };
+function aplicarConta(pagina) {
+  const pode = permitidas(), master = eu?.tipo === "master";
+  document.body.classList.toggle("deslogado", !eu);
+  document.querySelectorAll(".tab").forEach((t) => (t.hidden = !pode.includes(t.dataset.p)));
+  $("#tabs").style.setProperty("--n", pode.length);
+  $("#conta").hidden = !eu;
+  if (eu) {
+    $("#conta-av").textContent = [...eu.nome][0].toUpperCase();
+    $("#conta-nome").textContent = eu.nome.split(" ")[0];
+    $("#admin-rotulo").textContent = master ? "Admin" : "Usuários";
+    $("#t-admin").textContent = master ? "Área administrativa" : "Cadastrar usuário";
+    $("#pessoas").hidden = !master;
+    $("#u-tipo").replaceChildren(...Object.entries(TIPOS).filter(([v]) => master || v !== "master").map(([v, t]) => new Option(t, v)));
+  }
+  ir(pagina);
+}
+function entrou(u) {
+  eu = { id: u.id, nome: u.nome, tipo: u.tipo };
+  guardar("eu", JSON.stringify(eu)); erro.textContent = "";
+  aplicarConta(paginaDoHash()); mostrarFila(); enviarFila();
+}
+function deslogar() {
+  if (!eu) return;
+  eu = null; guardar("eu", "");
+  conf.close(); $("#senha").close(); $("#excluir").close();
+  aplicarConta("entrar");
+}
+const PADRAO = $("#balao").textContent;
+function modo(criar) {
+  criando = criar;
+  $("#login").hidden = criar; $("#cadastro").hidden = !criar;
+  $("#trocar").textContent = criar ? "Já tenho conta" : "Criar conta";
+  falar(criar ? "Vivente novo? Bora se cadastrar!" : PADRAO);
+}
+function falar(txt, treme) {
+  const b = $("#balao"); b.textContent = txt;
+  if (treme) { b.classList.remove("treme"); void b.offsetWidth; b.classList.add("treme"); }
+}
+async function enviarForm(e, metodo, url, corpo) { // trava o botão enquanto espera a resposta
+  const b = e.target.querySelector(".send"); b.disabled = true;
+  const res = await chamar(metodo, url, corpo);
+  b.disabled = false;
+  return res;
+}
+const SEM_REDE = "Sem conexão. Tente de novo.";
+$("#login").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const nome = $("#l-nome").value.trim(), senha = $("#l-senha").value, m = $("#m-login");
+  m.textContent = "";
+  if (!nome || !/^\d{4}$/.test(senha)) { m.textContent = "Digite o nome e os 4 números da senha."; return falar("Faltou coisa aí, tchê!", true); }
+  const res = await enviarForm(e, "POST", "/api/entrar", { nome, senha });
+  if (!res.ok) { m.textContent = res.rede ? SEM_REDE : res.erro; return falar("Bah, não fechou!", true); }
+  e.target.reset(); falar(PADRAO);
+  entrou(res);
+});
+$("#trocar").addEventListener("click", () => modo(!criando));
+$("#cadastro").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const corpo = { nome: $("#c-nome").value.trim(), telefone: $("#c-telefone").value.trim(), senha: $("#c-senha").value }, m = $("#m-cadastro");
+  m.textContent = corpo.nome.length < 2 ? "Digite o nome e o sobrenome." : !/^\d{4}$/.test(corpo.senha) ? "A senha precisa ter 4 números." : "";
+  if (m.textContent) return falar("Faltou coisa aí, tchê!", true);
+  const res = await enviarForm(e, "POST", "/api/cadastro", corpo);
+  if (!res.ok) { m.textContent = res.rede ? SEM_REDE : res.erro; return falar("Bah, não fechou!", true); }
+  e.target.reset(); modo(false);
+  entrou(res); aviso("Conta criada.");
+});
+$("#sair").addEventListener("click", async () => {
+  const res = await chamar("POST", "/api/sair");
+  if (res.rede) return aviso("Sem conexão. Saia quando o sinal voltar.");
+  guardar("eu", ""); location.replace(location.pathname); // recarrega: nada da conta anterior fica na tela
+});
+
+/* ---------- área administrativa ---------- */
+$("#novo").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const corpo = { nome: $("#u-nome").value.trim(), telefone: $("#u-telefone").value.trim(), senha: $("#u-senha").value, tipo: $("#u-tipo").value }, m = $("#m-novo");
+  m.textContent = corpo.nome.length < 2 ? "Digite o nome." : !/^\d{4}$/.test(corpo.senha) ? "A senha precisa ter 4 números." : "";
+  if (m.textContent) return;
+  const res = await enviarForm(e, "POST", "/api/usuarios", corpo);
+  if (!res.ok) { m.textContent = res.rede ? SEM_REDE : res.erro; return; }
+  e.target.reset(); aviso("Usuário cadastrado.");
+  const pop = $("#pop"); pop.classList.remove("on"); void pop.offsetWidth; pop.classList.add("on");
+  if (eu?.tipo === "master") carregarUsuarios();
+});
+let pessoas = [], trocando = null, excluindo = null;
+function desenharUsuarios(animado) {
+  const lista = $("#usuarios-lista"), q = norm($("#u-busca").value.trim());
+  const itens = pessoas.filter((u) => norm(u.nome).includes(q));
+  lista.classList.toggle("animar", !!animado);
+  if (!itens.length) return lista.replaceChildren(el("div", "vazio", "Nenhum usuário encontrado."));
+  lista.replaceChildren(...itens.map((u, n) => {
+    const it = el("article", "item pessoa"), topo = el("div", "item-topo"), quem = el("div"), b = el("button", "ghost", "Trocar senha");
+    it.style.setProperty("--i", Math.min(n, 12));
+    quem.append(el("p", "endereco", u.nome));
+    if (u.telefone) quem.append(el("p", "data", u.telefone));
+    topo.append(quem, el("span", "pill " + ({ master: "master", dirigente: "nao", publicador: "sim" })[u.tipo], TIPOS[u.tipo]));
+    b.type = "button";
+    b.onclick = () => { trocando = u; $("#senha-form").reset(); $("#m-senha").textContent = ""; $("#senha-quem").textContent = u.nome; $("#senha").showModal(); };
+    const acoes = el("div", "pessoa-acoes");
+    if (u.id !== eu.id) { // o próprio tipo não muda: sempre sobra um master
+      const s = el("select");
+      s.setAttribute("aria-label", "Tipo de conta de " + u.nome);
+      s.append(...Object.entries(TIPOS).map(([v, t]) => new Option(t, v)));
+      s.value = u.tipo;
+      s.onchange = () => mudarTipo(u, s.value, u.tipo);
+      acoes.append(s);
+    }
+    acoes.append(b);
+    if (u.id !== eu.id) {
+      const x = el("button", "ghost perigo", "Excluir");
+      x.type = "button";
+      x.onclick = () => { excluindo = u; $("#m-excluir").textContent = ""; $("#excluir-quem").textContent = `${u.nome} não vai mais conseguir entrar. Os registros já feitos continuam na lista.`; $("#excluir").showModal(); };
+      acoes.append(x);
+    }
+    it.append(topo, acoes);
+    return it;
+  }));
+}
+async function mudarTipo(u, tipo, antes) {
+  const res = await chamar("PUT", `/api/usuarios/${u.id}/tipo`, { tipo });
+  if (res.ok) {
+    u.tipo = tipo;
+    aviso(`${u.nome.split(" ")[0]} agora é ${TIPOS[tipo]}.`, antes && { rotulo: "Desfazer", fn: () => mudarTipo(u, antes) });
+  } else aviso(res.rede ? SEM_REDE : res.erro);
+  desenharUsuarios();
+}
+async function carregarUsuarios() {
+  const lista = $("#usuarios-lista");
+  try {
+    const r = await fetch("/api/usuarios");
+    if (r.status === 401) return deslogar();
+    if (!r.ok) throw 0;
+    pessoas = await r.json(); desenharUsuarios(true);
+  } catch { lista.replaceChildren(el("div", "vazio", "Não consegui carregar os usuários.")); }
+}
+$("#u-busca").addEventListener("input", () => desenharUsuarios());
+$("#senha-voltar").addEventListener("click", () => fecharAnimado($("#senha")));
+$("#senha").addEventListener("cancel", (e) => { e.preventDefault(); fecharAnimado($("#senha")); });
+$("#senha-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const senha = $("#s-nova").value, m = $("#m-senha");
+  if (!/^\d{4}$/.test(senha)) { m.textContent = "A senha precisa ter 4 números."; return; }
+  const res = await enviarForm(e, "PUT", `/api/usuarios/${trocando.id}/senha`, { senha });
+  if (!res.ok) { m.textContent = res.rede ? SEM_REDE : res.erro; return; }
+  fecharAnimado($("#senha")); aviso("Senha trocada.");
+});
+
+$("#excluir-voltar").addEventListener("click", () => fecharAnimado($("#excluir")));
+$("#excluir").addEventListener("cancel", (e) => { e.preventDefault(); fecharAnimado($("#excluir")); });
+$("#excluir-ok").addEventListener("click", async (e) => {
+  e.target.disabled = true;
+  const res = await chamar("DELETE", `/api/usuarios/${excluindo.id}`);
+  e.target.disabled = false;
+  if (!res.ok) { $("#m-excluir").textContent = res.rede ? SEM_REDE : res.erro; return; }
+  fecharAnimado($("#excluir")); aviso("Conta excluída.");
+  pessoas = pessoas.filter((u) => u.id !== excluindo.id); desenharUsuarios();
+});
+
+aplicarConta(paginaDoHash());
 mostrarFila(); enviarFila();
+chamar("GET", "/api/eu").then((res) => { if (res.ok && (res.id !== eu?.id || res.nome !== eu.nome || res.tipo !== eu.tipo)) entrou(res); });
 </script>
 </body>
 </html>
