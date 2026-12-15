@@ -895,7 +895,7 @@ let total = 0, tentativas = 0, mais = false, pedido = 0, buscando = false; // a 
 let dados = [], filtro = "todos", vistos = new Set(), primeira = true, animar = true, carregado = false;
 let eu = null; // quem está logado; a cópia no aparelho deixa registrar mesmo sem sinal (quem manda nas permissões é o servidor)
 try { eu = JSON.parse(ler("eu")); } catch {}
-const PAGINAS = { master: ["registrar", "registros", "meus", "agenda", "admin"], dirigente: ["registrar", "registros", "meus", "agenda", "admin"], publicador: ["registrar", "registros", "meus", "agenda"] };
+const PAGINAS = { master: ["registrar", "registros", "meus", "agenda", "admin"], dirigente: ["registrar", "registros", "meus", "agenda", "admin"], publicador: ["registrar", "meus", "agenda"] }; // publicador só vê os próprios registros
 // link de convite: "/#convite=TOKEN" (depois do # o token não vai para o log do servidor)
 const tokenDoLink = () => (location.hash.match(/^#convite=([\w-]+)/) || [])[1] || "";
 let convite = tokenDoLink(); // enquanto houver convite, a tela é a de aceitar, mesmo com alguém logado

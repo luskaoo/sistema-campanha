@@ -95,7 +95,7 @@ function mostrarUltima(u) {
   if (txt.length) p.append(el("p", "", txt.join(" · ")));
   const acoes = el("div", "acoes");
   if (u.existe && !u.nao_visitar) {
-    acoes.append(botao("Abrir registro", "ghost", abrirRegistro));
+    if (eu.tipo !== "publicador" || u.existe.meu) acoes.append(botao("Abrir registro", "ghost", abrirRegistro)); // publicador só abre os próprios
     if (u.existe.pode_tentar) {
       const marcado = "✓ Nova tentativa neste card";
       acoes.append(botao(continua === u.existe.id ? marcado : "Nova tentativa", "ghost", (b) => {
@@ -115,9 +115,10 @@ function mostrarUltima(u) {
   ajustarForm();
 }
 function aplicarEscolha(e) { cardAlvo = e.card || null; distinta = !!e.distinta; mostrarUltima(ultimaInfo); }
-function abrirRegistro() { // a lista geral, buscando por este endereço
-  $("#busca").value = `${fim.value.trim()} ${sem.checked ? "" : num.value.trim()}`.trim();
-  ir("registros", true);
+function abrirRegistro() { // a lista geral (publicador: os próprios), buscando por este endereço
+  const pub = eu.tipo === "publicador";
+  $(pub ? "#meus-busca" : "#busca").value = `${fim.value.trim()} ${sem.checked ? "" : num.value.trim()}`.trim();
+  ir(pub ? "meus" : "registros", true);
 }
 /* endereço parecido já cadastrado: "é este" liga ao card; "é outra unidade" cria separado. Nunca une sozinho */
 function abrirDuvida(info, aplicar, sobre) {

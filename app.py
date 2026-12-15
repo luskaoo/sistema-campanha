@@ -649,6 +649,9 @@ def filtros(a):
     if a.get("falou") in ("sim", "nao"):
         onde.append("falou = ?")
         args.append(int(a["falou"] == "sim"))
+    if g.eu["tipo"] == "publicador":  # publicador só vê os próprios registros
+        onde.append(DA_CONTA)
+        args += [g.eu["id"]] * 2
     return onde, args
 
 
@@ -815,7 +818,8 @@ def cards(meu, item):
         hoje_dele = a.get("hoje", "")
         lista = []
         for k, todos in grupos.items():
-            rows = [r for r in todos if r["id"] in servem] if meu else todos  # em "Meus registros" o card só tem as tentativas da própria pessoa
+            # em "Meus registros" (e sempre para o publicador) o card só tem as tentativas da própria pessoa
+            rows = [r for r in todos if r["id"] in servem] if meu or g.eu["tipo"] == "publicador" else todos
             if not rows or not any(r["id"] in servem for r in rows):
                 continue
             ultima = rows[-1]
@@ -1096,7 +1100,8 @@ def conferir_local(todas, chave, fichas, meus_pubs, nova):
     resp = {}
     if rows:
         u = rows[-1]
-        resp.update(data=u["data"], hora=u["hora"], falou=bool(u["falou"]), existe={"chave": k, "id": u["id"], "pode_tentar": s["pode_tentar"]})
+        resp.update(data=u["data"], hora=u["hora"], falou=bool(u["falou"]), existe={"chave": k, "id": u["id"], "pode_tentar": s["pode_tentar"],
+                                                                         "meu": any(r["usuario_id"] == g.eu["id"] or r["publicador_id"] in meus_pubs for r in rows)})
     else:
         p = parecidos(todas, chave, nova)
         if p:
