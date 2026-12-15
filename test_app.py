@@ -80,6 +80,13 @@ def aceitar(token, senha, cli=None, **extra):
     return cli, cli.post("/api/convite/aceitar", json={"token": token, "senha": senha, "confirmacao": senha, **extra})
 
 
+def mudar_tipo(cli, uid, tipo, **x):
+    with app.closing(app.db()) as con:
+        u = con.execute("SELECT nome, vinculo FROM usuarios WHERE id=?", (uid,)).fetchone()
+    corpo_ = {"nome": u["nome"], "vinculo": u["vinculo"]} if u else {"nome": "Ninguem", "vinculo": ""}
+    return cli.put(f"/api/usuarios/{uid}", json={**corpo_, "tipo": tipo, "confirmar": True, **x})
+
+
 # cadastro livre e criação direta não existem mais
 for url in ("/api/cadastro", "/api/usuarios"):
     assert c.post(url, json={"nome": "Sem Convite", "senha": "1234", "tipo": "publicador"}).status_code in (404, 405), url
@@ -118,13 +125,11 @@ s, token = convidar(c, "No Prazo", "publicador")
 with app.closing(app.db()) as con:
     resta = con.execute("SELECT expira FROM convites WHERE token=?", (app.resumo(token),)).fetchone()[0] - app.time.time()
 assert 47 * 3600 < resta <= 48 * 3600
-# nome ocupado depois do convite: não altera a conta e o convite não é gasto
+# o convite já reserva o nome: ninguém cria outra conta igual enquanto ele está pendente, e sem aceitar não há acesso
 s, token = convidar(c, "Ana Repetida", "publicador")
-app.salvar_usuario("Ana Repetida", "", "7777", "publicador")
-assert aceitar(token, "8888")[1].status_code == 409
-assert app.app.test_client().post("/api/entrar", json={"nome": "Ana Repetida", "senha": "7777"}).status_code == 200
-with app.closing(app.db()) as con:
-    assert con.execute("SELECT usado FROM convites WHERE token=?", (app.resumo(token),)).fetchone()[0] == 0
+assert app.salvar_usuario("Ana Repetida", "", "7777", "publicador") is None and convidar(c, "ana repetida", "publicador")[0] == 409
+assert app.app.test_client().post("/api/entrar", json={"nome": "Ana Repetida", "senha": ""}).status_code == 401
+assert aceitar(token, "8888")[1].status_code == 201
 # duas pessoas aceitando ao mesmo tempo: só uma conta
 for i in range(15):
     s, token = convidar(c, f"Corrida {i}", "publicador")
@@ -143,7 +148,7 @@ s, token = convidar(c, "Temporario Dirigente", "dirigente")
 t_dir = aceitar(token, "1234")[0]
 s, pendente = convidar(t_dir, "Convidado Orfao", "publicador")
 tid = t_dir.get("/api/eu").get_json()["id"]
-assert c.put(f"/api/usuarios/{tid}/tipo", json={"tipo": "publicador"}).status_code == 200
+assert mudar_tipo(c, tid, "publicador").status_code == 200
 assert aceitar(pendente, "1234")[1].status_code == 410
 assert c.delete(f"/api/usuarios/{tid}").status_code == 200 and aceitar(pendente, "1234")[1].status_code == 410
 assert dirigente.get("/api/usuarios").status_code == 403
@@ -181,21 +186,31 @@ rid = next(u["id"] for u in c.get("/api/usuarios").get_json() if u["nome"] == "R
 assert c.put(f"/api/usuarios/{rid}/senha", json={"senha": "4444"}).status_code == 200
 assert logar("Rui Publicador", "4444")[1] == 200
 # master muda o tipo de outra pessoa; vale na hora, sem novo login
-assert dirigente.put(f"/api/usuarios/{rid}/tipo", json={"tipo": "master"}).status_code == 403
-assert c.put(f"/api/usuarios/{rid}/tipo", json={"tipo": "chefe"}).status_code == 400
-assert c.put("/api/usuarios/999/tipo", json={"tipo": "dirigente"}).status_code == 404
-assert c.put(f"/api/usuarios/{c.get('/api/eu').get_json()['id']}/tipo", json={"tipo": "publicador"}).status_code == 403
-assert rui.put(f"/api/usuarios/{pid}/tipo", json={"tipo": "dirigente"}).status_code in (401, 403)
-assert c.put(f"/api/usuarios/{rid}/tipo", json={"tipo": "dirigente"}).status_code == 200
+assert mudar_tipo(dirigente, rid, "master").status_code == 403
+assert mudar_tipo(c, rid, "chefe").status_code == 400
+assert mudar_tipo(c, 999, "dirigente").status_code == 404
+assert mudar_tipo(c, c.get('/api/eu').get_json()['id'], "publicador").status_code == 403
+assert mudar_tipo(rui, pid, "dirigente").status_code in (401, 403)
+assert mudar_tipo(c, rid, "dirigente").status_code == 200
 assert next(u["tipo"] for u in c.get("/api/usuarios").get_json() if u["id"] == rid) == "dirigente"
-# master exclui conta (menos a própria): quem estava logado sai e os registros ficam
+# conta com visitas não é excluída: o master inativa (sessão cai, entrada e fila bloqueadas) e reativa a mesma conta
 total = c.get("/api/visitas").headers["X-Total"]
 assert dirigente.delete(f"/api/usuarios/{pid}").status_code == 403
 assert c.delete(f"/api/usuarios/{c.get('/api/eu').get_json()['id']}").status_code == 403
 pedro = logar("Pedro Publicador", "5555")[0]
-assert c.delete(f"/api/usuarios/{pid}").status_code == 200 and c.delete(f"/api/usuarios/{pid}").status_code == 404
-assert pedro.get("/api/eu").status_code == 401 and logar("Pedro Publicador", "5555")[1] == 401
+r = c.delete(f"/api/usuarios/{pid}")
+assert r.status_code == 409 and r.get_json()["pode_inativar"] and "visitas" in r.get_json()["erro"]
+assert c.post(f"/api/usuarios/{pid}/ativo", json={"ativo": False}).status_code == 400  # sem confirmar
+assert c.post(f"/api/usuarios/{c.get('/api/eu').get_json()['id']}/ativo", json={"ativo": False, "confirmar": True}).status_code == 403
+assert c.post(f"/api/usuarios/{pid}/ativo", json={"ativo": False, "confirmar": True}).status_code == 200
+assert pedro.get("/api/eu").status_code == 401 and logar("Pedro Publicador", "5555")[1] == 403
+assert pedro.post("/api/visitas", json={**ok, "chave": "fila-inativo"}).status_code == 401  # a fila offline espera
+assert next(u["situacao"] for u in c.get("/api/usuarios").get_json() if u["id"] == pid) == "inativo"
 assert c.get("/api/visitas").headers["X-Total"] == total
+assert c.post(f"/api/usuarios/{pid}/ativo", json={"ativo": True, "confirmar": True}).status_code == 200
+pedro, s = logar("Pedro Publicador", "5555")
+assert s == 200 and pedro.get("/api/eu").get_json()["id"] == pid and usuarios_total() == len(c.get("/api/usuarios").get_json())
+assert len(pedro.get("/api/visitas?aparelho=cel-1").get_json()) == 3  # o histórico continua dele
 # complemento: opcional, guardado à parte, com número ou sem
 for extra in ({"endereco": "comp um", "numero": "5"}, {"endereco": "comp dois", "numero": "S/N"}):
     r = c.post("/api/visitas", json={**ok, **extra, "complemento": "  Bloco B,   apto 302 ", "chave": extra["endereco"]})
@@ -314,15 +329,19 @@ def ultima(**x):
 
 grava(beto, numero="50", complemento="Bloco B, apto 302", data="2026-12-01", hora="08:15", falou=False)
 grava(beto, numero="50", complemento="Bloco B, apto 303", data="2026-12-02", hora="19:40", falou=True)
-assert ultima(complemento="bl. B ap 302") == {"data": "2026-12-01", "hora": "08:15", "falou": False}
+u = ultima(complemento="bl. B ap 302")
+assert {k: u[k] for k in ("data", "hora", "falou")} == {"data": "2026-12-01", "hora": "08:15", "falou": False} and u["existe"]["pode_tentar"]
 assert ultima(complemento="Bloco B apartamento 303")["hora"] == "19:40"
-for comp in ("", "apto 302", "Bloco A, apto 302", "Bloco B, apto 30"):
-    assert ultima(complemento=comp) == {}, comp
+assert ultima(bloco="Bloco B", apto="Apto 303")["hora"] == "19:40" and ultima(bloco="b", apto="303")["hora"] == "19:40"  # campos próprios
+for comp, duvidas in (("", 2), ("apto 302", 1), ("Bloco A, apto 302", 0), ("Bloco B, apto 30", 0)):
+    u = ultima(complemento=comp)
+    assert "data" not in u and len(u.get("parecidos", [])) == duvidas, (comp, u)
 grava(beto, numero="60", data="2026-12-03", hora="11:11")
 assert ultima(numero="060")["hora"] == "11:11" and ultima(numero="60", complemento="fundos") == {}
 assert ultima(numero="S/N") == {} and ultima(numero="") == {} and ultima(numero="61") == {}
 grava(beto, numero="S/N", complemento="casa azul")
-assert ultima(numero="S/N", complemento="casa azul") == {}
+u = ultima(numero="S/N", complemento="casa azul")
+assert "data" not in u and [p["unidade"] for p in u["parecidos"]] == ["casa azul"]  # sem número: só sugere, nunca junta sozinho
 
 # fila offline: sessão vence, login de novo e a mesma chave sincroniza uma vez só
 item = {**base, "endereco": "rua fila", "chave": "fila-1", "usuario": ids["ana"]}
@@ -487,7 +506,8 @@ reg(ana, resultado="nao_visitar", endereco="Rua Jamais")
 assert da_lista(beto, "jamais")[0]["nao_visitar"]
 # casa sem número: não dá para ter certeza, então não junta fichas
 reg(ana, resultado="re", endereco="Rua Sn", numero="S/N")
-reg(ana, resultado="re", endereco="Rua Sn", numero="S/N")
+assert "parecidos" in reg(ana, ok=409, resultado="re", endereco="Rua Sn", numero="S/N")  # pergunta antes
+reg(ana, resultado="re", endereco="Rua Sn", numero="S/N", distinta=True)  # "é outro imóvel"
 assert sum(x["endereco"] == "Rua Sn" for x in agenda(ana)["minhas"]) == 2
 
 # ficha de papel: dirigente lança visita de ontem, sem hora, de quem não tem conta, e assume a revisita
@@ -618,12 +638,13 @@ env(beto, ok=403, hora="00:04")  # digitando o endereço à mão também
 env(ana, endereco="Rua Predio", complemento="Apto 101")
 env(beto, endereco="Rua Predio", complemento="apartamento 101")
 env(ana, endereco="Rua Predio", complemento="Apto 202")
-env(ana, endereco="Rua Predio")  # sem complemento num prédio: duvidosa
-env(beto, endereco="Rua Predio")
+assert len(env(ana, ok=409, endereco="Rua Predio")["parecidos"]) == 2  # sem complemento num prédio: pergunta
+env(ana, endereco="Rua Predio", distinta=True)  # confirmou que é outra: fica num card só dela, sem juntar
+env(beto, endereco="Rua Predio", distinta=True)
 lista, h = cards(ana, "rua predio")
 assert sorted(len(c["tentativas"]) for c in lista) == [1, 1, 1, 2] and h["X-Total"] == "4" and h["X-Tentativas"] == "5"
 sn = env(ana, endereco="Rua Sn", numero="S/N")["id"]
-env(ana, endereco="Rua Sn", numero="S/N")
+env(ana, endereco="Rua Sn", numero="S/N", distinta=True)
 assert len(cards(ana, "rua sn")[0]) == 2
 env(ana, endereco="Rua Sn", numero="S/N", visita=2, hora="00:05", continua=sn, resultado="re")  # "Nova tentativa" liga de propósito
 assert sorted(len(c["tentativas"]) for c in cards(ana, "rua sn")[0]) == [1, 2]
@@ -746,7 +767,7 @@ assert next(t for t in um(ana, "rua num")["tentativas"] if t["id"] == um_dia["id
 assert [env(ana, endereco="Rua Ap", complemento=x)["visita"] for x in ("Apto 1", "Apto 2", "apartamento 1")] == [1, 1, 2]
 # Sem número: sozinho começa do 1; pelo card ou pela ficha da agenda continua a sequência
 sn = env(ana, endereco="Rua Sem", numero="S/N")
-assert env(ana, endereco="Rua Sem", numero="S/N")["visita"] == 1
+assert env(ana, endereco="Rua Sem", numero="S/N", distinta=True)["visita"] == 1
 r = env(ana, endereco="Rua Sem", numero="S/N", hora="10:05", continua=sn["id"], resultado="re")
 assert r["visita"] == 2
 ficha_sn = agenda(ana)["minhas"][0]["id"]
@@ -763,4 +784,207 @@ for f in fios:
 for f in fios:
     f.join()
 assert sorted(saiu) == list(range(1, 9)), saiu
+# ---------- um card por unidade, união, edição e exclusão pelo Master (banco novo, dados fictícios) ----------
+app.DB = os.path.join(tempfile.mkdtemp(), "v8.db")
+for nome, senha, tipo in (("Mestre Um", "1111", "master"), ("Diri Gente", "2222", "dirigente"), ("Ana Pub", "3333", "publicador"), ("Beto Pub", "4444", "publicador")):
+    app.salvar_usuario(nome, "", senha, tipo)
+m, d, ana, beto = (logar(n, s)[0] for n, s in (("Mestre Um", "1111"), ("Diri Gente", "2222"), ("Ana Pub", "3333"), ("Beto Pub", "4444")))
+mid, did, aid_ana, bid = (x.get("/api/eu").get_json()["id"] for x in (m, d, ana, beto))
+base = {"data": hj, "hora": "00:01", "endereco": "Rua Torre", "numero": "100", "resultado": "nc", "obs": ""}
+# grafias equivalentes da mesma unidade: um card, números em sequência
+assert env(ana, complemento="Torre 1 Apto 1001")["visita"] == 1
+assert env(beto, bloco="T1", apto="Ap 1001")["visita"] == 2
+assert env(ana, complemento="t.1, apartamento 1001", hora="00:02")["visita"] == 3
+[card] = cards(m, "rua torre")[0]
+assert len(card["tentativas"]) == 3 and card["unidade"] == "t.1, apartamento 1001"
+u = ana.post("/api/ultima", json={**base, "bloco": "Torre 1", "apto": "1001"}).get_json()
+assert u["existe"]["chave"] == card["chave"] and u["existe"]["pode_tentar"]
+# "T1 ao 1001": nunca equivale sozinho; sugere e pede confirmação
+r = env(ana, ok=409, complemento="T1 ao 1001")
+assert [p["chave"] for p in r["parecidos"]] == [card["chave"]] and "ao" in r["dica"]
+assert "parecidos" in ana.post("/api/ultima", json={**base, "complemento": "T1 ao 1001"}).get_json()
+assert env(ana, complemento="T1 ao 1001", card=card["chave"], chave="ao-1")["visita"] == 4  # "é este": entra no mesmo card
+assert env(ana, ok=200, complemento="T1 ao 1001", card=card["chave"], chave="ao-1")["visita"] == 4  # reenvio offline
+assert len(um(m, "rua torre")["tentativas"]) == 4
+assert "parecidos" in env(ana, ok=409, complemento="T1 ao 1001")  # confirmar uma vez não vira equivalência
+env(ana, ok=409, complemento="T1 ao 1001", card="rua inexistente|1|||")
+# apartamentos e torres diferentes: cards distintos, sem pergunta
+assert env(ana, complemento="Torre 1 Apto 1002")["visita"] == 1
+assert env(ana, bloco="Torre 2", apto="1001")["visita"] == 1
+assert len(cards(m, "rua torre")[0]) == 3
+# bloco ausente: pergunta; "é outra unidade" cria sem juntar
+r = env(ana, ok=409, apto="1001")
+assert len(r["parecidos"]) == 2  # torre 1 e torre 2
+assert env(ana, apto="1001", distinta=True)["visita"] == 1 and len(cards(m, "rua torre")[0]) == 4
+# imóvel S/N: pergunta; "Nova tentativa" no card liga com segurança
+sn = env(ana, endereco="Rua Sem Numero", numero="S/N", complemento="casa verde")
+assert env(ana, ok=409, endereco="Rua Sem Numero", numero="S/N", complemento="casa verde")["parecidos"][0]["id"] == sn["id"]
+assert env(ana, endereco="Rua Sem Numero", numero="S/N", complemento="casa verde", continua=sn["id"])["visita"] == 2
+assert env(ana, endereco="Rua Sem Numero", numero="S/N", distinta=True)["visita"] == 1
+assert sorted(len(x["tentativas"]) for x in cards(m, "sem numero")[0]) == [1, 2]
+# envios simultâneos (grafias diferentes da mesma unidade) e reenvio: números sem repetir, sem duplicar
+grafias = [{"complemento": "Torre 3 Apto 7"}, {"bloco": "T3", "apto": "7"}, {"complemento": "bl 3 ap 7"}, {"bloco": "3", "apto": "Apto 7"}] * 2
+saiu = []
+clientes = [logar(n, s)[0] for n, s in (("Ana Pub", "3333"), ("Beto Pub", "4444"))] * 4
+app.ENVIOS.clear()
+fios = [threading.Thread(target=lambda cl=cl, gf=gf, i=i: saiu.append(cl.post("/api/visitas", json={**base, **gf, "chave": f"sim-{i}"}).get_json()["visita"])) for i, (cl, gf) in enumerate(zip(clientes, grafias))]
+[f.start() for f in fios], [f.join() for f in fios]
+assert sorted(saiu) == list(range(1, 9)), saiu
+assert all(clientes[i].post("/api/visitas", json={**base, **grafias[i], "chave": f"sim-{i}"}).status_code == 200 for i in range(8))
+assert len([c_ for c_ in cards(m, "rua torre")[0] if len(c_["tentativas"]) == 8]) == 1
+# ícone pelo perfil de quem fez (pelo ID), não de quem digitou
+assert {t["autor_tipo"] for c_ in cards(m, "rua torre")[0] for t in c_["tentativas"]} == {"publicador"}
+env(m, endereco="Rua Icone", numero="1")
+env(d, endereco="Rua Icone", numero="2")
+pid = d.post("/api/publicadores", json={"nome": "Sem Conta"}).get_json()["id"]
+env(d, endereco="Rua Icone", numero="3", hora="", em_nome=f"pub:{pid}")
+env(m, endereco="Rua Icone", numero="4", hora="", em_nome=f"id:{did}")
+assert {c_["numero"]: c_["autor_tipo"] for c_ in cards(ana, "rua icone")[0]} == {"1": "master", "2": "dirigente", "3": "publicador", "4": "dirigente"}
+
+# união de duplicados com NC e EB: agenda, números e autores preservados; NC mais recente não encerra o EB
+base = {**base, "endereco": "Rua Une", "numero": "5"}
+nc = env(beto, complemento="Ap 12")
+assert env(ana, ok=409, complemento="Bloco A Ap 12")  # parece o mesmo: pergunta
+eb = env(ana, complemento="Bloco A Ap 12", distinta=True, resultado="eb", proximo_dia="2027-03-03", contato="Dona Fictícia", consentiu=True)
+[ficha_eb] = [f for f in agenda(ana)["minhas"] if f["endereco"] == "Rua Une"]
+assert len(cards(m, "rua une")[0]) == 2
+k_nc = next(c_["chave"] for c_ in cards(m, "rua une")[0] if c_["id"] == nc["id"])
+k_eb = next(c_["chave"] for c_ in cards(m, "rua une")[0] if c_["id"] == eb["id"])
+assert ana.get("/api/cards/parecidos", query_string={"chave": k_nc}).status_code == 403
+par = m.get("/api/cards/parecidos", query_string={"chave": k_nc}).get_json()
+assert [o["chave"] for o in par["outros"]] == [k_eb] and any("EB" in v_ for v_ in par["outros"][0]["vinculos"])
+for cli in (ana, d):
+    assert cli.post("/api/cards/unir", json={"de": k_nc, "para": k_eb}).status_code == 403
+assert m.post("/api/cards/unir", json={"de": k_nc, "para": k_eb}).status_code == 200
+[unido] = cards(m, "rua une")[0]
+assert [(t["visita"], t["nomes"]) for t in unido["tentativas"]] == [(1, ["Beto Pub"]), (1, ["Ana Pub"])] and unido["acompanhado"]
+assert agenda(ana)["minhas"][0]["id"] == ficha_eb["id"] and ficha(ana, ficha_eb["id"])["dia"] == "2027-03-03"
+assert env(ana, complemento="Ap 12", hora="00:05")["visita"] == 2  # grafia do card unido: mesmo card, próximo número
+f = ficha(ana, ficha_eb["id"])
+assert (f["estado"], f["tipo"], f["dia"]) == ("ativo", "eb", "2027-03-03")
+# quem não tem acesso à agenda: só "Já tem acompanhamento", inclusive pela outra grafia
+env(beto, ok=403, complemento="Ap 12", hora="00:06")
+c_ = um(beto, "rua une")
+assert c_["acompanhado"] and not c_["pode_tentar"] and c_["acomp"] is None and "eb" not in [t["resultado"] for t in c_["tentativas"]]
+assert beto.post("/api/ultima", json={**base, "complemento": "Ap 12"}).get_json().get("meu") is None
+# dois cards com acompanhamento ativo: o Master resolve antes de unir
+env(ana, endereco="Rua Conflito", complemento="Ap 1", resultado="re")
+env(beto, endereco="Rua Conflito", complemento="Bloco 9 Ap 1", resultado="re", distinta=True)
+k1, k2 = (c_["chave"] for c_ in cards(m, "rua conflito")[0])
+r = m.post("/api/cards/unir", json={"de": k1, "para": k2})
+assert r.status_code == 409 and "Resolva" in r.get_json()["erro"] and len(cards(m, "rua conflito")[0]) == 2
+
+# corrigir: lápis em qualquer tentativa permitida, inclusive a primeira; mesma tentativa, número e autoria
+base = {**base, "endereco": "Rua Torre", "numero": "100", "complemento": "Torre 1 Apto 1001"}
+primeira = next(c_ for c_ in cards(m, "rua torre")[0] if c_["chave"] == card["chave"])["tentativas"][0]
+assert primeira["visita"] == 1 and primeira["pode_corrigir"] and primeira["pode_excluir"]
+corrigir(beto, primeira["id"], ok=404, hora="00:09")  # publicador: só as próprias
+corrigir(d, primeira["id"], ok=404, hora="00:09")  # dirigente: escopo de antes
+corrigir(m, primeira["id"], hora="00:09", obs="hora corrigida")
+t = next(c_ for c_ in cards(m, "rua torre")[0] if c_["chave"] == card["chave"])["tentativas"]
+t1 = next(x for x in t if x["id"] == primeira["id"])
+assert (t1["visita"], t1["hora"], t1["nomes"]) == (1, "00:09", ["Ana Pub"]) and "Hora: 00:01 → 00:09" in t1["correcoes"][0]["texto"]
+outra = next(c_ for c_ in cards(ana, "rua torre")[0] if c_["unidade"] == "Torre 1 Apto 1002")
+r = corrigir(ana, outra["id"], ok=409, complemento="Torre 1 Apto 1001")  # mudar a unidade não une sem confirmar
+assert "já está cadastrado" in r["erro"] and len(cards(m, "rua torre")[0]) == 5
+corrigir(ana, outra["id"], complemento="Torre 1 Apto 1001", confirmar=True)
+assert len(cards(m, "rua torre")[0]) == 4
+
+# excluir: só Master, com prévia, motivo, auditoria e contagem revalidada
+alvo_card = next(c_ for c_ in cards(m, "rua torre")[0] if c_["chave"] == card["chave"])
+ult = alvo_card["tentativas"][-1]
+vizinhos = sorted((c_["chave"], len(c_["tentativas"])) for c_ in cards(m, "rua torre")[0] if c_["chave"] != card["chave"])
+for cli in (ana, d):
+    assert cli.post(f"/api/visitas/{ult['id']}/excluir", json={"motivo": "teste"}).status_code == 403
+    assert cli.post("/api/cards/excluir", json={"chave": card["chave"], "n": 1, "motivo": "teste"}).status_code == 403
+    assert cli.get("/api/auditoria").status_code == 403
+p_ = m.post(f"/api/visitas/{ult['id']}/excluir", json={"previa": True}).get_json()
+assert p_["n"] == 1 and p_["restam"] == len(alvo_card["tentativas"]) - 1 and "tentativa" in p_["alvo"]
+assert m.post(f"/api/visitas/{ult['id']}/excluir", json={"motivo": ""}).status_code == 400
+assert m.post(f"/api/visitas/{ult['id']}/excluir", json={"motivo": "lançado em dobro"}).status_code == 200
+assert m.post(f"/api/visitas/{ult['id']}/excluir", json={"motivo": "de novo"}).status_code == 404
+depois = next(c_ for c_ in cards(m, "rua torre")[0] if c_["chave"] == card["chave"])
+assert len(depois["tentativas"]) == len(alvo_card["tentativas"]) - 1 and depois["id"] == depois["tentativas"][-1]["id"] != ult["id"]
+assert sorted((c_["chave"], len(c_["tentativas"])) for c_ in cards(m, "rua torre")[0] if c_["chave"] != card["chave"]) == vizinhos
+assert env(ana, ok=200, complemento="T1 ao 1001", card=card["chave"], chave="ao-1")["id"]  # reenvio da fila não recria
+maior = max(t["visita"] for t in alvo_card["tentativas"])
+assert env(ana, hora="00:10")["visita"] == maior + 1  # número excluído não é reutilizado
+# o card inteiro, mesmo vendo filtrado: a contagem é a do card todo e é conferida de novo
+n_total = next(c_ for c_ in cards(m, "rua torre", publicador=f"id:{bid}")[0] if c_["chave"] == card["chave"])["n_total"]
+prev = m.post("/api/cards/excluir", json={"chave": card["chave"], "previa": True}).get_json()
+assert prev["n"] == n_total == len(next(c_ for c_ in cards(m, "rua torre")[0] if c_["chave"] == card["chave"])["tentativas"])
+env(beto, hora="00:11")  # alguém registrou no meio do caminho
+r = m.post("/api/cards/excluir", json={"chave": card["chave"], "n": prev["n"], "motivo": "endereço inexistente"})
+assert r.status_code == 409 and r.get_json()["n"] == prev["n"] + 1
+assert m.post("/api/cards/excluir", json={"chave": card["chave"], "n": prev["n"] + 1, "motivo": "endereço inexistente"}).status_code == 200
+assert all(c_["chave"] != card["chave"] for c_ in cards(m, "rua torre")[0])
+assert sorted((c_["chave"], len(c_["tentativas"])) for c_ in cards(m, "rua torre")[0]) == vizinhos
+# agenda, RE/EB e bloqueio ficam: excluir o card unido mantém o EB e avisa
+k_une = um(m, "rua une")["chave"]
+pv = m.post("/api/cards/excluir", json={"chave": k_une, "previa": True}).get_json()
+assert any("EB" in v_ for v_ in pv["vinculos"])
+assert m.post("/api/cards/excluir", json={"chave": k_une, "n": pv["n"], "motivo": "teste de vínculo"}).status_code == 200
+assert ficha(ana, ficha_eb["id"])["estado"] == "ativo" and cards(m, "rua une")[0] == []
+aud = m.get("/api/auditoria").get_json()
+assert {"excluir_tentativa", "excluir_card", "unir_cards"} <= {a_["acao"] for a_ in aud} and any("lançado em dobro" in a_["detalhe"] and a_["autor"] == "Mestre Um" for a_ in aud)
+
+# ---------- Admin → Usuários (vínculo, convite, inativar, excluir, permissões) ----------
+lista_u = lambda: {u_["nome"]: u_ for u_ in m.get("/api/usuarios").get_json()}
+assert lista_u()["Ana Pub"]["vinculo"] == "" and lista_u()["Ana Pub"]["situacao"] == "ativo"  # antigos: Não informado
+r = m.post("/api/convites", json={"nome": "Nova Pessoa", "tipo": "publicador", "vinculo": "fora"})
+assert r.status_code == 201
+t1, nid = r.get_json()["token"], r.get_json()["id"]
+assert (lista_u()["Nova Pessoa"]["situacao"], lista_u()["Nova Pessoa"]["vinculo"]) == ("pendente", "fora")
+assert logar("Nova Pessoa", "")[1] == 401  # sem aceitar, sem acesso
+assert m.post("/api/convites", json={"nome": "X Y", "tipo": "publicador", "vinculo": "outro"}).status_code == 400
+assert d.post("/api/convites", json={"nome": "Convite Dirigente", "tipo": "publicador", "vinculo": "sarandi"}).status_code == 400  # vínculo é do master
+assert d.post("/api/convites", json={"nome": "Convite Dirigente", "tipo": "publicador"}).status_code == 201  # dirigente segue convidando
+assert d.post("/api/convites", json={"nome": "Outro Dirigente", "tipo": "dirigente"}).status_code == 403
+# gerar novo convite invalida o anterior
+t2 = m.post(f"/api/usuarios/{nid}/convite", json={}).get_json()["token"]
+assert aceitar(t1, "1234")[1].status_code == 410
+nova, r = aceitar(t2, "1234")
+assert r.status_code == 201 and r.get_json()["id"] == nid and lista_u()["Nova Pessoa"]["situacao"] == "ativo"
+assert aceitar(t2, "5678")[1].status_code == 410
+assert m.post(f"/api/usuarios/{nid}/convite", json={}).status_code == 409  # não redefine senha de conta ativa
+# editar nome, perfil e vínculo (perfil pede confirmação)
+r = m.put(f"/api/usuarios/{nid}", json={"nome": "Nova Pessoa", "tipo": "dirigente", "vinculo": "sarandi"})
+assert r.status_code == 409 and r.get_json()["confirmar"]
+assert m.put(f"/api/usuarios/{nid}", json={"nome": "Nova  pessoa silva", "tipo": "dirigente", "vinculo": "sarandi", "confirmar": True}).status_code == 200
+assert (lista_u()["Nova Pessoa Silva"]["tipo"], lista_u()["Nova Pessoa Silva"]["vinculo"]) == ("dirigente", "sarandi")
+assert nova.get("/api/eu").get_json()["tipo"] == "dirigente"
+assert m.put(f"/api/usuarios/{mid}", json={"nome": "Mestre Um", "tipo": "dirigente", "vinculo": "", "confirmar": True}).status_code == 403
+assert m.put(f"/api/usuarios/{mid}", json={"nome": "Mestre Um", "tipo": "master", "vinculo": "sarandi"}).status_code == 200  # o próprio vínculo pode
+assert m.put(f"/api/usuarios/{nid}", json={"nome": "Ana Pub", "tipo": "dirigente", "vinculo": "sarandi"}).status_code == 409  # nome ocupado
+# inativar: com RE/EB ativos, mostra o que transferir; o master transfere; a sessão cai; reativar devolve a mesma conta
+r = m.post(f"/api/usuarios/{aid_ana}/ativo", json={"ativo": False, "confirmar": True})
+assert r.status_code == 409 and r.get_json()["fichas"] and all("contato" not in f_ for f_ in r.get_json()["fichas"])
+for f_ in r.get_json()["fichas"]:
+    assert ana.post(f"/api/acompanhamentos/{f_['id']}/reatribuir", json={"para": bid}).status_code == 403
+    assert m.post(f"/api/acompanhamentos/{f_['id']}/reatribuir", json={"para": bid}).status_code == 200
+assert m.post(f"/api/usuarios/{aid_ana}/ativo", json={"ativo": False, "confirmar": True}).status_code == 200
+assert ana.get("/api/eu").status_code == 401 and logar("Ana Pub", "3333")[1] == 403
+antes_ = cards(m, "rua torre")[0]
+assert m.post(f"/api/usuarios/{aid_ana}/convite", json={}).status_code == 409  # convite não reativa
+assert m.post(f"/api/usuarios/{aid_ana}/ativo", json={"ativo": True, "confirmar": True}).status_code == 200
+ana, s_ = logar("Ana Pub", "3333")
+assert s_ == 200 and ana.get("/api/eu").get_json()["id"] == aid_ana and cards(m, "rua torre")[0] == antes_
+assert len([u_ for u_ in m.get("/api/usuarios").get_json() if u_["nome"] == "Ana Pub"]) == 1
+# excluir: conta com visitas não; conta sem histórico sim
+r = m.delete(f"/api/usuarios/{aid_ana}")
+assert r.status_code == 409 and r.get_json()["pode_inativar"]
+cid = lista_u()["Convite Dirigente"]["id"]
+assert m.delete(f"/api/usuarios/{cid}").status_code == 200 and "Convite Dirigente" not in lista_u()
+# Dirigente e Publicador não chamam a gestão de usuários pela API
+for cli in (d, ana):
+    for metodo, url, corpo_ in (("get", "/api/usuarios", None), ("put", f"/api/usuarios/{bid}", {"nome": "Beto Pub", "tipo": "master", "vinculo": "", "confirmar": True}),
+                                ("post", f"/api/usuarios/{bid}/ativo", {"ativo": False, "confirmar": True}), ("delete", f"/api/usuarios/{nid}", None),
+                                ("post", f"/api/usuarios/{nid}/convite", {}), ("put", f"/api/usuarios/{bid}/senha", {"senha": "0000"}), ("get", "/api/auditoria", None)):
+        assert getattr(cli, metodo)(url, json=corpo_).status_code == 403, (url, cli)
+assert lista_u()["Beto Pub"]["tipo"] == "publicador" and lista_u()["Beto Pub"]["situacao"] == "ativo"
+# auditoria das ações administrativas, sem senha nem link
+aud = m.get("/api/auditoria").get_json()
+assert {"novo_usuario", "convite", "editar_usuario", "inativar", "ativar", "excluir_usuario", "reatribuir"} <= {a_["acao"] for a_ in aud}
+assert not any(t1 in a_["detalhe"] or t2 in a_["detalhe"] or "1234" in a_["detalhe"] for a_ in aud)
+
 print("OK")

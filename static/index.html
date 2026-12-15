@@ -158,7 +158,7 @@ input[aria-invalid="true"] + span { border-color: #b3261e; }
   border: 1.5px solid var(--line); box-shadow: var(--sombra-s); transition: transform .25s var(--ease);
 }
 .ghost:active { transform: scale(.97); }
-.ghost[hidden], #inst-ok[hidden] { display: none; }
+.ghost[hidden], #inst-ok[hidden], #excluir-ok[hidden] { display: none; }
 #conf, #instalar, #senha, #excluir, #ficha { margin: auto; inset: 0; border: 0; padding: 0; border-radius: 24px; width: min(92vw, 26rem); max-height: 90dvh; background: #fff; box-shadow: var(--sombra-m); }
 #conf::backdrop, #instalar::backdrop, #senha::backdrop, #excluir::backdrop, #ficha::backdrop { background: rgba(28, 26, 23, .55); }
 #conf[open], #instalar[open], #senha[open], #excluir[open], #ficha[open] { animation: sobe .4s var(--ease); }
@@ -350,6 +350,68 @@ form[hidden] { display: none; }
 @keyframes desce { 50% { transform: translateY(4px); } }
 .vazio button { margin-top: 1rem; min-height: 2.75rem; padding: 0 1.25rem; border-radius: 99px; background: var(--orange); color: var(--ink); font-weight: 700; box-shadow: var(--sombra-s); }
 
+/* ---------- ícones de perfil, lápis e menus ---------- */
+.av svg { width: .95rem; height: .95rem; }
+.t-topo { display: flex; align-items: center; gap: .15rem; min-height: 2.75rem; margin: -.35rem -.35rem 0 0; }
+.t-topo strong { flex: 1; min-width: 0; }
+.t-autor { display: flex; align-items: center; gap: .45rem; font-weight: 600; }
+.t-autor .av { width: 1.35rem; height: 1.35rem; }
+.icone-btn { flex: none; width: 2.75rem; height: 2.75rem; display: grid; place-items: center; border-radius: 99px; transition: background .2s; }
+.icone-btn:hover { background: rgba(255, 128, 0, .16); }
+.icone-btn svg { width: 1.25rem; height: 1.25rem; }
+.icone-btn.perigo { color: #b3261e; }
+.icone-btn:disabled { opacity: .35; cursor: not-allowed; background: none; }
+.menu { position: relative; flex: none; }
+.menu summary { list-style: none; width: 2.75rem; height: 2.75rem; display: grid; place-items: center; border-radius: 99px; cursor: pointer; font: 800 1.3rem/1 var(--display); }
+.menu summary::-webkit-details-marker { display: none; }
+.menu summary:hover, .menu[open] summary { background: rgba(255, 128, 0, .16); }
+.menu-lista { position: absolute; right: 0; top: calc(100% + .2rem); z-index: 6; width: max-content; max-width: min(18rem, 80vw); display: grid; padding: .35rem; background: #fff; border: 1.5px solid var(--line); border-radius: 14px; box-shadow: var(--sombra-m); }
+.menu-lista button { text-align: left; min-height: 2.75rem; padding: .5rem .8rem; border-radius: 10px; font-weight: 600; font-size: .95rem; }
+.menu-lista button:hover, .menu-lista button:focus-visible { background: var(--soft); }
+.menu-lista .perigo { color: #b3261e; }
+.item-topo > .lado { display: flex; flex-direction: column; align-items: flex-end; gap: .2rem; }
+.ultima .acoes { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .6rem; }
+.ultima .acoes .ghost { min-height: 2.75rem; }
+.ultima p + p { margin-top: .35rem; }
+.escolhas { list-style: none; padding: 0; display: grid; gap: .6rem; margin: .8rem 0; }
+.escolhas li { display: grid; gap: .4rem; padding: .7rem .8rem; border-radius: 12px; background: var(--soft); overflow-wrap: anywhere; }
+.escolhas li small { color: var(--muted); }
+.escolhas .ghost { justify-self: start; }
+.vinc { margin: .4rem 0 .8rem; padding-left: 1.2rem; font-size: .9rem; display: grid; gap: .2rem; }
+#excluir-quem > p { margin: 0 0 .6rem; color: #3f3f40; font-size: .95rem; overflow-wrap: anywhere; }
+#excluir-quem .field { margin-bottom: .6rem; }
+
+/* ---------- admin: usuários (tabela no computador, cards no celular) ---------- */
+.app:has(#admin:not([hidden]) #pessoas:not([hidden])) { max-width: 64rem; }
+#novo, #convite-pronto, #sem-acesso { max-width: 29.5rem; }
+#novo .grupo { margin: 0; }
+.filtros-u { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: .6rem; margin-top: .9rem; }
+.filtros-u .busca { margin: 0; grid-column: 1 / -1; }
+.filtros-u select { min-height: 2.9rem; padding-block: .4rem; font-size: .95rem; }
+.tabela-u { width: 100%; border-collapse: collapse; margin-top: .5rem; font-size: .95rem; }
+.tabela-u th { text-align: left; font-size: .8rem; font-weight: 700; color: var(--muted); padding: .5rem .6rem; border-bottom: 1.5px solid var(--line); }
+.tabela-u td { padding: .45rem .6rem; border-bottom: 1px solid var(--line); vertical-align: middle; overflow-wrap: anywhere; }
+.tabela-u th:last-child { text-align: right; }
+.u-nome { font-weight: 700; }
+.u-nome small { font-weight: 500; color: var(--muted); }
+.u-perfil { display: flex; align-items: center; gap: .45rem; }
+.u-perfil .av { width: 1.5rem; height: 1.5rem; }
+.u-sit small { display: block; color: var(--muted); font-size: .8rem; }
+.pill.inativo { background: #fdecea; color: #b3261e; }
+.u-acoes { display: flex; justify-content: flex-end; flex-wrap: wrap; }
+@media (max-width: 47.99rem) {
+  .tabela-u thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .tabela-u, .tabela-u tbody, .tabela-u tr, .tabela-u td { display: block; }
+  .tabela-u tr { margin-top: .8rem; padding: .8rem .9rem .4rem; border: 1px solid var(--line); border-radius: 18px; background: #fff; box-shadow: var(--sombra-s); }
+  .tabela-u td { border: 0; padding: .15rem 0; display: flex; align-items: center; gap: .5rem; }
+  .tabela-u td[data-r]::before { content: attr(data-r); flex: none; width: 4.6rem; font-size: .8rem; font-weight: 700; color: var(--muted); }
+  .tabela-u td.u-nome { font: 800 1.15rem/1.2 var(--display); display: block; }
+  .tabela-u td.u-sit { display: flex; flex-wrap: wrap; }
+  .u-acoes { justify-content: flex-start; margin: .2rem 0 0 -.5rem; }
+}
+.transf { display: grid; gap: .4rem; }
+.transf select { min-height: 2.75rem; padding-block: .4rem; }
+
 /* ---------- conta e login ---------- */
 body.deslogado .duo, body.deslogado nav, body.deslogado .fila button { display: none; }
 body.deslogado .top { padding-bottom: 2.75rem; }
@@ -420,7 +482,7 @@ nav {
 
 <div class="app wrap">
   <div class="conta" id="conta" hidden>
-    <span class="av" id="conta-av" aria-hidden="true"></span>
+    <span class="av" id="conta-av"></span>
     <span id="conta-nome"></span>
     <button class="ghost" id="sair" type="button">Sair</button>
   </div>
@@ -428,6 +490,7 @@ nav {
     <span id="fila-txt"></span>
     <span class="fila-botoes">
       <button type="button" id="fila-btn">Tentar novamente</button>
+      <button type="button" id="fila-revisar" hidden>Confirmar endereço</button>
       <button type="button" id="fila-descartar" hidden>Descartar recusadas</button>
     </span>
   </div>
@@ -505,11 +568,21 @@ nav {
             <label class="sn"><input type="checkbox" id="sem-numero"><span>Sem número</span></label>
           </div>
           <div class="field">
-            <label for="complemento">Complemento</label>
-            <input id="complemento" name="complemento" maxlength="60" autocomplete="off" placeholder="Bloco B, apto 302">
+            <label for="bloco">Torre/Bloco</label>
+            <input id="bloco" name="bloco" maxlength="30" autocomplete="off" placeholder="Opcional">
           </div>
         </div>
-        <p class="ultima" id="ultima" role="status" hidden></p>
+        <div class="par rise" style="--i:5">
+          <div class="field">
+            <label for="apto">Apartamento/Unidade</label>
+            <input id="apto" name="apto" maxlength="30" autocomplete="off" placeholder="Opcional">
+          </div>
+          <div class="field">
+            <label for="complemento">Complemento</label>
+            <input id="complemento" name="complemento" maxlength="60" autocomplete="off" placeholder="Fundos, casa 2…">
+          </div>
+        </div>
+        <div class="ultima" id="ultima" role="status" hidden></div>
         <div class="field rise" style="--i:6">
           <label for="resultado">Resultado</label>
           <select id="resultado">
@@ -628,16 +701,23 @@ nav {
     <section id="admin" class="page" aria-labelledby="t-admin" hidden>
       <h2 id="t-admin">Área administrativa</h2>
       <form id="novo" novalidate autocomplete="off">
-        <div class="field rise" style="--i:1">
-          <label for="u-nome">Nome e sobrenome do convidado</label>
+        <h3 class="grupo" id="novo-t">Novo usuário</h3>
+        <div class="field">
+          <label for="u-nome">Nome e sobrenome</label>
           <input id="u-nome" maxlength="80" required>
         </div>
-        <div class="field rise" style="--i:2">
-          <label for="u-tipo">Tipo de conta</label>
-          <select id="u-tipo"></select>
+        <div class="par">
+          <div class="field">
+            <label for="u-tipo">Perfil</label>
+            <select id="u-tipo"></select>
+          </div>
+          <div class="field" id="u-vinculo-campo">
+            <label for="u-vinculo">Vínculo</label>
+            <select id="u-vinculo"></select>
+          </div>
         </div>
         <p class="erro" id="m-novo" role="alert"></p>
-        <button class="send rise" style="--i:3" type="submit">Gerar convite</button>
+        <button class="send" type="submit">Preparar cadastro e gerar convite</button>
       </form>
       <div id="convite-pronto" hidden>
         <div class="field">
@@ -645,15 +725,28 @@ nav {
           <input id="convite-link" readonly>
         </div>
         <button class="send" id="copiar" type="button">Copiar link</button>
-        <p class="resumo">Envie para a pessoa. Vale por 48 horas e só funciona uma vez.</p>
+        <p class="resumo">Envie para a pessoa. Vale por 48 horas e só funciona uma vez. A conta só ganha acesso quando ela aceitar.</p>
       </div>
       <div id="pessoas" hidden>
-        <h2>Usuários e senhas</h2>
-        <div class="busca">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
-          <input id="u-busca" type="search" aria-label="Buscar usuário" placeholder="Buscar usuário" autocomplete="off">
+        <h2>Usuários</h2>
+        <div class="filtros-u" role="group" aria-label="Buscar e filtrar usuários">
+          <div class="busca">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+            <input id="u-busca" type="search" aria-label="Buscar por nome" placeholder="Buscar por nome" autocomplete="off">
+          </div>
+          <select id="fu-tipo" aria-label="Filtrar por perfil"></select>
+          <select id="fu-vinculo" aria-label="Filtrar por vínculo"></select>
+          <select id="fu-situacao" aria-label="Filtrar por situação"></select>
         </div>
-        <div id="usuarios-lista" class="dia-cards" style="margin-top:.9rem"></div>
+        <p class="resumo" id="u-resumo" aria-live="polite"></p>
+        <table class="tabela-u">
+          <thead><tr><th scope="col">Nome</th><th scope="col">Perfil</th><th scope="col">Vínculo</th><th scope="col">Situação</th><th scope="col">Ações</th></tr></thead>
+          <tbody id="usuarios-lista"></tbody>
+        </table>
+        <details class="secao" id="auditoria-bloco">
+          <summary>Auditoria (só Master)</summary>
+          <ul class="historico" id="auditoria-lista"></ul>
+        </details>
       </div>
       <div id="sem-acesso" hidden>
         <h2>Publicadores sem acesso</h2>
@@ -669,11 +762,11 @@ nav {
 
 <dialog id="excluir" aria-labelledby="excluir-t">
   <div class="conf-corpo">
-    <h3 id="excluir-t">Excluir conta?</h3>
-    <p id="excluir-quem"></p>
+    <h3 id="excluir-t">Confirmar?</h3>
+    <div id="excluir-quem"></div>
     <p class="msg" id="m-excluir" role="alert"></p>
     <div class="conf-botoes">
-      <button class="send" id="excluir-ok" type="button">Excluir conta</button>
+      <button class="send" id="excluir-ok" type="button">Confirmar</button>
       <button class="ghost" id="excluir-voltar" type="button">Cancelar</button>
     </div>
   </div>
@@ -763,6 +856,40 @@ const hoje = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTi
 const guardar = (k, v) => { try { localStorage.setItem(k, v); return true; } catch { return false; } };
 const ler = (k) => { try { return localStorage.getItem(k) || ""; } catch { return ""; } };
 const el = (tag, cls, txt) => { const n = document.createElement(tag); if (cls) n.className = cls; if (txt !== undefined) n.textContent = txt; return n; };
+/* ---------- ícones: perfil de quem fez a visita (pasta, pessoa, escudo) e ações ---------- */
+const SVG = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${d}</svg>`;
+const ICONES = {
+  publicador: '<path d="M3 7.5A1.5 1.5 0 0 1 4.5 6H9l2 2h8.5A1.5 1.5 0 0 1 21 9.5v8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/>',
+  dirigente: '<circle cx="12" cy="8" r="3.6"/><path d="M5 20c0-3.9 3.1-6.5 7-6.5s7 2.6 7 6.5"/>',
+  master: '<path d="M12 3l7.5 2.8v5.7c0 4.6-3.2 8.3-7.5 9.5-4.3-1.2-7.5-4.9-7.5-9.5V5.8z"/><path d="M8.7 12.2l2.3 2.3 4.4-4.6"/>',
+  lapis: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>',
+  lixo: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/>',
+  link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
+  liga: '<path d="M12 3v8"/><path d="M6.3 7.3a8 8 0 1 0 11.4 0"/>',
+  chave: '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3M14 9l2 2"/>',
+};
+const PERFIS = { publicador: "Publicador", dirigente: "Dirigente", master: "Master" };
+function icone(tipo) { // o ícone diz o perfil; o nome fica ao lado, sempre
+  const s = el("span", "av"), rotulo = PERFIS[tipo] || PERFIS.publicador;
+  s.setAttribute("role", "img"); s.setAttribute("aria-label", rotulo); s.title = rotulo;
+  s.innerHTML = SVG(ICONES[tipo] || ICONES.publicador);
+  return s;
+}
+function botaoIcone(nome, rotulo, fn, extra = "") {
+  const b = el("button", "icone-btn " + extra); b.type = "button";
+  b.setAttribute("aria-label", rotulo); b.title = rotulo; b.innerHTML = SVG(ICONES[nome]);
+  b.onclick = () => fn(b);
+  return b;
+}
+function menu(rotulo, itens) { // "⋯": itens = [[texto, função, classe], ...]
+  const d = el("details", "menu"), s = el("summary", "", "⋯"), l = el("div", "menu-lista");
+  s.setAttribute("aria-label", rotulo); s.title = rotulo;
+  for (const [txt, fn, cls] of itens) { const b = el("button", cls || "", txt); b.type = "button"; b.onclick = () => { d.open = false; fn(); }; l.append(b); }
+  d.append(s, l);
+  return d;
+}
+document.addEventListener("click", (e) => document.querySelectorAll("details.menu[open]").forEach((d) => { if (!d.contains(e.target)) d.open = false; }));
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") document.querySelectorAll("details.menu[open]").forEach((d) => { d.open = false; d.querySelector("summary").focus(); }); });
 
 let total = 0, tentativas = 0, mais = false, pedido = 0, buscando = false; // a lista geral vem em páginas; "pedido" descarta resposta atrasada
 let dados = [], filtro = "todos", vistos = new Set(), primeira = true, animar = true, carregado = false;
@@ -799,7 +926,7 @@ function ir(p, empilhar = false) {
   if (p === "meus") carregarMeus();
   if (p === "agenda") carregarAgenda();
   if (p === "registrar" && eu && eu.tipo !== "publicador") carregarEquipe();
-  if (p === "admin" && eu.tipo === "master") { carregarUsuarios(); carregarSemAcesso(); }
+  if (p === "admin" && eu.tipo === "master") { carregarUsuarios(); carregarSemAcesso(); $("#auditoria-bloco").open = false; }
 }
 document.querySelectorAll(".tab").forEach((t) => t.addEventListener("click", () => ir(t.dataset.p, $(".page:not([hidden])").id !== t.dataset.p)));
 const paginaDoHash = () => { const p = location.hash.replace(/^#\/?/, ""); return ["registros", "meus", "agenda", "admin"].includes(p) ? p : "registrar"; };
@@ -825,7 +952,7 @@ sem.addEventListener("change", () => { num.disabled = sem.checked; if (sem.check
 
 function limparCampos() {
   $("#ultima").hidden = true; ultimaChave = "";
-  num.value = $("#complemento").value = $("#obs").value = $("#hora").value = ""; sem.checked = false; num.disabled = false; $("#data").value = hoje();
+  num.value = $("#complemento").value = $("#bloco").value = $("#apto").value = $("#obs").value = $("#hora").value = ""; sem.checked = false; num.disabled = false; $("#data").value = hoje();
   limparExtras();
 }
 /* ---------- erros por campo ---------- */
@@ -867,13 +994,13 @@ async function chamar(metodo, url, corpo) {
   try {
     r = await fetch(url, { method: metodo, headers: { "Content-Type": "application/json" }, body: corpo ? JSON.stringify(corpo) : undefined, signal: ctl.signal });
   } catch { return { rede: true }; } finally { clearTimeout(t); }
-  if (r.status === 401 && url !== "/api/entrar") deslogar(); // sessão venceu ou a senha foi trocada
+  if (r.status === 401 && url !== "/api/entrar") deslogar(); // sessão venceu, a senha foi trocada ou a conta foi inativada
   const j = await r.json().catch(() => ({}));
-  return r.ok ? { ok: true, ...j } : { erro: j.erro || "Não foi possível concluir.", status: r.status };
+  return r.ok ? { ok: true, ...j } : { ...j, erro: j.erro || "Não foi possível concluir.", status: r.status };
 }
 const coletar = () => {
   const f = new FormData(form);
-  return { aparelho, usuario: eu?.id, data: f.get("data"), hora: f.get("hora"), endereco: f.get("endereco").trim(), numero: sem.checked ? "S/N" : num.value.trim(), complemento: f.get("complemento").trim(), obs: f.get("obs").trim(), ...extras() };
+  return { aparelho, usuario: eu?.id, data: f.get("data"), hora: f.get("hora"), endereco: f.get("endereco").trim(), numero: sem.checked ? "S/N" : num.value.trim(), bloco: f.get("bloco").trim(), apto: f.get("apto").trim(), complemento: f.get("complemento").trim(), obs: f.get("obs").trim(), ...extras() };
 };
 
 const lerFila = () => { try { return JSON.parse(ler("fila")) || []; } catch { return []; } };
@@ -886,16 +1013,18 @@ const nTentativas = (n) => (n === 1 ? "1 tentativa" : `${n} tentativas`);
 let emEnvio = null, enviandoFila = false; // emEnvio: a que o botão Confirmar está mandando agora
 function mostrarFila() {
   const f = lerFila(), dentro = !!eu && !convite, minhas = dentro ? f.filter(minha) : [];
-  const recusadas = minhas.filter((v) => v.erro), pendentes = minhas.length - recusadas.length, outras = dentro ? f.length - minhas.length : 0;
+  const recusadas = minhas.filter((v) => v.erro), duvidas = minhas.filter((v) => v.duvida && !v.erro), pendentes = minhas.length - recusadas.length - duvidas.length, outras = dentro ? f.length - minhas.length : 0;
   const txt = [];
   if (!dentro) txt.push(`Salvo neste aparelho: ${visitas(f.length)} ainda sem enviar. Entre com a sua conta para enviar.`);
   if (pendentes) txt.push(`Salvo neste aparelho: ${visitas(pendentes)} ainda sem enviar. Número atribuído ao sincronizar.`);
+  if (duvidas.length) txt.push(`${visitas(duvidas.length)} esperando você confirmar o endereço (parece já cadastrado).`);
   if (recusadas.length) txt.push(`Recusado pelo servidor: ${recusadas.map((v) => `${v.endereco}, ${v.numero} (${v.erro})`).join("; ")}.`);
   if (outras) txt.push(`${visitas(outras)} de outra conta: entre com ela para enviar.`);
   $("#fila").hidden = !f.length;
   $("#fila-txt").textContent = txt.join(" ");
   $("#fila-btn").hidden = !minhas.length;
   $("#fila-descartar").hidden = !recusadas.length;
+  $("#fila-revisar").hidden = !duvidas.length;
 }
 // só é "enviado" com o número do registro devolvido pelo servidor (página de Wi-Fi com login responde 200 sem ele)
 const enviado = (res) => res.ok && !!res.id;
@@ -906,10 +1035,11 @@ async function enviarFila(manual) {
   enviandoFila = true; let enviados = 0, motivo = "";
   const tentadas = new Set();
   try {
-    for (let item; eu && (item = lerFila().find((v) => minha(v) && v.chave !== emEnvio && !tentadas.has(v.chave) && (manual || !v.erro))); ) {
+    for (let item; eu && (item = lerFila().find((v) => minha(v) && v.chave !== emEnvio && !tentadas.has(v.chave) && !v.duvida && (manual || !v.erro))); ) {
       tentadas.add(item.chave);
       const res = await chamar("POST", "/api/visitas", item);
       if (enviado(res)) { tirarDaFila(item.chave); enviados++; if (res.aviso) aviso(res.aviso); }
+      else if (res.parecidos) gravarFila(lerFila().map((v) => (v.chave === item.chave ? { ...v, duvida: { parecidos: res.parecidos, dica: res.dica } } : v))); // fica pendente até a pessoa confirmar
       else if (recusado(res)) gravarFila(lerFila().map((v) => (v.chave === item.chave ? { ...v, erro: res.erro } : v))); // fica guardada até a pessoa descartar
       else { // sem conexão, sessão vencida ou servidor com problema: fica na fila, com a mesma chave
         motivo = res.erro || "sem conexão";
@@ -922,6 +1052,14 @@ async function enviarFila(manual) {
   else if (manual === true && motivo) aviso("Ainda não enviado: " + motivo);
 }
 $("#fila-btn").addEventListener("click", () => enviarFila(true));
+$("#fila-revisar").addEventListener("click", () => {
+  const item = lerFila().find((v) => minha(v) && v.duvida && !v.erro);
+  if (!item) return mostrarFila();
+  abrirDuvida(item.duvida, (escolha) => {
+    gravarFila(lerFila().map((v) => { if (v.chave !== item.chave) return v; const { duvida, card, distinta, ...resto } = v; return { ...resto, ...escolha }; }));
+    mostrarFila(); enviarFila(true);
+  }, `Visita guardada: ${item.endereco}, ${item.numero}${[item.bloco, item.apto, item.complemento].filter(Boolean).map((x) => " · " + x).join("")} (${br(item.data, item.hora)})`);
+});
 $("#fila-descartar").addEventListener("click", () => { gravarFila(lerFila().filter((v) => !(minha(v) && v.erro))); mostrarFila(); });
 window.addEventListener("online", () => enviarFila());
 setInterval(() => enviarFila(), 20000);
@@ -933,7 +1071,8 @@ form.addEventListener("submit", (e) => { // primeiro a revisão; o envio só aco
   const corpo = coletar(), faltam = conferir(corpo);
   if (faltam.length) { mostrarErros(faltam); return; }
   const linhas = [["Data e hora", br(corpo.data, corpo.hora) + (corpo.hora ? "" : " · Hora não informada")], ["Endereço", `${titulo(corpo.endereco.replace(/\bavenida\b/gi, "Av."))}, ${corpo.numero === "S/N" ? "sem número" : corpo.numero}`], ["Resultado", RESULTADOS[corpo.resultado]], ["Tentativa", "Número atribuído ao sincronizar"]];
-  if (corpo.complemento) linhas.splice(2, 0, ["Complemento", corpo.complemento]);
+  const unidade = [corpo.bloco && "Torre/Bloco " + corpo.bloco, corpo.apto && "Apto " + corpo.apto, corpo.complemento].filter(Boolean).join(" · ");
+  if (unidade) linhas.splice(2, 0, ["Unidade e complemento", unidade]);
   if (corpo.em_nome) linhas.unshift(["Quem fez a visita", $("#quem").selectedOptions[0].text]);
   if (corpo.proximo_dia) linhas.push(["Próximo retorno", br(corpo.proximo_dia, corpo.proximo_hora)]);
   if (corpo.contato || corpo.contato_tel) linhas.push(["Morador", [corpo.contato, corpo.contato_tel].filter(Boolean).join(" · ")]);
@@ -954,6 +1093,10 @@ $("#conf-ok").addEventListener("click", async () => {
   const res = await chamar("POST", "/api/visitas", corpo);
   emEnvio = null;
   if (!enviado(res)) {
+    if (res.parecidos) { // pode ser endereço já cadastrado: a pessoa decide antes de gravar
+      tirarDaFila(corpo.chave); falhar("");
+      return abrirDuvida(res, (escolha) => { aplicarEscolha(escolha); $("#conf-ok").click(); });
+    }
     if (recusado(res)) { tirarDaFila(corpo.chave); return falhar(res.erro); }
     if (res.status === 409) conferirConta();
     if (!salvo) return falhar("Não enviou e este aparelho não conseguiu salvar. Não feche esta tela e tente de novo.");
@@ -976,7 +1119,7 @@ let esperaUltima, ultimaChave = "";
 function verUltima() {
   clearTimeout(esperaUltima);
   esperaUltima = setTimeout(async () => {
-    const local = { endereco: fim.value.trim(), numero: sem.checked ? "S/N" : num.value.trim(), complemento: $("#complemento").value.trim() };
+    const local = { endereco: fim.value.trim(), numero: sem.checked ? "S/N" : num.value.trim(), bloco: $("#bloco").value.trim(), apto: $("#apto").value.trim(), complemento: $("#complemento").value.trim() };
     const c = JSON.stringify(local);
     if (c === ultimaChave) return;
     ultimaChave = c;
@@ -990,7 +1133,7 @@ function verUltima() {
     } catch { ultimaChave = ""; }
   }, 600);
 }
-[fim, num, $("#complemento")].forEach((x) => x.addEventListener("input", verUltima));
+[fim, num, $("#bloco"), $("#apto"), $("#complemento")].forEach((x) => x.addEventListener("input", verUltima));
 [fim, sem].forEach((x) => x.addEventListener("change", verUltima));
 fim.addEventListener("blur", verUltima);
 
@@ -1059,13 +1202,15 @@ const rotuloResultado = (v) => RESULTADOS[v.resultado] || (v.falou ? "Atendido" 
 function cartao(v, n, novo) {
   const it = el("article", "item" + (novo ? " novo" : ""));
   it.style.setProperty("--i", Math.min(n, 12));
-  const topo = el("div", "item-topo"), end = el("div");
+  const topo = el("div", "item-topo"), end = el("div"), lado = el("div", "lado");
   end.append(el("p", "endereco", `${v.endereco}, ${v.numero}`));
-  if (v.complemento) end.append(el("p", "comp", v.complemento));
+  if (v.unidade) end.append(el("p", "comp", v.unidade));
   end.append(el("p", "data", br(v.data, v.hora) + (v.hora ? "" : " · Hora não informada") + (v.visita ? ` · ${ordinal(v.visita)}` : "") + (v.resultado ? ` · ${RESULTADOS[v.resultado]}` : "")));
-  topo.append(end, el("span", "pill " + (v.falou ? "sim" : "nao"), v.falou ? "Atendido" : "Não atendido"));
+  lado.append(el("span", "pill " + (v.falou ? "sim" : "nao"), v.falou ? "Atendido" : "Não atendido"));
+  if (v.pode_excluir) lado.append(menu("Mais ações deste endereço", [["Unir com outro card…", () => unirCard(v)], [`Excluir todas as tentativas deste endereço/unidade (${v.n_total})`, () => excluirCard(v), "perigo"]]));
+  topo.append(end, lado);
   const nomes = el("ul", "nomes");
-  for (const nome of v.nomes) { const li = el("li"); li.append(el("span", "av", [...nome][0].toUpperCase()), el("span", "", nome)); nomes.append(li); }
+  for (const nome of v.nomes) { const li = el("li"); li.append(icone(v.autor_tipo), el("span", "", nome)); nomes.append(li); }
   it.append(topo);
   if (v.nao_visitar) it.append(el("span", "tag alerta", "Pediu para não receber visitas"));
   else if (v.acompanhado) it.append(el("span", "tag", "Já tem acompanhamento"));
@@ -1076,13 +1221,17 @@ function cartao(v, n, novo) {
   d.addEventListener("toggle", () => (d.open ? abertos.add(v.chave) : abertos.delete(v.chave)));
   d.append(el("summary", "", v.tentativas.length === 1 ? "Histórico · 1 tentativa" : `Histórico · ${v.tentativas.length} tentativas`), lista);
   for (const t of v.tentativas) {
-    const li = el("li");
-    li.append(el("strong", "", br(t.data, t.hora) + (t.hora ? "" : " · Hora não informada")));
-    li.append(el("span", "", [t.visita ? ordinal(t.visita) : "", rotuloResultado(t), t.nomes.join(", ")].filter(Boolean).join(" · ")));
+    const li = el("li"), cab = el("div", "t-topo"), qual = t.visita ? ordinal(t.visita) : "tentativa";
+    const quandoFoi = br(t.data, t.hora) + (t.hora ? "" : " · Hora não informada");
+    cab.append(el("strong", "", quandoFoi));
+    if (t.pode_corrigir) cab.append(botaoIcone("lapis", `Corrigir ${qual} de ${quandoFoi}`, () => corrigirRegistro(t)));
+    if (t.pode_excluir) cab.append(menu(`Mais ações: ${qual} de ${quandoFoi}`, [["Excluir esta tentativa", () => excluirTentativa(t), "perigo"]]));
+    li.append(cab, el("span", "", [t.visita ? ordinal(t.visita) : "", rotuloResultado(t)].filter(Boolean).join(" · ")));
+    const autor = el("span", "t-autor"); autor.append(icone(t.autor_tipo), el("span", "", t.nomes.join(", "))); li.append(autor);
+    if (t.unidade !== v.unidade || t.endereco !== v.endereco) li.append(el("small", "", `Anotado como: ${t.endereco}, ${t.numero}${t.unidade ? " · " + t.unidade : ""}`));
     if (t.digitado_por) li.append(el("small", "", `Digitado por ${t.digitado_por}`));
     if (t.obs) li.append(el("p", "obs", t.obs));
     for (const c of t.correcoes) li.append(el("small", "", `Corrigido por ${c.autor} em ${new Date(c.quando * 1000).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}: ${c.texto}`));
-    if (t.pode_corrigir) { const b = el("button", "ghost", "Corrigir registro"); b.type = "button"; b.onclick = () => corrigirRegistro(t); li.append(b); }
     lista.append(li);
   }
   it.append(d);
@@ -1309,12 +1458,14 @@ function aplicarConta(pagina) {
   $("#tabs").style.setProperty("--n", pode.length);
   $("#conta").hidden = fora;
   if (eu) {
-    $("#conta-av").textContent = [...eu.nome][0].toUpperCase();
+    $("#conta-av").replaceWith(Object.assign(icone(eu.tipo), { id: "conta-av" }));
     $("#conta-nome").textContent = eu.nome.split(" ")[0];
     $("#admin-rotulo").textContent = master ? "Admin" : "Usuários";
     $("#t-admin").textContent = master ? "Área administrativa" : "Convidar publicador";
-    $("#pessoas").hidden = !master;
+    $("#novo-t").textContent = master ? "Novo usuário" : "Convite";
+    $("#pessoas").hidden = $("#u-vinculo-campo").hidden = !master;
     $("#u-tipo").replaceChildren(...Object.entries(TIPOS).filter(([v]) => v === "publicador" || (master && v === "dirigente")).map(([v, t]) => new Option(t, v)));
+    $("#u-vinculo").replaceChildren(...Object.entries(VINCULOS).map(([v, t]) => new Option(v ? t : "Não informado (classificar depois)", v)));
   }
   mostrarFila(); ajustarForm();
   ir(pagina);
@@ -1392,18 +1543,26 @@ $("#sair").addEventListener("click", async () => {
 });
 
 /* ---------- área administrativa ---------- */
+const VINCULOS = { "": "Não informado", sarandi: "Voluntário (Sarandi)", fora: "Convidado (Fora)" };
+const SITUACOES = { ativo: "Ativo", pendente: "Convite pendente", inativo: "Inativo" };
+function mostrarConvite(res) {
+  $("#convite-para").textContent = `Link do convite de ${res.nome}`;
+  $("#convite-link").value = res.link || `${location.origin}/#convite=${res.token}`; // sem ANOTAR_PUBLIC_URL (no PC), vale o endereço aberto
+  $("#convite-pronto").hidden = false;
+  $("#convite-pronto").scrollIntoView({ block: "center", behavior: "smooth" });
+}
 $("#novo").addEventListener("submit", async (e) => {
   e.preventDefault();
   const corpo = { nome: $("#u-nome").value.trim(), tipo: $("#u-tipo").value }, m = $("#m-novo");
+  if (eu.tipo === "master") corpo.vinculo = $("#u-vinculo").value;
   m.textContent = corpo.nome.length < 2 ? "Digite o nome." : "";
   if (m.textContent) return;
   $("#convite-pronto").hidden = true;
   const res = await enviarForm(e, "POST", "/api/convites", corpo);
   if (!res.ok) { m.textContent = res.rede ? SEM_REDE : res.erro; return; }
   e.target.reset();
-  $("#convite-para").textContent = `Link do convite de ${res.nome}`;
-  $("#convite-link").value = res.link || `${location.origin}/#convite=${res.token}`; // sem ANOTAR_PUBLIC_URL (no PC), vale o endereço aberto
-  $("#convite-pronto").hidden = false;
+  mostrarConvite(res);
+  if (eu.tipo === "master") carregarUsuarios();
 });
 $("#copiar").addEventListener("click", async () => {
   const campo = $("#convite-link");
@@ -1413,65 +1572,132 @@ $("#copiar").addEventListener("click", async () => {
   }
   aviso("Link copiado.");
 });
-let pessoas = [], trocando = null, excluindo = null;
-function desenharUsuarios(animado) {
+
+let pessoas = [], trocando = null;
+const opcoes = (s, todos, mapa) => { const atual = s.value; s.replaceChildren(new Option(todos, ""), ...Object.entries(mapa).map(([v, t]) => new Option(t, v || "nao_informado"))); s.value = atual; };
+opcoes($("#fu-tipo"), "Todos os perfis", PERFIS); opcoes($("#fu-vinculo"), "Todos os vínculos", VINCULOS); opcoes($("#fu-situacao"), "Todas as situações", SITUACOES);
+function desenharUsuarios() {
   const lista = $("#usuarios-lista"), q = norm($("#u-busca").value.trim());
-  const itens = pessoas.filter((u) => norm(u.nome).includes(q));
-  lista.classList.toggle("animar", !!animado);
-  if (!itens.length) return lista.replaceChildren(el("div", "vazio", "Nenhum usuário encontrado."));
-  lista.replaceChildren(...itens.map((u, n) => {
-    const it = el("article", "item pessoa"), topo = el("div", "item-topo"), quem = el("div"), b = el("button", "ghost", u.id === eu.id ? "Trocar minha senha" : "Trocar senha");
-    it.style.setProperty("--i", Math.min(n, 12));
-    quem.append(el("p", "endereco", u.nome));
-    if (u.telefone) quem.append(el("p", "data", u.telefone));
-    topo.append(quem, el("span", "pill " + ({ master: "master", dirigente: "nao", publicador: "sim" })[u.tipo], TIPOS[u.tipo]));
-    b.type = "button";
-    b.onclick = () => {
-      trocando = u; $("#senha-form").reset(); $("#m-senha").textContent = ""; $("#senha-quem").textContent = u.nome;
-      const forte = u.tipo === "master";
-      $("#s-atual-campo").hidden = u.id !== eu.id; $("#s-repete-campo").hidden = !forte;
-      $("#s-rotulo").textContent = forte ? "Nova senha (8 ou mais, com letras e números)" : "Nova senha (4 números)";
-      $("#s-nova").type = forte ? "password" : "text"; $("#s-nova").inputMode = forte ? "text" : "numeric";
-      $("#senha").showModal();
-    };
-    const acoes = el("div", "pessoa-acoes");
-    if (u.id !== eu.id) { // o próprio tipo não muda: sempre sobra um master
-      const s = el("select");
-      s.setAttribute("aria-label", "Tipo de conta de " + u.nome);
-      s.append(...Object.entries(TIPOS).map(([v, t]) => new Option(t, v)));
-      s.value = u.tipo;
-      s.onchange = () => mudarTipo(u, s.value, u.tipo);
-      acoes.append(s);
-    }
-    acoes.append(b);
-    if (u.id !== eu.id) {
-      const x = el("button", "ghost perigo", "Excluir");
-      x.type = "button";
-      x.onclick = () => { excluindo = u; $("#m-excluir").textContent = ""; $("#excluir-quem").textContent = `${u.nome} não vai mais conseguir entrar. Os registros já feitos continuam na lista.`; $("#excluir").showModal(); };
-      acoes.append(x);
-    }
-    it.append(topo, acoes);
-    return it;
-  }));
+  const [ft, fv, fs] = ["#fu-tipo", "#fu-vinculo", "#fu-situacao"].map((x) => $(x).value);
+  const itens = pessoas.filter((u) => norm(u.nome).includes(q) && (!ft || u.tipo === ft) && (!fv || (u.vinculo || "nao_informado") === fv) && (!fs || u.situacao === fs));
+  $("#u-resumo").textContent = itens.length === pessoas.length ? `${pessoas.length} usuários` : `${itens.length} de ${pessoas.length} usuários`;
+  if (!itens.length) { const tr = el("tr"), td = el("td", "", "Nenhum usuário encontrado."); td.colSpan = 5; tr.append(td); return lista.replaceChildren(tr); }
+  lista.replaceChildren(...itens.map(linhaUsuario));
 }
-async function mudarTipo(u, tipo, antes) {
-  const res = await chamar("PUT", `/api/usuarios/${u.id}/tipo`, { tipo });
-  if (res.ok) {
-    u.tipo = tipo;
-    aviso(`${u.nome.split(" ")[0]} agora é ${TIPOS[tipo]}.`, antes && { rotulo: "Desfazer", fn: () => mudarTipo(u, antes) });
-  } else aviso(res.rede ? SEM_REDE : res.erro);
-  desenharUsuarios();
+function linhaUsuario(u) {
+  const tr = el("tr"), proprio = u.id === eu.id;
+  const td = (rotulo, cls, ...filhos) => { const x = el("td", cls); if (rotulo) x.dataset.r = rotulo; x.append(...filhos); return x; };
+  const perfil = el("span", "u-perfil"); perfil.append(icone(u.tipo), PERFIS[u.tipo]);
+  const sit = td("Situação", "u-sit", el("span", "pill " + ({ ativo: "sim", pendente: "nao", inativo: "inativo" })[u.situacao], SITUACOES[u.situacao]));
+  if (u.situacao === "pendente") sit.append(el("small", "", u.convite_ate ? `Convite vale até ${new Date(u.convite_ate * 1000).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}` : "Sem convite válido: gere um novo"));
+  const acoes = el("div", "u-acoes");
+  acoes.append(botaoIcone("lapis", `Editar ${u.nome}`, () => editarUsuario(u)));
+  if (u.situacao === "pendente") acoes.append(botaoIcone("link", `Gerar e copiar convite de ${u.nome}`, () => gerarConvite(u)));
+  if (u.situacao === "ativo") acoes.append(botaoIcone("chave", proprio ? "Trocar minha senha" : `Trocar senha de ${u.nome}`, () => abrirSenha(u)));
+  if (!proprio) {
+    acoes.append(botaoIcone("liga", u.situacao === "inativo" ? `Reativar ${u.nome}` : `Inativar ${u.nome}`, () => alternarAtivo(u)));
+    acoes.append(botaoIcone("lixo", `Excluir ${u.nome}`, () => excluirUsuario(u), "perigo"));
+  }
+  tr.append(td("", "u-nome", u.nome, ...(proprio ? [el("small", "", " (você)")] : [])), td("Perfil", "", perfil), td("Vínculo", "", VINCULOS[u.vinculo] || VINCULOS[""]), sit, td("", "", acoes));
+  return tr;
 }
 async function carregarUsuarios() {
-  const lista = $("#usuarios-lista");
   try {
     const r = await fetch("/api/usuarios");
     if (r.status === 401) return deslogar();
     if (!r.ok) throw 0;
-    pessoas = await r.json(); desenharUsuarios(true);
-  } catch { lista.replaceChildren(el("div", "vazio", "Não consegui carregar os usuários.")); }
+    pessoas = await r.json(); desenharUsuarios();
+  } catch { $("#u-resumo").textContent = "Não consegui carregar os usuários."; }
 }
-$("#u-busca").addEventListener("input", () => desenharUsuarios());
+["#u-busca", "#fu-tipo", "#fu-vinculo", "#fu-situacao"].forEach((x) => $(x).addEventListener(x === "#u-busca" ? "input" : "change", desenharUsuarios));
+const depoisDe = (res, txt) => { if (res.ok) { aviso(txt); carregarUsuarios(); return true; } return false; };
+
+function editarUsuario(u) {
+  const c = $("#ficha-corpo"), t = el("h3", "", `Editar ${u.nome}`), nome = el("input"), msg = el("p", "msg");
+  t.id = "ficha-t"; c.oninput = null; nome.id = "eu-nome"; nome.maxLength = 80; nome.value = u.nome; msg.setAttribute("role", "alert");
+  const tipo = escolha("eu-tipo", Object.entries(PERFIS)), vinc = escolha("eu-vinculo", Object.entries(VINCULOS));
+  tipo.value = u.tipo; vinc.value = u.vinculo || ""; tipo.disabled = u.id === eu.id; // o próprio perfil não muda: sempre sobra um master
+  const enviar = (corpo) => chamar("PUT", `/api/usuarios/${u.id}`, corpo);
+  c.replaceChildren(t, campo("Nome", nome), campo("Perfil", tipo), ...(tipo.disabled ? [el("p", "data", "Você não pode mudar o seu próprio perfil.")] : []), campo("Vínculo", vinc), msg,
+    botao("Salvar", "send", async (b) => {
+      const corpo = { nome: nome.value.trim(), tipo: tipo.value, vinculo: vinc.value };
+      if (corpo.nome.length < 2) { msg.textContent = "Digite o nome."; return; }
+      if (corpo.tipo !== u.tipo) return confirmar({ // mudança de perfil sempre confirmada
+        titulo: "Mudar o perfil?", rotulo: "Mudar perfil", texto: `${corpo.nome}: ${PERFIS[u.tipo]} → ${PERFIS[corpo.tipo]}. Vale na hora, sem novo login.`,
+        acao: async (_, d) => { const r = await enviar({ ...corpo, confirmar: true }); if (!r.ok) { d.msg(r.rede ? SEM_REDE : r.erro); return false; } fecharAnimado($("#ficha")); return depoisDe(r, "Usuário atualizado."); },
+      });
+      b.disabled = true; const r = await enviar(corpo); b.disabled = false;
+      if (!r.ok) { msg.textContent = r.rede ? SEM_REDE : r.erro; return; }
+      fecharAnimado($("#ficha")); depoisDe(r, "Usuário atualizado.");
+    }), botao("Cancelar", "ghost", () => fecharAnimado($("#ficha"))));
+  $("#ficha").showModal();
+}
+async function gerarConvite(u) {
+  const gerar = async () => { const r = await chamar("POST", `/api/usuarios/${u.id}/convite`, {}); if (r.ok) { mostrarConvite(r); carregarUsuarios(); } return r; };
+  if (!u.convite_ate) { const r = await gerar(); if (!r.ok) aviso(r.rede ? SEM_REDE : r.erro); return; }
+  confirmar({ titulo: "Gerar novo convite?", rotulo: "Gerar novo link", texto: `O link pendente de ${u.nome} deixa de funcionar. O novo vale por 48 horas, uma vez só.`,
+    acao: async (_, d) => { const r = await gerar(); if (!r.ok) d.msg(r.rede ? SEM_REDE : r.erro); return r.ok; } });
+}
+function alternarAtivo(u) {
+  const reativar = u.situacao === "inativo";
+  const pedir = () => chamar("POST", `/api/usuarios/${u.id}/ativo`, { ativo: reativar, confirmar: true });
+  confirmar({
+    titulo: reativar ? "Reativar a conta?" : "Inativar a conta?", rotulo: reativar ? "Reativar" : "Inativar",
+    texto: reativar ? `${u.nome} volta a entrar com a mesma conta e a mesma senha. Nada é duplicado.` : `${u.nome} sai de todos os aparelhos e não entra mais, nem envia a fila offline. Visitas e autoria continuam.`,
+    acao: async (_, d) => {
+      const r = await pedir();
+      if (r.fichas) { // RE/EB ativos: o master transfere antes de concluir
+        d.pintar(r.erro, r.fichas.map((f) => transferirFicha(f, u)), "Transfira cada uma e toque em Inativar de novo:");
+        return false;
+      }
+      if (!r.ok) { d.msg(r.rede ? SEM_REDE : r.erro); return false; }
+      return depoisDe(r, reativar ? "Conta reativada." : "Conta inativada.");
+    },
+  });
+}
+function transferirFicha(f, u) {
+  const caixa = el("div", "transf"), s = escolha(`tr-${f.id}`, [["", "Transferir para…"], ...equipe.contas.filter((x) => x.id !== u.id).map((x) => [x.id, x.nome])]);
+  s.setAttribute("aria-label", `Para quem vai ${lugar(f)}`);
+  caixa.append(el("span", "", `${lugar(f)} · ${TIPOS_FICHA[f.tipo]} · ${compromisso(f)}`), s, botao("Transferir", "ghost", async (b) => {
+    if (!s.value) return aviso("Escolha a pessoa.");
+    b.disabled = true;
+    const r = await chamar("POST", `/api/acompanhamentos/${f.id}/reatribuir`, { para: +s.value });
+    b.disabled = false;
+    if (!r.ok) return aviso(r.rede ? SEM_REDE : r.erro);
+    caixa.replaceChildren(el("span", "", `${lugar(f)}: transferido.`)); aviso("Acompanhamento transferido.");
+  }));
+  return caixa;
+}
+function excluirUsuario(u) {
+  confirmar({
+    titulo: "Excluir definitivamente?", rotulo: "Excluir conta",
+    texto: `Só dá para excluir conta sem visitas, acompanhamentos ou outros vínculos. Se ${u.nome} tiver histórico, dá para inativar em vez disso.`,
+    acao: async (_, d) => {
+      const r = await chamar("DELETE", `/api/usuarios/${u.id}`);
+      if (r.pode_inativar) { $("#excluir-ok").hidden = true; d.pintar(r.erro, [botao("Inativar esta conta", "ghost", () => alternarAtivo(u))], "Você pode:"); return false; }
+      if (!r.ok) { d.msg(r.rede ? SEM_REDE : r.erro); return false; }
+      return depoisDe(r, "Conta excluída.");
+    },
+  });
+}
+function abrirSenha(u) {
+  trocando = u; $("#senha-form").reset(); $("#m-senha").textContent = ""; $("#senha-quem").textContent = u.nome;
+  const forte = u.tipo === "master";
+  $("#s-atual-campo").hidden = u.id !== eu.id; $("#s-repete-campo").hidden = !forte;
+  $("#s-rotulo").textContent = forte ? "Nova senha (8 ou mais, com letras e números)" : "Nova senha (4 números)";
+  $("#s-nova").type = forte ? "password" : "text"; $("#s-nova").inputMode = forte ? "text" : "numeric";
+  $("#senha").showModal();
+}
+$("#auditoria-bloco").addEventListener("toggle", async (e) => {
+  if (!e.target.open) return;
+  const lista = $("#auditoria-lista");
+  try {
+    const r = await fetch("/api/auditoria");
+    if (!r.ok) throw 0;
+    const itens = await r.json();
+    lista.replaceChildren(...(itens.length ? itens.map((a) => { const li = el("li"); li.append(el("small", "", `${new Date(a.quando * 1000).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })} · ${a.autor}`), el("span", "", a.detalhe)); return li; }) : [el("li", "", "Nada registrado ainda.")]));
+  } catch { lista.replaceChildren(el("li", "", "Não consegui carregar a auditoria.")); }
+});
 $("#senha-voltar").addEventListener("click", () => fecharAnimado($("#senha")));
 $("#senha").addEventListener("cancel", (e) => { e.preventDefault(); fecharAnimado($("#senha")); });
 $("#senha-form").addEventListener("submit", async (e) => {
@@ -1486,17 +1712,8 @@ $("#senha-form").addEventListener("submit", async (e) => {
   if (!res.ok) { m.textContent = res.rede ? SEM_REDE : res.erro; return; }
   fecharAnimado($("#senha")); aviso("Senha trocada.");
 });
-
 $("#excluir-voltar").addEventListener("click", () => fecharAnimado($("#excluir")));
 $("#excluir").addEventListener("cancel", (e) => { e.preventDefault(); fecharAnimado($("#excluir")); });
-$("#excluir-ok").addEventListener("click", async (e) => {
-  e.target.disabled = true;
-  const res = await chamar("DELETE", `/api/usuarios/${excluindo.id}`);
-  e.target.disabled = false;
-  if (!res.ok) { $("#m-excluir").textContent = res.rede ? SEM_REDE : res.erro; return; }
-  fecharAnimado($("#excluir")); aviso("Conta excluída.");
-  pessoas = pessoas.filter((u) => u.id !== excluindo.id); desenharUsuarios();
-});
 
 </script>
 <script src="/agenda.js"></script>
