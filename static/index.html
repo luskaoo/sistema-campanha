@@ -115,6 +115,7 @@ h2 { font: 800 1.4rem/1.2 var(--display); letter-spacing: -.01em; margin: 1.75re
 /* ---------- formulário ---------- */
 form { display: grid; gap: 1.1rem; }
 .field { display: grid; grid-template-columns: minmax(0, 1fr); gap: .4rem; min-width: 0; }
+.field[hidden] { display: none; }
 label, legend { font-weight: 600; font-size: .95rem; }
 legend { padding: 0; margin-bottom: .1rem; }
 legend small { font-size: .8rem; font-weight: 500; color: #3f3f40; }
@@ -384,7 +385,11 @@ form[hidden] { display: none; }
 
 /* ---------- admin: usuários (tabela no computador, cards no celular) ---------- */
 .app:has(#admin:not([hidden]) #pessoas:not([hidden])) { max-width: 64rem; }
-#novo, #convite-pronto, #sem-acesso { max-width: 29.5rem; }
+#congregacoes, #cg-form { display: grid; gap: .6rem; }
+#congregacoes { margin-bottom: 1.5rem; }
+#congregacoes[hidden], #cg-form[hidden] { display: none; }
+#cg-nova:disabled { opacity: .5; }
+#congregacoes, #novo, #convite-pronto, #sem-acesso { max-width: 29.5rem; }
 #novo .grupo { margin: 0; }
 .filtros-u { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: .6rem; margin-top: .9rem; }
 .filtros-u .busca { margin: 0; grid-column: 1 / -1; }
@@ -722,6 +727,20 @@ nav {
 
     <section id="admin" class="page" aria-labelledby="t-admin" hidden>
       <h2 id="t-admin">Área administrativa</h2>
+      <div id="congregacoes" hidden>
+        <h3 class="grupo">Congregações</h3>
+        <div id="congregacoes-lista" class="dia-cards"></div>
+        <p class="resumo" id="cg-aviso" hidden>O cadastro de novas congregações está desativado neste servidor. Para liberar, defina ANOTAR_CADASTRO_CONGREGACOES=1 e reinicie o app.</p>
+        <button class="ghost" id="cg-nova" type="button" aria-expanded="false" aria-controls="cg-form">Nova congregação</button>
+        <form id="cg-form" novalidate autocomplete="off" hidden>
+          <div class="field">
+            <label for="cg-nome">Nome da congregação</label>
+            <input id="cg-nome" maxlength="80" required>
+          </div>
+          <p class="erro" id="m-cg" role="alert"></p>
+          <button class="send" type="submit">Salvar congregação</button>
+        </form>
+      </div>
       <form id="novo" novalidate autocomplete="off">
         <h3 class="grupo" id="novo-t">Novo usuário</h3>
         <div class="field">
@@ -973,7 +992,7 @@ function ir(p, empilhar = false) {
   if (p === "meus") carregarMeus();
   if (p === "agenda") carregarAgenda();
   if (p === "registrar" && eu && eu.tipo !== "publicador") carregarEquipe();
-  if (p === "admin" && ["master", "admin"].includes(eu.tipo)) { carregarUsuarios(); $("#auditoria-bloco").open = false; if (eu.tipo === "master") { carregarSemAcesso(); carregarLixeira(); } }
+  if (p === "admin" && ["master", "admin"].includes(eu.tipo)) { carregarUsuarios(); $("#auditoria-bloco").open = false; if (eu.tipo === "master") { formCongregacao(false); carregarCongregacoes(); carregarSemAcesso(); carregarLixeira(); } }
 }
 document.querySelectorAll(".tab").forEach((t) => t.addEventListener("click", () => ir(t.dataset.p, $(".page:not([hidden])").id !== t.dataset.p)));
 const paginaDoHash = () => { const p = location.hash.replace(/^#\/?/, ""); return ["registros", "meus", "agenda", "admin"].includes(p) ? p : "registrar"; };
@@ -1515,12 +1534,8 @@ function aplicarConta(pagina) {
     document.querySelector(".tabela-u").classList.toggle("sem-cong", !master);
     const convidaveis = master ? ["publicador", "dirigente", "admin"] : eu.tipo === "admin" ? ["publicador", "dirigente"] : ["publicador"];
     $("#u-tipo").replaceChildren(...convidaveis.map((v) => new Option(TIPOS[v], v)));
-    const congs = eu.congregacoes || [], daConta = congs.map((c) => new Option(c.nome, c.id));
-    $("#cong-sel").replaceChildren(...congs.map((c) => new Option(c.nome, c.id))); $("#cong-sel").value = eu.congregacao?.id ?? "";
-    $("#cong-sel").hidden = !master || congs.length < 2;
-    $("#u-cong").replaceChildren(...daConta); $("#u-cong").value = eu.congregacao?.id ?? ""; $("#u-cong-campo").hidden = !master || congs.length < 2;
-    $("#fu-cong").hidden = !master || congs.length < 2;
-    if (master) opcoes($("#fu-cong"), "Todas as congregações", Object.fromEntries(congs.map((c) => [c.id, c.nome])));
+    $("#congregacoes").hidden = !master;
+    preencherCongregacoes();
     $("#u-vinculo").replaceChildren(...Object.entries(VINCULOS).map(([v, t]) => new Option(v ? t : "Não informado (classificar depois)", v)));
   }
   const cn = $("#cong-nome"); cn.textContent = (eu && eu.congregacao && eu.congregacao.nome) || ""; cn.hidden = fora || !cn.textContent;
@@ -1677,6 +1692,48 @@ $("#copiar").addEventListener("click", async () => {
 });
 
 let pessoas = [], trocando = null;
+function preencherCongregacoes() {
+  const master = eu.tipo === "master", congs = eu.congregacoes || [], poucas = !master || congs.length < 2;
+  for (const id of ["#cong-sel", "#u-cong"]) {
+    const s = $(id), atual = id === "#u-cong" && s.value ? s.value : eu.congregacao?.id ?? "";
+    s.replaceChildren(...congs.map((c) => new Option(c.nome, c.id))); s.value = atual;
+  }
+  $("#cong-sel").hidden = $("#u-cong-campo").hidden = $("#fu-cong").hidden = poucas;
+  if (master) opcoes($("#fu-cong"), "Todas as congregações", Object.fromEntries(congs.map((c) => [c.id, c.nome])));
+}
+/* ---------- congregações (Admin, só Master) ---------- */
+function convidarAdmin(c) { // o convite é o mesmo de sempre: perfil e congregação ficam gravados no servidor
+  $("#u-tipo").value = "admin"; $("#u-cong").value = c.id; $("#convite-pronto").hidden = true;
+  $("#novo").scrollIntoView({ block: "start", behavior: "smooth" }); $("#u-nome").focus({ preventScroll: true });
+}
+async function carregarCongregacoes() { // /api/eu traz a lista e se o cadastro está liberado
+  const r = await chamar("GET", "/api/eu");
+  if (!r.ok) return aviso(r.rede ? SEM_REDE : r.erro);
+  eu.congregacoes = r.congregacoes || []; guardar("eu", JSON.stringify(eu));
+  preencherCongregacoes();
+  $("#cg-aviso").hidden = r.cadastro_congregacoes; $("#cg-nova").disabled = !r.cadastro_congregacoes;
+  $("#congregacoes-lista").replaceChildren(...eu.congregacoes.map((c) => {
+    const it = el("article", "item pessoa"), acoes = el("div", "pessoa-acoes");
+    const b = botao("Convidar admin", "ghost", () => convidarAdmin(c)); b.setAttribute("aria-label", `Convidar admin para ${c.nome}`);
+    acoes.append(b); it.append(el("p", "endereco", c.nome), acoes);
+    return it;
+  }));
+}
+function formCongregacao(aberto) {
+  $("#cg-form").hidden = !aberto; $("#cg-nova").setAttribute("aria-expanded", aberto); $("#m-cg").textContent = "";
+  if (aberto) $("#cg-nome").focus();
+}
+$("#cg-nova").addEventListener("click", () => formCongregacao($("#cg-form").hidden));
+$("#cg-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const nome = $("#cg-nome").value.trim().replace(/\s+/g, " "), m = $("#m-cg");
+  m.textContent = nome.length < 3 ? "Digite o nome da congregação (3 letras ou mais)." : "";
+  if (m.textContent) return;
+  const res = await enviarForm(e, "POST", "/api/congregacoes", { nome });
+  if (!res.ok) { m.textContent = res.rede ? SEM_REDE : res.erro; return; } // nome inválido ou repetido: a mensagem vem do servidor
+  e.target.reset(); formCongregacao(false); aviso(`${res.nome} cadastrada.`);
+  await carregarCongregacoes(); carregarUsuarios(); carregarLixeira();
+});
 const opcoes = (s, todos, mapa) => { const atual = s.value; s.replaceChildren(new Option(todos, ""), ...Object.entries(mapa).map(([v, t]) => new Option(t, v || "nao_informado"))); s.value = atual; };
 opcoes($("#fu-tipo"), "Todos os perfis", PERFIS); opcoes($("#fu-vinculo"), "Todos os vínculos", VINCULOS); opcoes($("#fu-situacao"), "Todas as situações", SITUACOES);
 function desenharUsuarios() {
