@@ -80,6 +80,7 @@ h1 .pa {
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .14), 0 10px 18px -8px rgba(60, 20, 0, .7);
 }
 @keyframes word { to { opacity: 1; transform: rotate(var(--r, 0deg)); } }
+.cong[hidden] { display: none; }
 .cong { margin-top: .8rem; font-weight: 700; font-size: .9rem; animation: cong .8s 1.2s var(--ease) both; }
 @keyframes cong { from { opacity: 0; transform: translateX(-1.5rem); letter-spacing: .12em; } }
 .duo { position: absolute; right: 1.5rem; bottom: -9rem; width: 8.5rem; pointer-events: none; animation: sobe .9s .7s var(--ease) both; }
@@ -228,7 +229,7 @@ fieldset { border: 0; padding: 0; display: grid; gap: .5rem; min-width: 0; }
 .send:disabled { opacity: .7; cursor: progress; transform: none; }
 form[hidden] { display: none; }
 .trocar { justify-self: center; }
-#convite-nome { font: 800 1.4rem/1.2 var(--display); text-align: center; overflow-wrap: anywhere; }
+#convite-nome, #redefinir-nome { font: 800 1.4rem/1.2 var(--display); text-align: center; overflow-wrap: anywhere; }
 #convite-pronto { display: grid; gap: .6rem; margin-top: 1.1rem; }
 #convite-pronto[hidden] { display: none; }
 .send.ok { background: var(--green); color: #fff; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .25), 0 12px 20px -10px rgba(0, 110, 18, .8); }
@@ -392,6 +393,9 @@ form[hidden] { display: none; }
 .tabela-u th { text-align: left; font-size: .8rem; font-weight: 700; color: var(--muted); padding: .5rem .6rem; border-bottom: 1.5px solid var(--line); }
 .tabela-u td { padding: .45rem .6rem; border-bottom: 1px solid var(--line); vertical-align: middle; overflow-wrap: anywhere; }
 .tabela-u th:last-child { text-align: right; }
+.tabela-u.sem-cong .col-cong { display: none; }
+.tabela-u .u-perfil { white-space: nowrap; }
+.filtros-u select[hidden] { display: none; }
 .u-nome { font-weight: 700; }
 .u-nome small { font-weight: 500; color: var(--muted); }
 .u-perfil { display: flex; align-items: center; gap: .45rem; }
@@ -419,6 +423,10 @@ body.deslogado .erro:empty { display: none; }
 .conta { display: flex; align-items: center; gap: .55rem; margin-top: 1rem; max-width: calc(100% - 10rem); font-weight: 700; font-size: .9rem; animation: page-in .5s var(--ease); }
 .conta[hidden] { display: none; }
 #conta-nome { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.conta { flex-wrap: wrap; }
+.conta select { flex: 0 1 12rem; min-width: 0; min-height: 2.25rem; padding: 0 .6rem; font-size: .85rem; }
+.conta select[hidden] { display: none; }
+a.ghost { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; text-align: center; color: inherit; }
 .conta .ghost { flex: none; min-height: 2.25rem; padding: 0 .85rem; font-size: .85rem; }
 .fala { display: grid; grid-template-columns: 5.25rem 1fr 5.25rem; align-items: end; gap: .6rem; margin: 1.1rem 0; }
 .fala img { display: block; width: 100%; height: auto; transform-origin: 50% 100%; filter: drop-shadow(0 5px 5px rgba(60, 20, 0, .25)); animation: chega .8s var(--ease) both, balanca 4s 1.2s ease-in-out infinite; }
@@ -475,7 +483,7 @@ nav {
       <span class="w" style="--i:3" aria-hidden="true">em</span>
       <span class="pa" style="--i:4" aria-hidden="true">Porto Alegre</span>
     </h1>
-    <p class="cong">Congregação Sarandi</p>
+    <p class="cong" id="cong-nome" hidden></p>
     <div class="duo" aria-hidden="true"><i class="sol"></i><img src="/img/chiminha_e_berguinha.webp" alt="" width="616" height="640"></div>
   </div>
 </header>
@@ -484,6 +492,7 @@ nav {
   <div class="conta" id="conta" hidden>
     <span class="av" id="conta-av"></span>
     <span id="conta-nome"></span>
+    <select id="cong-sel" aria-label="Congregação" hidden></select>
     <button class="ghost" id="sair" type="button">Sair</button>
   </div>
   <div class="fila" id="fila" role="status" hidden>
@@ -526,6 +535,19 @@ nav {
         </div>
         <p class="erro" id="m-aceitar" role="alert"></p>
         <button class="send rise" style="--i:4" type="submit">Criar minha conta</button>
+      </form>
+      <form id="redefinir-form" novalidate hidden>
+        <p id="redefinir-nome"></p>
+        <div class="field rise" style="--i:2">
+          <label for="r-senha" id="r-rotulo">Nova senha (4 números)</label>
+          <input id="r-senha" type="password" inputmode="numeric" maxlength="4" autocomplete="new-password" required>
+        </div>
+        <div class="field rise" style="--i:3">
+          <label for="r-confirmacao">Repita a senha</label>
+          <input id="r-confirmacao" type="password" inputmode="numeric" maxlength="4" autocomplete="new-password" required>
+        </div>
+        <p class="erro" id="m-redefinir" role="alert"></p>
+        <button class="send rise" style="--i:4" type="submit">Salvar nova senha</button>
       </form>
       <p style="display:grid; margin-top:1rem"><button class="ghost trocar" id="ir-entrar" type="button" hidden>Ir para a tela de entrada</button></p>
     </section>
@@ -716,6 +738,14 @@ nav {
             <select id="u-vinculo"></select>
           </div>
         </div>
+        <div class="field" id="u-cong-campo" hidden>
+          <label for="u-cong">Congregação</label>
+          <select id="u-cong"></select>
+        </div>
+        <div class="field">
+          <label for="u-tel">WhatsApp (opcional)</label>
+          <input id="u-tel" type="tel" inputmode="tel" maxlength="20" placeholder="(51) 99999-0000" autocomplete="off">
+        </div>
         <p class="erro" id="m-novo" role="alert"></p>
         <button class="send" type="submit">Preparar cadastro e gerar convite</button>
       </form>
@@ -737,10 +767,11 @@ nav {
           <select id="fu-tipo" aria-label="Filtrar por perfil"></select>
           <select id="fu-vinculo" aria-label="Filtrar por vínculo"></select>
           <select id="fu-situacao" aria-label="Filtrar por situação"></select>
+          <select id="fu-cong" aria-label="Filtrar por congregação" hidden></select>
         </div>
         <p class="resumo" id="u-resumo" aria-live="polite"></p>
-        <table class="tabela-u">
-          <thead><tr><th scope="col">Nome</th><th scope="col">Perfil</th><th scope="col">Vínculo</th><th scope="col">Situação</th><th scope="col">Ações</th></tr></thead>
+        <table class="tabela-u sem-cong">
+          <thead><tr><th scope="col">Nome</th><th scope="col" class="col-cong">Congregação</th><th scope="col">Perfil</th><th scope="col">Vínculo</th><th scope="col">Situação</th><th scope="col">Ações</th></tr></thead>
           <tbody id="usuarios-lista"></tbody>
         </table>
         <details class="secao" id="auditoria-bloco">
@@ -751,6 +782,18 @@ nav {
       <div id="sem-acesso" hidden>
         <h2>Publicadores sem acesso</h2>
         <div id="sem-acesso-lista" class="dia-cards"></div>
+      </div>
+      <div id="lixeira" hidden>
+        <h2>Lixeira da agenda</h2>
+        <p class="resumo">Fichas que a equipe tirou da agenda. Nada é apagado sozinho. Sugestão: excluir de vez o que passar de 90 dias aqui (a exclusão automática não está ligada).</p>
+        <div class="filtros-u" role="group" aria-label="Filtrar a lixeira">
+          <select id="lx-cong" aria-label="Congregação"></select>
+          <select id="lx-autor" aria-label="Quem enviou para a lixeira"></select>
+          <input id="lx-de" type="date" aria-label="Enviadas a partir de">
+          <input id="lx-ate" type="date" aria-label="Enviadas até">
+        </div>
+        <p class="resumo" id="lx-resumo" aria-live="polite"></p>
+        <div id="lixeira-lista" class="dia-cards"></div>
       </div>
     </section>
   </main>
@@ -867,8 +910,10 @@ const ICONES = {
   link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
   liga: '<path d="M12 3v8"/><path d="M6.3 7.3a8 8 0 1 0 11.4 0"/>',
   chave: '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3M14 9l2 2"/>',
+  hist: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+  admin: '<path d="M12 3l7.5 2.8v5.7c0 4.6-3.2 8.3-7.5 9.5-4.3-1.2-7.5-4.9-7.5-9.5V5.8z"/><circle cx="12" cy="10" r="2"/><path d="M8.7 15.8c.7-1.5 1.8-2.2 3.3-2.2s2.6.7 3.3 2.2"/>',
 };
-const PERFIS = { publicador: "Publicador", dirigente: "Dirigente", master: "Master" };
+const PERFIS = { publicador: "Publicador", dirigente: "Dirigente", admin: "Admin", master: "Master" };
 function icone(tipo) { // o ícone diz o perfil; o nome fica ao lado, sempre
   const s = el("span", "av"), rotulo = PERFIS[tipo] || PERFIS.publicador;
   s.setAttribute("role", "img"); s.setAttribute("aria-label", rotulo); s.title = rotulo;
@@ -895,11 +940,13 @@ let total = 0, tentativas = 0, mais = false, pedido = 0, buscando = false; // a 
 let dados = [], filtro = "todos", vistos = new Set(), primeira = true, animar = true, carregado = false;
 let eu = null; // quem está logado; a cópia no aparelho deixa registrar mesmo sem sinal (quem manda nas permissões é o servidor)
 try { eu = JSON.parse(ler("eu")); } catch {}
-const PAGINAS = { master: ["registrar", "registros", "meus", "agenda", "admin"], dirigente: ["registrar", "registros", "meus", "agenda", "admin"], publicador: ["registrar", "meus", "agenda"] }; // publicador só vê os próprios registros
+const PAGINAS = { master: ["registrar", "registros", "meus", "agenda", "admin"], admin: ["registrar", "registros", "meus", "agenda", "admin"], dirigente: ["registrar", "registros", "meus", "agenda", "admin"], publicador: ["registrar", "meus", "agenda"] }; // publicador só vê os próprios registros
 // link de convite: "/#convite=TOKEN" (depois do # o token não vai para o log do servidor)
 const tokenDoLink = () => (location.hash.match(/^#convite=([\w-]+)/) || [])[1] || "";
 let convite = tokenDoLink(); // enquanto houver convite, a tela é a de aceitar, mesmo com alguém logado
-const permitidas = () => (!convite && eu && PAGINAS[eu.tipo]) || ["entrar"];
+const tokenRedef = () => (location.hash.match(/^#redefinir=([\w-]+)/) || [])[1] || ""; // link de redefinição de senha: "/#redefinir=TOKEN"
+let redefinicao = tokenRedef();
+const permitidas = () => (!convite && !redefinicao && eu && PAGINAS[eu.tipo]) || ["entrar"];
 // código anônimo deste aparelho: vai junto com cada registro enviado e alimenta "Meus registros"
 let aparelho = ler("aparelho");
 if (!aparelho) { aparelho = crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2); guardar("aparelho", aparelho); }
@@ -920,17 +967,17 @@ function ir(p, empilhar = false) {
   document.querySelectorAll(".page").forEach((s) => (s.hidden = s.id !== p));
   document.querySelectorAll(".tab").forEach((t) => (t.dataset.p === p ? t.setAttribute("aria-current", "page") : t.removeAttribute("aria-current")));
   $("#tabs").style.setProperty("--on", permitidas().indexOf(p));
-  if (!convite) history[empilhar ? "pushState" : "replaceState"](null, "", "#/" + p); // Voltar do celular volta de aba, não sai do site; "#/" não coincide com nenhum id, então o navegador não rola sozinho
+  if (!convite && !redefinicao) history[empilhar ? "pushState" : "replaceState"](null, "", "#/" + p); // Voltar do celular volta de aba, não sai do site; "#/" não coincide com nenhum id, então o navegador não rola sozinho
   window.scrollTo(0, 0);
   if (p === "registros") { animar = true; carregar(); carregarPublicadores(); }
   if (p === "meus") carregarMeus();
   if (p === "agenda") carregarAgenda();
   if (p === "registrar" && eu && eu.tipo !== "publicador") carregarEquipe();
-  if (p === "admin" && eu.tipo === "master") { carregarUsuarios(); carregarSemAcesso(); $("#auditoria-bloco").open = false; }
+  if (p === "admin" && ["master", "admin"].includes(eu.tipo)) { carregarUsuarios(); $("#auditoria-bloco").open = false; if (eu.tipo === "master") { carregarSemAcesso(); carregarLixeira(); } }
 }
 document.querySelectorAll(".tab").forEach((t) => t.addEventListener("click", () => ir(t.dataset.p, $(".page:not([hidden])").id !== t.dataset.p)));
 const paginaDoHash = () => { const p = location.hash.replace(/^#\/?/, ""); return ["registros", "meus", "agenda", "admin"].includes(p) ? p : "registrar"; };
-window.addEventListener("popstate", () => (tokenDoLink() ? location.reload() : ir(paginaDoHash()))); // link de convite colado na aba já aberta
+window.addEventListener("popstate", () => (tokenDoLink() || tokenRedef() ? location.reload() : ir(paginaDoHash()))); // link de convite colado na aba já aberta
 
 // mesma regra do servidor: inicial maiúscula em cada palavra, exceto de/da/do/das/dos/e (o servidor ainda confere ao salvar)
 const titulo = (t) => t.replace(/\s+/g, " ").trim().split(" ").map((p, k) => (k && /^(de|da|do|das|dos|e)$/i.test(p) ? p.toLowerCase() : p.replace(/(^|['’-])(\p{L})(\p{L}*)/gu, (_, a, b, c) => a + b.toUpperCase() + c.toLowerCase()))).join(" ");
@@ -1000,26 +1047,26 @@ async function chamar(metodo, url, corpo) {
 }
 const coletar = () => {
   const f = new FormData(form);
-  return { aparelho, usuario: eu?.id, data: f.get("data"), hora: f.get("hora"), endereco: f.get("endereco").trim(), numero: sem.checked ? "S/N" : num.value.trim(), bloco: f.get("bloco").trim(), apto: f.get("apto").trim(), complemento: f.get("complemento").trim(), obs: f.get("obs").trim(), ...extras() };
+  return { aparelho, usuario: eu?.id, data: f.get("data"), hora: f.get("hora"), cong: eu?.congregacao?.id, endereco: f.get("endereco").trim(), numero: sem.checked ? "S/N" : num.value.trim(), bloco: f.get("bloco").trim(), apto: f.get("apto").trim(), complemento: f.get("complemento").trim(), obs: f.get("obs").trim(), ...extras() };
 };
 
 const lerFila = () => { try { return JSON.parse(ler("fila")) || []; } catch { return []; } };
 const gravarFila = (itens) => guardar("fila", JSON.stringify(itens));
 const tirarDaFila = (c) => gravarFila(lerFila().filter((v) => v.chave !== c));
-const minha = (v) => !v.usuario || v.usuario === eu?.id;
+const minha = (v) => (!v.usuario || v.usuario === eu?.id) && (!v.cong || v.cong === eu?.congregacao?.id);
 const visitas = (n) => (n === 1 ? "1 visita" : `${n} visitas`);
 const locais = (n) => (n === 1 ? "1 local" : `${n} locais`);
 const nTentativas = (n) => (n === 1 ? "1 tentativa" : `${n} tentativas`);
 let emEnvio = null, enviandoFila = false; // emEnvio: a que o botão Confirmar está mandando agora
 function mostrarFila() {
-  const f = lerFila(), dentro = !!eu && !convite, minhas = dentro ? f.filter(minha) : [];
+  const f = lerFila(), dentro = !!eu && !convite && !redefinicao, minhas = dentro ? f.filter(minha) : [];
   const recusadas = minhas.filter((v) => v.erro), duvidas = minhas.filter((v) => v.duvida && !v.erro), pendentes = minhas.length - recusadas.length - duvidas.length, outras = dentro ? f.length - minhas.length : 0;
   const txt = [];
   if (!dentro) txt.push(`Salvo neste aparelho: ${visitas(f.length)} ainda sem enviar. Entre com a sua conta para enviar.`);
   if (pendentes) txt.push(`Salvo neste aparelho: ${visitas(pendentes)} ainda sem enviar. Número atribuído ao sincronizar.`);
   if (duvidas.length) txt.push(`${visitas(duvidas.length)} esperando você confirmar o endereço (parece já cadastrado).`);
   if (recusadas.length) txt.push(`Recusado pelo servidor: ${recusadas.map((v) => `${v.endereco}, ${v.numero} (${v.erro})`).join("; ")}.`);
-  if (outras) txt.push(`${visitas(outras)} de outra conta: entre com ela para enviar.`);
+  if (outras) txt.push(`${visitas(outras)} de outra conta ou congregação: entre ou selecione para enviar.`);
   $("#fila").hidden = !f.length;
   $("#fila-txt").textContent = txt.join(" ");
   $("#fila-btn").hidden = !minhas.length;
@@ -1449,9 +1496,9 @@ function fecharAnimado(dlg) { // anima a saída antes de fechar de fato
 }
 
 /* ---------- conta: entrar e sair ---------- */
-const TIPOS = { publicador: "Publicador", dirigente: "Dirigente", master: "Master" };
+const TIPOS = PERFIS;
 function aplicarConta(pagina) {
-  const pode = permitidas(), master = eu?.tipo === "master", fora = !eu || !!convite;
+  const pode = permitidas(), master = eu?.tipo === "master", gestor = master || eu?.tipo === "admin", fora = !eu || !!convite || !!redefinicao;
   document.body.classList.toggle("deslogado", fora);
   $("#convite-pronto").hidden = true; $("#convite-link").value = "";
   document.querySelectorAll(".tab").forEach((t) => (t.hidden = !pode.includes(t.dataset.p)));
@@ -1461,18 +1508,33 @@ function aplicarConta(pagina) {
     $("#conta-av").replaceWith(Object.assign(icone(eu.tipo), { id: "conta-av" }));
     $("#conta-nome").textContent = eu.nome.split(" ")[0];
     $("#admin-rotulo").textContent = master ? "Admin" : "Usuários";
-    $("#t-admin").textContent = master ? "Área administrativa" : "Convidar publicador";
-    $("#novo-t").textContent = master ? "Novo usuário" : "Convite";
-    $("#pessoas").hidden = $("#u-vinculo-campo").hidden = !master;
-    $("#u-tipo").replaceChildren(...Object.entries(TIPOS).filter(([v]) => v === "publicador" || (master && v === "dirigente")).map(([v, t]) => new Option(t, v)));
+    $("#t-admin").textContent = master ? "Área administrativa" : eu.tipo === "admin" ? "Usuários da congregação" : "Convidar publicador";
+    $("#novo-t").textContent = gestor ? "Novo usuário" : "Convite";
+    $("#pessoas").hidden = !gestor; $("#u-vinculo-campo").hidden = !master;
+    $("#auditoria-bloco").hidden = $("#lixeira").hidden = !master;
+    document.querySelector(".tabela-u").classList.toggle("sem-cong", !master);
+    const convidaveis = master ? ["publicador", "dirigente", "admin"] : eu.tipo === "admin" ? ["publicador", "dirigente"] : ["publicador"];
+    $("#u-tipo").replaceChildren(...convidaveis.map((v) => new Option(TIPOS[v], v)));
+    const congs = eu.congregacoes || [], daConta = congs.map((c) => new Option(c.nome, c.id));
+    $("#cong-sel").replaceChildren(...congs.map((c) => new Option(c.nome, c.id))); $("#cong-sel").value = eu.congregacao?.id ?? "";
+    $("#cong-sel").hidden = !master || congs.length < 2;
+    $("#u-cong").replaceChildren(...daConta); $("#u-cong").value = eu.congregacao?.id ?? ""; $("#u-cong-campo").hidden = !master || congs.length < 2;
+    $("#fu-cong").hidden = !master || congs.length < 2;
+    if (master) opcoes($("#fu-cong"), "Todas as congregações", Object.fromEntries(congs.map((c) => [c.id, c.nome])));
     $("#u-vinculo").replaceChildren(...Object.entries(VINCULOS).map(([v, t]) => new Option(v ? t : "Não informado (classificar depois)", v)));
   }
+  const cn = $("#cong-nome"); cn.textContent = (eu && eu.congregacao && eu.congregacao.nome) || ""; cn.hidden = fora || !cn.textContent;
   mostrarFila(); ajustarForm();
   ir(pagina);
   if (!fora) carregarAgenda(); // já mostra na aba os pedidos de transferência
 }
 function entrou(u) {
-  eu = { id: u.id, nome: u.nome, tipo: u.tipo };
+  eu = { id: u.id, nome: u.nome, tipo: u.tipo, congregacao: u.congregacao || null, congregacoes: u.congregacoes || [] };
+  const contexto = `${u.id}:${u.congregacao ? u.congregacao.id : ""}`;
+  if (ler("contexto") !== contexto) { // outra conta ou outra congregação neste aparelho: some o que ficou guardado da anterior
+    guardar("equipe", ""); guardar("endereco", ""); fim.value = ""; guardar("contexto", contexto); limparListas();
+    if (typeof equipe !== "undefined") equipe = { contas: [], sem_acesso: [] };
+  }
   guardar("eu", JSON.stringify(eu)); erro.textContent = "";
   aplicarConta(paginaDoHash()); enviarFila();
 }
@@ -1519,7 +1581,41 @@ async function abrirConvite() {
   falar(res.rede ? "Sem conexão. Abre o link de novo." : res.erro, true);
   $("#ir-entrar").hidden = false;
 }
-$("#ir-entrar").addEventListener("click", () => { sairDoConvite(); aplicarConta("registrar"); });
+$("#ir-entrar").addEventListener("click", () => { sairDoConvite(); sairDaRedefinicao(); aplicarConta("registrar"); });
+/* ---------- redefinir a senha pelo link (gerado por um administrador, a pedido da pessoa) ---------- */
+let redefinicaoForte = false;
+async function abrirRedefinicao() {
+  $("#login").hidden = $("#aceitar").hidden = true; falar("Vamos trocar a senha. Só um instante…");
+  const res = await chamar("POST", "/api/redefinir/consultar", { token: redefinicao }); // só confere: abrir o link não gasta
+  if (res.ok) {
+    redefinicaoForte = res.forte;
+    $("#redefinir-nome").textContent = res.nome; $("#redefinir-form").hidden = $("#ir-entrar").hidden = false;
+    $("#r-rotulo").textContent = res.forte ? "Nova senha (8 ou mais, com letras e números)" : "Nova senha (4 números)";
+    for (const i of [$("#r-senha"), $("#r-confirmacao")]) { i.inputMode = res.forte ? "text" : "numeric"; i.maxLength = res.forte ? 64 : 4; }
+    return falar(`Bah, ${res.nome.split(" ")[0]}! Cria tua senha nova.`);
+  }
+  falar(res.rede ? "Sem conexão. Abre o link de novo." : res.erro, true);
+  $("#ir-entrar").hidden = false;
+}
+function sairDaRedefinicao() {
+  if (!redefinicao) return;
+  redefinicao = ""; history.replaceState(null, "", location.pathname);
+  $("#redefinir-form").hidden = $("#ir-entrar").hidden = true; $("#login").hidden = false; falar(PADRAO);
+}
+$("#redefinir-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const senha = $("#r-senha").value, confirmacao = $("#r-confirmacao").value, m = $("#m-redefinir");
+  m.textContent = redefinicaoForte
+    ? (senha.length < 8 || !/\p{L}/u.test(senha) || !/\d/.test(senha) ? "Use 8 ou mais caracteres, com letras e números." : "")
+    : (/^\d{4}$/.test(senha) ? "" : "A senha precisa ter 4 números.");
+  if (!m.textContent && senha !== confirmacao) m.textContent = "As senhas não são iguais.";
+  if (m.textContent) return falar("Faltou coisa aí, tchê!", true);
+  const res = await enviarForm(e, "POST", "/api/redefinir/concluir", { token: redefinicao, senha, confirmacao });
+  if (!res.ok) { m.textContent = res.rede ? SEM_REDE : res.erro; return falar("Bah, não fechou!", true); }
+  e.target.reset();
+  eu = null; guardar("eu", ""); guardar("contexto", ""); limparListas(); // todas as sessões da conta caíram: entra de novo com a senha nova
+  sairDaRedefinicao(); aplicarConta("entrar"); aviso("Senha trocada. Entre com a nova senha.");
+});
 $("#aceitar").addEventListener("submit", async (e) => {
   e.preventDefault();
   const senha = $("#c-senha").value, confirmacao = $("#c-confirmacao").value, m = $("#m-aceitar");
@@ -1539,7 +1635,14 @@ $("#letras").addEventListener("click", (e) => {
 $("#sair").addEventListener("click", async () => {
   const res = await chamar("POST", "/api/sair");
   if (res.rede) return aviso("Sem conexão. Saia quando o sinal voltar.");
-  guardar("eu", ""); location.replace(location.pathname); // recarrega: nada da conta anterior fica na tela
+  guardar("eu", ""); guardar("equipe", ""); guardar("endereco", ""); guardar("contexto", ""); location.replace(location.pathname); // recarrega: nada da conta anterior fica na tela
+});
+$("#cong-sel").addEventListener("change", async (e) => { // seletor do Master: a escolha vale para esta sessão
+  const res = await chamar("POST", "/api/congregacao/selecionar", { id: +e.target.value });
+  if (!res.ok) { aviso(res.rede ? SEM_REDE : res.erro); e.target.value = eu.congregacao?.id ?? ""; return; }
+  eu.congregacao = eu.congregacoes.find((c) => c.id === +e.target.value);
+  guardar("eu", JSON.stringify(eu)); guardar("equipe", ""); guardar("endereco", ""); guardar("contexto", `${eu.id}:${eu.congregacao.id}`);
+  location.reload(); // recarrega: nada da congregação anterior fica na tela
 });
 
 /* ---------- área administrativa ---------- */
@@ -1553,16 +1656,16 @@ function mostrarConvite(res) {
 }
 $("#novo").addEventListener("submit", async (e) => {
   e.preventDefault();
-  const corpo = { nome: $("#u-nome").value.trim(), tipo: $("#u-tipo").value }, m = $("#m-novo");
-  if (eu.tipo === "master") corpo.vinculo = $("#u-vinculo").value;
+  const corpo = { nome: $("#u-nome").value.trim(), tipo: $("#u-tipo").value, telefone: $("#u-tel").value.trim() }, m = $("#m-novo");
+  if (eu.tipo === "master") { corpo.vinculo = $("#u-vinculo").value; corpo.congregacao = +$("#u-cong").value; }
   m.textContent = corpo.nome.length < 2 ? "Digite o nome." : "";
   if (m.textContent) return;
   $("#convite-pronto").hidden = true;
   const res = await enviarForm(e, "POST", "/api/convites", corpo);
   if (!res.ok) { m.textContent = res.rede ? SEM_REDE : res.erro; return; }
-  e.target.reset();
+  e.target.reset(); $("#u-cong").value = eu.congregacao?.id ?? "";
   mostrarConvite(res);
-  if (eu.tipo === "master") carregarUsuarios();
+  if (["master", "admin"].includes(eu.tipo)) carregarUsuarios();
 });
 $("#copiar").addEventListener("click", async () => {
   const campo = $("#convite-link");
@@ -1578,10 +1681,10 @@ const opcoes = (s, todos, mapa) => { const atual = s.value; s.replaceChildren(ne
 opcoes($("#fu-tipo"), "Todos os perfis", PERFIS); opcoes($("#fu-vinculo"), "Todos os vínculos", VINCULOS); opcoes($("#fu-situacao"), "Todas as situações", SITUACOES);
 function desenharUsuarios() {
   const lista = $("#usuarios-lista"), q = norm($("#u-busca").value.trim());
-  const [ft, fv, fs] = ["#fu-tipo", "#fu-vinculo", "#fu-situacao"].map((x) => $(x).value);
-  const itens = pessoas.filter((u) => norm(u.nome).includes(q) && (!ft || u.tipo === ft) && (!fv || (u.vinculo || "nao_informado") === fv) && (!fs || u.situacao === fs));
+  const [ft, fv, fs, fc] = ["#fu-tipo", "#fu-vinculo", "#fu-situacao", "#fu-cong"].map((x) => $(x).value);
+  const itens = pessoas.filter((u) => norm(u.nome).includes(q) && (!ft || u.tipo === ft) && (!fv || (u.vinculo || "nao_informado") === fv) && (!fs || u.situacao === fs) && (!fc || String(u.congregacao?.id) === fc));
   $("#u-resumo").textContent = itens.length === pessoas.length ? `${pessoas.length} usuários` : `${itens.length} de ${pessoas.length} usuários`;
-  if (!itens.length) { const tr = el("tr"), td = el("td", "", "Nenhum usuário encontrado."); td.colSpan = 5; tr.append(td); return lista.replaceChildren(tr); }
+  if (!itens.length) { const tr = el("tr"), td = el("td", "", "Nenhum usuário encontrado."); td.colSpan = 6; tr.append(td); return lista.replaceChildren(tr); }
   lista.replaceChildren(...itens.map(linhaUsuario));
 }
 function linhaUsuario(u) {
@@ -1590,15 +1693,18 @@ function linhaUsuario(u) {
   const perfil = el("span", "u-perfil"); perfil.append(icone(u.tipo), PERFIS[u.tipo]);
   const sit = td("Situação", "u-sit", el("span", "pill " + ({ ativo: "sim", pendente: "nao", inativo: "inativo" })[u.situacao], SITUACOES[u.situacao]));
   if (u.situacao === "pendente") sit.append(el("small", "", u.convite_ate ? `Convite vale até ${new Date(u.convite_ate * 1000).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}` : "Sem convite válido: gere um novo"));
+  if (u.sessao_ativa) { const sa = el("span", "pill sim", "Sessão ativa"); sa.title = "Há ao menos um aparelho com acesso válido. Não quer dizer que a pessoa está usando agora."; sit.append(sa); }
+  if (u.situacao !== "pendente") sit.append(el("small", "", u.ultimo_login ? `Último login: ${dh(u.ultimo_login)}` : "Sem login registrado"));
   const acoes = el("div", "u-acoes");
   acoes.append(botaoIcone("lapis", `Editar ${u.nome}`, () => editarUsuario(u)));
   if (u.situacao === "pendente") acoes.append(botaoIcone("link", `Gerar e copiar convite de ${u.nome}`, () => gerarConvite(u)));
-  if (u.situacao === "ativo") acoes.append(botaoIcone("chave", proprio ? "Trocar minha senha" : `Trocar senha de ${u.nome}`, () => abrirSenha(u)));
+  if (u.situacao === "ativo") acoes.append(botaoIcone("chave", proprio ? "Trocar minha senha" : `Gerar link para redefinir a senha de ${u.nome}`, () => (proprio ? abrirSenha(u) : gerarRedefinicao(u))));
+  if (u.situacao !== "pendente") acoes.append(botaoIcone("hist", `Histórico de login de ${u.nome}`, () => verLogins(u)));
   if (!proprio) {
     acoes.append(botaoIcone("liga", u.situacao === "inativo" ? `Reativar ${u.nome}` : `Inativar ${u.nome}`, () => alternarAtivo(u)));
     acoes.append(botaoIcone("lixo", `Excluir ${u.nome}`, () => excluirUsuario(u), "perigo"));
   }
-  tr.append(td("", "u-nome", u.nome, ...(proprio ? [el("small", "", " (você)")] : [])), td("Perfil", "", perfil), td("Vínculo", "", VINCULOS[u.vinculo] || VINCULOS[""]), sit, td("", "", acoes));
+  tr.append(td("", "u-nome", u.nome, ...(proprio ? [el("small", "", " (você)")] : [])), td("Congregação", "col-cong", u.congregacao ? u.congregacao.nome : "Todas (global)"), td("Perfil", "", perfil), td("Vínculo", "", VINCULOS[u.vinculo] || VINCULOS[""]), sit, td("", "", acoes));
   return tr;
 }
 async function carregarUsuarios() {
@@ -1609,18 +1715,21 @@ async function carregarUsuarios() {
     pessoas = await r.json(); desenharUsuarios();
   } catch { $("#u-resumo").textContent = "Não consegui carregar os usuários."; }
 }
-["#u-busca", "#fu-tipo", "#fu-vinculo", "#fu-situacao"].forEach((x) => $(x).addEventListener(x === "#u-busca" ? "input" : "change", desenharUsuarios));
+const dh = (t) => new Date(t * 1000).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
+["#u-busca", "#fu-tipo", "#fu-vinculo", "#fu-situacao", "#fu-cong"].forEach((x) => $(x).addEventListener(x === "#u-busca" ? "input" : "change", desenharUsuarios));
 const depoisDe = (res, txt) => { if (res.ok) { aviso(txt); carregarUsuarios(); return true; } return false; };
 
 function editarUsuario(u) {
   const c = $("#ficha-corpo"), t = el("h3", "", `Editar ${u.nome}`), nome = el("input"), msg = el("p", "msg");
   t.id = "ficha-t"; c.oninput = null; nome.id = "eu-nome"; nome.maxLength = 80; nome.value = u.nome; msg.setAttribute("role", "alert");
-  const tipo = escolha("eu-tipo", Object.entries(PERFIS)), vinc = escolha("eu-vinculo", Object.entries(VINCULOS));
+  const tel = el("input"); tel.id = "eu-tel"; tel.type = "tel"; tel.inputMode = "tel"; tel.maxLength = 20; tel.value = u.telefone || ""; tel.placeholder = "(51) 99999-0000";
+  const tipo = escolha("eu-tipo", Object.entries(PERFIS).filter(([v]) => eu.tipo === "master" || v === "publicador" || v === "dirigente" || v === u.tipo)), vinc = escolha("eu-vinculo", Object.entries(VINCULOS));
   tipo.value = u.tipo; vinc.value = u.vinculo || ""; tipo.disabled = u.id === eu.id; // o próprio perfil não muda: sempre sobra um master
+  vinc.disabled = eu.tipo !== "master"; // o vínculo é classificação do Master
   const enviar = (corpo) => chamar("PUT", `/api/usuarios/${u.id}`, corpo);
-  c.replaceChildren(t, campo("Nome", nome), campo("Perfil", tipo), ...(tipo.disabled ? [el("p", "data", "Você não pode mudar o seu próprio perfil.")] : []), campo("Vínculo", vinc), msg,
+  c.replaceChildren(t, campo("Nome", nome), campo("Perfil", tipo), ...(tipo.disabled ? [el("p", "data", "Você não pode mudar o seu próprio perfil.")] : []), campo("Vínculo", vinc), campo("WhatsApp (opcional)", tel), msg,
     botao("Salvar", "send", async (b) => {
-      const corpo = { nome: nome.value.trim(), tipo: tipo.value, vinculo: vinc.value };
+      const corpo = { nome: nome.value.trim(), tipo: tipo.value, vinculo: vinc.value, telefone: tel.value.trim() };
       if (corpo.nome.length < 2) { msg.textContent = "Digite o nome."; return; }
       if (corpo.tipo !== u.tipo) return confirmar({ // mudança de perfil sempre confirmada
         titulo: "Mudar o perfil?", rotulo: "Mudar perfil", texto: `${corpo.nome}: ${PERFIS[u.tipo]} → ${PERFIS[corpo.tipo]}. Vale na hora, sem novo login.`,
@@ -1680,10 +1789,60 @@ function excluirUsuario(u) {
     },
   });
 }
-function abrirSenha(u) {
+async function copiarTexto(txt, ok) {
+  try { await navigator.clipboard.writeText(txt); }
+  catch { // sem HTTPS o navegador não libera a área de transferência
+    const t = el("textarea"); t.value = txt; t.style.position = "fixed"; document.body.append(t); t.select();
+    const feito = document.execCommand("copy"); t.remove();
+    if (!feito) return aviso("Não deu para copiar. Segure o link e copie.");
+  }
+  aviso(ok);
+}
+function gerarRedefinicao(u) {
+  confirmar({
+    titulo: "Gerar link para redefinir a senha?", rotulo: "Gerar link",
+    texto: `Gere só se ${u.nome} pediu para trocar a senha. O link vale por 30 minutos, funciona uma vez e substitui qualquer link anterior. Nada é enviado sozinho: você copia ou abre no WhatsApp.`,
+    acao: async (_, d) => {
+      const r = await chamar("POST", `/api/usuarios/${u.id}/redefinir`, { pedido_do_titular: true });
+      if (!r.ok) { d.msg(r.rede ? SEM_REDE : r.erro); return false; }
+      mostrarRedefinicao(u, r); carregarUsuarios(); return true;
+    },
+  });
+}
+function mostrarRedefinicao(u, r) {
+  const link = r.link || `${location.origin}/#redefinir=${r.token}`;
+  const c = $("#ficha-corpo"), t = el("h3", "", `Link de ${u.nome}`), caixa = el("input");
+  t.id = "ficha-t"; c.oninput = null; caixa.id = "rd-link"; caixa.readOnly = true; caixa.value = link;
+  const acoes = [botao("Copiar link", "send", () => copiarTexto(link, "Link copiado."))];
+  if (r.whatsapp) { // só para o número cadastrado da própria pessoa; nada é enviado daqui
+    const a = el("a", "ghost", "Abrir no WhatsApp");
+    a.href = `https://wa.me/${r.whatsapp}?text=${encodeURIComponent(`Olá, ${u.nome.split(" ")[0]}! Segue o link para você criar uma nova senha no Anotar. Vale por 30 minutos e só funciona uma vez: ${link}`)}`;
+    a.target = "_blank"; a.rel = "noopener noreferrer";
+    acoes.push(a);
+  } else acoes.push(el("p", "data", "Sem WhatsApp cadastrado para esta pessoa. Cadastre em Editar ou entregue o link pessoalmente."));
+  c.replaceChildren(t, campo("Link para redefinir a senha", caixa),
+    el("p", "data", `Vale até ${new Date(r.expira * 1000).toLocaleTimeString("pt-BR", { timeStyle: "short" })} e só funciona uma vez. Quem abrir define a senha nova e sai de todos os aparelhos. Abrir o link, sozinho, não gasta.`),
+    ...acoes, botao("Fechar", "ghost", () => fecharAnimado($("#ficha"))));
+  $("#ficha").showModal();
+}
+async function verLogins(u) {
+  const r = await chamar("GET", `/api/usuarios/${u.id}/logins`);
+  if (!r.ok) return aviso(r.rede ? SEM_REDE : r.erro);
+  const c = $("#ficha-corpo"), t = el("h3", "", `Logins de ${u.nome}`), ul = el("ul", "historico");
+  t.id = "ficha-t"; c.oninput = null;
+  for (const x of r.itens) {
+    const li = el("li");
+    li.append(el("small", "", `Entrou: ${dh(x.entrou)}`), el("span", "", x.saiu ? `Saiu: ${dh(x.saiu)}${x.motivo ? ` (${x.motivo})` : ""}` : "Sessão ainda aberta"));
+    ul.append(li);
+  }
+  c.replaceChildren(t, r.itens.length ? ul : el("p", "data", "Sem registros ainda. O histórico começa a ser guardado a partir de agora."),
+    el("p", "data", "Só datas e horas: o sistema não guarda senha, IP nem localização."), botao("Fechar", "ghost", () => fecharAnimado($("#ficha"))));
+  $("#ficha").showModal();
+}
+function abrirSenha(u) { // só a própria senha (com a senha atual); a de outra pessoa se redefine pelo link
   trocando = u; $("#senha-form").reset(); $("#m-senha").textContent = ""; $("#senha-quem").textContent = u.nome;
   const forte = u.tipo === "master";
-  $("#s-atual-campo").hidden = u.id !== eu.id; $("#s-repete-campo").hidden = !forte;
+  $("#s-atual-campo").hidden = false; $("#s-repete-campo").hidden = !forte;
   $("#s-rotulo").textContent = forte ? "Nova senha (8 ou mais, com letras e números)" : "Nova senha (4 números)";
   $("#s-nova").type = forte ? "password" : "text"; $("#s-nova").inputMode = forte ? "text" : "numeric";
   $("#senha").showModal();

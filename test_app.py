@@ -65,6 +65,17 @@ def logar(nome, senha):
     return cli, cli.post("/api/entrar", json={"nome": nome, "senha": senha}).status_code
 
 
+def redefinir(admin, uid, senha, esperado=200):
+    """Fluxo novo de senha de outra pessoa: link gerado a pedido do titular, aberto e usado uma vez."""
+    r = admin.post(f"/api/usuarios/{uid}/redefinir", json={"pedido_do_titular": True})
+    if r.status_code != 201:
+        return r.status_code
+    token = r.get_json()["token"]
+    anon = app.app.test_client()
+    assert anon.post("/api/redefinir/consultar", json={"token": token}).status_code == 200
+    return anon.post("/api/redefinir/concluir", json={"token": token, "senha": senha, "confirmacao": senha}).status_code
+
+
 def usuarios_total():
     with app.closing(app.db()) as con:
         return con.execute("SELECT COUNT(*) FROM usuarios").fetchone()[0]
@@ -98,7 +109,7 @@ s, token = convidar(c, "maria  dirigente", "dirigente")
 assert s == 201 and len(token) > 30
 with app.closing(app.db()) as con:
     assert token not in [r[0] for r in con.execute("SELECT token FROM convites")]  # só o hash
-assert app.app.test_client().post("/api/convite/consultar", json={"token": token}).get_json() == {"nome": "Maria Dirigente"}
+assert app.app.test_client().post("/api/convite/consultar", json={"token": token}).get_json() == {"nome": "Maria Dirigente", "congregacao": "Congregação Sarandi"}
 assert aceitar(token, "22")[1].status_code == 400
 assert aceitar(token, "2222", confirmacao="2223")[1].status_code == 400
 dirigente, r = aceitar(token, "2222", tipo="master", nome="Outro Nome")  # perfil e nome vêm do convite
@@ -175,15 +186,15 @@ assert [x["endereco"] for x in rui.get("/api/visitas?aparelho=velho").get_json()
 assert rui.get("/api/visitas?aparelho=").get_json() == []
 # master troca a senha: a antiga para de valer e quem estava logado sai
 pid = next(u["id"] for u in c.get("/api/usuarios").get_json() if u["nome"] == "Pedro Publicador")
-assert c.put(f"/api/usuarios/{pid}/senha", json={"senha": "5555"}).status_code == 200
-assert c.put("/api/usuarios/999/senha", json={"senha": "5555"}).status_code == 404
+assert redefinir(c, pid, "5555") == 200
+assert redefinir(c, 999, "5555") == 404
 assert pedro.get("/api/eu").status_code == 401 and c.get("/api/eu").status_code == 200
 assert logar("Pedro Publicador", "3333")[1] == 401 and logar("Pedro Publicador", "5555")[1] == 200
 # 5 erros travam a conta, mesmo com a senha certa; senha nova destrava
 assert [logar("Rui Publicador", "0000")[1] for _ in range(5)] == [401] * 5
 assert logar("Rui Publicador", "4444")[1] == 429
 rid = next(u["id"] for u in c.get("/api/usuarios").get_json() if u["nome"] == "Rui Publicador")
-assert c.put(f"/api/usuarios/{rid}/senha", json={"senha": "4444"}).status_code == 200
+assert redefinir(c, rid, "4444") == 200
 assert logar("Rui Publicador", "4444")[1] == 200
 # master muda o tipo de outra pessoa; vale na hora, sem novo login
 assert mudar_tipo(dirigente, rid, "master").status_code == 403
@@ -278,7 +289,7 @@ def lista(cli, **q):
 velha = grava(ana, data="2026-01-05", endereco="Avenida Borges, de Medeiros", numero="900")
 for i in range(1100):  # mais que o antigo teto de 1000, com muitos empates de data e hora
     with app.closing(app.db()) as con, con:
-        con.execute("INSERT INTO visitas (data, nome, endereco, numero, falou, visita, hora, usuario_id) VALUES (?,?,?,?,?,?,?,?)",
+        con.execute("INSERT INTO visitas (data, nome, endereco, numero, falou, visita, hora, usuario_id, congregacao_id) VALUES (?,?,?,?,?,?,?,?,1)",
                     (f"2026-11-{1 + i % 3:02d}", "Beto Pub" if i % 2 else "Ana Pub", "Rua Lote", str(i), int(i % 4 == 0), 1, "09:00", ids["beto"] if i % 2 else ids["ana"]))
 pagina, total, mais = lista(m)
 assert len(pagina) == 50 and total == 1101 and mais and velha not in [v["id"] for v in pagina]
@@ -307,7 +318,7 @@ for ruim in ({"de": "ontem"}, {"antes": "x"}, {"publicador": "id:abc"}, {"public
     assert m.get("/api/visitas", query_string=ruim).status_code == 400, ruim
 # nomes gravados em registros antigos (sem conta) continuam pesquisáveis
 with app.closing(app.db()) as con, con:
-    con.execute("INSERT INTO visitas (data, nome, endereco, numero, falou, obs) VALUES ('2025-10-01', 'joão antigo\nMaria Velha', 'Rua Velha', '3', 1, 'obs antiga')")
+    con.execute("INSERT INTO visitas (data, nome, endereco, numero, falou, obs, congregacao_id) VALUES ('2025-10-01', 'joão antigo\nMaria Velha', 'Rua Velha', '3', 1, 'obs antiga', 1)")
 opcoes = {o["valor"]: o["nome"] for o in ana.get("/api/publicadores").get_json()}
 assert opcoes[f"id:{ids['ana']}"] == "Ana Pub" and opcoes["nome:maria velha"] == "Maria Velha (registros antigos)"
 assert lista(m, publicador="nome:maria velha")[1] == 1 and lista(m, publicador="nome:joao antigo")[1] == 1
@@ -374,7 +385,7 @@ assert m.put(url, json={"senha": "chimarrao2026", "atual": "1111"}).status_code 
 assert logar("Mestre Um", "1111")[1] == 401
 r = app.app.test_client().post("/api/entrar", json={"nome": "Mestre Um", "senha": "chimarrao2026"})
 assert r.status_code == 200 and "fraca" not in r.get_json()
-assert m.put(f"/api/usuarios/{ids['beto']}/senha", json={"senha": "8888"}).status_code == 200  # publicador segue com 4 números
+assert redefinir(m, ids['beto'], "8888") == 200  # publicador segue com 4 números
 
 # ---------- acompanhamentos, agenda, transferência e ficha de papel (banco novo) ----------
 app.DB = os.path.join(tempfile.mkdtemp(), "v4.db")
@@ -996,5 +1007,440 @@ assert lista_u()["Beto Pub"]["tipo"] == "publicador" and lista_u()["Beto Pub"]["
 aud = m.get("/api/auditoria").get_json()
 assert {"novo_usuario", "convite", "editar_usuario", "inativar", "ativar", "excluir_usuario", "reatribuir"} <= {a_["acao"] for a_ in aud}
 assert not any(t1 in a_["detalhe"] or t2 in a_["detalhe"] or "1234" in a_["detalhe"] for a_ in aud)
+
+# ---------- congregações: isolamento, convites, redefinição de senha, sessões, lixeira e migração (dados fictícios, banco à parte) ----------
+import time  # noqa: E402
+
+app.DB = os.path.join(tempfile.mkdtemp(), "cong.db")
+app.salvar_usuario("Mestre Global", "", "global2026a", "master")
+mg = logar("Mestre Global", "global2026a")[0]
+perfil = mg.get("/api/eu").get_json()
+assert perfil["tipo"] == "master" and perfil["congregacao"]["nome"] == "Congregação Sarandi" and perfil["cadastro_congregacoes"] is False
+SAR = perfil["congregacao"]["id"]
+# o cadastro de congregações só abre depois de conferida a migração (ANOTAR_CADASTRO_CONGREGACOES=1)
+assert mg.post("/api/congregacoes", json={"nome": "Congregação Teste"}).status_code == 403
+app.CADASTRO_CONGREGACOES = True
+assert mg.post("/api/congregacoes", json={"nome": "ab"}).status_code == 400
+r = mg.post("/api/congregacoes", json={"nome": "Congregação Teste"})
+assert r.status_code == 201
+TES = r.get_json()["id"]
+assert mg.post("/api/congregacoes", json={"nome": "congregacao  TESTE"}).status_code == 409
+assert [x["nome"] for x in mg.get("/api/eu").get_json()["congregacoes"]] == ["Congregação Sarandi", "Congregação Teste"]
+
+
+def nova_conta(quem, nome, tipo, cong=None, senha="1234", **extra):
+    """Convite → aceite. Quem aceita ainda tenta impor perfil e congregação no pedido: o servidor só vale o que gravou no convite."""
+    pedido = {"nome": nome, "tipo": tipo, **extra, **({} if cong is None else {"congregacao": cong})}
+    r = quem.post("/api/convites", json=pedido)
+    assert r.status_code == 201, (nome, r.status_code, r.get_json())
+    a = app.app.test_client()
+    r = a.post("/api/convite/aceitar", json={"token": r.get_json()["token"], "senha": senha, "confirmacao": senha, "tipo": "master", "congregacao": 99, "congregacao_id": 99})
+    assert r.status_code == 201, r.get_json()
+    return a
+
+
+sara = nova_conta(mg, "Sara Admin", "admin", cong=SAR)
+diego = nova_conta(sara, "Diego Dirigente", "dirigente")
+paula = nova_conta(sara, "Paula Publicadora", "publicador", telefone="(51) 99876-5432")
+teo = nova_conta(mg, "Teo Admin", "admin", cong=TES)
+dora = nova_conta(teo, "Dora Dirigente", "dirigente")
+pedro = nova_conta(teo, "Pedro Publicador", "publicador")
+paulo = nova_conta(diego, "Paulo Publicador", "publicador")  # dirigente também convida publicador, na própria congregação
+for cli, tipo, cong in ((sara, "admin", SAR), (diego, "dirigente", SAR), (paula, "publicador", SAR), (paulo, "publicador", SAR), (teo, "admin", TES), (dora, "dirigente", TES), (pedro, "publicador", TES)):
+    e = cli.get("/api/eu").get_json()
+    assert (e["tipo"], e["congregacao"]["id"]) == (tipo, cong) and "congregacoes" not in e  # perfil e congregação são os do convite
+
+
+def ids_de(adm):
+    return {u["nome"]: u["id"] for u in adm.get("/api/usuarios").get_json()}
+
+
+todos = ids_de(mg)
+assert {"Sara Admin", "Teo Admin", "Pedro Publicador"} <= set(todos) and {u["congregacao"]["nome"] for u in mg.get("/api/usuarios").get_json() if u["tipo"] != "master"} == {"Congregação Sarandi", "Congregação Teste"}
+assert {u["congregacao"] for u in mg.get("/api/usuarios").get_json() if u["tipo"] == "master"} == {None}  # master é global
+# convites: quem pode convidar quem, e só na própria congregação
+assert sara.post("/api/convites", json={"nome": "Outro Admin", "tipo": "admin"}).status_code == 403
+assert sara.post("/api/convites", json={"nome": "Fora Daqui", "tipo": "publicador", "congregacao": TES}).status_code == 403
+assert sara.post("/api/convites", json={"nome": "Mestre Falso", "tipo": "master"}).status_code == 403
+assert diego.post("/api/convites", json={"nome": "Outro Diri", "tipo": "dirigente"}).status_code == 403
+assert paula.post("/api/convites", json={"nome": "Outro Pub", "tipo": "publicador"}).status_code == 403
+assert mg.post("/api/convites", json={"nome": "Sem Lugar", "tipo": "publicador", "congregacao": 999}).status_code == 400
+assert mg.post("/api/convites", json={"nome": "Sara Admin", "tipo": "publicador"}).status_code == 409  # nome de login é único no sistema todo
+r = sara.post("/api/convites", json={"nome": "Lia Nova", "tipo": "publicador"}).get_json()
+assert app.app.test_client().post("/api/convite/consultar", json={"token": r["token"]}).get_json() == {"nome": "Lia Nova", "congregacao": "Congregação Sarandi"}
+with app.closing(app.db()) as con:  # perfil e congregação ficam gravados no servidor, na geração
+    assert tuple(con.execute("SELECT tipo, congregacao_id FROM convites WHERE token=?", (app.resumo(r["token"]),)).fetchone()) == ("publicador", SAR)
+    assert tuple(con.execute("SELECT tipo, congregacao_id FROM usuarios WHERE nome='Lia Nova'").fetchone()) == ("publicador", SAR)
+# o criador de um convite que perdeu o direito (admin virou publicador) não deixa o convite valer
+r = sara.post("/api/convites", json={"nome": "Tati Nova", "tipo": "dirigente"}).get_json()
+with app.closing(app.db()) as con, con:
+    con.execute("UPDATE usuarios SET tipo='publicador' WHERE nome='Sara Admin'")
+assert app.app.test_client().post("/api/convite/consultar", json={"token": r["token"]}).status_code == 410
+with app.closing(app.db()) as con, con:
+    con.execute("UPDATE usuarios SET tipo='admin' WHERE nome='Sara Admin'")
+assert app.app.test_client().post("/api/convite/consultar", json={"token": r["token"]}).status_code == 200
+todos = ids_de(mg)
+
+# ---- isolamento: as mesmas ruas nas duas congregações, cada uma com os seus cards ----
+
+
+def visita(cli, ok=201, **x):
+    r = cli.post("/api/visitas", json={"data": "2026-12-01", "hora": "10:00", "endereco": "Rua Alfa", "numero": "1", "resultado": "conversa", "obs": "", **x})
+    assert r.status_code == ok, (r.status_code, r.get_json())
+    return r.get_json()
+
+
+def ends(cli, **q):
+    r = cli.get("/api/visitas", query_string={"limite": 1000, **q})
+    assert r.status_code == 200
+    return sorted({(x["endereco"], x["numero"]) for x in r.get_json()})
+
+
+visita(diego, endereco="Rua Alfa", numero="1")
+visita(paula, endereco="Rua Alfa", numero="2")
+visita(dora, endereco="Rua Alfa", numero="1", obs="so da Teste")
+visita(pedro, endereco="Rua Beta", numero="9")
+assert ends(sara) == ends(diego) == [("Rua Alfa", "1"), ("Rua Alfa", "2")]
+assert ends(teo) == ends(dora) == [("Rua Alfa", "1"), ("Rua Beta", "9")]
+assert ends(paula) == [("Rua Alfa", "2")] and ends(pedro) == [("Rua Beta", "9")]  # publicador segue vendo só os próprios registros
+assert ends(paulo) == []
+assert "Rua Beta" not in sara.get("/api/ruas").get_json() and "Rua Beta" in teo.get("/api/ruas").get_json()
+assert sara.get("/api/visitas?agrupar=1&limite=1000").status_code == 200
+assert ends(sara, q="beta") == [] and ends(teo, q="beta") == [("Rua Beta", "9")]
+assert {x["valor"] for x in sara.get("/api/publicadores").get_json()}.isdisjoint({f"id:{todos['Pedro Publicador']}", f"id:{todos['Dora Dirigente']}"})
+assert all(c_["id"] not in (todos["Dora Dirigente"], todos["Pedro Publicador"]) for c_ in diego.get("/api/equipe").get_json()["contas"])
+# contas sem congregação definida ficam bloqueadas, no login e nas sessões que já existiam
+with app.closing(app.db()) as con, con:
+    con.execute("UPDATE usuarios SET congregacao_id=NULL WHERE nome='Paulo Publicador'")
+assert paulo.get("/api/eu").status_code == 403 and paulo.get("/api/visitas").status_code == 403 and logar("Paulo Publicador", "1234")[1] == 403
+with app.closing(app.db()) as con, con:
+    con.execute("UPDATE usuarios SET congregacao_id=?  WHERE nome='Paulo Publicador'", (SAR,))
+assert paulo.get("/api/eu").status_code == 200
+# no banco também: fora de um pedido (sem congregação) as consultas não enxergam nada, e nada nasce sem congregação
+with app.closing(app.db()) as con:
+    assert con.execute("SELECT COUNT(*) FROM visitas").fetchone()[0] >= 4 and con.execute("SELECT COUNT(*) FROM vivas").fetchone()[0] == 0
+    try:
+        con.execute("INSERT INTO visitas (data, nome, endereco, numero, falou) VALUES ('2026-12-01','A','Rua X','1',1)")
+        raise SystemExit("visita sem congregação foi aceita")
+    except app.sqlite3.IntegrityError:
+        pass
+    try:
+        con.execute("UPDATE visitas SET congregacao_id=? WHERE congregacao_id=?", (TES, SAR))
+        raise SystemExit("visita mudou de congregação")
+    except app.sqlite3.IntegrityError:
+        pass
+# fila offline: a congregação em que a visita foi guardada tem de ser a da conta que envia
+assert diego.post("/api/visitas", json={"data": "2026-12-01", "hora": "10:00", "endereco": "Rua Fila", "numero": "1", "resultado": "conversa", "cong": TES}).status_code == 409
+assert diego.post("/api/visitas", json={"data": "2026-12-01", "hora": "10:00", "endereco": "Rua Fila", "numero": "1", "resultado": "conversa", "cong": SAR}).status_code == 201
+assert ends(teo, q="fila") == []
+
+# ---- acesso direto a registros e fichas de outra congregação ----
+vid_sar = next(x["id"] for x in sara.get("/api/visitas?limite=1000").get_json() if x["numero"] == "2")
+vid_tes = next(x["id"] for x in teo.get("/api/visitas?limite=1000").get_json() if x["endereco"] == "Rua Beta")
+corr = {"data": "2026-12-01", "hora": "10:00", "endereco": "Rua Alfa", "numero": "2", "resultado": "conversa", "obs": "invadido"}
+for cli in (dora, teo, pedro):
+    assert cli.put(f"/api/visitas/{vid_sar}", json=corr).status_code in (403, 404)
+assert dora.post(f"/api/visitas/{vid_sar}/excluir", json={"motivo": "x"}).status_code == 403
+with app.closing(app.db()) as con:
+    assert con.execute("SELECT obs FROM visitas WHERE id=?", (vid_sar,)).fetchone()[0] == "" and con.execute("SELECT excluido FROM visitas WHERE id=?", (vid_sar,)).fetchone()[0] is None
+visita(diego, resultado="eb", endereco="Rua Ficha", numero="5", contato="Seu Zé", contato_tel="51 9999", consentiu=True, proximo_dia="2026-12-05")
+[fs] = diego.get("/api/agenda").get_json()["minhas"]
+visita(dora, resultado="eb", endereco="Rua Ficha", numero="5", contato="Dona Zica", contato_tel="51 8888", consentiu=True, proximo_dia="2026-12-06")  # mesmo endereço, outra congregação: ficha própria
+[ft] = dora.get("/api/agenda").get_json()["minhas"]
+assert fs["id"] != ft["id"] and fs["endereco"] == ft["endereco"]
+for cli in (dora, teo, pedro):
+    assert cli.get(f"/api/acompanhamentos/{fs['id']}").status_code == 404
+    for acao_ in ("agendar", "encerrar", "estudo", "transferir", "acesso", "reatribuir", "lixeira"):
+        assert cli.post(f"/api/acompanhamentos/{fs['id']}/{acao_}", json={"dia": "2026-12-09", "motivo": "outro", "para": 1, "usuario": 1, "pode": True}).status_code in (403, 404), acao_
+assert diego.get(f"/api/acompanhamentos/{ft['id']}").status_code == 404
+assert diego.post("/api/acompanhamentos/%d/transferir" % fs["id"], json={"para": todos["Dora Dirigente"]}).status_code == 400  # destino de outra congregação
+assert diego.post("/api/acompanhamentos/%d/acesso" % fs["id"], json={"usuario": todos["Pedro Publicador"], "pode": True}).status_code in (400, 404)
+assert [x["id"] for x in diego.get("/api/agenda").get_json()["minhas"]] == [fs["id"]]
+# Master: acesso global com seletor
+assert ends(mg) == ends(sara)
+with app.app.test_request_context():
+    app.g.cong = SAR
+    with app.closing(app.db()) as con:
+        todas_, chave_ = app.agrupador(con)
+        k_sar = next(chave_(x) for x in todas_ if x["numero"] == "2")
+assert mg.post("/api/congregacao/selecionar", json={"id": TES}).status_code == 200
+assert ends(mg) == ends(teo) and mg.get("/api/eu").get_json()["congregacao"]["id"] == TES
+assert mg.post("/api/cards/excluir", json={"chave": k_sar, "previa": True}).status_code == 404  # card da Sarandi não existe na Teste
+assert mg.post("/api/congregacao/selecionar", json={"id": 999}).status_code == 400
+assert mg.post("/api/congregacao/selecionar", json={"id": "1"}).status_code == 400
+assert mg.post("/api/congregacao/selecionar", json={"id": SAR}).status_code == 200 and ends(mg) == ends(sara)
+assert mg.post("/api/cards/excluir", json={"chave": k_sar, "previa": True}).status_code == 200
+# a seleção é por sessão: outro login do Master começa na primeira congregação
+assert ends(logar("Mestre Global", "global2026a")[0]) == ends(sara)
+for cli in (sara, teo, diego, dora, paula, pedro):
+    assert cli.post("/api/congregacao/selecionar", json={"id": TES}).status_code == 403
+    assert cli.post("/api/congregacoes", json={"nome": "Congregação Nova"}).status_code == 403
+    assert cli.get("/api/auditoria").status_code == 403 and cli.get("/api/lixeira").status_code == 403
+
+# ---- gestão de usuários: admin local só na própria congregação e abaixo do seu nível ----
+vistos = ids_de(sara)
+assert set(vistos) == {"Sara Admin", "Diego Dirigente", "Paula Publicadora", "Paulo Publicador", "Lia Nova", "Tati Nova"}
+assert set(ids_de(teo)) == {"Teo Admin", "Dora Dirigente", "Pedro Publicador"}
+for alvo in ("Pedro Publicador", "Teo Admin", "Mestre Global"):
+    i = todos[alvo]
+    assert sara.put(f"/api/usuarios/{i}", json={"nome": alvo, "tipo": "publicador", "vinculo": "", "confirmar": True}).status_code == 404
+    assert sara.post(f"/api/usuarios/{i}/ativo", json={"ativo": False, "confirmar": True}).status_code == 404
+    assert sara.delete(f"/api/usuarios/{i}").status_code == 404
+    assert sara.post(f"/api/usuarios/{i}/convite", json={}).status_code == 404
+    assert sara.post(f"/api/usuarios/{i}/redefinir", json={"pedido_do_titular": True}).status_code == 404
+    assert sara.get(f"/api/usuarios/{i}/logins").status_code == 404
+for perfil_ in ("admin", "master", "chefe"):
+    assert sara.put(f"/api/usuarios/{todos['Paula Publicadora']}", json={"nome": "Paula Publicadora", "tipo": perfil_, "vinculo": "", "confirmar": True}).status_code == 400
+assert sara.put(f"/api/usuarios/{todos['Paula Publicadora']}", json={"nome": "Paula Publicadora", "tipo": "publicador", "vinculo": "sarandi"}).status_code == 403  # vínculo é do Master
+assert mg.put(f"/api/usuarios/{todos['Paula Publicadora']}", json={"nome": "Paula Publicadora", "tipo": "publicador", "vinculo": "sarandi"}).status_code == 200
+assert sara.put(f"/api/usuarios/{todos['Diego Dirigente']}", json={"nome": "Diego Dirigente", "tipo": "dirigente", "vinculo": "", "telefone": "(51) 3333-4444"}).status_code == 200  # telefone, sem confirmar
+assert sara.put(f"/api/usuarios/{todos['Paula Publicadora']}", json={"nome": "Paula Publicadora", "tipo": "publicador", "vinculo": "sarandi", "telefone": "abc"}).status_code == 400
+for cli in (diego, paula, dora):
+    assert cli.get("/api/usuarios").status_code == 403
+
+# ---- redefinição de senha por link ----
+paula_id = todos["Paula Publicadora"]
+
+
+def gerar(adm, uid, **x):
+    return adm.post(f"/api/usuarios/{uid}/redefinir", json={"pedido_do_titular": True, **x})
+
+
+assert sara.post(f"/api/usuarios/{paula_id}/redefinir", json={}).status_code == 400  # só a pedido do titular
+assert sara.put(f"/api/usuarios/{paula_id}/senha", json={"senha": "0000"}).status_code == 403  # a opção antiga (senha de outra pessoa) não existe mais
+assert gerar(sara, todos["Sara Admin"]).status_code == 400  # a própria senha se troca com a senha atual
+for cli in (diego, paula, dora):
+    assert gerar(cli, paula_id).status_code == 403
+r1 = gerar(sara, paula_id)
+assert r1.status_code == 201
+t1 = r1.get_json()["token"]
+assert r1.get_json()["whatsapp"] == "5551998765432" and r1.get_json()["expira"] - time.time() <= 1800 + 5
+assert gerar(sara, todos["Diego Dirigente"]).get_json()["whatsapp"] == "555133334444"  # telefone fixo também é número cadastrado
+assert gerar(sara, todos["Lia Nova"]).status_code == 409  # convite pendente: usa o convite
+assert gerar(mg, todos["Pedro Publicador"]).get_json()["whatsapp"] is None  # sem número cadastrado: nada de sugerir outro destinatário
+with app.closing(app.db()) as con:  # o token não fica em texto aberto, nem na auditoria
+    assert con.execute("SELECT COUNT(*) FROM redefinicoes WHERE token=?", (t1,)).fetchone()[0] == 0
+    assert con.execute("SELECT COUNT(*) FROM redefinicoes WHERE token=?", (app.resumo(t1),)).fetchone()[0] == 1
+    assert not any(t1 in (a_["detalhe"] or "") for a_ in map(dict, con.execute("SELECT detalhe FROM auditoria")))
+anon = app.app.test_client()
+# abrir o link não gasta
+for _ in range(2):
+    assert anon.post("/api/redefinir/consultar", json={"token": t1}).get_json() == {"nome": "Paula Publicadora", "forte": False}
+# gerar outro invalida o anterior
+t2 = gerar(sara, paula_id).get_json()["token"]
+assert anon.post("/api/redefinir/consultar", json={"token": t1}).status_code == 410
+assert anon.post("/api/redefinir/concluir", json={"token": t1, "senha": "9999", "confirmacao": "9999"}).status_code == 410
+# validações ao salvar (o link não é gasto por erro de digitação)
+assert anon.post("/api/redefinir/concluir", json={"token": t2, "senha": "99", "confirmacao": "99"}).status_code == 400
+assert anon.post("/api/redefinir/concluir", json={"token": t2, "senha": "9999", "confirmacao": "9998"}).status_code == 400
+assert anon.post("/api/redefinir/consultar", json={"token": t2}).status_code == 200
+# expirado
+with app.closing(app.db()) as con, con:
+    con.execute("UPDATE redefinicoes SET expira=? WHERE token=?", (time.time() - 1, app.resumo(t2)))
+assert anon.post("/api/redefinir/consultar", json={"token": t2}).status_code == 410
+assert anon.post("/api/redefinir/concluir", json={"token": t2, "senha": "9999", "confirmacao": "9999"}).status_code == 410
+assert anon.post("/api/redefinir/consultar", json={"token": "lixo"}).status_code == 410
+# uso único, sessões antigas encerradas, perfil e congregação intactos
+assert paula.get("/api/eu").status_code == 200
+t3 = gerar(sara, paula_id).get_json()["token"]
+assert anon.post("/api/redefinir/concluir", json={"token": t3, "senha": "7777", "confirmacao": "7777"}).status_code == 200
+assert anon.post("/api/redefinir/concluir", json={"token": t3, "senha": "8888", "confirmacao": "8888"}).status_code == 410
+assert anon.post("/api/redefinir/consultar", json={"token": t3}).status_code == 410
+assert paula.get("/api/eu").status_code == 401  # sessão anterior encerrada: pede novo login
+assert logar("Paula Publicadora", "1234")[1] == 401
+paula, s = logar("Paula Publicadora", "7777")
+assert s == 200 and paula.get("/api/eu").get_json()["congregacao"]["id"] == SAR and paula.get("/api/eu").get_json()["tipo"] == "publicador"
+# trava de tentativas é zerada pelo link
+assert [logar("Paula Publicadora", "0000")[1] for _ in range(5)] == [401] * 5 and logar("Paula Publicadora", "7777")[1] == 429
+assert gerar(sara, paula_id).status_code == 201
+t4 = gerar(sara, paula_id).get_json()["token"]
+assert anon.post("/api/redefinir/concluir", json={"token": t4, "senha": "6666", "confirmacao": "6666"}).status_code == 200 and logar("Paula Publicadora", "6666")[1] == 200
+# conta inativa não redefine; o link pendente cai ao inativar
+t5 = gerar(sara, todos["Paulo Publicador"]).get_json()["token"]
+assert paulo.get("/api/eu").status_code == 200
+assert sara.post(f"/api/usuarios/{todos['Paulo Publicador']}/ativo", json={"ativo": False, "confirmar": True}).status_code == 200
+assert anon.post("/api/redefinir/consultar", json={"token": t5}).status_code == 410 and paulo.get("/api/eu").status_code == 401
+assert "Conta inativada" in {x["motivo"] for x in sara.get(f"/api/usuarios/{todos['Paulo Publicador']}/logins").get_json()["itens"]}
+assert gerar(sara, todos["Paulo Publicador"]).status_code == 409
+assert sara.post(f"/api/usuarios/{todos['Paulo Publicador']}/ativo", json={"ativo": True, "confirmar": True}).status_code == 200
+t6 = gerar(sara, todos["Diego Dirigente"]).get_json()["token"]
+assert sara.post(f"/api/usuarios/{todos['Diego Dirigente']}/ativo", json={"ativo": False, "confirmar": True}).status_code == 409  # responde por ficha ativa
+assert diego.get("/api/eu").status_code == 200 and anon.post("/api/redefinir/consultar", json={"token": t6}).status_code == 200
+# a própria senha segue com a senha atual (o link é só para a de outra pessoa)
+assert sara.put(f"/api/usuarios/{todos['Sara Admin']}/senha", json={"senha": "4321", "atual": "0000"}).status_code == 400
+assert sara.put(f"/api/usuarios/{todos['Sara Admin']}/senha", json={"senha": "4321", "atual": "1234"}).status_code == 200
+sara = logar("Sara Admin", "4321")[0]
+
+# ---- sessão ativa e histórico de acesso ----
+lista = {u["nome"]: u for u in sara.get("/api/usuarios").get_json()}
+assert lista["Paula Publicadora"]["sessao_ativa"] is True and lista["Paula Publicadora"]["ultimo_login"] is not None
+assert lista["Lia Nova"]["sessao_ativa"] is False and lista["Lia Nova"]["ultimo_login"] is None
+h = sara.get(f"/api/usuarios/{lista['Lia Nova']['id']}/logins").get_json()
+assert h == {"nome": "Lia Nova", "itens": []}  # sem dados históricos: nada inventado
+paula2 = logar("Paula Publicadora", "6666")[0]
+assert paula2.post("/api/sair").status_code == 200
+h = sara.get(f"/api/usuarios/{paula_id}/logins").get_json()
+assert h["nome"] == "Paula Publicadora" and len(h["itens"]) >= 4
+assert all(set(x) == {"entrou", "saiu", "motivo"} for x in h["itens"])  # sem IP, token, senha ou local
+assert {x["motivo"] for x in h["itens"]} >= {"Senha redefinida", "Saiu"}
+assert all(x["saiu"] is None or x["saiu"] >= x["entrou"] for x in h["itens"])
+assert next(x for x in h["itens"] if x["motivo"] == "Saiu")["saiu"] is not None
+assert any(x["saiu"] is None for x in h["itens"])  # sessão ainda aberta (o login de 6666 acima)
+# sessão vencida deixa de contar como ativa e o histórico anota o fim
+with app.closing(app.db()) as con, con:
+    con.execute("UPDATE sessoes SET expira=? WHERE usuario_id=?", (time.time() - 5, paula_id))
+lista = {u["nome"]: u for u in sara.get("/api/usuarios").get_json()}
+assert lista["Paula Publicadora"]["sessao_ativa"] is False
+assert "Sessão expirou" in {x["motivo"] for x in sara.get(f"/api/usuarios/{paula_id}/logins").get_json()["itens"]}
+# escopo: o admin local não consulta outra congregação; o Master consulta todas
+assert teo.get(f"/api/usuarios/{paula_id}/logins").status_code == 404
+assert mg.get(f"/api/usuarios/{paula_id}/logins").status_code == 200 and mg.get(f"/api/usuarios/{todos['Pedro Publicador']}/logins").status_code == 200
+for cli in (diego, dora):
+    assert cli.get(f"/api/usuarios/{paula_id}/logins").status_code == 403
+assert {"sessao_ativa", "ultimo_login"} <= set(mg.get("/api/usuarios").get_json()[0])
+aud = mg.get("/api/auditoria").get_json()
+assert {"redefinir_link", "senha_redefinida", "senha", "nova_congregacao", "novo_usuario"} <= {a_["acao"] for a_ in aud}
+assert not any(x in a_["detalhe"] for a_ in aud for x in ("99876", "7777", "6666", "token"))
+assert {a_["congregacao"] for a_ in aud if a_["acao"] == "novo_usuario"} == {"Congregação Sarandi", "Congregação Teste"}
+assert all(a_["congregacao"] == "Congregação Teste" for a_ in mg.get("/api/auditoria?congregacao=%d" % TES).get_json())
+
+# ---- lixeira da agenda ----
+paula = logar("Paula Publicadora", "6666")[0]  # a sessão anterior venceu no teste acima
+visita(dora, endereco="Rua Ficha", numero="5", resultado="nc")  # outra tentativa no mesmo endereço, só da Teste
+n_tes = len(teo.get("/api/visitas?limite=1000").get_json())
+assert dora.post(f"/api/acompanhamentos/{ft['id']}/lixeira").status_code == 200
+assert dora.get("/api/agenda").get_json()["minhas"] == [] and dora.get(f"/api/acompanhamentos/{ft['id']}").status_code == 404  # some da agenda e das consultas
+assert dora.post(f"/api/acompanhamentos/{ft['id']}/lixeira").status_code == 404  # já está na lixeira
+assert len(teo.get("/api/visitas?limite=1000").get_json()) == n_tes and ("Rua Ficha", "5") in ends(teo)  # endereço e visitas ficam
+assert diego.get("/api/agenda").get_json()["minhas"][0]["id"] == fs["id"]  # a ficha da outra congregação não foi tocada
+for cli in (sara, paula, teo, mg):  # só o responsável manda para a lixeira
+    assert cli.post(f"/api/acompanhamentos/{fs['id']}/lixeira").status_code == 404
+for cli in (dora, teo, sara, diego, paula):  # lixeira da agenda é só do Master global
+    assert cli.get("/api/lixeira").status_code == 403
+    assert cli.post(f"/api/lixeira/{ft['id']}/restaurar").status_code == 403 and cli.post(f"/api/lixeira/{ft['id']}/excluir", json={"confirmar": True}).status_code == 403
+lx = mg.get("/api/lixeira").get_json()
+assert lx["retencao_sugerida_dias"] == 90 and [i["id"] for i in lx["itens"]] == [ft["id"]]
+assert lx["itens"][0]["congregacao"] == "Congregação Teste" and lx["itens"][0]["por"] == "Dora Dirigente" and lx["itens"][0]["lixeira"] > 0
+dora_id = todos["Dora Dirigente"]
+hoje = date.today().isoformat()
+assert len(mg.get(f"/api/lixeira?congregacao={TES}").get_json()["itens"]) == 1 and mg.get(f"/api/lixeira?congregacao={SAR}").get_json()["itens"] == []
+assert len(mg.get(f"/api/lixeira?autor={dora_id}&de={hoje}&ate={hoje}").get_json()["itens"]) == 1
+assert mg.get(f"/api/lixeira?autor={todos['Teo Admin']}").get_json()["itens"] == []
+assert mg.get("/api/lixeira?de=2020-01-01&ate=2020-01-02").get_json()["itens"] == [] and mg.get("/api/lixeira?de=ontem").status_code == 400
+assert lx["autores"] == [{"id": dora_id, "nome": "Dora Dirigente"}]
+# restaurar: avisa se já existe ficha ativa no mesmo endereço, em vez de sobrescrever
+visita(dora, resultado="eb", endereco="Rua Ficha", numero="5", contato="Outra Pessoa", contato_tel="51 7777", consentiu=True, proximo_dia="2026-12-07")
+[nova_ft] = dora.get("/api/agenda").get_json()["minhas"]
+assert nova_ft["id"] != ft["id"]
+r = mg.post(f"/api/lixeira/{ft['id']}/restaurar")
+assert r.status_code == 409 and "Já existe" in r.get_json()["erro"]
+assert [i["id"] for i in mg.get("/api/lixeira").get_json()["itens"]] == [ft["id"]] and dora.get("/api/agenda").get_json()["minhas"][0]["contato"] == "Outra Pessoa"
+assert dora.post(f"/api/acompanhamentos/{nova_ft['id']}/encerrar", json={"motivo": "outro"}).status_code == 200
+assert mg.post(f"/api/lixeira/{ft['id']}/restaurar").status_code == 200  # sem conflito, volta (mesmo com a Sarandi selecionada)
+assert mg.get("/api/lixeira").get_json()["itens"] == [] and any(f_["id"] == ft["id"] for f_ in dora.get("/api/agenda").get_json()["minhas"])
+assert mg.post(f"/api/lixeira/{ft['id']}/restaurar").status_code == 404
+assert "restaurada da lixeira" in " | ".join(h_["texto"] for h_ in dora.get(f"/api/acompanhamentos/{ft['id']}").get_json()["historico"]).lower()
+# exclusão definitiva: confirmação explícita, e a visita continua (só perde o vínculo com a ficha)
+assert dora.post(f"/api/acompanhamentos/{ft['id']}/lixeira").status_code == 200
+assert mg.post(f"/api/lixeira/{ft['id']}/excluir", json={}).status_code == 400 and mg.post(f"/api/lixeira/{ft['id']}/excluir", json={"confirmar": "sim"}).status_code == 400
+assert [i["id"] for i in mg.get("/api/lixeira").get_json()["itens"]] == [ft["id"]]
+assert mg.post(f"/api/lixeira/{fs['id']}/excluir", json={"confirmar": True}).status_code == 404  # ficha que não está na lixeira não se exclui por aqui
+assert mg.post(f"/api/lixeira/{ft['id']}/excluir", json={"confirmar": True}).status_code == 200
+assert mg.get("/api/lixeira").get_json()["itens"] == [] and mg.post(f"/api/lixeira/{ft['id']}/excluir", json={"confirmar": True}).status_code == 404
+assert len(teo.get("/api/visitas?limite=1000").get_json()) == n_tes + 1 and ("Rua Ficha", "5") in ends(teo)
+with app.closing(app.db()) as con:
+    assert con.execute("SELECT COUNT(*) FROM acompanhamentos WHERE id=?", (ft["id"],)).fetchone()[0] == 0
+    assert con.execute("SELECT COUNT(*) FROM historico WHERE acomp_id=?", (ft["id"],)).fetchone()[0] == 0
+    assert con.execute("SELECT COUNT(*) FROM visitas WHERE acomp_id=?", (ft["id"],)).fetchone()[0] == 0 and con.execute("SELECT COUNT(*) FROM acompanhamentos WHERE id=?", (fs["id"],)).fetchone()[0] == 1
+aud = mg.get("/api/auditoria").get_json()
+lix = [a_ for a_ in aud if a_["acao"].startswith("lixeira")]
+assert {a_["acao"] for a_ in lix} == {"lixeira_enviar", "lixeira_restaurar", "lixeira_excluir"} and {a_["congregacao"] for a_ in lix} == {"Congregação Teste"}
+assert {a_["autor"] for a_ in lix if a_["acao"] != "lixeira_enviar"} == {"Mestre Global"} and {a_["autor"] for a_ in lix if a_["acao"] == "lixeira_enviar"} == {"Dora Dirigente"}
+assert all(str(ft["id"]) in a_["detalhe"] for a_ in lix)
+# depois da exclusão definitiva a auditoria guarda só metadados: nada de endereço, nome, telefone ou texto da ficha
+assert not any(t_ in a_["detalhe"] for a_ in lix for t_ in ("Rua", "Zica", "8888", "Seu Zé"))
+assert not any(("Dona Zica" in (a_["detalhe"] or "")) or ("8888" in (a_["detalhe"] or "")) for a_ in aud)
+
+# ---- migração: banco anterior às congregações, em cópia de teste ----
+from ddl_v2 import DDL_V2  # noqa: E402
+
+antigo_db, app.DB = app.DB, os.path.join(tempfile.mkdtemp(), "v2.db")
+agora = time.time()
+sh = app.generate_password_hash
+with app.closing(app.sqlite3.connect(app.DB)) as con, con:
+    for d_ in DDL_V2:
+        try:
+            con.execute(d_)
+        except app.sqlite3.OperationalError as e:  # coluna que o esquema inicial já traz
+            assert "duplicate column" in str(e), e
+    con.execute("PRAGMA user_version=2")
+    for nome, tipo, tel in (("Chefe Antigo", "master", ""), ("Diri Antiga", "dirigente", "51 90000-0001"), ("Pub Um", "publicador", ""), ("Pub Dois", "publicador", "")):
+        con.execute("INSERT INTO usuarios (nome, chave_nome, telefone, senha, tipo) VALUES (?,?,?,?,?)", (nome, app.chave_nome(nome), tel, sh("1234"), tipo))
+    con.execute("INSERT INTO publicadores (nome, chave_nome, usuario_id, criado_por) VALUES ('Papel Um', 'papel um', NULL, 2), ('Papel Dois', 'papel dois', 4, 2)")
+    for i in range(1, 9):
+        con.execute("INSERT INTO visitas (data, nome, endereco, numero, falou, visita, hora, usuario_id, publicador_id, digitado_por, resultado, chave, excluido, acomp_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    (f"2026-11-{i:02d}", "Pub", "Rua Velha", str(i % 3 + 1), i % 2, 1, "09:00", 3 if i % 2 else 4, 1 if i == 2 else None, 2, "conversa", f"c{i}", agora if i == 8 else None, 1 if i in (1, 3) else None))
+    con.execute("INSERT INTO acompanhamentos (local, endereco, numero, tipo, estado, responsavel_id, contato, dia) VALUES ('rua velha|2', 'Rua Velha', '2', 're', 'ativo', 3, 'Seu Antigo', '2026-12-10'), ('rua velha|3', 'Rua Velha', '3', 'eb', 'encerrado', 4, '', '')")
+    con.execute("INSERT INTO historico (acomp_id, quando, autor, texto) VALUES (1, ?, 'Pub Um', 'primeiro'), (1, ?, 'Pub Um', 'segundo'), (2, ?, 'Pub Dois', 'x')", (agora, agora, agora))
+    con.execute("INSERT INTO transferencias (acomp_id, de, para) VALUES (1, 3, 4)")
+    con.execute("INSERT INTO acessos VALUES (1, 2)")
+    con.execute("INSERT INTO unioes VALUES ('rua velha|9', 'rua velha|2')")
+    con.execute("INSERT INTO correcoes (visita_id, quando, autor, texto) VALUES (1, ?, 'Chefe Antigo', 'corrigido')", (agora,))
+    con.execute("INSERT INTO auditoria (quando, autor_id, autor, acao, detalhe) VALUES (?,1,'Chefe Antigo','novo_usuario','antigo')", (agora,))
+    con.execute("INSERT INTO convites (token, nome, tipo, criado_por, expira, usuario_id) VALUES ('hash1', 'Convidado Velho', 'publicador', 1, ?, NULL)", (agora + 3600,))
+    con.execute("INSERT INTO sessoes VALUES (?,?,?)", (app.resumo("sessao-antiga"), 3, agora + 3600))
+TABELAS = ("usuarios", "publicadores", "visitas", "acompanhamentos", "historico", "transferencias", "acessos", "unioes", "correcoes", "auditoria", "convites", "sessoes")
+
+
+def contagens(caminho):
+    with app.closing(app.sqlite3.connect(caminho)) as con:
+        return {t: con.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] for t in TABELAS}
+
+
+antes = contagens(app.DB)
+with app.closing(app.sqlite3.connect(app.DB)) as con:
+    visiveis_pub = sorted(r[0] for r in con.execute("SELECT id FROM visitas WHERE excluido IS NULL AND usuario_id=3"))
+    vinculos_antes = {
+        "visitas": sorted(map(tuple, con.execute("SELECT id, usuario_id, publicador_id, acomp_id, chave FROM visitas"))),
+        "fichas": sorted(map(tuple, con.execute("SELECT id, responsavel_id, local, estado FROM acompanhamentos"))),
+        "acessos": sorted(map(tuple, con.execute("SELECT * FROM acessos"))), "unioes": sorted(map(tuple, con.execute("SELECT de, para FROM unioes"))),
+        "transf": sorted(map(tuple, con.execute("SELECT acomp_id, de, para, estado FROM transferencias"))), "pubs": sorted(map(tuple, con.execute("SELECT id, nome, usuario_id FROM publicadores"))),
+        "senhas": sorted(map(tuple, con.execute("SELECT id, nome, senha, tipo, telefone FROM usuarios"))),
+    }
+app.db().close()  # abre o banco antigo: a migração roda aqui
+base_bak = os.path.splitext(app.DB)[0] + ".antes-v3.db"
+assert os.path.exists(base_bak) and contagens(base_bak) == antes  # cópia de segurança feita antes de migrar (reversão = restaurar este arquivo)
+with app.closing(app.sqlite3.connect(base_bak)) as con:
+    assert con.execute("PRAGMA user_version").fetchone()[0] == 2 and not con.execute("SELECT 1 FROM sqlite_master WHERE name='congregacoes'").fetchone()
+depois = contagens(app.DB)
+assert depois == antes, (antes, depois)  # nada se perde
+with app.closing(app.sqlite3.connect(app.DB)) as con:
+    assert con.execute("PRAGMA user_version").fetchone()[0] == app.VERSAO
+    assert [tuple(r) for r in con.execute("SELECT id, nome FROM congregacoes")] == [(1, "Congregação Sarandi")]
+    for t in ("visitas", "acompanhamentos", "publicadores", "convites", "auditoria", "unioes"):
+        assert con.execute(f"SELECT COUNT(*) FROM {t} WHERE congregacao_id IS NOT 1").fetchone()[0] == 0, t
+    assert [tuple(r) for r in con.execute("SELECT tipo, congregacao_id FROM usuarios ORDER BY id")] == [("master", None), ("dirigente", 1), ("publicador", 1), ("publicador", 1)]
+    assert vinculos_antes == {
+        "visitas": sorted(map(tuple, con.execute("SELECT id, usuario_id, publicador_id, acomp_id, chave FROM visitas"))),
+        "fichas": sorted(map(tuple, con.execute("SELECT id, responsavel_id, local, estado FROM acompanhamentos"))),
+        "acessos": sorted(map(tuple, con.execute("SELECT * FROM acessos"))), "unioes": sorted(map(tuple, con.execute("SELECT de, para FROM unioes"))),
+        "transf": sorted(map(tuple, con.execute("SELECT acomp_id, de, para, estado FROM transferencias"))), "pubs": sorted(map(tuple, con.execute("SELECT id, nome, usuario_id FROM publicadores"))),
+        "senhas": sorted(map(tuple, con.execute("SELECT id, nome, senha, tipo, telefone FROM usuarios"))),
+    }  # vínculos, permissões e senhas idênticos
+    assert con.execute("SELECT COUNT(*) FROM acompanhamentos WHERE lixeira IS NOT NULL").fetchone()[0] == 0
+app.db().close()  # segunda abertura: não migra de novo
+assert contagens(app.DB) == antes
+# a conta antiga continua funcionando, na Sarandi, e o publicador não passa a ver o que não via
+cli = app.app.test_client()
+cli.set_cookie("sessao", "sessao-antiga")
+assert cli.get("/api/eu").get_json()["congregacao"]["nome"] == "Congregação Sarandi"
+assert sorted(x["id"] for x in cli.get("/api/visitas?limite=1000").get_json()) == visiveis_pub
+d2 = logar("Diri Antiga", "1234")[0]
+assert len(d2.get("/api/visitas?limite=1000").get_json()) == 7 and d2.get("/api/agenda").status_code == 200  # a dirigente vê os 7 vivos da congregação (o excluído continua excluído)
+assert logar("Pub Dois", "1234")[1] == 200 and logar("Chefe Antigo", "1234")[1] == 200
+mantigo = logar("Chefe Antigo", "1234")[0]
+assert len(mantigo.get("/api/visitas?limite=1000").get_json()) == 7 and mantigo.get("/api/eu").get_json()["congregacao"]["nome"] == "Congregação Sarandi"
+assert [i["id"] for i in mantigo.get("/api/agenda").get_json()["minhas"]] == []
+app.DB = antigo_db
 
 print("OK")

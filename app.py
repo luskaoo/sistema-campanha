@@ -13,7 +13,7 @@ from contextlib import closing
 from datetime import date, timedelta
 from functools import wraps
 
-from flask import Flask, g, jsonify, request
+from flask import Flask, g, has_app_context, jsonify, request
 from werkzeug.security import check_password_hash, generate_password_hash
 
 mimetypes.add_type("application/manifest+json", ".webmanifest")
@@ -23,6 +23,8 @@ DB = os.environ.get("DB_PATH", os.path.join(os.path.dirname(__file__), "dados.db
 # endereço que vai nos convites (em produção: https://anotar.fgc.app.br). Vazio: o navegador usa o endereço que está aberto.
 # Nunca vem do cabeçalho Host, que quem faz o pedido escolhe.
 PUBLIC_URL = os.environ.get("ANOTAR_PUBLIC_URL", "").strip().rstrip("/")
+# cadastro de novas congregações: só depois de conferida a migração e o isolamento, ligue com ANOTAR_CADASTRO_CONGREGACOES=1
+CADASTRO_CONGREGACOES = os.environ.get("ANOTAR_CADASTRO_CONGREGACOES", "") == "1"
 
 # "nome" é o publicador logado (registros antigos têm até 3 nomes, um por linha); "visita" é o número da tentativa
 SCHEMA = """CREATE TABLE IF NOT EXISTS visitas (
@@ -47,6 +49,17 @@ SCHEMA = """CREATE TABLE IF NOT EXISTS visitas (
     criado TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 )"""
 
+PUBLICADORES_DDL = """CREATE TABLE IF NOT EXISTS publicadores (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        nome TEXT NOT NULL,
+        chave_nome TEXT NOT NULL,
+        usuario_id INTEGER,
+        criado_por INTEGER NOT NULL,
+        congregacao_id INTEGER,
+        UNIQUE (congregacao_id, chave_nome)
+    )"""
+UNIOES_DDL = "CREATE TABLE IF NOT EXISTS unioes (congregacao_id INTEGER NOT NULL, de TEXT NOT NULL, para TEXT NOT NULL, PRIMARY KEY (congregacao_id, de))"
+
 # chave_nome: nome sem acento nem maiúscula, é por ele que a pessoa entra
 SCHEMA_CONTAS = (
     """CREATE TABLE IF NOT EXISTS usuarios (
@@ -70,13 +83,7 @@ SCHEMA_CONTAS = (
         usado INTEGER NOT NULL DEFAULT 0
     )""",
     # publicador que anota no papel e não usa o app; usuario_id é preenchido se um dia ganhar conta
-    """CREATE TABLE IF NOT EXISTS publicadores (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        nome TEXT NOT NULL,
-        chave_nome TEXT NOT NULL UNIQUE,
-        usuario_id INTEGER,
-        criado_por INTEGER NOT NULL
-    )""",
+    PUBLICADORES_DDL,
     # local = rua|número|unidade, vazio quando não dá para identificar a casa; estado: ativo, encerrado, nao_visitar
     """CREATE TABLE IF NOT EXISTS acompanhamentos (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -92,7 +99,6 @@ SCHEMA_CONTAS = (
         dia TEXT NOT NULL DEFAULT '',
         hora TEXT NOT NULL DEFAULT ''
     )""",
-    "CREATE UNIQUE INDEX IF NOT EXISTS ix_acomp_local ON acompanhamentos(local) WHERE estado='ativo' AND local<>''",
     """CREATE TABLE IF NOT EXISTS historico (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         acomp_id INTEGER NOT NULL,
@@ -112,16 +118,25 @@ SCHEMA_CONTAS = (
     "CREATE TABLE IF NOT EXISTS correcoes (id INTEGER PRIMARY KEY AUTOINCREMENT, visita_id INTEGER NOT NULL, quando REAL NOT NULL, autor TEXT NOT NULL, texto TEXT NOT NULL)",
     # permissão explícita para ver (não mexer) uma ficha
     "CREATE TABLE IF NOT EXISTS acessos (acomp_id INTEGER NOT NULL, usuario_id INTEGER NOT NULL, PRIMARY KEY (acomp_id, usuario_id))",
-    # o Master uniu dois cards: o card "de" passa a ser o card "para"
-    "CREATE TABLE IF NOT EXISTS unioes (de TEXT PRIMARY KEY, para TEXT NOT NULL)",
+    # o Master uniu dois cards: o card "de" passa a ser o card "para" (a chave do card só vale dentro da congregação)
+    UNIOES_DDL,
     # ações do Master (exclusões, uniões, contas). Nunca guarda senha nem link de convite
     "CREATE TABLE IF NOT EXISTS auditoria (id INTEGER PRIMARY KEY AUTOINCREMENT, quando REAL NOT NULL, autor_id INTEGER NOT NULL, autor TEXT NOT NULL, acao TEXT NOT NULL, detalhe TEXT NOT NULL)",
+    "CREATE TABLE IF NOT EXISTS congregacoes (id INTEGER PRIMARY KEY AUTOINCREMENT, nome TEXT NOT NULL, chave_nome TEXT NOT NULL UNIQUE, criado REAL NOT NULL)",
+    # histórico de acesso: só datas e horas (nunca senha, token, IP ou local). saiu fica vazio enquanto a sessão vale
+    "CREATE TABLE IF NOT EXISTS logins (id INTEGER PRIMARY KEY AUTOINCREMENT, usuario_id INTEGER NOT NULL, entrou REAL NOT NULL, saiu REAL, motivo TEXT NOT NULL DEFAULT '')",
+    "CREATE INDEX IF NOT EXISTS ix_logins_usuario ON logins(usuario_id, entrou)",
+    # link de redefinição de senha: só o hash do token fica aqui. usado=1 depois de trocada a senha
+    "CREATE TABLE IF NOT EXISTS redefinicoes (token TEXT PRIMARY KEY, usuario_id INTEGER NOT NULL, criado_por INTEGER NOT NULL, expira REAL NOT NULL, usado INTEGER NOT NULL DEFAULT 0)",
 )
-TIPOS = ("master", "dirigente", "publicador")
+TIPOS = ("master", "admin", "dirigente", "publicador")  # master: global; admin: gere uma congregação
+LIDERANCA = ("master", "admin", "dirigente")  # veem os registros da congregação e lançam em nome de outros
+GESTAO = ("master", "admin")  # gerem usuários (admin: só da própria congregação, abaixo dele)
+REDEFINICAO = 30 * 60
 MAX_ERROS, BLOQUEIO = 5, 15 * 60  # senha de 4 números: sem trava, dá para testar todas
 SESSAO = 90 * 24 * 3600
 CONVITE = 48 * 3600
-PODE_CONVIDAR = {"master": ("publicador", "dirigente"), "dirigente": ("publicador",)}  # master nunca sai de convite
+PODE_CONVIDAR = {"master": ("admin", "dirigente", "publicador"), "admin": ("dirigente", "publicador"), "dirigente": ("publicador",)}  # master nunca sai de convite
 
 
 # colunas que vieram depois: bancos antigos ganham na abertura, sem perder nada
@@ -129,18 +144,39 @@ NOVAS = {
     "visitas": (("chave", "TEXT"), ("visita", "INTEGER"), ("aparelho", "TEXT"), ("usuario_id", "INTEGER"), ("hora", "TEXT NOT NULL DEFAULT ''"),
                 ("complemento", "TEXT NOT NULL DEFAULT ''"), ("publicador_id", "INTEGER"), ("digitado_por", "INTEGER"), ("resultado", "TEXT NOT NULL DEFAULT ''"),
                 ("acomp_id", "INTEGER"), ("grupo", "INTEGER"), ("bloco", "TEXT NOT NULL DEFAULT ''"), ("apto", "TEXT NOT NULL DEFAULT ''"),
-                ("card", "TEXT"), ("excluido", "REAL")),
-    "acompanhamentos": (("bloco", "TEXT NOT NULL DEFAULT ''"), ("apto", "TEXT NOT NULL DEFAULT ''")),
-    # vinculo: '' (não informado), 'sarandi' ou 'fora'. Conta com senha '' é convite ainda não aceito
-    "usuarios": (("vinculo", "TEXT NOT NULL DEFAULT ''"), ("ativo", "INTEGER NOT NULL DEFAULT 1")),
-    "convites": (("usuario_id", "INTEGER"),),
+                ("card", "TEXT"), ("excluido", "REAL"), ("congregacao_id", "INTEGER")),
+    # lixeira: a ficha sai da agenda e das consultas, mas nada é apagado até o Master excluir de vez
+    "acompanhamentos": (("bloco", "TEXT NOT NULL DEFAULT ''"), ("apto", "TEXT NOT NULL DEFAULT ''"), ("congregacao_id", "INTEGER"),
+                        ("lixeira", "REAL"), ("lixeira_por", "INTEGER"), ("lixeira_por_nome", "TEXT NOT NULL DEFAULT ''")),
+    # vinculo: '' (não informado), 'sarandi' ou 'fora'. Conta com senha '' é convite ainda não aceito. congregacao_id vazio: só o master (global)
+    "usuarios": (("vinculo", "TEXT NOT NULL DEFAULT ''"), ("ativo", "INTEGER NOT NULL DEFAULT 1"), ("congregacao_id", "INTEGER")),
+    "convites": (("usuario_id", "INTEGER"), ("congregacao_id", "INTEGER")),
+    "publicadores": (("congregacao_id", "INTEGER"),),
+    # congregacao_id da sessão: a que o master escolheu no seletor; login_id liga a sessão ao histórico de acesso
+    "sessoes": (("congregacao_id", "INTEGER"), ("login_id", "INTEGER")),
+    "auditoria": (("congregacao_id", "INTEGER"),),
 }
-VERSAO = 2  # 2: identidade do local com bloco e apartamento separados
+VERSAO = 3  # 2: identidade do local com bloco e apartamento separados; 3: congregações, lixeira da agenda e histórico de acesso
+SARANDI = "Congregação Sarandi"
+
+
+def copia_antes(c):
+    """Banco que já existe e é de versão anterior: guarda uma cópia ao lado (dados.antes-v3.db) ANTES de qualquer mudança. Reverter = devolver esse arquivo."""
+    if DB == ":memory:" or c.execute("PRAGMA user_version").fetchone()[0] >= VERSAO or not c.execute("SELECT 1 FROM sqlite_master WHERE name='usuarios'").fetchone():
+        return
+    copia = os.path.splitext(DB)[0] + ".antes-v3.db"
+    if not os.path.exists(copia):  # a cópia mais antiga é a que vale
+        with closing(sqlite3.connect(copia)) as destino:
+            c.backup(destino)
 
 
 def db():
     c = sqlite3.connect(DB, timeout=15)
     c.row_factory = sqlite3.Row
+    copia_antes(c)
+    # as consultas de visitas e fichas passam pelas views "vivas" e "fichas_vivas", que só enxergam a congregação do pedido:
+    # sem congregação definida, cong() é vazio e nada aparece (bloqueado por padrão)
+    c.create_function("cong", 0, lambda: g.get("cong") if has_app_context() else None)
     c.execute(SCHEMA)
     for tabela in SCHEMA_CONTAS:
         c.execute(tabela)
@@ -151,16 +187,55 @@ def db():
                 c.execute(f"ALTER TABLE {tabela} ADD COLUMN {col} {tipo}")
     # chave = código do envio: reenviar o mesmo registro (resposta perdida) não duplica, nem recria o que foi excluído
     c.execute("CREATE UNIQUE INDEX IF NOT EXISTS ix_visitas_chave ON visitas(chave)")
-    c.execute("CREATE VIEW IF NOT EXISTS vivas AS SELECT * FROM visitas WHERE excluido IS NULL")  # exclusão é lógica
-    if c.execute("PRAGMA user_version").fetchone()[0] < VERSAO:
-        with c:
+    c.execute("CREATE UNIQUE INDEX IF NOT EXISTS ix_acomp_local_cong ON acompanhamentos(congregacao_id, local) WHERE estado='ativo' AND local<>'' AND lixeira IS NULL")
+    versao = c.execute("PRAGMA user_version").fetchone()[0]
+    if versao < VERSAO:
+        migrar(c, versao)
+    return c
+
+
+def migrar(c, versao):
+    """Leva o banco à versão atual numa transação só (a cópia de segurança já foi feita por copia_antes)."""
+    c.execute("BEGIN IMMEDIATE")
+    try:
+        if c.execute("PRAGMA user_version").fetchone()[0] >= VERSAO:  # outro processo migrou enquanto esperávamos
+            c.rollback()
+            return
+        if versao < 2:
             for f in c.execute("SELECT * FROM acompanhamentos WHERE local<>''").fetchall():
                 try:  # nome antigo do local para o novo formato; se colidir, fica como está e o Master une
                     c.execute("UPDATE acompanhamentos SET local=? WHERE id=?", (ident(f), f["id"]))
                 except sqlite3.IntegrityError:
                     pass
-            c.execute(f"PRAGMA user_version={VERSAO}")
-    return c
+        # 3: tudo o que existe vira da Congregação Sarandi; o master continua global (sem congregação)
+        sar = c.execute("SELECT id FROM congregacoes ORDER BY id LIMIT 1").fetchone()
+        sar = sar["id"] if sar else c.execute("INSERT INTO congregacoes (nome, chave_nome, criado) VALUES (?,?,?)", (SARANDI, chave_nome(SARANDI), time.time())).lastrowid
+        if "UNIQUE (congregacao_id, chave_nome)" not in c.execute("SELECT sql FROM sqlite_master WHERE name='publicadores'").fetchone()[0]:
+            c.execute("DROP INDEX IF EXISTS ix_acomp_local")
+            c.execute("ALTER TABLE publicadores RENAME TO publicadores_v2")
+            c.execute(PUBLICADORES_DDL)
+            c.execute("INSERT INTO publicadores (id, nome, chave_nome, usuario_id, criado_por, congregacao_id) SELECT id, nome, chave_nome, usuario_id, criado_por, COALESCE(congregacao_id, ?) FROM publicadores_v2", (sar,))
+            c.execute("DROP TABLE publicadores_v2")
+        if "congregacao_id" not in {r[1] for r in c.execute("PRAGMA table_info(unioes)")}:
+            c.execute("ALTER TABLE unioes RENAME TO unioes_v2")
+            c.execute(UNIOES_DDL)
+            c.execute("INSERT INTO unioes (congregacao_id, de, para) SELECT ?, de, para FROM unioes_v2", (sar,))
+            c.execute("DROP TABLE unioes_v2")
+        for t in ("visitas", "acompanhamentos", "convites", "auditoria"):
+            c.execute(f"UPDATE {t} SET congregacao_id=? WHERE congregacao_id IS NULL", (sar,))
+        c.execute("UPDATE usuarios SET congregacao_id=? WHERE congregacao_id IS NULL AND tipo<>'master'", (sar,))
+        c.execute("DROP VIEW IF EXISTS vivas")
+        c.execute("CREATE VIEW vivas AS SELECT * FROM visitas WHERE excluido IS NULL AND congregacao_id = cong()")  # exclusão é lógica
+        c.execute("DROP VIEW IF EXISTS fichas_vivas")
+        c.execute("CREATE VIEW fichas_vivas AS SELECT * FROM acompanhamentos WHERE lixeira IS NULL AND congregacao_id = cong()")
+        for t in ("visitas", "acompanhamentos", "publicadores"):  # no banco também: nada nasce sem congregação nem muda de uma para outra
+            c.execute(f"CREATE TRIGGER IF NOT EXISTS {t}_cong_ins BEFORE INSERT ON {t} WHEN NEW.congregacao_id IS NULL BEGIN SELECT RAISE(ABORT, 'congregacao obrigatoria'); END")
+            c.execute(f"CREATE TRIGGER IF NOT EXISTS {t}_cong_upd BEFORE UPDATE OF congregacao_id ON {t} WHEN NEW.congregacao_id IS NOT OLD.congregacao_id BEGIN SELECT RAISE(ABORT, 'congregacao nao muda'); END")
+        c.execute(f"PRAGMA user_version={VERSAO}")
+        c.commit()
+    except BaseException:
+        c.rollback()
+        raise
 
 
 MINUSCULAS = {"de", "da", "do", "das", "dos", "e"}
@@ -248,23 +323,62 @@ def corpo():
     return j if isinstance(j, dict) else {}
 
 
+def contexto(c, u, escolhida=None):
+    """Congregação em que a pessoa trabalha agora: a da conta; o master (global) usa a que escolheu no seletor, senão a primeira.
+    Vazio = sem congregação definida, e aí nada é permitido."""
+    if u["tipo"] == "master":
+        r = c.execute("SELECT id FROM congregacoes WHERE id=?", (escolhida,)).fetchone() if escolhida else None
+        r = r or c.execute("SELECT id FROM congregacoes ORDER BY id LIMIT 1").fetchone()
+    else:
+        r = c.execute("SELECT id FROM congregacoes WHERE id=?", (u["congregacao_id"],)).fetchone() if u["congregacao_id"] else None
+    return r["id"] if r else None
+
+
+def perfil_json(c, u, cong):
+    """O que a tela precisa saber de quem entrou: conta e congregação (o master também recebe a lista para o seletor)."""
+    d = {"id": u["id"], "nome": u["nome"], "tipo": u["tipo"]}
+    r = c.execute("SELECT id, nome FROM congregacoes WHERE id=?", (cong,)).fetchone()
+    d["congregacao"] = dict(r) if r else None
+    if u["tipo"] == "master":
+        d["congregacoes"] = [dict(x) for x in c.execute("SELECT id, nome FROM congregacoes ORDER BY id")]
+        d["cadastro_congregacoes"] = CADASTRO_CONGREGACOES
+    return d
+
+
 def exige(*tipos):
-    """Só deixa passar quem está logado e, se informado, é de um dos tipos."""
+    """Só deixa passar quem está logado e, se informado, é de um dos tipos. Define g.cong, a congregação do pedido."""
     def decorar(f):
         @wraps(f)
         def rota(*a, **k):
             with closing(db()) as c:
-                g.eu = c.execute(
-                    "SELECT u.id, u.nome, u.tipo FROM sessoes s JOIN usuarios u ON u.id = s.usuario_id WHERE s.token=? AND s.expira>? AND u.ativo=1",
+                r = c.execute(
+                    "SELECT u.id, u.nome, u.tipo, u.congregacao_id, s.congregacao_id AS escolhida FROM sessoes s JOIN usuarios u ON u.id = s.usuario_id WHERE s.token=? AND s.expira>? AND u.ativo=1",
                     (resumo(request.cookies.get("sessao", "")), time.time()),
                 ).fetchone()
+                g.eu = dict(r) if r else None
+                g.cong = contexto(c, r, r["escolhida"]) if r else None
             if not g.eu:
                 return jsonify(erro="Entre com seu nome e senha."), 401
             if tipos and g.eu["tipo"] not in tipos:
                 return jsonify(erro="Sua conta não tem acesso a isso."), 403
+            if g.cong is None:  # sem congregação definida, nenhuma operação
+                return jsonify(erro="Sua conta ainda não tem congregação. Fale com o master."), 403
             return f(*a, **k)
         return rota
     return decorar
+
+
+def limpar_expiradas(c):
+    """Sessões vencidas saem e o histórico de acesso marca o fim na hora em que venceram."""
+    agora = time.time()
+    c.execute("UPDATE logins SET saiu=(SELECT expira FROM sessoes WHERE login_id=logins.id), motivo='expirou' WHERE saiu IS NULL AND id IN (SELECT login_id FROM sessoes WHERE expira<?)", (agora,))
+    c.execute("DELETE FROM sessoes WHERE expira<?", (agora,))
+
+
+def encerrar_sessoes(c, uid, motivo, manter=""):
+    """Derruba as sessões da conta (menos a de token `manter`) e anota o encerramento no histórico de acesso."""
+    c.execute("UPDATE logins SET saiu=?, motivo=? WHERE saiu IS NULL AND id IN (SELECT login_id FROM sessoes WHERE usuario_id=? AND token<>?)", (time.time(), motivo, uid, manter))
+    c.execute("DELETE FROM sessoes WHERE usuario_id=? AND token<>?", (uid, manter))
 
 
 @app.post("/api/entrar")
@@ -279,23 +393,28 @@ def entrar():
             ).rowcount
             c.commit()
             if not livre:
-                return jsonify(erro="Muitas tentativas. Espere 15 minutos ou peça uma senha nova ao master."), 429
+                return jsonify(erro="Muitas tentativas. Espere 15 minutos ou peça um link de redefinição ao administrador."), 429
         if not u or not u["senha"] or not check_password_hash(u["senha"], str(j.get("senha") or "")):
             return jsonify(erro="Nome ou senha não conferem."), 401
         c.execute("UPDATE usuarios SET erros=0 WHERE id=?", (u["id"],))
         if not u["ativo"]:
-            return jsonify(erro="Sua conta está inativa. Fale com o master."), 403
+            return jsonify(erro="Sua conta está inativa. Fale com o administrador."), 403
+        if u["tipo"] != "master" and not contexto(c, u):
+            return jsonify(erro="Sua conta ainda não tem congregação. Fale com o master."), 403
     # master ainda com PIN: a tela lembra de trocar, sem forçar nem bloquear o acesso
     return abrir_sessao(u, **({"fraca": True} if u["tipo"] == "master" and senha_valida(j.get("senha")) else {}))
 
 
 def abrir_sessao(u, **extra):
-    """Resposta de quem acabou de entrar: dados da conta e o cookie da sessão."""
+    """Resposta de quem acabou de entrar: dados da conta e o cookie da sessão. Registra o login (só data e hora)."""
     token, agora = secrets.token_urlsafe(32), time.time()
     with closing(db()) as c, c:
-        c.execute("DELETE FROM sessoes WHERE expira<?", (agora,))
-        c.execute("INSERT INTO sessoes VALUES (?,?,?)", (resumo(token), u["id"], agora + SESSAO))
-    resp = jsonify(id=u["id"], nome=u["nome"], tipo=u["tipo"], **extra)
+        limpar_expiradas(c)
+        conta = c.execute("SELECT id, nome, tipo, congregacao_id FROM usuarios WHERE id=?", (u["id"],)).fetchone()
+        login = c.execute("INSERT INTO logins (usuario_id, entrou) VALUES (?,?)", (conta["id"], agora)).lastrowid
+        c.execute("INSERT INTO sessoes (token, usuario_id, expira, login_id) VALUES (?,?,?,?)", (resumo(token), conta["id"], agora + SESSAO, login))
+        perfil = perfil_json(c, conta, contexto(c, conta))
+    resp = jsonify(**perfil, **extra)
     https = request.is_secure or request.headers.get("X-Forwarded-Proto") == "https"  # o PythonAnywhere recebe o HTTPS no proxy
     resp.set_cookie("sessao", token, max_age=SESSAO, httponly=True, samesite="Lax", secure=https)
     return resp
@@ -303,8 +422,10 @@ def abrir_sessao(u, **extra):
 
 @app.post("/api/sair")
 def sair():
+    token = resumo(request.cookies.get("sessao", ""))
     with closing(db()) as c, c:
-        c.execute("DELETE FROM sessoes WHERE token=?", (resumo(request.cookies.get("sessao", "")),))
+        c.execute("UPDATE logins SET saiu=?, motivo='saiu' WHERE saiu IS NULL AND id=(SELECT login_id FROM sessoes WHERE token=?)", (time.time(), token))
+        c.execute("DELETE FROM sessoes WHERE token=?", (token,))
     resp = jsonify(ok=True)
     resp.delete_cookie("sessao")
     return resp
@@ -313,47 +434,115 @@ def sair():
 @app.get("/api/eu")
 @exige()
 def eu():
-    return jsonify(dict(g.eu))
+    with closing(db()) as c:
+        return jsonify(perfil_json(c, g.eu, g.cong))
+
+
+@app.post("/api/congregacao/selecionar")
+@exige("master")
+def selecionar_congregacao():
+    """O seletor do master: vale para esta sessão. A tela recarrega em seguida, então nada da anterior fica visível."""
+    cid = corpo().get("id")
+    with closing(db()) as c, c:
+        if type(cid) is not int or not c.execute("SELECT 1 FROM congregacoes WHERE id=?", (cid,)).fetchone():
+            return jsonify(erro="Escolha a congregação."), 400
+        c.execute("UPDATE sessoes SET congregacao_id=? WHERE token=?", (cid, resumo(request.cookies.get("sessao", ""))))
+    return jsonify(ok=True)
+
+
+@app.post("/api/congregacoes")
+@exige("master")
+def criar_congregacao():
+    """Só o master global cadastra. O primeiro admin local vem por convite (perfil admin, com a congregação)."""
+    if not CADASTRO_CONGREGACOES:
+        return jsonify(erro="O cadastro de congregações ainda não foi liberado neste servidor."), 403
+    nome = " ".join(str(corpo().get("nome") or "").split())
+    if not 3 <= len(nome) <= 80:
+        return jsonify(erro="Digite o nome da congregação (até 80 letras)."), 400
+    try:
+        with closing(db()) as c, c:
+            cid = c.execute("INSERT INTO congregacoes (nome, chave_nome, criado) VALUES (?,?,?)", (titulo_limpo(nome), chave_nome(nome), time.time())).lastrowid
+            auditar(c, "nova_congregacao", f"Congregação cadastrada: {titulo_limpo(nome)}.", cong=cid)
+    except sqlite3.IntegrityError:
+        return jsonify(erro="Já existe uma congregação com esse nome."), 409
+    return jsonify(id=cid, nome=titulo_limpo(nome)), 201
 
 
 VINCULOS = {"": "Não informado", "sarandi": "Voluntário (Sarandi)", "fora": "Convidado (Fora)"}  # classificação, não é perfil de acesso
+TEL = re.compile(r"[0-9 ()+-]{0,20}")
 
 
-def auditar(c, acao, detalhe):
-    """Ação administrativa: quem, quando e o quê. Nunca senha nem link de convite."""
-    c.execute("INSERT INTO auditoria (quando, autor_id, autor, acao, detalhe) VALUES (?,?,?,?,?)", (time.time(), g.eu["id"], g.eu["nome"], acao, detalhe))
+def whatsapp(tel):
+    """Número no formato do WhatsApp (55 + DDD + número), ou None se não dá para usar. Nunca sugere outro destino."""
+    d = re.sub(r"\D", "", str(tel or ""))
+    if len(d) in (10, 11):
+        d = "55" + d
+    return d if len(d) in (12, 13) and d.startswith("55") else None
+
+
+def auditar(c, acao, detalhe, cong=None, autor=None):
+    """Ação administrativa: quem, quando, onde (congregação) e o quê. Nunca senha, link, token nem dados de ficha."""
+    autor_id, autor_nome = autor or (g.eu["id"], g.eu["nome"])
+    c.execute("INSERT INTO auditoria (quando, autor_id, autor, acao, detalhe, congregacao_id) VALUES (?,?,?,?,?,?)",
+              (time.time(), autor_id, autor_nome, acao, detalhe, cong if cong is not None else g.get("cong")))
 
 
 def masters_ativos(c, menos=0):
     return c.execute("SELECT COUNT(*) FROM usuarios WHERE tipo='master' AND ativo=1 AND senha<>'' AND id<>?", (menos,)).fetchone()[0]
 
 
+def pode_gerir(u):
+    """Master gere todos. Admin gere dirigentes e publicadores da própria congregação (nunca outro admin, nem master, nem a si)."""
+    if g.eu["tipo"] == "master":
+        return True
+    return g.eu["tipo"] == "admin" and u["congregacao_id"] == g.eu["congregacao_id"] and u["tipo"] in ("dirigente", "publicador")
+
+
+def usuario_gerido(c, uid):
+    """A conta, se quem pede administra. Fora do alcance responde como se não existisse."""
+    u = c.execute("SELECT * FROM usuarios WHERE id=?", (uid,)).fetchone()
+    return u if u and pode_gerir(u) else None
+
+
 @app.get("/api/usuarios")
-@exige("master")
+@exige(*GESTAO)
 def usuarios():
+    """Master: todas as contas, de todas as congregações. Admin: a própria congregação, abaixo dele (e ele mesmo)."""
+    agora = time.time()
+    if g.eu["tipo"] == "master":
+        onde, args = "1=1", ()
+    else:
+        onde, args = "(congregacao_id=? AND (tipo IN ('dirigente','publicador') OR id=?))", (g.eu["congregacao_id"], g.eu["id"])
     with closing(db()) as c:
-        convites = dict(c.execute("SELECT usuario_id, MAX(expira) FROM convites WHERE usado=0 AND expira>? AND usuario_id IS NOT NULL GROUP BY usuario_id", (time.time(),)).fetchall())
+        convites = dict(c.execute("SELECT usuario_id, MAX(expira) FROM convites WHERE usado=0 AND expira>? AND usuario_id IS NOT NULL GROUP BY usuario_id", (agora,)).fetchall())
+        ativas = {r[0] for r in c.execute("SELECT DISTINCT usuario_id FROM sessoes WHERE expira>?", (agora,))}
+        ultimo = dict(c.execute("SELECT usuario_id, MAX(entrou) FROM logins GROUP BY usuario_id").fetchall())
+        congs = {r["id"]: r["nome"] for r in c.execute("SELECT id, nome FROM congregacoes")}
         return jsonify([
             {**{k: r[k] for k in ("id", "nome", "telefone", "tipo", "vinculo")},
-             "situacao": "inativo" if not r["ativo"] else "pendente" if not r["senha"] else "ativo", "convite_ate": convites.get(r["id"])}
-            for r in c.execute("SELECT * FROM usuarios ORDER BY chave_nome")
+             "situacao": "inativo" if not r["ativo"] else "pendente" if not r["senha"] else "ativo", "convite_ate": convites.get(r["id"]),
+             "sessao_ativa": r["id"] in ativas, "ultimo_login": ultimo.get(r["id"]), "tem_whatsapp": bool(whatsapp(r["telefone"])),
+             "congregacao": {"id": r["congregacao_id"], "nome": congs.get(r["congregacao_id"], "")} if r["tipo"] != "master" and r["congregacao_id"] else None}
+            for r in c.execute(f"SELECT * FROM usuarios WHERE {onde} ORDER BY chave_nome", args)
         ])
 
 
-def inserir_usuario(c, nome, telefone, senha_hash, tipo, vinculo=""):
+def inserir_usuario(c, nome, telefone, senha_hash, tipo, vinculo="", congregacao_id=None):
     """Cria a conta na transação de quem chama; IntegrityError se o nome já existe. Senha vazia: convite ainda não aceito."""
     uid = c.execute(
-        "INSERT INTO usuarios (nome, chave_nome, telefone, senha, tipo, vinculo) VALUES (?,?,?,?,?,?)",
-        (titulo_limpo(nome), chave_nome(nome), telefone, senha_hash, tipo, vinculo),
+        "INSERT INTO usuarios (nome, chave_nome, telefone, senha, tipo, vinculo, congregacao_id) VALUES (?,?,?,?,?,?,?)",
+        (titulo_limpo(nome), chave_nome(nome), telefone, senha_hash, tipo, vinculo, congregacao_id),
     ).lastrowid
     return {"id": uid, "nome": titulo_limpo(nome), "tipo": tipo}
 
 
-def salvar_usuario(nome, telefone, senha, tipo):
-    """Devolve a conta criada, ou None se já existe alguém com esse nome."""
+def salvar_usuario(nome, telefone, senha, tipo, congregacao=None):
+    """Devolve a conta criada, ou None se já existe alguém com esse nome. Sem congregação, quem não é master fica na primeira (uso local e testes)."""
     try:
         with closing(db()) as c, c:
-            return inserir_usuario(c, nome, telefone, generate_password_hash(senha), tipo)
+            if tipo != "master" and congregacao is None:
+                congregacao = c.execute("SELECT id FROM congregacoes ORDER BY id LIMIT 1").fetchone()["id"]
+            return inserir_usuario(c, nome, telefone, generate_password_hash(senha), tipo, "", None if tipo == "master" else congregacao)
     except sqlite3.IntegrityError:
         return None
 
@@ -363,45 +552,59 @@ def novo_convite(c, uid, nome):
     token, agora = secrets.token_urlsafe(32), time.time()
     c.execute("DELETE FROM convites WHERE expira<?", (agora,))
     c.execute("UPDATE convites SET usado=1 WHERE usuario_id=? AND usado=0", (uid,))
-    u = c.execute("SELECT nome, tipo FROM usuarios WHERE id=?", (uid,)).fetchone()
-    c.execute("INSERT INTO convites (token, nome, tipo, criado_por, expira, usuario_id) VALUES (?,?,?,?,?,?)", (resumo(token), u["nome"], u["tipo"], g.eu["id"], agora + CONVITE, uid))
+    u = c.execute("SELECT nome, tipo, congregacao_id FROM usuarios WHERE id=?", (uid,)).fetchone()
+    c.execute("INSERT INTO convites (token, nome, tipo, criado_por, expira, usuario_id, congregacao_id) VALUES (?,?,?,?,?,?,?)",
+              (resumo(token), u["nome"], u["tipo"], g.eu["id"], agora + CONVITE, uid, u["congregacao_id"]))
     return {"token": token, "nome": nome, "id": uid, "link": f"{PUBLIC_URL}/#convite={token}" if PUBLIC_URL else ""}
 
 
-# contas novas só nascem de convite (ou de "python app.py master" no servidor): o cadastro fica preparado, sem senha, até a pessoa aceitar
+# contas novas só nascem de convite (ou de "python app.py master" no servidor): o cadastro fica preparado, sem senha, até a pessoa aceitar.
+# Perfil e congregação ficam gravados aqui, no servidor; quem aceita não escolhe nenhum dos dois
 @app.post("/api/convites")
-@exige("master", "dirigente")
+@exige("master", "admin", "dirigente")
 def convidar():
     j = corpo()
     nome, tipo, vinculo = " ".join(str(j.get("nome") or "").split()), j.get("tipo"), j.get("vinculo") or ""
+    telefone = " ".join(str(j.get("telefone") or "").split())
     if not 2 <= len(nome) <= 80:
         return jsonify(erro="Digite o nome (até 80 letras)."), 400
+    if not TEL.fullmatch(telefone):
+        return jsonify(erro="Telefone inválido: use só números, com DDD."), 400
     if tipo not in PODE_CONVIDAR[g.eu["tipo"]]:
         return jsonify(erro="Sua conta não pode convidar esse perfil."), 403
     if vinculo not in VINCULOS or (vinculo and g.eu["tipo"] != "master"):
         return jsonify(erro="Escolha o vínculo."), 400
+    with closing(db()) as c:
+        if g.eu["tipo"] == "master":  # o master escolhe; sem escolha vale a congregação selecionada
+            cid = j["congregacao"] if "congregacao" in j else g.cong
+            if type(cid) is not int or not c.execute("SELECT 1 FROM congregacoes WHERE id=?", (cid,)).fetchone():
+                return jsonify(erro="Escolha a congregação."), 400
+        else:
+            cid = g.eu["congregacao_id"]
+            if j.get("congregacao") not in (None, cid):
+                return jsonify(erro="Você só convida para a sua congregação."), 403
     try:
         with closing(db()) as c, c:
-            u = inserir_usuario(c, nome, "", "", tipo, vinculo)
-            auditar(c, "novo_usuario", f"Cadastro preparado: {u['nome']} ({tipo.title()}, {VINCULOS[vinculo]}). Convite gerado.")
+            u = inserir_usuario(c, nome, telefone, "", tipo, vinculo, cid)
+            auditar(c, "novo_usuario", f"Cadastro preparado: {u['nome']} ({tipo.title()}, {VINCULOS[vinculo]}). Convite gerado.", cong=cid)
             return jsonify(novo_convite(c, u["id"], u["nome"])), 201
     except sqlite3.IntegrityError:
         return jsonify(erro="Já existe um usuário com esse nome."), 409
 
 
 @app.post("/api/usuarios/<int:uid>/convite")
-@exige("master")
+@exige(*GESTAO)
 def gerar_convite(uid):
     """Novo link para quem ainda não aceitou. Não reativa conta inativa nem troca a senha de quem já entra."""
     with closing(db()) as c, c:
-        u = c.execute("SELECT * FROM usuarios WHERE id=?", (uid,)).fetchone()
+        u = usuario_gerido(c, uid)
         if not u:
             return jsonify(erro="Usuário não encontrado."), 404
         if not u["ativo"]:
             return jsonify(erro="Conta inativa: reative antes de gerar convite."), 409
         if u["senha"]:
-            return jsonify(erro="Essa pessoa já aceitou o convite e entra com a própria senha. Para trocar a senha, use a chave."), 409
-        auditar(c, "convite", f"Novo convite para {u['nome']} (o anterior, se havia, deixou de valer).")
+            return jsonify(erro="Essa pessoa já aceitou o convite e entra com a própria senha. Para trocar a senha, gere um link de redefinição."), 409
+        auditar(c, "convite", f"Novo convite para {u['nome']} (o anterior, se havia, deixou de valer).", cong=u["congregacao_id"])
         return jsonify(novo_convite(c, uid, u["nome"])), 201
 
 
@@ -409,27 +612,31 @@ CONVITE_INVALIDO = "Esse convite venceu, já foi usado ou não existe. Peça um 
 
 
 def convite_valido(c, token):
-    """O convite ainda não usado nem vencido, de alguém que continua podendo convidar aquele perfil, para conta ativa sem senha."""
+    """O convite ainda não usado nem vencido, de alguém que continua podendo convidar aquele perfil naquela congregação, para conta ativa sem senha."""
     r = c.execute(
-        """SELECT COALESCE(a.nome, v.nome) AS nome, COALESCE(a.tipo, v.tipo) AS tipo, v.usuario_id, u.tipo AS de
+        """SELECT COALESCE(a.nome, v.nome) AS nome, COALESCE(a.tipo, v.tipo) AS tipo, v.usuario_id, u.tipo AS de, u.congregacao_id AS de_cong,
+                  COALESCE(a.congregacao_id, v.congregacao_id) AS congregacao_id, cg.nome AS cong_nome
            FROM convites v JOIN usuarios u ON u.id = v.criado_por LEFT JOIN usuarios a ON a.id = v.usuario_id
+           JOIN congregacoes cg ON cg.id = COALESCE(a.congregacao_id, v.congregacao_id)
            WHERE v.token=? AND v.usado=0 AND v.expira>? AND (v.usuario_id IS NULL OR (a.ativo=1 AND a.senha=''))""",
         (resumo(token), time.time()),
     ).fetchone()
-    return r if r and r["tipo"] in PODE_CONVIDAR.get(r["de"], ()) else None
+    if not r or r["tipo"] not in PODE_CONVIDAR.get(r["de"], ()):
+        return None
+    return r if r["de"] == "master" or r["de_cong"] == r["congregacao_id"] else None
 
 
 @app.post("/api/convite/consultar")
 def consultar_convite():
     with closing(db()) as c:
         convite = convite_valido(c, str(corpo().get("token") or ""))
-    return jsonify(nome=convite["nome"]) if convite else (jsonify(erro=CONVITE_INVALIDO), 410)
+    return jsonify(nome=convite["nome"], congregacao=convite["cong_nome"]) if convite else (jsonify(erro=CONVITE_INVALIDO), 410)
 
 
 @app.post("/api/convite/aceitar")
 def aceitar_convite():
     j = corpo()
-    token, senha = str(j.get("token") or ""), j.get("senha")
+    token, senha = str(j.get("token") or ""), j.get("senha")  # só o token e a senha: perfil e congregação vêm do convite gravado
     with closing(db()) as c:
         if not convite_valido(c, token):
             return jsonify(erro=CONVITE_INVALIDO), 410
@@ -445,57 +652,150 @@ def aceitar_convite():
             if not convite:
                 return jsonify(erro=CONVITE_INVALIDO), 410
             c.execute("UPDATE convites SET usado=1 WHERE token=?", (resumo(token),))
-            if convite["usuario_id"]:  # a conta preparada pelo master ganha acesso agora
+            if convite["usuario_id"]:  # a conta preparada ganha acesso agora
                 c.execute("UPDATE usuarios SET senha=?, erros=0 WHERE id=? AND senha=''", (senha_hash, convite["usuario_id"]))
                 u = {"id": convite["usuario_id"], "nome": convite["nome"], "tipo": convite["tipo"]}
             else:  # convite de antes do cadastro preparado
-                u = inserir_usuario(c, convite["nome"], "", senha_hash, convite["tipo"])  # nome e perfil vêm do convite salvo
+                u = inserir_usuario(c, convite["nome"], "", senha_hash, convite["tipo"], "", convite["congregacao_id"])  # nome, perfil e congregação vêm do convite salvo
     except sqlite3.IntegrityError:
         return jsonify(erro="Já existe uma conta com esse nome. Peça um convite com outro nome."), 409
     return abrir_sessao(u), 201
 
 
 @app.put("/api/usuarios/<int:uid>/senha")
-@exige("master")
+@exige("master", "admin")
 def trocar_senha(uid):
+    """Só a própria senha, com a senha atual. A de outra pessoa se redefine por link (a pedido dela)."""
+    if uid != g.eu["id"]:
+        return jsonify(erro="Para trocar a senha de outra pessoa, gere um link de redefinição."), 403
     j = corpo()
     senha = j.get("senha")
     with closing(db()) as c, c:
-        u = c.execute("SELECT nome, tipo, senha, ativo FROM usuarios WHERE id=?", (uid,)).fetchone()
-        if not u:
-            return jsonify(erro="Usuário não encontrado."), 404
-        if not u["senha"] or not u["ativo"]:
-            return jsonify(erro="Conta sem acesso (convite pendente ou inativa): use o convite ou reative."), 409
+        u = c.execute("SELECT nome, tipo, senha, ativo, congregacao_id FROM usuarios WHERE id=?", (uid,)).fetchone()
         if u["tipo"] == "master" and not senha_forte(senha):
             return jsonify(erro=SENHA_FRACA), 400
         if u["tipo"] != "master" and not senha_valida(senha):
             return jsonify(erro="A senha precisa ter 4 números."), 400
-        if uid == g.eu["id"]:  # a própria senha: quem pega o aparelho aberto não troca
-            if muitos_envios(f"senha {uid}", 5):
-                return jsonify(erro="Muitas tentativas. Aguarde um minuto."), 429
-            if not check_password_hash(u["senha"], str(j.get("atual") or "")):
-                return jsonify(erro="A senha atual não confere."), 400
+        if muitos_envios(f"senha {uid}", 5):
+            return jsonify(erro="Muitas tentativas. Aguarde um minuto."), 429
+        if not check_password_hash(u["senha"], str(j.get("atual") or "")):
+            return jsonify(erro="A senha atual não confere."), 400
         c.execute("UPDATE usuarios SET senha=?, erros=0 WHERE id=?", (generate_password_hash(senha), uid))
         # quem estava logado com a senha antiga sai (menos o aparelho de quem está trocando)
-        c.execute("DELETE FROM sessoes WHERE usuario_id=? AND token<>?", (uid, resumo(request.cookies.get("sessao", ""))))
-        auditar(c, "senha", f"Senha de {u['nome']} trocada.")
+        encerrar_sessoes(c, uid, "senha_trocada", manter=resumo(request.cookies.get("sessao", "")))
+        auditar(c, "senha", f"{u['nome']} trocou a própria senha.", cong=u["congregacao_id"])
     return jsonify(ok=True)
 
 
+# redefinição de senha de outra pessoa: link exclusivo da conta, uso único, 30 minutos. Abrir o link não gasta; só salvar a senha nova
+@app.post("/api/usuarios/<int:uid>/redefinir")
+@exige(*GESTAO)
+def gerar_redefinicao(uid):
+    """Gere só a pedido da própria pessoa. Substitui qualquer link anterior da conta. Nada é enviado: quem gerou copia ou abre no WhatsApp."""
+    if corpo().get("pedido_do_titular") is not True:
+        return jsonify(erro="Confirme que a própria pessoa pediu a redefinição."), 400
+    if uid == g.eu["id"]:
+        return jsonify(erro="Para trocar a sua senha, use a opção da sua linha, com a senha atual."), 400
+    if muitos_envios(f"redefinir {g.eu['id']}", 10):
+        return jsonify(erro="Muitos links seguidos. Aguarde um minuto."), 429
+    with closing(db()) as c, c:
+        u = usuario_gerido(c, uid)
+        if not u:
+            return jsonify(erro="Usuário não encontrado."), 404
+        if not u["ativo"] or not u["senha"]:
+            return jsonify(erro="Conta sem acesso (convite pendente ou inativa): use o convite ou reative."), 409
+        token, agora = secrets.token_urlsafe(32), time.time()
+        c.execute("DELETE FROM redefinicoes WHERE usuario_id=? OR expira<?", (uid, agora))  # o link anterior deixa de valer
+        c.execute("INSERT INTO redefinicoes (token, usuario_id, criado_por, expira) VALUES (?,?,?,?)", (resumo(token), uid, g.eu["id"], agora + REDEFINICAO))
+        auditar(c, "redefinir_link", f"Link de redefinição de senha gerado para {u['nome']} (vale 30 minutos, uso único).", cong=u["congregacao_id"])
+    return jsonify(token=token, nome=u["nome"], expira=agora + REDEFINICAO, whatsapp=whatsapp(u["telefone"]),
+                   link=f"{PUBLIC_URL}/#redefinir={token}" if PUBLIC_URL else ""), 201
+
+
+REDEFINICAO_INVALIDA = "Esse link venceu, já foi usado ou não existe. Peça um novo ao seu administrador."
+
+
+def redefinicao_valida(c, token):
+    return c.execute(
+        """SELECT r.usuario_id, u.nome, u.tipo, u.congregacao_id FROM redefinicoes r JOIN usuarios u ON u.id = r.usuario_id
+           WHERE r.token=? AND r.usado=0 AND r.expira>? AND u.ativo=1 AND u.senha<>''""",
+        (resumo(token), time.time()),
+    ).fetchone()
+
+
+@app.post("/api/redefinir/consultar")
+def consultar_redefinicao():
+    """Abrir o link só confere: não gasta."""
+    if muitos_envios(f"redef-ip {request.remote_addr}", 20):
+        return jsonify(erro="Muitas tentativas. Aguarde um minuto."), 429
+    with closing(db()) as c:
+        r = redefinicao_valida(c, str(corpo().get("token") or ""))
+    return jsonify(nome=r["nome"], forte=r["tipo"] == "master") if r else (jsonify(erro=REDEFINICAO_INVALIDA), 410)
+
+
+@app.post("/api/redefinir/concluir")
+def concluir_redefinicao():
+    """Troca a senha e gasta o link. Encerra todas as sessões da conta: a pessoa entra de novo com a senha nova. Não mexe em perfil nem congregação."""
+    if muitos_envios(f"redef-ip {request.remote_addr}", 20):
+        return jsonify(erro="Muitas tentativas. Aguarde um minuto."), 429
+    j = corpo()
+    token, senha = str(j.get("token") or ""), j.get("senha")
+    with closing(db()) as c:
+        r = redefinicao_valida(c, token)
+    if not r:
+        return jsonify(erro=REDEFINICAO_INVALIDA), 410
+    if r["tipo"] == "master" and not senha_forte(senha):
+        return jsonify(erro=SENHA_FRACA), 400
+    if r["tipo"] != "master" and not senha_valida(senha):
+        return jsonify(erro="A senha precisa ter 4 números."), 400
+    if j.get("confirmacao") != senha:
+        return jsonify(erro="As senhas não são iguais."), 400
+    senha_hash = generate_password_hash(senha)  # lento: fora da transação
+    with closing(db()) as c, c:
+        c.execute("BEGIN IMMEDIATE")  # dois pedidos ao mesmo tempo: só o primeiro gasta o link
+        r = redefinicao_valida(c, token)
+        if not r:
+            return jsonify(erro=REDEFINICAO_INVALIDA), 410
+        c.execute("UPDATE redefinicoes SET usado=1 WHERE token=?", (resumo(token),))
+        c.execute("UPDATE usuarios SET senha=?, erros=0, ultimo_erro=0 WHERE id=?", (senha_hash, r["usuario_id"]))
+        encerrar_sessoes(c, r["usuario_id"], "senha_redefinida")
+        auditar(c, "senha_redefinida", f"{r['nome']} redefiniu a senha pelo link.", cong=r["congregacao_id"], autor=(r["usuario_id"], r["nome"]))
+    return jsonify(ok=True)
+
+
+@app.get("/api/usuarios/<int:uid>/logins")
+@exige(*GESTAO)
+def historico_logins(uid):
+    """Datas e horas de entrada e saída. Só do que a pessoa administra (o admin também vê o próprio). Sem IP, senha, token nem local."""
+    motivos = {"saiu": "Saiu", "expirou": "Sessão expirou", "senha_trocada": "Senha trocada", "senha_redefinida": "Senha redefinida", "inativada": "Conta inativada", "excluida": "Conta excluída"}
+    with closing(db()) as c, c:
+        u = c.execute("SELECT * FROM usuarios WHERE id=?", (uid,)).fetchone()
+        if not u or not (pode_gerir(u) or uid == g.eu["id"]):
+            return jsonify(erro="Usuário não encontrado."), 404
+        limpar_expiradas(c)
+        itens = [{"entrou": r["entrou"], "saiu": r["saiu"], "motivo": motivos.get(r["motivo"], "")}
+                 for r in c.execute("SELECT entrou, saiu, motivo FROM logins WHERE usuario_id=? ORDER BY entrou DESC LIMIT 100", (uid,))]
+    return jsonify(nome=u["nome"], itens=itens)
+
+
 @app.put("/api/usuarios/<int:uid>")
-@exige("master")
+@exige(*GESTAO)
 def editar_usuario(uid):
-    """Nome, perfil e vínculo. Mudar o perfil pede confirmação; nunca o próprio, nem deixando o sistema sem master ativo."""
+    """Nome, perfil, vínculo e telefone. Mudar o perfil pede confirmação; nunca o próprio, nem deixando o sistema sem master ativo. A congregação não muda."""
     j = corpo()
     nome, tipo, vinculo = " ".join(str(j.get("nome") or "").split()), j.get("tipo"), j.get("vinculo")
-    if not 2 <= len(nome) <= 80 or tipo not in TIPOS or vinculo not in VINCULOS:
-        return jsonify(erro="Confira nome, perfil e vínculo."), 400
+    telefone = " ".join(str(j["telefone"]).split()) if "telefone" in j else None
+    permitidos = TIPOS if g.eu["tipo"] == "master" else ("dirigente", "publicador")
+    if not 2 <= len(nome) <= 80 or tipo not in permitidos or vinculo not in VINCULOS or (telefone is not None and not TEL.fullmatch(telefone)):
+        return jsonify(erro="Confira nome, perfil, vínculo e telefone."), 400
     try:
         with closing(db()) as c, c:
             c.execute("BEGIN IMMEDIATE")
-            u = c.execute("SELECT * FROM usuarios WHERE id=?", (uid,)).fetchone()
+            u = usuario_gerido(c, uid)
             if not u:
                 return jsonify(erro="Usuário não encontrado."), 404
+            if vinculo != u["vinculo"] and g.eu["tipo"] != "master":
+                return jsonify(erro="Só o master muda o vínculo."), 403
             if tipo != u["tipo"]:
                 if uid == g.eu["id"]:  # assim sempre sobra pelo menos um master
                     return jsonify(erro="Você não pode mudar o seu próprio perfil."), 403
@@ -503,26 +803,31 @@ def editar_usuario(uid):
                     return jsonify(erro="O sistema ficaria sem master ativo."), 409
                 if tipo == "master" and not u["senha"]:
                     return jsonify(erro="Perfil master só depois que a pessoa aceitar o convite."), 409
+                if tipo != "master" and not u["congregacao_id"]:
+                    return jsonify(erro="Essa conta é global e não tem congregação. Crie um convite novo na congregação certa."), 409
                 if j.get("confirmar") is not True:
                     return jsonify(erro=f"Mudar o perfil de {u['nome']} de {u['tipo'].title()} para {tipo.title()}? Vale na hora.", confirmar=True), 409
+            novo_tel = u["telefone"] if telefone is None else telefone
             mudou = [f"{rot}: {a or '—'} → {b or '—'}" for rot, a, b in (
                 ("Nome", u["nome"], titulo_limpo(nome)), ("Perfil", u["tipo"].title(), tipo.title()), ("Vínculo", VINCULOS[u["vinculo"]], VINCULOS[vinculo])) if a != b]
+            if novo_tel != u["telefone"]:
+                mudou.append("Telefone atualizado")  # o número não vai para a auditoria
             if not mudou:
                 return jsonify(ok=True)
-            c.execute("UPDATE usuarios SET nome=?, chave_nome=?, tipo=?, vinculo=? WHERE id=?", (titulo_limpo(nome), chave_nome(nome), tipo, vinculo, uid))
+            c.execute("UPDATE usuarios SET nome=?, chave_nome=?, tipo=?, vinculo=?, telefone=? WHERE id=?", (titulo_limpo(nome), chave_nome(nome), tipo, vinculo, novo_tel, uid))
             c.execute("UPDATE convites SET nome=?, tipo=? WHERE usuario_id=? AND usado=0", (titulo_limpo(nome), tipo, uid))
-            auditar(c, "editar_usuario", f"{u['nome']}: " + "; ".join(mudou))
+            auditar(c, "editar_usuario", f"{u['nome']}: " + "; ".join(mudou), cong=u["congregacao_id"])
     except sqlite3.IntegrityError:
         return jsonify(erro="Já existe um usuário com esse nome."), 409
     return jsonify(ok=True)
 
 
 def fichas_de(c, uid):
-    return [{**resumo_ficha(f, completo=False), "tipo": f["tipo"]} for f in c.execute("SELECT * FROM acompanhamentos WHERE responsavel_id=? AND estado='ativo'", (uid,))]
+    return [{**resumo_ficha(f, completo=False), "tipo": f["tipo"]} for f in c.execute("SELECT * FROM acompanhamentos WHERE responsavel_id=? AND estado='ativo' AND lixeira IS NULL", (uid,))]
 
 
 @app.post("/api/usuarios/<int:uid>/ativo")
-@exige("master")
+@exige(*GESTAO)
 def ativar_usuario(uid):
     """Inativar encerra as sessões e bloqueia novos acessos (inclusive a fila offline), sem apagar visitas nem autoria. Reativar devolve a mesma conta."""
     j = corpo()
@@ -533,7 +838,7 @@ def ativar_usuario(uid):
         return jsonify(erro="Você não pode inativar a sua própria conta."), 403
     with closing(db()) as c, c:
         c.execute("BEGIN IMMEDIATE")
-        u = c.execute("SELECT * FROM usuarios WHERE id=?", (uid,)).fetchone()
+        u = usuario_gerido(c, uid)
         if not u:
             return jsonify(erro="Usuário não encontrado."), 404
         if not ativo:
@@ -542,23 +847,24 @@ def ativar_usuario(uid):
             fichas = fichas_de(c, uid)
             if fichas:  # ficha de conta inativa ninguém acompanharia
                 return jsonify(erro=f"{u['nome']} responde por {len(fichas)} acompanhamento(s) ativo(s). Transfira antes de inativar.", fichas=fichas), 409
-            c.execute("DELETE FROM sessoes WHERE usuario_id=?", (uid,))
+            encerrar_sessoes(c, uid, "inativada")
             c.execute("UPDATE convites SET usado=1 WHERE usuario_id=? AND usado=0", (uid,))
+            c.execute("DELETE FROM redefinicoes WHERE usuario_id=?", (uid,))
             c.execute("UPDATE transferencias SET estado='cancelada' WHERE para=? AND estado='pendente'", (uid,))
         c.execute("UPDATE usuarios SET ativo=? WHERE id=?", (int(ativo), uid))
-        auditar(c, "ativar" if ativo else "inativar", f"{u['nome']} {'reativado' if ativo else 'inativado'}.")
+        auditar(c, "ativar" if ativo else "inativar", f"{u['nome']} {'reativado' if ativo else 'inativado'}.", cong=u["congregacao_id"])
     return jsonify(ok=True)
 
 
 @app.delete("/api/usuarios/<int:uid>")
-@exige("master")
+@exige(*GESTAO)
 def excluir_usuario(uid):
     """Só conta sem registros nem vínculos históricos. As outras são inativadas, para não perder autoria."""
     if uid == g.eu["id"]:  # assim sempre sobra pelo menos um master
         return jsonify(erro="Você não pode excluir a sua própria conta."), 403
     with closing(db()) as c, c:
         c.execute("BEGIN IMMEDIATE")
-        u = c.execute("SELECT * FROM usuarios WHERE id=?", (uid,)).fetchone()
+        u = usuario_gerido(c, uid)
         if not u:
             return jsonify(erro="Usuário não encontrado."), 404
         if u["tipo"] == "master" and u["ativo"] and u["senha"] and not masters_ativos(c, uid):
@@ -573,21 +879,27 @@ def excluir_usuario(uid):
             return jsonify(erro=f"{u['nome']} tem histórico ({', '.join(motivos)}). Excluir apagaria a autoria: inative a conta.", pode_inativar=bool(u["ativo"])), 409
         c.execute("DELETE FROM acessos WHERE usuario_id=?", (uid,))
         c.execute("UPDATE convites SET usado=1 WHERE usuario_id=?", (uid,))
-        c.execute("DELETE FROM sessoes WHERE usuario_id=?", (uid,))
+        c.execute("DELETE FROM redefinicoes WHERE usuario_id=?", (uid,))
+        encerrar_sessoes(c, uid, "excluida")
+        c.execute("DELETE FROM logins WHERE usuario_id=?", (uid,))
         c.execute("DELETE FROM usuarios WHERE id=?", (uid,))
-        auditar(c, "excluir_usuario", f"Conta de {u['nome']} ({u['tipo'].title()}) excluída.")
+        auditar(c, "excluir_usuario", f"Conta de {u['nome']} ({u['tipo'].title()}) excluída.", cong=u["congregacao_id"])
     return jsonify(ok=True)
 
 
 @app.get("/api/auditoria")
 @exige("master")
 def auditoria():
+    """Todas as congregações (o master é global); ?congregacao=N filtra."""
+    cid = request.args.get("congregacao", type=int)
     with closing(db()) as c:
-        return jsonify([dict(r) for r in c.execute("SELECT quando, autor, acao, detalhe FROM auditoria ORDER BY id DESC LIMIT 200")])
+        return jsonify([dict(r) for r in c.execute(
+            "SELECT a.quando, a.autor, a.acao, a.detalhe, k.nome AS congregacao FROM auditoria a LEFT JOIN congregacoes k ON k.id=a.congregacao_id "
+            "WHERE (? IS NULL OR a.congregacao_id=?) ORDER BY a.id DESC LIMIT 200", (cid, cid))])
 
 
 def criar_master():
-    """python app.py master: cria o primeiro master, ou troca a senha se o nome já existe."""
+    """python app.py master: cria o primeiro master (global), ou troca a senha se o nome já existe."""
     nome = " ".join(input("Nome do master: ").split())
     senha = getpass.getpass("Senha (8+ caracteres, letras e números; não aparece ao digitar): ")
     if len(nome) < 2 or len(nome) > 80 or not senha_forte(senha):
@@ -676,7 +988,7 @@ def agrupador(c):
     Vínculo explícito (card confirmado, "Nova tentativa", união do Master) vale antes do endereço digitado.
     Sem número, ou sem unidade num número que tem unidades, a visita não se junta sozinha."""
     todas = sorted(c.execute(f"SELECT {COLUNAS} FROM vivas").fetchall(), key=ordem)
-    ap = dict(c.execute("SELECT de, para FROM unioes").fetchall())
+    ap = dict(c.execute("SELECT de, para FROM unioes WHERE congregacao_id=?", (g.cong,)).fetchall())
     com = {k.rsplit("|", 3)[0] for k in map(ident, todas) if k and not k.endswith("|||")}
 
     def chave(r):
@@ -742,11 +1054,11 @@ def listar():
             ).fetchall()
             mais, rows = len(rows) > limite, rows[:limite]
         total, atendidos = c.execute(f"SELECT COUNT(*), COALESCE(SUM(falou), 0) FROM vivas{onde_sql(onde)}", args).fetchone()
-        responsaveis = g.eu["tipo"] in ("master", "dirigente")
+        responsaveis = g.eu["tipo"] in LIDERANCA
         nomes = {r["id"]: r["nome"] for r in c.execute("SELECT id, nome FROM usuarios")}
         meus_pubs = {r["id"] for r in c.execute("SELECT id FROM publicadores WHERE usuario_id=?", (g.eu["id"],))}
-        fichas = c.execute("SELECT id, local, estado FROM acompanhamentos WHERE estado<>'encerrado'").fetchall()
-        libero = {r[0] for r in c.execute("SELECT acomp_id FROM acessos WHERE usuario_id=? UNION SELECT id FROM acompanhamentos WHERE responsavel_id=?", (g.eu["id"], g.eu["id"]))}
+        fichas = c.execute("SELECT id, local, estado FROM fichas_vivas WHERE estado<>'encerrado'").fetchall()
+        libero = {r[0] for r in c.execute("SELECT acomp_id FROM acessos WHERE usuario_id=? UNION SELECT id FROM fichas_vivas WHERE responsavel_id=?", (g.eu["id"], g.eu["id"]))}
         tipo_autor = quem_e_quem(c)
     marcados = {e: ({f["id"] for f in fichas if f["estado"] == e}, {f["local"] for f in fichas if f["estado"] == e and f["local"]}) for e in ("ativo", "nao_visitar")}
 
@@ -807,7 +1119,7 @@ def cards(meu, item):
                 return jsonify(erro="Filtro inválido."), 400
         servem = {r["id"] for r in c.execute(f"SELECT id FROM vivas{onde_sql(onde)}", args)}
         meus_pubs = {r["id"] for r in c.execute("SELECT id FROM publicadores WHERE usuario_id=?", (g.eu["id"],))}
-        fichas = c.execute("SELECT id, local, estado, responsavel_id FROM acompanhamentos WHERE estado<>'encerrado'").fetchall()
+        fichas = c.execute("SELECT id, local, estado, responsavel_id FROM fichas_vivas WHERE estado<>'encerrado'").fetchall()
         correcoes = {}
         for x in c.execute("SELECT visita_id, quando, autor, texto FROM correcoes ORDER BY id"):
             correcoes.setdefault(x["visita_id"], []).append({"quando": x["quando"], "autor": x["autor"], "texto": x["texto"]})
@@ -870,7 +1182,7 @@ def pode_corrigir(c, r, meus_pubs):
 def detalhes(c, r, correcoes, meus_pubs):
     """O que cada tentativa do card acrescenta. Sem permissão, só atendido ou não: nunca RE/EB."""
     pode = pode_corrigir(c, r, meus_pubs)
-    ve = pode or bool(r["acomp_id"] and ficha_visivel(c, r["acomp_id"])) or (not r["acomp_id"] and g.eu["tipo"] in ("master", "dirigente"))
+    ve = pode or bool(r["acomp_id"] and ficha_visivel(c, r["acomp_id"])) or (not r["acomp_id"] and g.eu["tipo"] in LIDERANCA)
     return {
         "resultado": (r["resultado"] or ("conversa" if r["falou"] else "nc")) if ve or not r["falou"] else "",
         "pode_corrigir": pode,
@@ -917,9 +1229,9 @@ def corrigir(vid):
             todas, chave = agrupador(c)
             destino = chave({**dict(r), **v})
             juntar = destino != chave(r) and any(chave(x) == destino for x in todas if x["id"] != vid)
-        ficha = c.execute("SELECT * FROM acompanhamentos WHERE id=?", (r["acomp_id"],)).fetchone() if r["acomp_id"] else None
+        ficha = c.execute("SELECT * FROM fichas_vivas WHERE id=?", (r["acomp_id"],)).fetchone() if r["acomp_id"] else None
         if not ficha and local:
-            ficha = c.execute("SELECT * FROM acompanhamentos WHERE local=? AND estado='ativo'", (local,)).fetchone()
+            ficha = c.execute("SELECT * FROM fichas_vivas WHERE local=? AND estado='ativo'", (local,)).fetchone()
         minha = bool(ficha) and ficha["responsavel_id"] == g.eu["id"]
         cancelar = mudou_resultado and res == "nao_visitar"
         abrir = mudou_resultado and res in ("re", "eb") and not (ficha and ficha["estado"] == "ativo")
@@ -927,7 +1239,7 @@ def corrigir(vid):
         mover = (
             mudou_local and minha and ficha["id"] == r["acomp_id"]
             and c.execute("SELECT COUNT(*) FROM vivas WHERE acomp_id=?", (ficha["id"],)).fetchone()[0] == 1
-            and not c.execute("SELECT 1 FROM acompanhamentos WHERE local=? AND local<>'' AND estado<>'encerrado' AND id<>?", (local, ficha["id"])).fetchone()
+            and not c.execute("SELECT 1 FROM fichas_vivas WHERE local=? AND local<>'' AND estado<>'encerrado' AND id<>?", (local, ficha["id"])).fetchone()
         )
         envolve = (mudou_resultado or mudou_local) and (ficha or abrir or cancelar)
         if (envolve or juntar) and j.get("confirmar") is not True:
@@ -945,13 +1257,13 @@ def corrigir(vid):
         if cancelar:
             alvos = {ficha["id"]} if ficha else set()
             if local:
-                alvos |= {x["id"] for x in c.execute("SELECT id FROM acompanhamentos WHERE local=? AND estado<>'nao_visitar'", (local,))}
+                alvos |= {x["id"] for x in c.execute("SELECT id FROM fichas_vivas WHERE local=? AND estado<>'nao_visitar'", (local,))}
             if not alvos:
                 alvos = {abrir_ficha(c, v, "re", r["usuario_id"] or g.eu["id"], "nao_visitar")}
             for i in alvos:
                 encerrar(c, i, "nao_visitar", "Pediu para não receber visitas (correção). Retornos cancelados.")
             aid = aid or min(alvos)
-        elif abrir and not (local and c.execute("SELECT 1 FROM acompanhamentos WHERE local=? AND estado='nao_visitar'", (local,)).fetchone()):
+        elif abrir and not (local and c.execute("SELECT 1 FROM fichas_vivas WHERE local=? AND estado='nao_visitar'", (local,)).fetchone()):
             aid = abrir_ficha(c, v, res, r["usuario_id"] or g.eu["id"])
             anotar(c, aid, "Acompanhamento aberto por correção de registro")
         elif subir:
@@ -974,8 +1286,8 @@ def corrigir(vid):
 def publicadores():
     """Opções do filtro: contas (pelo ID), publicadores sem acesso e nomes gravados em registros antigos."""
     with closing(db()) as c:
-        contas = [{"valor": f"id:{r['id']}", "nome": r["nome"]} for r in c.execute("SELECT id, nome FROM usuarios WHERE senha<>'' ORDER BY chave_nome")]
-        sem = [{"valor": f"pub:{r['id']}", "nome": f"{r['nome']} (sem acesso)"} for r in c.execute("SELECT id, nome FROM publicadores WHERE usuario_id IS NULL ORDER BY chave_nome")]
+        contas = [{"valor": f"id:{r['id']}", "nome": r["nome"]} for r in c.execute("SELECT id, nome FROM usuarios WHERE senha<>'' AND (congregacao_id=? OR tipo='master') ORDER BY chave_nome", (g.cong,))]
+        sem = [{"valor": f"pub:{r['id']}", "nome": f"{r['nome']} (sem acesso)"} for r in c.execute("SELECT id, nome FROM publicadores WHERE usuario_id IS NULL AND congregacao_id=? ORDER BY chave_nome", (g.cong,))]
         antigos = {}
         for r in c.execute("SELECT DISTINCT nome FROM vivas WHERE " + SEM_CONTA):
             for n in r["nome"].split("\n"):
@@ -988,22 +1300,22 @@ def publicadores():
 def equipe():
     """Nomes para escolher quem fez a visita, quem responde, para quem transferir ou liberar acesso."""
     with closing(db()) as c:
-        contas = [dict(r) for r in c.execute("SELECT id, nome, tipo FROM usuarios WHERE ativo=1 AND senha<>'' ORDER BY chave_nome")]
-        sem = [dict(r) for r in c.execute("SELECT id, nome FROM publicadores WHERE usuario_id IS NULL ORDER BY chave_nome")] if g.eu["tipo"] != "publicador" else []
+        contas = [dict(r) for r in c.execute("SELECT id, nome, tipo FROM usuarios WHERE ativo=1 AND senha<>'' AND (congregacao_id=? OR tipo='master') ORDER BY chave_nome", (g.cong,))]
+        sem = [dict(r) for r in c.execute("SELECT id, nome FROM publicadores WHERE usuario_id IS NULL AND congregacao_id=? ORDER BY chave_nome", (g.cong,))] if g.eu["tipo"] != "publicador" else []
     return jsonify(contas=contas, sem_acesso=sem)
 
 
 @app.post("/api/publicadores")
-@exige("master", "dirigente")
+@exige(*LIDERANCA)
 def criar_publicador():
     nome = " ".join(str(corpo().get("nome") or "").split())
     if not 2 <= len(nome) <= 80:
         return jsonify(erro="Digite o nome (até 80 letras)."), 400
     with closing(db()) as c, c:
         chave = chave_nome(nome)
-        if c.execute("SELECT 1 FROM usuarios WHERE chave_nome=? UNION SELECT 1 FROM publicadores WHERE chave_nome=?", (chave, chave)).fetchone():
+        if c.execute("SELECT 1 FROM usuarios WHERE chave_nome=? UNION SELECT 1 FROM publicadores WHERE chave_nome=? AND congregacao_id=?", (chave, chave, g.cong)).fetchone():
             return jsonify(erro="Já existe alguém com esse nome: procure na lista."), 409
-        pid = c.execute("INSERT INTO publicadores (nome, chave_nome, criado_por) VALUES (?,?,?)", (titulo_limpo(nome), chave, g.eu["id"])).lastrowid
+        pid = c.execute("INSERT INTO publicadores (nome, chave_nome, criado_por, congregacao_id) VALUES (?,?,?,?)", (titulo_limpo(nome), chave, g.eu["id"], g.cong)).lastrowid
     return jsonify(id=pid, nome=titulo_limpo(nome)), 201
 
 
@@ -1013,9 +1325,9 @@ def vincular_publicador(pid):
     """A pessoa passou a usar o app: liga a conta ao cadastro. Nada é reescrito nem transferido."""
     uid = corpo().get("usuario")
     with closing(db()) as c, c:
-        if not c.execute("SELECT 1 FROM usuarios WHERE id=?", (uid,)).fetchone():
+        if not c.execute("SELECT 1 FROM usuarios WHERE id=? AND (congregacao_id=? OR tipo='master')", (uid, g.cong)).fetchone():
             return jsonify(erro="Escolha a conta."), 400
-        if not c.execute("UPDATE publicadores SET usuario_id=? WHERE id=? AND usuario_id IS NULL", (uid, pid)).rowcount:
+        if not c.execute("UPDATE publicadores SET usuario_id=? WHERE id=? AND usuario_id IS NULL AND congregacao_id=?", (uid, pid, g.cong)).rowcount:
             return jsonify(erro="Publicador não encontrado ou já vinculado."), 404
     return jsonify(ok=True)
 
@@ -1129,7 +1441,7 @@ def ultima():
     with closing(db()) as c:
         todas, chave = agrupador(c)
         meus_pubs = {r["id"] for r in c.execute("SELECT id FROM publicadores WHERE usuario_id=?", (g.eu["id"],))}
-        fichas = c.execute("SELECT id, local, estado, responsavel_id FROM acompanhamentos WHERE estado<>'encerrado'").fetchall()
+        fichas = c.execute("SELECT id, local, estado, responsavel_id FROM fichas_vivas WHERE estado<>'encerrado'").fetchall()
     return jsonify(conferir_local(todas, chave, fichas, meus_pubs, nova))
 
 
@@ -1204,8 +1516,8 @@ def encerrar(c, aid, estado, texto):
 
 def abrir_ficha(c, v, tipo, responsavel, estado="ativo"):
     return c.execute(
-        "INSERT INTO acompanhamentos (local, endereco, numero, complemento, bloco, apto, tipo, estado, responsavel_id) VALUES (?,?,?,?,?,?,?,?,?)",
-        (ident(v), v["endereco"], v["numero"], v["complemento"], v["bloco"], v["apto"], tipo, estado, responsavel),
+        "INSERT INTO acompanhamentos (local, endereco, numero, complemento, bloco, apto, tipo, estado, responsavel_id, congregacao_id) VALUES (?,?,?,?,?,?,?,?,?,?)",
+        (ident(v), v["endereco"], v["numero"], v["complemento"], v["bloco"], v["apto"], tipo, estado, responsavel, g.cong),
     ).lastrowid
 
 
@@ -1216,7 +1528,7 @@ def acompanhar(c, j, v, autor_conta, responsavel, fichas):
     donos = {g.eu["id"], autor_conta, responsavel}
     f = None
     if type(j.get("acomp")) is int:  # veio da ficha: vale mesmo em casa sem número
-        f = c.execute("SELECT * FROM acompanhamentos WHERE id=? AND estado='ativo'", (j["acomp"],)).fetchone()
+        f = c.execute("SELECT * FROM fichas_vivas WHERE id=? AND estado='ativo'", (j["acomp"],)).fetchone()
         if f and f["responsavel_id"] not in donos:
             f = None
     if not f:  # inclusive a de outra grafia do mesmo card
@@ -1229,7 +1541,7 @@ def acompanhar(c, j, v, autor_conta, responsavel, fichas):
         alvos = {f["id"]: f} if f else {}
         alvos.update({x["id"]: x for x in fichas if x["estado"] != "nao_visitar"})
         if local:
-            alvos.update({x["id"]: x for x in c.execute("SELECT * FROM acompanhamentos WHERE local=? AND estado<>'nao_visitar'", (local,))})
+            alvos.update({x["id"]: x for x in c.execute("SELECT * FROM fichas_vivas WHERE local=? AND estado<>'nao_visitar'", (local,))})
         for alvo in alvos.values():
             encerrar(c, alvo["id"], "nao_visitar", quem + ". Retornos cancelados.")
         if alvos:
@@ -1246,7 +1558,7 @@ def acompanhar(c, j, v, autor_conta, responsavel, fichas):
         aid = abrir_ficha(c, v, res, responsavel)
         anotar(c, aid, f"Acompanhamento aberto ({TIPOS_FICHA[res]}). {quem}")
         c.execute("UPDATE acompanhamentos SET contato=?, telefone=? WHERE id=?", (*ler_contato(j), aid))
-        marcar(c, c.execute("SELECT * FROM acompanhamentos WHERE id=?", (aid,)).fetchone(), *ler_compromisso(j, "proximo_dia", "proximo_hora"))
+        marcar(c, c.execute("SELECT * FROM fichas_vivas WHERE id=?", (aid,)).fetchone(), *ler_compromisso(j, "proximo_dia", "proximo_hora"))
         return aid, None
 
     anotar(c, f["id"], quem)
@@ -1282,7 +1594,7 @@ def resumo_ficha(f, completo=True):
 
 def ficha_visivel(c, aid, agir=False):
     """A ficha, se a pessoa é a responsável (ou, só para ver, tem acesso liberado)."""
-    f = c.execute("SELECT * FROM acompanhamentos WHERE id=?", (aid,)).fetchone()
+    f = c.execute("SELECT * FROM fichas_vivas WHERE id=?", (aid,)).fetchone()
     if f and (f["responsavel_id"] == g.eu["id"] or (not agir and c.execute("SELECT 1 FROM acessos WHERE acomp_id=? AND usuario_id=?", (aid, g.eu["id"])).fetchone())):
         return f
     return None
@@ -1295,10 +1607,10 @@ NAO_ACHOU = "Acompanhamento não encontrado."
 @exige()
 def agenda():
     with closing(db()) as c:
-        minhas = c.execute("SELECT * FROM acompanhamentos WHERE responsavel_id=? ORDER BY dia, hora, id", (g.eu["id"],)).fetchall()
-        outras = c.execute("SELECT a.* FROM acompanhamentos a JOIN acessos x ON x.acomp_id=a.id WHERE x.usuario_id=? ORDER BY a.dia, a.hora", (g.eu["id"],)).fetchall()
+        minhas = c.execute("SELECT * FROM fichas_vivas WHERE responsavel_id=? ORDER BY dia, hora, id", (g.eu["id"],)).fetchall()
+        outras = c.execute("SELECT a.* FROM fichas_vivas a JOIN acessos x ON x.acomp_id=a.id WHERE x.usuario_id=? ORDER BY a.dia, a.hora", (g.eu["id"],)).fetchall()
         pedidos = c.execute(
-            "SELECT t.id AS pedido, u.nome AS de_nome, a.* FROM transferencias t JOIN acompanhamentos a ON a.id=t.acomp_id JOIN usuarios u ON u.id=t.de WHERE t.para=? AND t.estado='pendente'",
+            "SELECT t.id AS pedido, u.nome AS de_nome, a.* FROM transferencias t JOIN fichas_vivas a ON a.id=t.acomp_id JOIN usuarios u ON u.id=t.de WHERE t.para=? AND t.estado='pendente'",
             (g.eu["id"],),
         ).fetchall()
     return jsonify(
@@ -1371,7 +1683,7 @@ def encerrar_ficha(aid):
         if motivo != "nao_visitar":
             encerrar(c, aid, "encerrado", motivos[motivo])
         else:
-            outras = c.execute("SELECT id FROM acompanhamentos WHERE local=? AND local<>'' AND estado<>'nao_visitar' AND id<>?", (f["local"], aid)).fetchall()
+            outras = c.execute("SELECT id FROM fichas_vivas WHERE local=? AND local<>'' AND estado<>'nao_visitar' AND id<>?", (f["local"], aid)).fetchall()
             for i in [aid, *(r["id"] for r in outras)]:
                 encerrar(c, i, "nao_visitar", motivos[motivo])
     return mexer(aid, agir)
@@ -1386,7 +1698,7 @@ def transferir(aid):
             if c.execute("UPDATE transferencias SET estado='cancelada' WHERE acomp_id=? AND estado='pendente'", (aid,)).rowcount:
                 anotar(c, aid, "Pedido de transferência cancelado")
             return
-        u = c.execute("SELECT nome FROM usuarios WHERE id=? AND id<>? AND tipo IN ('publicador','dirigente') AND ativo=1 AND senha<>''", (para, g.eu["id"])).fetchone()
+        u = c.execute("SELECT nome FROM usuarios WHERE id=? AND id<>? AND tipo IN ('publicador','dirigente','admin') AND congregacao_id=? AND ativo=1 AND senha<>''", (para, g.eu["id"], g.cong)).fetchone()
         if not u:
             return "Escolha um publicador ou dirigente."
         if c.execute("SELECT 1 FROM transferencias WHERE acomp_id=? AND estado='pendente'", (aid,)).fetchone():
@@ -1420,7 +1732,7 @@ def responder_transferencia(tid, decisao):
 def acesso(aid):
     def agir(c, f, j):
         uid, pode = j.get("usuario"), j.get("pode")
-        u = c.execute("SELECT nome FROM usuarios WHERE id=? AND id<>? AND ativo=1 AND senha<>''", (uid, g.eu["id"])).fetchone()
+        u = c.execute("SELECT nome FROM usuarios WHERE id=? AND id<>? AND congregacao_id=? AND ativo=1 AND senha<>''", (uid, g.eu["id"], g.cong)).fetchone()
         if not u or not isinstance(pode, bool):
             return "Escolha a pessoa."
         c.execute("INSERT OR IGNORE INTO acessos VALUES (?,?)" if pode else "DELETE FROM acessos WHERE acomp_id=? AND usuario_id=?", (aid, uid))
@@ -1435,8 +1747,8 @@ def reatribuir(aid):
     para = corpo().get("para")
     with closing(db()) as c, c:
         c.execute("BEGIN IMMEDIATE")
-        f = c.execute("SELECT * FROM acompanhamentos WHERE id=? AND estado='ativo'", (aid,)).fetchone()
-        u = c.execute("SELECT id, nome FROM usuarios WHERE id=? AND ativo=1 AND senha<>''", (para,)).fetchone()
+        f = c.execute("SELECT * FROM fichas_vivas WHERE id=? AND estado='ativo'", (aid,)).fetchone()
+        u = c.execute("SELECT id, nome FROM usuarios WHERE id=? AND ativo=1 AND senha<>'' AND (congregacao_id=? OR tipo='master')", (para, g.cong)).fetchone()
         if not f:
             return jsonify(erro=NAO_ACHOU), 404
         if not u or u["id"] == f["responsavel_id"]:
@@ -1462,7 +1774,7 @@ def vinculos(c, rows):
     """Agenda, RE/EB, transferências e bloqueio ligados às tentativas. Não mudam junto: a revisão é à parte."""
     ids = {r["acomp_id"] for r in rows} - {None}
     locais = {ident(r) for r in rows} - {""}
-    fichas = [f for f in c.execute("SELECT a.*, u.nome AS resp FROM acompanhamentos a LEFT JOIN usuarios u ON u.id=a.responsavel_id") if f["id"] in ids or f["local"] in locais]
+    fichas = [f for f in c.execute("SELECT a.*, u.nome AS resp FROM fichas_vivas a LEFT JOIN usuarios u ON u.id=a.responsavel_id") if f["id"] in ids or f["local"] in locais]
     txt = []
     for f in fichas:
         if f["estado"] == "ativo":
@@ -1571,8 +1883,86 @@ def unir_cards():
         ativos = [f for f in vinculos(c, r_de)[1] + vinculos(c, r_para)[1] if f["estado"] == "ativo"]
         if len({f["id"] for f in ativos}) > 1:
             return jsonify(erro="Os dois cards têm acompanhamento ativo. Resolva com os responsáveis (encerrar ou transferir) antes de unir."), 409
-        c.execute("INSERT OR REPLACE INTO unioes (de, para) VALUES (?,?)", (de, para))
+        c.execute("INSERT OR REPLACE INTO unioes (congregacao_id, de, para) VALUES (?,?,?)", (g.cong, de, para))
         auditar(c, "unir_cards", f"{lugar_txt(r_de[-1])} ({len(r_de)} tentativa(s)) unido a {lugar_txt(r_para[-1])} ({len(r_para)} tentativa(s)).")
+    return jsonify(ok=True)
+
+
+# ---------- lixeira da agenda ----------
+RETENCAO_SUGERIDA = 90  # dias: só uma sugestão mostrada ao Master; nada é apagado sozinho (exclusão automática exigiria aprovação)
+
+
+@app.post("/api/acompanhamentos/<int:aid>/lixeira")
+@exige()
+def mandar_para_lixeira(aid):
+    """Quem já gerencia a ficha a manda para a lixeira. Some da agenda e das consultas, mas nada é apagado: endereço, outras visitas e histórico ficam."""
+    with closing(db()) as c, c:
+        c.execute("BEGIN IMMEDIATE")
+        f = ficha_visivel(c, aid, agir=True)
+        if not f:
+            return jsonify(erro=NAO_ACHOU), 404
+        c.execute("UPDATE acompanhamentos SET lixeira=?, lixeira_por=?, lixeira_por_nome=? WHERE id=?", (time.time(), g.eu["id"], g.eu["nome"], aid))
+        c.execute("UPDATE transferencias SET estado='cancelada' WHERE acomp_id=? AND estado='pendente'", (aid,))
+        anotar(c, aid, "Ficha enviada para a lixeira")
+        auditar(c, "lixeira_enviar", f"Ficha {aid} ({f['tipo']}, {f['estado']}) enviada para a lixeira.")  # só metadados: sem endereço, nome ou contato
+    return jsonify(ok=True)
+
+
+@app.get("/api/lixeira")
+@exige("master")
+def ver_lixeira():
+    """Só o Master global. Filtros: congregacao, de/ate (AAAA-MM-DD, dia em que foi para a lixeira) e autor (conta que excluiu)."""
+    a = request.args
+    try:
+        ini = time.mktime(time.strptime(a["de"], "%Y-%m-%d")) if a.get("de") else None
+        fim = time.mktime(time.strptime(a["ate"], "%Y-%m-%d")) + 86400 if a.get("ate") else None
+    except ValueError:
+        return jsonify(erro="Data inválida."), 400
+    with closing(db()) as c:
+        rows = c.execute(
+            """SELECT f.*, k.nome AS cong_nome FROM acompanhamentos f LEFT JOIN congregacoes k ON k.id=f.congregacao_id
+               WHERE f.lixeira IS NOT NULL AND (? IS NULL OR f.congregacao_id=?) AND (? IS NULL OR f.lixeira>=?) AND (? IS NULL OR f.lixeira<?) AND (? IS NULL OR f.lixeira_por=?)
+               ORDER BY f.lixeira DESC""",
+            (a.get("congregacao", type=int), a.get("congregacao", type=int), ini, ini, fim, fim, a.get("autor", type=int), a.get("autor", type=int))).fetchall()
+        autores = [dict(r) for r in c.execute("SELECT DISTINCT lixeira_por AS id, lixeira_por_nome AS nome FROM acompanhamentos WHERE lixeira IS NOT NULL ORDER BY lixeira_por_nome")]
+    return jsonify(retencao_sugerida_dias=RETENCAO_SUGERIDA, autores=autores, itens=[
+        {**resumo_ficha(f), "congregacao": f["cong_nome"], "congregacao_id": f["congregacao_id"], "lixeira": f["lixeira"], "por": f["lixeira_por_nome"], "por_id": f["lixeira_por"]} for f in rows])
+
+
+@app.post("/api/lixeira/<int:aid>/restaurar")
+@exige("master")
+def restaurar_ficha(aid):
+    """Volta para a agenda de quem era. Se já existe ficha ativa no mesmo endereço, avisa em vez de sobrescrever."""
+    with closing(db()) as c, c:
+        c.execute("BEGIN IMMEDIATE")
+        f = c.execute("SELECT * FROM acompanhamentos WHERE id=? AND lixeira IS NOT NULL", (aid,)).fetchone()
+        if not f:
+            return jsonify(erro="Ficha não encontrada na lixeira."), 404
+        if f["estado"] == "ativo" and f["local"] and c.execute(
+                "SELECT 1 FROM acompanhamentos WHERE congregacao_id=? AND local=? AND estado='ativo' AND lixeira IS NULL AND id<>?", (f["congregacao_id"], f["local"], aid)).fetchone():
+            return jsonify(erro="Já existe uma ficha ativa nesse endereço. Resolva ela antes de restaurar esta (nada foi alterado)."), 409
+        c.execute("UPDATE acompanhamentos SET lixeira=NULL, lixeira_por=NULL, lixeira_por_nome='' WHERE id=?", (aid,))
+        c.execute("INSERT INTO historico (acomp_id, quando, autor, texto) VALUES (?,?,?,?)", (aid, time.time(), g.eu["nome"], "Ficha restaurada da lixeira"))
+        auditar(c, "lixeira_restaurar", f"Ficha {aid} ({f['tipo']}, {f['estado']}) restaurada da lixeira.", cong=f["congregacao_id"])
+    return jsonify(ok=True)
+
+
+@app.post("/api/lixeira/<int:aid>/excluir")
+@exige("master")
+def excluir_ficha_de_vez(aid):
+    """Exclusão definitiva: some a ficha, o histórico dela, transferências e acessos. As tentativas de visita ficam (só perdem o vínculo com a ficha).
+    A auditoria guarda só o número, o tipo e quem fez: nada de endereço, nome, telefone ou texto da ficha."""
+    if corpo().get("confirmar") is not True:
+        return jsonify(erro="Confirme a exclusão definitiva."), 400
+    with closing(db()) as c, c:
+        c.execute("BEGIN IMMEDIATE")
+        f = c.execute("SELECT * FROM acompanhamentos WHERE id=? AND lixeira IS NOT NULL", (aid,)).fetchone()
+        if not f:
+            return jsonify(erro="Ficha não encontrada na lixeira."), 404
+        for sql in ("DELETE FROM historico WHERE acomp_id=?", "DELETE FROM transferencias WHERE acomp_id=?", "DELETE FROM acessos WHERE acomp_id=?",
+                    "UPDATE visitas SET acomp_id=NULL WHERE acomp_id=?", "DELETE FROM acompanhamentos WHERE id=?"):
+            c.execute(sql, (aid,))
+        auditar(c, "lixeira_excluir", f"Ficha {aid} ({f['tipo']}, {f['estado']}) excluída definitivamente.", cong=f["congregacao_id"])
     return jsonify(ok=True)
 
 
@@ -1595,13 +1985,15 @@ def criar():
     j = corpo()
     if j.get("usuario") not in (None, g.eu["id"]):  # visita guardada por outra conta neste aparelho: não troca de dono
         return jsonify(erro="Essa visita é de outra conta. Entre com ela para enviar."), 409
+    if j.get("cong") not in (None, g.cong):  # idem para a congregação: guardada com outra selecionada, não vai para esta
+        return jsonify(erro="Essa visita foi guardada em outra congregação. Selecione-a para enviar."), 409
     res = j.get("resultado")
     if res is not None:
         if res not in RESULTADOS:
             return jsonify(erro="Escolha o resultado da visita."), 400
         j["falou"] = res != "nc"
     em_nome = str(j.get("em_nome") or "")  # "id:N" (tem conta) ou "pub:N" (sem acesso): ficha de papel
-    if em_nome and g.eu["tipo"] not in ("master", "dirigente"):
+    if em_nome and g.eu["tipo"] not in LIDERANCA:
         return jsonify(erro="Sua conta não pode registrar em nome de outra pessoa."), 403
     v, erro = validar(j, g.eu["nome"], sem_hora=bool(em_nome))
     if erro:
@@ -1615,24 +2007,24 @@ def criar():
     v["resultado"] = res or ("conversa" if v["falou"] else "nc")  # envio antigo não traz o resultado
     with closing(db()) as c, c:  # visita e acompanhamento gravam juntos: reenviar não repete o histórico
         c.execute("BEGIN IMMEDIATE")  # dois envios ao mesmo tempo esperam um pelo outro: o segundo já vê o primeiro
-        ja = cod and c.execute("SELECT id, visita FROM visitas WHERE chave=?", (cod,)).fetchone()
+        ja = cod and c.execute("SELECT id, visita FROM visitas WHERE chave=? AND congregacao_id=?", (cod, g.cong)).fetchone()
         if ja:  # o mesmo envio chegou duas vezes (ou foi excluído pelo Master depois): não grava de novo
             return jsonify(ok=True, id=ja["id"], visita=ja["visita"]), 200
         autor_conta, publicador = g.eu["id"], None
         if em_nome:
             tipo, _, n = em_nome.partition(":")
             tabela = {"id": "usuarios", "pub": "publicadores"}.get(tipo)
-            pessoa = tabela and n.isascii() and n.isdigit() and c.execute(f"SELECT * FROM {tabela} WHERE id=?", (int(n),)).fetchone()
+            pessoa = tabela and n.isascii() and n.isdigit() and c.execute(f"SELECT * FROM {tabela} WHERE id=? AND (congregacao_id=?" + (" OR tipo='master')" if tabela == "usuarios" else ")"), (int(n), g.cong)).fetchone()
             if not pessoa or (tipo == "id" and not pessoa["senha"]):
                 return jsonify(erro="Escolha quem fez a visita."), 400
             v["nome"] = pessoa["nome"]
             autor_conta, publicador = (pessoa["id"], None) if tipo == "id" else (pessoa["usuario_id"], pessoa["id"])
         responsavel = autor_conta or g.eu["id"]  # quem fez, se usa o app; senão quem está lançando
         if em_nome and j.get("responsavel") is not None:
-            if not c.execute("SELECT 1 FROM usuarios WHERE id=? AND ativo=1 AND senha<>''", (j["responsavel"],)).fetchone():
+            if not c.execute("SELECT 1 FROM usuarios WHERE id=? AND ativo=1 AND senha<>'' AND (congregacao_id=? OR tipo='master')", (j["responsavel"], g.cong)).fetchone():
                 return jsonify(erro="Escolha quem responde pelo próximo contato."), 400
             responsavel = j["responsavel"]
-        if responsavel != g.eu["id"] and not c.execute("SELECT 1 FROM usuarios WHERE id=? AND ativo=1", (responsavel,)).fetchone():
+        if responsavel != g.eu["id"] and not c.execute("SELECT 1 FROM usuarios WHERE id=? AND ativo=1 AND (congregacao_id=? OR tipo='master')", (responsavel, g.cong)).fetchone():
             responsavel = g.eu["id"]  # conta inativa não recebe acompanhamento novo
 
         # em qual card a tentativa entra: "Nova tentativa" (continua), ficha da agenda, card confirmado ou o próprio endereço
@@ -1642,7 +2034,7 @@ def criar():
         alvo = type(j.get("continua")) is int and not em_nome and next((r for r in todas if r["id"] == j["continua"]), None)
         do_card = bool(alvo)
         if not alvo and not em_nome and type(j.get("acomp")) is int:  # veio da agenda: casa sem número continua no card da ficha
-            daficha = {x[0] for x in c.execute("SELECT v.id FROM vivas v JOIN acompanhamentos a ON a.id=v.acomp_id WHERE a.id=? AND a.responsavel_id=?", (j["acomp"], g.eu["id"]))}
+            daficha = {x[0] for x in c.execute("SELECT v.id FROM vivas v JOIN fichas_vivas a ON a.id=v.acomp_id WHERE a.id=? AND a.responsavel_id=?", (j["acomp"], g.eu["id"]))}
             alvo = next((r for r in reversed(todas) if r["id"] in daficha), None)
         meu = None
         if alvo and casa(alvo) == casa(nova):  # endereço mudado depois de tocar em "Nova tentativa": vira registro comum
@@ -1666,7 +2058,7 @@ def criar():
 
         local = ident(v)
         ids = {r["acomp_id"] for r in grupo} - {None}
-        fichas = [f for f in c.execute("SELECT * FROM acompanhamentos WHERE estado<>'encerrado'") if f["id"] in ids or (local and f["local"] == local)]
+        fichas = [f for f in c.execute("SELECT * FROM fichas_vivas WHERE estado<>'encerrado'") if f["id"] in ids or (local and f["local"] == local)]
         if not em_nome and v["resultado"] != "nao_visitar":  # ficha de papel já aconteceu; "não visitar" sempre é aceito
             if any(f["estado"] == "nao_visitar" for f in fichas):
                 return jsonify(erro="O morador pediu para não receber visitas."), 403
@@ -1680,10 +2072,10 @@ def criar():
         acomp, aviso = acompanhar(c, j, v, autor_conta, responsavel, fichas)
         v.update(
             aparelho="" if em_nome else str(j.get("aparelho") or "")[:64],  # ficha de papel não vira "minha" pelo aparelho
-            chave=cod, usuario_id=None if publicador else autor_conta, publicador_id=publicador, digitado_por=g.eu["id"], acomp_id=acomp,
+            chave=cod, usuario_id=None if publicador else autor_conta, publicador_id=publicador, digitado_por=g.eu["id"], acomp_id=acomp, congregacao_id=g.cong,
         )
         # sequência do card: maior número já dado + 1, contando os excluídos (número nunca se repete) e sem renumerar as antigas
-        v["visita"] = 1 + max((r["visita"] or 0 for r in c.execute(f"SELECT {COLUNAS} FROM visitas") if chave(r) == meu), default=0)
+        v["visita"] = 1 + max((r["visita"] or 0 for r in c.execute(f"SELECT {COLUNAS} FROM visitas WHERE congregacao_id=?", (g.cong,)) if chave(r) == meu), default=0)
         novo = c.execute(f"INSERT INTO visitas ({', '.join(v)}) VALUES ({','.join('?' * len(v))})", tuple(v.values())).lastrowid
     return jsonify(ok=True, id=novo, visita=v["visita"], **({"aviso": aviso} if aviso else {})), 201
 

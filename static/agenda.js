@@ -467,6 +467,16 @@ async function abrirFicha(id) {
     c.append(secao("Quem pode ver", el("p", "data", "Só você. Libere quem precisar ler esta ficha."), campo("Liberar para", quem),
       botao("Liberar acesso", "ghost", () => (quem.value ? acaoFicha("acesso", { usuario: +quem.value, pode: true }, "Acesso liberado.") : aviso("Escolha a pessoa."))), ...liberados));
   }
+  if (f.dono) c.append(secao("Lixeira", el("p", "data", "Tira a ficha da agenda. O endereço e as outras visitas continuam. Só o Master restaura ou exclui de vez."),
+    botao("Enviar para a lixeira", "ghost perigo", () => confirmar({
+      titulo: "Enviar para a lixeira?", rotulo: "Enviar para a lixeira",
+      texto: `${lugar(f)} sai da sua agenda. O endereço, as outras visitas e o histórico não são apagados.`,
+      acao: async (_, d) => {
+        const r = await chamar("POST", `/api/acompanhamentos/${f.id}/lixeira`, {});
+        if (!r.ok) { d.msg(r.rede ? SEM_REDE : r.erro); return false; }
+        fecharAnimado($("#ficha")); aviso("Ficha enviada para a lixeira."); carregarAgenda(); return true;
+      },
+    }))));
   const hist = el("ul", "historico");
   for (const h of f.historico) {
     const li = el("li");
@@ -477,6 +487,40 @@ async function abrirFicha(id) {
   if (!$("#ficha").open) $("#ficha").showModal();
 }
 $("#ficha").addEventListener("cancel", (e) => { e.preventDefault(); fecharAnimado($("#ficha")); });
+
+/* ---------- lixeira da agenda (Admin, só master) ---------- */
+async function carregarLixeira() {
+  const q = new URLSearchParams();
+  for (const [k, id] of [["congregacao", "#lx-cong"], ["autor", "#lx-autor"], ["de", "#lx-de"], ["ate", "#lx-ate"]]) if ($(id).value) q.set(k, $(id).value);
+  const r = await chamar("GET", "/api/lixeira?" + q);
+  if (!r.ok) { $("#lx-resumo").textContent = r.rede ? SEM_REDE : r.erro; return; }
+  const cg = $("#lx-cong"), cgAtual = cg.value, sa = $("#lx-autor"), saAtual = sa.value;
+  cg.replaceChildren(new Option("Todas as congregações", ""), ...(eu.congregacoes || []).map((c) => new Option(c.nome, c.id))); cg.value = cgAtual;
+  sa.replaceChildren(new Option("Todos os autores", ""), ...r.autores.map((a) => new Option(a.nome, a.id))); sa.value = saAtual;
+  $("#lx-resumo").textContent = r.itens.length ? `${r.itens.length} ${r.itens.length === 1 ? "ficha" : "fichas"} na lixeira` : "A lixeira está vazia para este filtro.";
+  $("#lixeira-lista").replaceChildren(...r.itens.map((i) => {
+    const it = el("article", "item pessoa"), acoes = el("div", "pessoa-acoes");
+    const dia = new Date(i.lixeira * 1000).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
+    acoes.append(
+      botao("Restaurar", "ghost", async () => {
+        const res = await chamar("POST", `/api/lixeira/${i.id}/restaurar`, {});
+        aviso(res.ok ? "Ficha restaurada." : res.rede ? SEM_REDE : res.erro); carregarLixeira();
+      }),
+      botao("Excluir de vez", "ghost perigo", () => confirmar({
+        titulo: "Excluir de vez?", rotulo: "Excluir definitivamente",
+        texto: `${lugar(i)} (${i.congregacao}) sai para sempre, com o histórico da ficha. As tentativas de visita continuam registradas. Não dá para desfazer.`,
+        acao: async (_, d) => {
+          const res = await chamar("POST", `/api/lixeira/${i.id}/excluir`, { confirmar: true });
+          if (!res.ok) { d.msg(res.rede ? SEM_REDE : res.erro); return false; }
+          aviso("Ficha excluída definitivamente."); carregarLixeira(); return true;
+        },
+      })),
+    );
+    it.append(el("p", "endereco", lugar(i)), el("p", "data", `${i.congregacao} · ${TIPOS_FICHA[i.tipo]} · enviada por ${i.por} em ${dia}`), acoes);
+    return it;
+  }));
+}
+["#lx-cong", "#lx-autor", "#lx-de", "#lx-ate"].forEach((x) => $(x).addEventListener("change", carregarLixeira));
 
 /* ---------- publicadores sem acesso (Admin, só master) ---------- */
 async function carregarSemAcesso() {
@@ -501,5 +545,6 @@ async function carregarSemAcesso() {
 /* ---------- início (depois de tudo definido) ---------- */
 aplicarConta(paginaDoHash());
 if (convite) abrirConvite();
+else if (redefinicao) abrirRedefinicao();
 enviarFila();
-chamar("GET", "/api/eu").then((res) => { if (res.ok && (res.id !== eu?.id || res.nome !== eu.nome || res.tipo !== eu.tipo)) entrou(res); });
+chamar("GET", "/api/eu").then((res) => { if (res.ok && (res.id !== eu?.id || res.nome !== eu.nome || res.tipo !== eu.tipo || res.congregacao?.id !== eu.congregacao?.id)) entrou(res); });
