@@ -323,7 +323,10 @@ form[hidden] { display: none; }
 .funil { position: relative; flex: none; width: 2.75rem; height: 2.75rem; display: grid; place-items: center; border-radius: 99px; border: 1.5px solid var(--line); background: #fff; box-shadow: var(--sombra-s); }
 .funil svg { width: 1.25rem; height: 1.25rem; }
 .funil[aria-expanded=true] { border-color: var(--orange); background: var(--soft); }
-.funil.ativo::after { content: ""; position: absolute; top: .1rem; right: .1rem; width: .7rem; height: .7rem; border-radius: 50%; background: var(--orange); border: 2px solid #fff; }
+.funil.solo { width: 2.75rem; height: 2.75rem; border: 0; background: none; box-shadow: none; color: var(--ink); padding: 0; }
+.funil.solo.ativo { color: var(--orange); }
+.funil.solo:focus-visible { outline: 2px solid var(--orange); outline-offset: 2px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .funil.com-texto { width: auto; padding: 0 .8rem; gap: .35rem; grid-auto-flow: column; font-weight: 700; font-size: .9rem; }
 /* Registrar em passos: 1 Território, 2 Rua e número, 3 O que aconteceu, depois Mais detalhes e Revisar */
 .passo { position: relative; display: grid; gap: .7rem; padding-left: 2.3rem; margin-top: 1rem; }
@@ -1656,15 +1659,18 @@ function buscaCasa(v, busca) {
 }
 const noTerritorio = (v, n) => !n || v.tentativas.some((t) => t.territorio && +t.territorio === +n); // "07" e "7" são o mesmo
 // põe o funil ao lado do campo de busca; ao abrir, a pessoa escolhe um território
+let idEstado = 0;
 function funilTerritorio(busca, rotulo, mudar) {
   const linha = el("div", "busca-linha"), funil = el("button", "funil"), painel = el("div", "field filtro-terr"), sel = el("select");
   busca.replaceWith(linha);
   funil.type = "button"; funil.setAttribute("aria-expanded", "false");
-  funil.innerHTML = $("#abrir-filtros").innerHTML;
+  funil.className = "funil solo"; funil.setAttribute("aria-label", "Filtros");
+  const estado = el("span", "sr-only"); estado.id = "estado-" + (++idEstado);
+  funil.append($("#abrir-filtros").querySelector("svg").cloneNode(true), estado); funil.setAttribute("aria-describedby", estado.id);
   sel.setAttribute("aria-label", rotulo);
   painel.append(el("label", "", "Número do território"), sel); painel.hidden = true;
   linha.append(busca, funil);
-  const marcar = () => { funil.classList.toggle("ativo", !!sel.value); funil.setAttribute("aria-label", sel.value ? `Filtros, território ${sel.value}` : "Filtros"); };
+  const marcar = () => { funil.classList.toggle("ativo", !!sel.value); estado.textContent = sel.value ? `Filtro ativo: território ${sel.value}` : "Nenhum filtro ativo"; };
   funil.addEventListener("click", () => { painel.hidden = !painel.hidden; funil.setAttribute("aria-expanded", !painel.hidden); });
   sel.addEventListener("change", () => { marcar(); mudar(sel.value); });
   sel.append(new Option("Todos", ""), ...TERRITORIOS.map((n) => new Option(n, n)));
