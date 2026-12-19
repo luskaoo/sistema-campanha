@@ -600,7 +600,7 @@ nav {
         </div>
         <div class="field rise" style="--i:4">
           <label for="territorio">Número do território</label>
-          <input id="territorio" name="territorio" maxlength="6" inputmode="numeric" pattern="[0-9]*" autocomplete="off" required>
+          <select id="territorio" name="territorio" required><option value="">Escolha o território</option></select>
           <p class="msg" id="m-territorio" role="alert"></p>
         </div>
         <div class="field rise" style="--i:4">
@@ -729,7 +729,7 @@ nav {
         </div>
         <div class="field">
           <label for="f-terr">Número do território</label>
-          <input id="f-terr" maxlength="6" inputmode="numeric" pattern="[0-9]*" autocomplete="off" placeholder="Todos">
+          <select id="f-terr"><option value="">Todos</option></select>
         </div>
         <button class="ghost" id="limpar-filtros" type="button">Limpar filtros</button>
       </div>
@@ -1054,7 +1054,9 @@ fim.value = ler("endereco"); // a rua fica para a próxima casa; o número, não
 fim.addEventListener("input", (e) => guardar("endereco", e.target.value));
 // o território fica para os próximos registros até fechar o app (sessionStorage), separado por conta e congregação
 const terr = $("#territorio"), chaveTerr = () => `territorio:${eu?.id}:${eu?.congregacao?.id}`;
-terr.addEventListener("input", () => { terr.value = terr.value.replace(/\D/g, ""); try { sessionStorage.setItem(chaveTerr(), terr.value); } catch {} });
+const TERRITORIOS = Array.from({ length: 30 }, (_, i) => String(i + 1));
+for (const s of [terr, $("#f-terr")]) s.append(...TERRITORIOS.map((n) => new Option(n, n)));
+terr.addEventListener("change", () => { try { sessionStorage.setItem(chaveTerr(), terr.value); } catch {} });
 const lembrarTerritorio = () => { try { terr.value = sessionStorage.getItem(chaveTerr()) || ""; } catch { terr.value = ""; } };
 
 // número: só dígitos; "Sem número" desliga a caixa e envia S/N
@@ -1465,20 +1467,19 @@ async function carregarPublicadores() {
   } catch {} // sem sinal: fica a lista que já estava
 }
 $("#abrir-filtros").addEventListener("click", (e) => { const f = $("#filtros"); f.hidden = !f.hidden; e.currentTarget.setAttribute("aria-expanded", !f.hidden); });
-["#f-de", "#f-ate", "#f-pub"].forEach((x) => $(x).addEventListener("change", () => refiltrar(0)));
-$("#f-terr").addEventListener("input", (e) => { e.target.value = e.target.value.replace(/\D/g, ""); refiltrar(300); });
+["#f-de", "#f-ate", "#f-pub", "#f-terr"].forEach((x) => $(x).addEventListener("change", () => refiltrar(0)));
 $("#limpar-filtros").addEventListener("click", () => { $("#busca").value = $("#f-de").value = $("#f-ate").value = $("#f-pub").value = $("#f-terr").value = ""; verSinais("#sinais-busca", ""); chip("todos"); refiltrar(0); });
 // conta saiu: nada do que ela via fica na tela para a próxima
 function limparListas() {
   pedido++; dados = []; meus = []; carregado = false; mais = false; buscando = false;
   limparAgenda();
-  $("#f-terr").value = ""; topoTerr.opcoes([], ""); terrDia.clear(); abertos.clear(); for (const x of ["#sinais-form", "#sinais-busca", "#sinais-meus"]) verSinais(x, ""); $("#lista").replaceChildren(); $("#meus-lista").replaceChildren(); $("#resumo").textContent = $("#meus-resumo").textContent = "";
+  $("#f-terr").value = ""; topoTerr.escolher(""); terrDia.clear(); abertos.clear(); for (const x of ["#sinais-form", "#sinais-busca", "#sinais-meus"]) verSinais(x, ""); $("#lista").replaceChildren(); $("#meus-lista").replaceChildren(); $("#resumo").textContent = $("#meus-resumo").textContent = "";
 }
 
 /* ---------- meus registros: um bloco fechado por dia ---------- */
 let meus = [], aberto = new Set(), invertido = new Set(), buscaDia = new Map(), terrDia = new Map(); // aberto: dias que a pessoa abriu; invertido: dias vistos do último para o primeiro
 const noTerritorio = (v, n) => !n || v.tentativas.some((t) => t.territorio && +t.territorio === +n); // "07" e "7" são o mesmo
-// põe o funil ao lado do campo de busca; ao abrir, a pessoa escolhe entre os territórios que aparecem nos registros dela
+// põe o funil ao lado do campo de busca; ao abrir, a pessoa escolhe um território
 function funilTerritorio(busca, rotulo, mudar) {
   const linha = el("div", "busca-linha"), funil = el("button", "funil"), painel = el("div", "field filtro-terr"), sel = el("select");
   busca.replaceWith(linha);
@@ -1490,12 +1491,10 @@ function funilTerritorio(busca, rotulo, mudar) {
   const marcar = () => { funil.classList.toggle("ativo", !!sel.value); funil.setAttribute("aria-label", sel.value ? `Filtros, território ${sel.value}` : "Filtros"); };
   funil.addEventListener("click", () => { painel.hidden = !painel.hidden; funil.setAttribute("aria-expanded", !painel.hidden); });
   sel.addEventListener("change", () => { marcar(); mudar(sel.value); });
-  const opcoes = (regs, atual) => {
-    const nums = [...new Set([...regs.flatMap((v) => v.tentativas.map((t) => t.territorio && String(+t.territorio))), atual].filter(Boolean))].sort((a, b) => a - b);
-    sel.replaceChildren(new Option("Todos", ""), ...nums.map((n) => new Option(n, n))); sel.value = atual; marcar();
-  };
-  opcoes([], "");
-  return { linha, painel, sel, opcoes };
+  sel.append(new Option("Todos", ""), ...TERRITORIOS.map((n) => new Option(n, n)));
+  const escolher = (n) => { sel.value = n; marcar(); };
+  escolher("");
+  return { linha, painel, sel, escolher };
 }
 const topoTerr = funilTerritorio($("#meus .busca"), "Filtrar pelo número do território", () => desenharMeus());
 topoTerr.linha.after(topoTerr.painel);
@@ -1504,7 +1503,6 @@ function desenharMeus() {
   const gq = norm($("#meus-busca").value.trim()); // busca geral: vale para todos os dias
   const soNc = $("#meus-nc").getAttribute("aria-pressed") === "true";
   const gt = topoTerr.sel.value;
-  topoTerr.opcoes(meus, gt);
   const achados = meus.filter((v) => noTerritorio(v, gt) && (!gq || norm(`${v.endereco} ${v.numero}`).includes(gq)) && (!soNc || v.nc_hoje));
   const soma = (itens) => itens.reduce((t, v) => t + v.tentativas.length, 0);
   $("#meus-resumo").textContent = !meus.length ? "" : `${locais(achados.length)} · ${nTentativas(soma(achados))}`;
@@ -1546,7 +1544,7 @@ function desenharMeus() {
     busca.append(campo);
     itens.append(busca, chips, cards);
     const doDia = funilTerritorio(busca, "Filtrar este dia pelo número do território", (n) => { terrDia.set(dia, n); pintar(false); });
-    doDia.opcoes(regs, terrDia.get(dia) || "");
+    doDia.escolher(terrDia.get(dia) || "");
     doDia.painel.hidden = !terrDia.get(dia); doDia.linha.querySelector(".funil").setAttribute("aria-expanded", !doDia.painel.hidden);
     doDia.linha.after(doDia.painel);
     pintar(false);

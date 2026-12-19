@@ -306,13 +306,15 @@ function corrigirRegistro(t) {
   const entrada = (id, tipo, valor) => { const i = el(tipo === "textarea" ? "textarea" : "input"); i.id = id; if (tipo !== "textarea") i.type = tipo; i.value = valor; return i; };
   const campos = {
     data: entrada("co-data", "date", t.data), hora: entrada("co-hora", "time", t.hora),
-    territorio: entrada("co-territorio", "text", t.territorio),
+    // registro antigo pode ter número fora da lista: ele continua como opção, para a correção não apagar
+    territorio: escolha("co-territorio", [["", "Sem território"], ...[...new Set([...TERRITORIOS, t.territorio].filter(Boolean))].map((n) => [n, n])]),
     endereco: entrada("co-endereco", "text", t.endereco), numero: entrada("co-numero", "text", t.numero),
     bloco: entrada("co-bloco", "text", t.bloco), apto: entrada("co-apto", "text", t.apto), complemento: entrada("co-comp", "text", t.complemento),
     resultado: escolha("co-resultado", Object.entries(RESULTADOS)),
     obs: entrada("co-obs", "textarea", t.obs),
   };
   campos.resultado.value = t.resultado;
+  campos.territorio.value = t.territorio;
   const msg = el("p", "msg"); msg.setAttribute("role", "alert");
   let confirmar = false;
   const salvar = botao("Salvar correção", "send", async (b) => {

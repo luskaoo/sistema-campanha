@@ -55,17 +55,17 @@ assert c.post("/api/visitas", json={**ok, "endereco": "rua avenidas"}).status_co
 ends = [x["endereco"] for x in c.get("/api/visitas").get_json()]
 assert "Av. Borges de Medeiros" in ends and "Rua Avenidas" in ends
 # território: só números e, quando o campo vem, obrigatório (visita guardada pela versão anterior não traz o campo)
-for ruim in ("", "  ", "12A", "1234567"):
+for ruim in ("", "  ", "12A", "0", "31", "07"):
     assert c.post("/api/visitas", json={**ok, "territorio": ruim}).status_code == 400, ruim
-tid = c.post("/api/visitas", json={**ok, "endereco": "rua do territorio", "territorio": "42", "resultado": "conversa"}).get_json()["id"]
+tid = c.post("/api/visitas", json={**ok, "endereco": "rua do territorio", "territorio": "12", "resultado": "conversa"}).get_json()["id"]
 terr = lambda: next(x for x in c.get("/api/visitas").get_json() if x["id"] == tid)["territorio"]
-assert terr() == "42"
+assert terr() == "12"
 corr = {**ok, "endereco": "rua do territorio", "resultado": "conversa"}
-assert c.put(f"/api/visitas/{tid}", json=corr).status_code == 200 and terr() == "42"  # correção sem o campo não apaga
+assert c.put(f"/api/visitas/{tid}", json=corr).status_code == 200 and terr() == "12"  # correção sem o campo não apaga
 assert c.put(f"/api/visitas/{tid}", json={**corr, "territorio": ""}).status_code == 400
-assert c.put(f"/api/visitas/{tid}", json={**corr, "territorio": "43"}).status_code == 200 and terr() == "43"
+assert c.put(f"/api/visitas/{tid}", json={**corr, "territorio": "30"}).status_code == 200 and terr() == "30"
 assert c.put(f"/api/visitas/{vid}", json={**ok, "endereco": "rua nova", "numero": "7", "resultado": "conversa", "territorio": ""}).status_code == 200  # registro antigo sem território
-for q in ("43", "043"):
+for q in ("30", "030"):
     for url in (f"/api/visitas?territorio={q}", f"/api/visitas?territorio={q}&agrupar=1"):
         r = c.get(url).get_json()
         assert [x["endereco"] for x in (r["itens"] if isinstance(r, dict) else r)] == ["Rua do Territorio"], (url, r)

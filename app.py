@@ -289,8 +289,8 @@ def validar(j, nome, sem_hora=False):
     # opcionais: envio antigo vem sem
     # shortcut: visita guardada offline pela versão anterior vem sem a chave; exigir sempre quando não houver mais fila antiga
     territorio = str(j.get("territorio", "")).strip()
-    if "territorio" in j and not re.fullmatch(r"\d{1,6}", territorio, re.ASCII):
-        return None, "Informe o número do território (só números)."
+    if "territorio" in j and not re.fullmatch(r"[1-9]|[12]\d|30", territorio, re.ASCII):
+        return None, "Escolha o território (1 a 30)."
     complemento, bloco, apto = (" ".join(str(j.get(k) or "").split()) for k in ("complemento", "bloco", "apto"))
     if len(complemento) > 60 or len(bloco) > 30 or len(apto) > 30:
         return None, "Complemento, torre/bloco ou apartamento longo demais."
@@ -1219,13 +1219,14 @@ def corrigir(vid):
         meus_pubs = {x["id"] for x in c.execute("SELECT id FROM publicadores WHERE usuario_id=?", (g.eu["id"],))}
         if not r or not pode_corrigir(c, r, meus_pubs):
             return jsonify(erro="Registro não encontrado."), 404
-        j.setdefault("territorio", r["territorio"])
-        if not j["territorio"] and not r["territorio"]:
-            del j["territorio"]  # registro de antes do campo: corrige sem exigir o número
+        if str(j.get("territorio", "")).strip() == r["territorio"]:
+            j.pop("territorio", None)  # não mudou: não confere (registro antigo pode estar vazio ou fora de 1 a 30)
         v, erro = validar(j, r["nome"], sem_hora=not r["hora"])  # ficha de papel continua podendo ficar sem hora
         if erro:
             return jsonify(erro=erro), 400
         v["resultado"], v["visita"] = res, r["visita"]  # o número da tentativa é o original
+        if "territorio" not in j:
+            v["territorio"] = r["territorio"]
         antes = {**dict(r), "endereco": rua_limpa(r["endereco"]), "resultado": r["resultado"] or ("conversa" if r["falou"] else "nc")}
         rotulos = {"data": "Data", "hora": "Hora", "territorio": "Território", "endereco": "Endereço", "numero": "Número", "bloco": "Torre/Bloco", "apto": "Apartamento",
                    "complemento": "Complemento", "resultado": "Resultado", "obs": "Observações"}
