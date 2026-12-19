@@ -233,6 +233,7 @@ form[hidden] { display: none; }
 #convite-nome, #redefinir-nome { font: 800 1.4rem/1.2 var(--display); text-align: center; overflow-wrap: anywhere; }
 #convite-pronto { display: grid; gap: .6rem; margin-top: 1.1rem; }
 #convite-pronto[hidden] { display: none; }
+#qr svg { display: block; width: 100%; max-width: 18rem; height: auto; margin: 0 auto; }
 .send.ok { background: var(--green); color: #fff; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .25), 0 12px 20px -10px rgba(0, 110, 18, .8); }
 .send svg { width: 1.4rem; height: 1.4rem; vertical-align: -.3rem; margin-right: .4rem; }
 .send path { stroke-dasharray: 24; stroke-dashoffset: 24; animation: draw .5s .1s var(--ease) forwards; }
@@ -267,6 +268,10 @@ form[hidden] { display: none; }
 .dia[open]:not(.fechando) summary::after { transform: rotate(-135deg); }
 .dia-itens { display: grid; gap: .8rem; padding: 0 .8rem .9rem; }
 .dia-itens .busca { margin-top: 0; }
+.busca-linha { display: flex; align-items: center; gap: .5rem; margin-top: 1.25rem; }
+.busca-linha .busca { flex: 1; min-width: 0; margin: 0; }
+.filtro-terr { margin-top: .75rem; }
+.dia-itens .busca-linha, .dia-itens .filtro-terr { margin-top: 0; }
 .dia-itens .chips { margin-top: 0; flex-wrap: nowrap; }
 .dia-cards { display: grid; gap: .8rem; }
 .dia-cards.troca .item { animation: rise .5s var(--ease) both; animation-delay: calc(var(--i, 0) * 70ms); } /* só ao trocar a ordem */
@@ -583,6 +588,11 @@ nav {
           </div>
         </div>
         <div class="field rise" style="--i:4">
+          <label for="territorio">Número do território</label>
+          <input id="territorio" name="territorio" maxlength="6" inputmode="numeric" pattern="[0-9]*" autocomplete="off" required>
+          <p class="msg" id="m-territorio" role="alert"></p>
+        </div>
+        <div class="field rise" style="--i:4">
           <label for="endereco">Endereço</label>
           <input id="endereco" name="endereco" maxlength="160" autocomplete="off" placeholder="Nome da rua" required>
           <p class="msg" id="m-endereco" role="alert"></p>
@@ -704,6 +714,10 @@ nav {
           <label for="f-pub">Publicador</label>
           <select id="f-pub"><option value="">Todos</option></select>
         </div>
+        <div class="field">
+          <label for="f-terr">Número do território</label>
+          <input id="f-terr" maxlength="6" inputmode="numeric" pattern="[0-9]*" autocomplete="off" placeholder="Todos">
+        </div>
         <button class="ghost" id="limpar-filtros" type="button">Limpar filtros</button>
       </div>
       <p class="resumo" id="resumo" aria-live="polite"></p>
@@ -774,6 +788,8 @@ nav {
           <input id="convite-link" readonly>
         </div>
         <button class="send" id="copiar" type="button">Copiar link</button>
+        <button class="ghost" id="qr-btn" type="button" aria-expanded="false" aria-controls="qr">Gerar QR Code</button>
+        <div id="qr" role="img" aria-label="QR Code do convite" hidden></div>
         <p class="resumo">Envie para a pessoa. Vale por 48 horas e só funciona uma vez. A conta só ganha acesso quando ela aceitar.</p>
       </div>
       <div id="pessoas" hidden>
@@ -1011,6 +1027,10 @@ $("#data").value = hoje();
 $("#data").max = hoje();
 fim.value = ler("endereco"); // a rua fica para a próxima casa; o número, não
 fim.addEventListener("input", (e) => guardar("endereco", e.target.value));
+// o território fica para os próximos registros até fechar o app (sessionStorage), separado por conta e congregação
+const terr = $("#territorio"), chaveTerr = () => `territorio:${eu?.id}:${eu?.congregacao?.id}`;
+terr.addEventListener("input", () => { terr.value = terr.value.replace(/\D/g, ""); try { sessionStorage.setItem(chaveTerr(), terr.value); } catch {} });
+const lembrarTerritorio = () => { try { terr.value = sessionStorage.getItem(chaveTerr()) || ""; } catch { terr.value = ""; } };
 
 // número: só dígitos; "Sem número" desliga a caixa e envia S/N
 num.addEventListener("input", () => { num.value = num.value.replace(/\D/g, ""); });
@@ -1022,12 +1042,12 @@ function limparCampos() {
   limparExtras();
 }
 /* ---------- erros por campo ---------- */
-const ALVO = { data: "#data", hora: "#hora", endereco: "#endereco", numero: "#numero", quem: "#quem", resultado: "#resultado", proximo: "#p-dia", consentiu: "#consentiu" };
+const ALVO = { data: "#data", hora: "#hora", endereco: "#endereco", numero: "#numero", quem: "#quem", territorio: "#territorio", resultado: "#resultado", proximo: "#p-dia", consentiu: "#consentiu" };
 function limparErro(campo) {
   const m = $("#m-" + campo); if (m) m.textContent = "";
   document.querySelectorAll(ALVO[campo]).forEach((x) => x.removeAttribute("aria-invalid"));
 }
-const campoDe = (t) => (t.id === "data" ? "data" : t.id === "hora" ? "hora" : t.id === "endereco" ? "endereco" : t.id === "numero" || t.id === "sem-numero" ? "numero" : t.id === "quem" || t.id === "quem-busca" ? "quem" : t.id === "resultado" ? "resultado" : t.id === "p-dia" || t.id === "p-hora" ? "proximo" : t.id === "consentiu" ? "consentiu" : null);
+const campoDe = (t) => (t.id === "data" ? "data" : t.id === "territorio" ? "territorio" : t.id === "hora" ? "hora" : t.id === "endereco" ? "endereco" : t.id === "numero" || t.id === "sem-numero" ? "numero" : t.id === "quem" || t.id === "quem-busca" ? "quem" : t.id === "resultado" ? "resultado" : t.id === "p-dia" || t.id === "p-hora" ? "proximo" : t.id === "consentiu" ? "consentiu" : null);
 ["input", "change"].forEach((ev) => form.addEventListener(ev, (e) => { chave = null; const c = campoDe(e.target); if (c) limparErro(c); }));
 function conferir(c) { // devolve [[campo, mensagem], ...] na ordem em que aparecem na tela
   const f = [];
@@ -1036,6 +1056,7 @@ function conferir(c) { // devolve [[campo, mensagem], ...] na ordem em que apare
   else if (c.data > hoje()) f.push(["data", "A data não pode ser no futuro."]);
   if (!c.hora) { if (!c.em_nome) f.push(["hora", "Marque a hora."]); }
   else if (c.data === hoje() && c.hora > agora()) f.push(["hora", "Essa hora ainda não chegou."]);
+  if (!c.territorio) f.push(["territorio", "Digite o número do território."]);
   if (!c.endereco) f.push(["endereco", "Digite o nome da rua."]);
   if (!c.numero) f.push(["numero", "Digite o número ou marque Sem número."]);
   if (!c.resultado) f.push(["resultado", "Escolha o resultado."]);
@@ -1066,7 +1087,7 @@ async function chamar(metodo, url, corpo) {
 }
 const coletar = () => {
   const f = new FormData(form);
-  return { aparelho, usuario: eu?.id, data: f.get("data"), hora: f.get("hora"), cong: eu?.congregacao?.id, endereco: f.get("endereco").trim(), numero: sem.checked ? "S/N" : num.value.trim(), bloco: f.get("bloco").trim(), apto: f.get("apto").trim(), complemento: f.get("complemento").trim(), obs: f.get("obs").trim(), ...extras() };
+  return { aparelho, usuario: eu?.id, data: f.get("data"), hora: f.get("hora"), cong: eu?.congregacao?.id, territorio: terr.value, endereco: f.get("endereco").trim(), numero: sem.checked ? "S/N" : num.value.trim(), bloco: f.get("bloco").trim(), apto: f.get("apto").trim(), complemento: f.get("complemento").trim(), obs: f.get("obs").trim(), ...extras() };
 };
 
 const lerFila = () => { try { return JSON.parse(ler("fila")) || []; } catch { return []; } };
@@ -1136,9 +1157,9 @@ form.addEventListener("submit", (e) => { // primeiro a revisão; o envio só aco
   erro.textContent = "";
   const corpo = coletar(), faltam = conferir(corpo);
   if (faltam.length) { mostrarErros(faltam); return; }
-  const linhas = [["Data e hora", br(corpo.data, corpo.hora) + (corpo.hora ? "" : " · Hora não informada")], ["Endereço", `${titulo(corpo.endereco.replace(/\bavenida\b/gi, "Av."))}, ${corpo.numero === "S/N" ? "sem número" : corpo.numero}`], ["Resultado", RESULTADOS[corpo.resultado]], ["Tentativa", "Número atribuído ao sincronizar"]];
+  const linhas = [["Data e hora", br(corpo.data, corpo.hora) + (corpo.hora ? "" : " · Hora não informada")], ["Território", corpo.territorio], ["Endereço", `${titulo(corpo.endereco.replace(/\bavenida\b/gi, "Av."))}, ${corpo.numero === "S/N" ? "sem número" : corpo.numero}`], ["Resultado", RESULTADOS[corpo.resultado]], ["Tentativa", "Número atribuído ao sincronizar"]];
   const unidade = [corpo.bloco && "Torre/Bloco " + corpo.bloco, corpo.apto && "Apto " + corpo.apto, corpo.complemento].filter(Boolean).join(" · ");
-  if (unidade) linhas.splice(2, 0, ["Unidade e complemento", unidade]);
+  if (unidade) linhas.splice(3, 0, ["Unidade e complemento", unidade]);
   if (corpo.em_nome) linhas.unshift(["Quem fez a visita", $("#quem").selectedOptions[0].text]);
   if (corpo.proximo_dia) linhas.push(["Próximo retorno", br(corpo.proximo_dia, corpo.proximo_hora)]);
   if (corpo.contato || corpo.contato_tel) linhas.push(["Morador", [corpo.contato, corpo.contato_tel].filter(Boolean).join(" · ")]);
@@ -1292,7 +1313,7 @@ function cartao(v, n, novo) {
     cab.append(el("strong", "", quandoFoi));
     if (t.pode_corrigir) cab.append(botaoIcone("lapis", `Corrigir ${qual} de ${quandoFoi}`, () => corrigirRegistro(t)));
     if (t.pode_excluir) cab.append(menu(`Mais ações: ${qual} de ${quandoFoi}`, [["Excluir esta tentativa", () => excluirTentativa(t), "perigo"]]));
-    li.append(cab, el("span", "", [t.visita ? ordinal(t.visita) : "", rotuloResultado(t)].filter(Boolean).join(" · ")));
+    li.append(cab, el("span", "", [t.visita ? ordinal(t.visita) : "", t.territorio && "Território " + t.territorio, rotuloResultado(t)].filter(Boolean).join(" · ")));
     const autor = el("span", "t-autor"); autor.append(icone(t.autor_tipo), el("span", "", t.nomes.join(", "))); li.append(autor);
     if (t.unidade !== v.unidade || t.endereco !== v.endereco) li.append(el("small", "", `Anotado como: ${t.endereco}, ${t.numero}${t.unidade ? " · " + t.unidade : ""}`));
     if (t.digitado_por) li.append(el("small", "", `Digitado por ${t.digitado_por}`));
@@ -1305,7 +1326,7 @@ function cartao(v, n, novo) {
   return it;
 }
 
-const filtrando = () => !!($("#busca").value.trim() || $("#f-de").value || $("#f-ate").value || $("#f-pub").value || filtro !== "todos");
+const filtrando = () => !!($("#busca").value.trim() || $("#f-de").value || $("#f-ate").value || $("#f-pub").value || $("#f-terr").value || filtro !== "todos");
 
 function desenhar() {
   const lista = $("#lista"), comFiltro = filtrando();
@@ -1333,7 +1354,7 @@ async function carregar(modo) {
   if (modo === "novidades" && (buscando || !carregado)) return;
   if (!modo) { pedido++; carregado = false; }
   const meu = pedido, ultimo = dados[dados.length - 1];
-  const q = new URLSearchParams({ q: $("#busca").value.trim(), de: $("#f-de").value, ate: $("#f-ate").value, publicador: $("#f-pub").value, falou: filtro, agrupar: 1 });
+  const q = new URLSearchParams({ q: $("#busca").value.trim(), de: $("#f-de").value, ate: $("#f-ate").value, publicador: $("#f-pub").value, territorio: $("#f-terr").value, falou: filtro, agrupar: 1 });
   if (modo === "mais" && ultimo) q.set("antes", [ultimo.data, ultimo.hora, ultimo.id].join("|"));
   buscando = true;
   try {
@@ -1370,7 +1391,7 @@ async function carregar(modo) {
 let esperaFiltro;
 function refiltrar(ms) { // qualquer filtro mudou: a lista recomeça
   clearTimeout(esperaFiltro); pedido++; // a resposta que estiver a caminho já não vale
-  const n = [$("#f-de").value || $("#f-ate").value, $("#f-pub").value].filter(Boolean).length;
+  const n = [$("#f-de").value || $("#f-ate").value, $("#f-pub").value, $("#f-terr").value].filter(Boolean).length;
   const funil = $("#abrir-filtros");
   funil.classList.toggle("ativo", !!n);
   funil.setAttribute("aria-label", n ? `Filtros, ${n} ${n === 1 ? "ativo" : "ativos"}` : "Filtros");
@@ -1391,25 +1412,50 @@ async function carregarPublicadores() {
 }
 $("#abrir-filtros").addEventListener("click", (e) => { const f = $("#filtros"); f.hidden = !f.hidden; e.currentTarget.setAttribute("aria-expanded", !f.hidden); });
 ["#f-de", "#f-ate", "#f-pub"].forEach((x) => $(x).addEventListener("change", () => refiltrar(0)));
-$("#limpar-filtros").addEventListener("click", () => { $("#busca").value = $("#f-de").value = $("#f-ate").value = $("#f-pub").value = ""; chip("todos"); refiltrar(0); });
+$("#f-terr").addEventListener("input", (e) => { e.target.value = e.target.value.replace(/\D/g, ""); refiltrar(300); });
+$("#limpar-filtros").addEventListener("click", () => { $("#busca").value = $("#f-de").value = $("#f-ate").value = $("#f-pub").value = $("#f-terr").value = ""; chip("todos"); refiltrar(0); });
 // conta saiu: nada do que ela via fica na tela para a próxima
 function limparListas() {
   pedido++; dados = []; meus = []; carregado = false; mais = false; buscando = false;
   limparAgenda();
-  abertos.clear(); $("#lista").replaceChildren(); $("#meus-lista").replaceChildren(); $("#resumo").textContent = $("#meus-resumo").textContent = "";
+  $("#f-terr").value = ""; topoTerr.opcoes([], ""); terrDia.clear(); abertos.clear(); $("#lista").replaceChildren(); $("#meus-lista").replaceChildren(); $("#resumo").textContent = $("#meus-resumo").textContent = "";
 }
 
 /* ---------- meus registros: um bloco fechado por dia ---------- */
-let meus = [], aberto = new Set(), invertido = new Set(), buscaDia = new Map(); // aberto: dias que a pessoa abriu; invertido: dias vistos do último para o primeiro
+let meus = [], aberto = new Set(), invertido = new Set(), buscaDia = new Map(), terrDia = new Map(); // aberto: dias que a pessoa abriu; invertido: dias vistos do último para o primeiro
+const noTerritorio = (v, n) => !n || v.tentativas.some((t) => t.territorio && +t.territorio === +n); // "07" e "7" são o mesmo
+// põe o funil ao lado do campo de busca; ao abrir, a pessoa escolhe entre os territórios que aparecem nos registros dela
+function funilTerritorio(busca, rotulo, mudar) {
+  const linha = el("div", "busca-linha"), funil = el("button", "funil"), painel = el("div", "field filtro-terr"), sel = el("select");
+  busca.replaceWith(linha);
+  funil.type = "button"; funil.setAttribute("aria-expanded", "false");
+  funil.innerHTML = $("#abrir-filtros").innerHTML;
+  sel.setAttribute("aria-label", rotulo);
+  painel.append(el("label", "", "Número do território"), sel); painel.hidden = true;
+  linha.append(busca, funil);
+  const marcar = () => { funil.classList.toggle("ativo", !!sel.value); funil.setAttribute("aria-label", sel.value ? `Filtros, território ${sel.value}` : "Filtros"); };
+  funil.addEventListener("click", () => { painel.hidden = !painel.hidden; funil.setAttribute("aria-expanded", !painel.hidden); });
+  sel.addEventListener("change", () => { marcar(); mudar(sel.value); });
+  const opcoes = (regs, atual) => {
+    const nums = [...new Set([...regs.flatMap((v) => v.tentativas.map((t) => t.territorio && String(+t.territorio))), atual].filter(Boolean))].sort((a, b) => a - b);
+    sel.replaceChildren(new Option("Todos", ""), ...nums.map((n) => new Option(n, n))); sel.value = atual; marcar();
+  };
+  opcoes([], "");
+  return { linha, painel, sel, opcoes };
+}
+const topoTerr = funilTerritorio($("#meus .busca"), "Filtrar pelo número do território", () => desenharMeus());
+topoTerr.linha.after(topoTerr.painel);
 function desenharMeus() {
   const lista = $("#meus-lista"); lista.replaceChildren();
   const gq = norm($("#meus-busca").value.trim()); // busca geral: vale para todos os dias
   const soNc = $("#meus-nc").getAttribute("aria-pressed") === "true";
-  const achados = meus.filter((v) => (!gq || norm(`${v.endereco} ${v.numero}`).includes(gq)) && (!soNc || v.nc_hoje));
+  const gt = topoTerr.sel.value;
+  topoTerr.opcoes(meus, gt);
+  const achados = meus.filter((v) => noTerritorio(v, gt) && (!gq || norm(`${v.endereco} ${v.numero}`).includes(gq)) && (!soNc || v.nc_hoje));
   const soma = (itens) => itens.reduce((t, v) => t + v.tentativas.length, 0);
   $("#meus-resumo").textContent = !meus.length ? "" : `${locais(achados.length)} · ${nTentativas(soma(achados))}`;
   if (!meus.length) { lista.append(el("div", "vazio", "Você ainda não enviou registros.")); return; }
-  if (!achados.length) { lista.append(el("div", "vazio", soNc ? "Nenhum NC em aberto hoje." : "Nenhuma rua encontrada.")); return; }
+  if (!achados.length) { lista.append(el("div", "vazio", soNc ? "Nenhum NC em aberto hoje." : gt ? "Nenhum registro neste território." : "Nenhuma rua encontrada.")); return; }
   const dias = new Map(); // já vem do dia mais novo para o mais antigo; dentro do dia, do primeiro ao último feito
   achados.forEach((v) => dias.set(v.data, [...(dias.get(v.data) || []), v]));
   for (const [dia, regs] of dias) {
@@ -1417,13 +1463,14 @@ function desenharMeus() {
     const rotulo = dia === hoje() ? "Hoje" : quando(dia).replace(/^./, (c) => c.toUpperCase());
     t.append(rotulo, el("small", "", (dia === hoje() ? quando(dia) + " · " : "") + locais(regs.length)));
     sum.append(t); d.append(sum);
-    d.open = gq || soNc ? true : aberto.has(dia); // buscando, os dias com resultado abrem sozinhos
+    d.open = gq || gt || soNc ? true : aberto.has(dia); // buscando, os dias com resultado abrem sozinhos
     const itens = el("div", "dia-itens"), cards = el("div", "dia-cards"), chips = el("div", "chips");
     const pintar = (animado) => { // só os cartões são refeitos; os botões ficam, para a troca de cor animar
       const inv = invertido.has(dia);
       const q = norm((buscaDia.get(dia) || "").trim());
-      const vis = (inv ? [...regs].reverse() : regs).filter((v) => !q || norm(`${v.endereco} ${v.numero}`).includes(q));
-      cards.replaceChildren(...(vis.length ? vis.map((v, n) => cartao(v, n, false)) : [el("div", "vazio", "Nenhuma rua encontrada neste dia.")]));
+      const qt = terrDia.get(dia) || "";
+      const vis = (inv ? [...regs].reverse() : regs).filter((v) => noTerritorio(v, qt)).filter((v) => !q || norm(`${v.endereco} ${v.numero}`).includes(q));
+      cards.replaceChildren(...(vis.length ? vis.map((v, n) => cartao(v, n, false)) : [el("div", "vazio", qt ? "Nada neste território neste dia." : "Nenhuma rua encontrada neste dia.")]));
       cards.classList.remove("troca"); if (animado) { void cards.offsetWidth; cards.classList.add("troca"); }
       chips.querySelectorAll(".chip").forEach((b) => b.setAttribute("aria-pressed", (b.dataset.inv === "1") === inv));
     };
@@ -1443,7 +1490,12 @@ function desenharMeus() {
     campo.type = "search"; campo.placeholder = "Buscar rua"; campo.autocomplete = "off"; campo.setAttribute("aria-label", "Buscar rua neste dia"); campo.value = buscaDia.get(dia) || "";
     campo.addEventListener("input", () => { buscaDia.set(dia, campo.value); pintar(false); }); sugerirRuas(campo);
     busca.append(campo);
-    itens.append(busca, chips, cards); pintar(false);
+    itens.append(busca, chips, cards);
+    const doDia = funilTerritorio(busca, "Filtrar este dia pelo número do território", (n) => { terrDia.set(dia, n); pintar(false); });
+    doDia.opcoes(regs, terrDia.get(dia) || "");
+    doDia.painel.hidden = !terrDia.get(dia); doDia.linha.querySelector(".funil").setAttribute("aria-expanded", !doDia.painel.hidden);
+    doDia.linha.after(doDia.painel);
+    pintar(false);
     // abrir e fechar com a altura animada (o <details> sozinho abre de uma vez)
     let anim;
     sum.addEventListener("click", (e) => {
@@ -1519,7 +1571,7 @@ const TIPOS = PERFIS;
 function aplicarConta(pagina) {
   const pode = permitidas(), master = eu?.tipo === "master", gestor = master || eu?.tipo === "admin", fora = !eu || !!convite || !!redefinicao;
   document.body.classList.toggle("deslogado", fora);
-  $("#convite-pronto").hidden = true; $("#convite-link").value = "";
+  $("#convite-pronto").hidden = true; $("#convite-link").value = ""; mostrarQr(false);
   document.querySelectorAll(".tab").forEach((t) => (t.hidden = !pode.includes(t.dataset.p)));
   $("#tabs").style.setProperty("--n", pode.length);
   $("#conta").hidden = fora;
@@ -1539,7 +1591,7 @@ function aplicarConta(pagina) {
     $("#u-vinculo").replaceChildren(...Object.entries(VINCULOS).map(([v, t]) => new Option(v ? t : "Não informado (classificar depois)", v)));
   }
   const cn = $("#cong-nome"); cn.textContent = (eu && eu.congregacao && eu.congregacao.nome) || ""; cn.hidden = fora || !cn.textContent;
-  mostrarFila(); ajustarForm();
+  lembrarTerritorio(); mostrarFila(); ajustarForm();
   ir(pagina);
   if (!fora) carregarAgenda(); // já mostra na aba os pedidos de transferência
 }
@@ -1663,7 +1715,18 @@ $("#cong-sel").addEventListener("change", async (e) => { // seletor do Master: a
 /* ---------- área administrativa ---------- */
 const VINCULOS = { "": "Não informado", sarandi: "Voluntário (Sarandi)", fora: "Convidado (Fora)" };
 const SITUACOES = { ativo: "Ativo", pendente: "Convite pendente", inativo: "Inativo" };
+// o QR é desenhado aqui no aparelho (qrcode.js): o link do convite não vai para nenhum serviço de fora
+function mostrarQr(sim) {
+  const q = $("#qr"); q.hidden = !sim; q.innerHTML = "";
+  $("#qr-btn").setAttribute("aria-expanded", sim); $("#qr-btn").textContent = sim ? "Esconder QR Code" : "Gerar QR Code";
+  if (!sim) return;
+  const c = qrcode(0, "M"); c.addData($("#convite-link").value); c.make();
+  q.innerHTML = c.createSvgTag({ cellSize: 4, margin: 16, scalable: true });
+  q.scrollIntoView({ block: "nearest", behavior: "smooth" });
+}
+$("#qr-btn").addEventListener("click", () => mostrarQr($("#qr").hidden));
 function mostrarConvite(res) {
+  mostrarQr(false);
   $("#convite-para").textContent = `Link do convite de ${res.nome}`;
   $("#convite-link").value = res.link || `${location.origin}/#convite=${res.token}`; // sem ANOTAR_PUBLIC_URL (no PC), vale o endereço aberto
   $("#convite-pronto").hidden = false;
@@ -1932,6 +1995,7 @@ $("#excluir-voltar").addEventListener("click", () => fecharAnimado($("#excluir")
 $("#excluir").addEventListener("cancel", (e) => { e.preventDefault(); fecharAnimado($("#excluir")); });
 
 </script>
+<script src="/qrcode.js"></script>
 <script src="/agenda.js"></script>
 </body>
 </html>

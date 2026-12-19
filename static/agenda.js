@@ -306,6 +306,7 @@ function corrigirRegistro(t) {
   const entrada = (id, tipo, valor) => { const i = el(tipo === "textarea" ? "textarea" : "input"); i.id = id; if (tipo !== "textarea") i.type = tipo; i.value = valor; return i; };
   const campos = {
     data: entrada("co-data", "date", t.data), hora: entrada("co-hora", "time", t.hora),
+    territorio: entrada("co-territorio", "text", t.territorio),
     endereco: entrada("co-endereco", "text", t.endereco), numero: entrada("co-numero", "text", t.numero),
     bloco: entrada("co-bloco", "text", t.bloco), apto: entrada("co-apto", "text", t.apto), complemento: entrada("co-comp", "text", t.complemento),
     resultado: escolha("co-resultado", Object.entries(RESULTADOS)),
@@ -326,7 +327,7 @@ function corrigirRegistro(t) {
     aviso("Tentativa corrigida.");
     recarregar();
   });
-  c.replaceChildren(titulo, campo("Data", campos.data), campo("Hora", campos.hora), campo("Endereço", campos.endereco), campo("Número (ou S/N)", campos.numero), campo("Torre/Bloco", campos.bloco), campo("Apartamento/Unidade", campos.apto), campo("Complemento", campos.complemento),
+  c.replaceChildren(titulo, campo("Data", campos.data), campo("Hora", campos.hora), campo("Número do território", campos.territorio), campo("Endereço", campos.endereco), campo("Número (ou S/N)", campos.numero), campo("Torre/Bloco", campos.bloco), campo("Apartamento/Unidade", campos.apto), campo("Complemento", campos.complemento),
     campo("Resultado", campos.resultado), campo("Observações", campos.obs), msg, salvar, botao("Voltar", "ghost", () => fecharAnimado($("#ficha"))));
   c.oninput = () => { confirmar = false; salvar.textContent = "Salvar correção"; msg.textContent = ""; }; // mudou algo: avisa de novo
   $("#ficha").showModal();

@@ -144,7 +144,7 @@ NOVAS = {
     "visitas": (("chave", "TEXT"), ("visita", "INTEGER"), ("aparelho", "TEXT"), ("usuario_id", "INTEGER"), ("hora", "TEXT NOT NULL DEFAULT ''"),
                 ("complemento", "TEXT NOT NULL DEFAULT ''"), ("publicador_id", "INTEGER"), ("digitado_por", "INTEGER"), ("resultado", "TEXT NOT NULL DEFAULT ''"),
                 ("acomp_id", "INTEGER"), ("grupo", "INTEGER"), ("bloco", "TEXT NOT NULL DEFAULT ''"), ("apto", "TEXT NOT NULL DEFAULT ''"),
-                ("card", "TEXT"), ("excluido", "REAL"), ("congregacao_id", "INTEGER")),
+                ("card", "TEXT"), ("excluido", "REAL"), ("congregacao_id", "INTEGER"), ("territorio", "TEXT NOT NULL DEFAULT ''")),
     # lixeira: a ficha sai da agenda e das consultas, mas nada é apagado até o Master excluir de vez
     "acompanhamentos": (("bloco", "TEXT NOT NULL DEFAULT ''"), ("apto", "TEXT NOT NULL DEFAULT ''"), ("congregacao_id", "INTEGER"),
                         ("lixeira", "REAL"), ("lixeira_por", "INTEGER"), ("lixeira_por_nome", "TEXT NOT NULL DEFAULT ''")),
@@ -285,6 +285,10 @@ def validar(j, nome, sem_hora=False):
     if len(campos["endereco"]) > 160 or len(campos["obs"]) > 1000:
         return None, "Algum campo está longo demais."
     # opcionais: envio antigo vem sem
+    # shortcut: visita guardada offline pela versão anterior vem sem a chave; exigir sempre quando não houver mais fila antiga
+    territorio = str(j.get("territorio", "")).strip()
+    if "territorio" in j and not re.fullmatch(r"\d{1,6}", territorio, re.ASCII):
+        return None, "Informe o número do território (só números)."
     complemento, bloco, apto = (" ".join(str(j.get(k) or "").split()) for k in ("complemento", "bloco", "apto"))
     if len(complemento) > 60 or len(bloco) > 30 or len(apto) > 30:
         return None, "Complemento, torre/bloco ou apartamento longo demais."
@@ -292,7 +296,7 @@ def validar(j, nome, sem_hora=False):
         "data": campos["data"], "nome": nome, "endereco": rua_limpa(campos["endereco"]), "numero": campos["numero"],
         "falou": int(j["falou"]), "obs": campos["obs"],
         "visita": None,  # número da tentativa: quem dá é o servidor, ao gravar (o que vier no pedido é ignorado)
-        "hora": campos["hora"], "complemento": complemento, "bloco": bloco, "apto": apto,
+        "hora": campos["hora"], "complemento": complemento, "bloco": bloco, "apto": apto, "territorio": territorio,
     }, None
 
 
@@ -915,7 +919,7 @@ def home():
     return app.send_static_file("index.html")
 
 
-COLUNAS = "id, data, nome, endereco, numero, falou, obs, visita, hora, complemento, bloco, apto, card, usuario_id, publicador_id, digitado_por, acomp_id, resultado, grupo"
+COLUNAS = "id, data, nome, endereco, numero, falou, obs, visita, hora, complemento, bloco, apto, card, usuario_id, publicador_id, digitado_por, acomp_id, resultado, grupo, territorio"
 # registro sem conta atual (antigo, ou de conta excluída): só o nome gravado identifica quem fez
 SEM_CONTA = "(publicador_id IS NULL AND (usuario_id IS NULL OR usuario_id NOT IN (SELECT id FROM usuarios)))"
 # visitas feitas pela conta: as dela e as lançadas em papel quando ela ainda não usava o app
@@ -928,7 +932,7 @@ def plano(txt):
 
 
 def filtros(a):
-    """WHERE da lista geral a partir da URL: q (rua/número), de, ate, publicador e falou. ValueError se inválido."""
+    """WHERE da lista geral a partir da URL: q (rua/número), de, ate, publicador, territorio e falou. ValueError se inválido."""
     onde, args = [], []
     q = plano(a.get("q", "")[:160])
     if q:
@@ -946,6 +950,12 @@ def filtros(a):
     if ate:
         onde.append("data <= ?")
         args.append(ate)
+    terr = a.get("territorio", "")
+    if terr:
+        if not re.fullmatch(r"\d{1,6}", terr, re.ASCII):
+            raise ValueError(terr)
+        onde.append("territorio <> '' AND CAST(territorio AS INTEGER) = ?")  # "07" e "7" são o mesmo território
+        args.append(int(terr))
     tipo, _, valor = a.get("publicador", "").partition(":")
     if tipo == "id":
         onde.append(DA_CONTA)
@@ -1084,6 +1094,7 @@ def listar():
             "complemento": r["complemento"],
             "bloco": r["bloco"],
             "apto": r["apto"],
+            "territorio": r["territorio"],
             "unidade": rotulo_unidade(r),
             "acompanhado": tem("ativo"),
             "nao_visitar": tem("nao_visitar"),
@@ -1206,12 +1217,15 @@ def corrigir(vid):
         meus_pubs = {x["id"] for x in c.execute("SELECT id FROM publicadores WHERE usuario_id=?", (g.eu["id"],))}
         if not r or not pode_corrigir(c, r, meus_pubs):
             return jsonify(erro="Registro não encontrado."), 404
+        j.setdefault("territorio", r["territorio"])
+        if not j["territorio"] and not r["territorio"]:
+            del j["territorio"]  # registro de antes do campo: corrige sem exigir o número
         v, erro = validar(j, r["nome"], sem_hora=not r["hora"])  # ficha de papel continua podendo ficar sem hora
         if erro:
             return jsonify(erro=erro), 400
         v["resultado"], v["visita"] = res, r["visita"]  # o número da tentativa é o original
         antes = {**dict(r), "endereco": rua_limpa(r["endereco"]), "resultado": r["resultado"] or ("conversa" if r["falou"] else "nc")}
-        rotulos = {"data": "Data", "hora": "Hora", "endereco": "Endereço", "numero": "Número", "bloco": "Torre/Bloco", "apto": "Apartamento",
+        rotulos = {"data": "Data", "hora": "Hora", "territorio": "Território", "endereco": "Endereço", "numero": "Número", "bloco": "Torre/Bloco", "apto": "Apartamento",
                    "complemento": "Complemento", "resultado": "Resultado", "obs": "Observações"}
         mudou = [k for k in rotulos if v[k] != antes[k]]
         if not mudou:
