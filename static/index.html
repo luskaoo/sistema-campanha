@@ -377,7 +377,7 @@ input:focus, textarea:focus, select:focus { scroll-margin: 6rem 0 10rem; }
 #form .sinais { margin-top: 0; }
 #em-nome-campo[hidden], #quem-bloco[hidden], #seguimento[hidden], #resp-campo[hidden], #aviso-nao[hidden], #sem-acesso[hidden] { display: none; }
 #quem-bloco, #seguimento { display: grid; gap: 1.1rem; }
-#em-nome-campo { justify-content: flex-start; }
+#quem-ativo[hidden] { display: none; }
 .grupo { font: 800 1.1rem/1.2 var(--display); margin: 1.4rem 0 .7rem; }
 .tag { display: inline-block; margin-top: .5rem; margin-right: .35rem; padding: .25rem .6rem; border-radius: 99px; background: var(--soft); color: #6b3600; font-size: .8rem; font-weight: 700; }
 .tag.alerta { background: #fdecea; color: #b3261e; }
@@ -584,7 +584,12 @@ nav {
 .conta-acoes .ghost, .conta-acoes select { min-height: 2.75rem; }
 .conta-acoes select { width: min(100%, 16rem); flex: 0 1 auto; }
 .conta-acoes:not(:has(> :not([hidden]))) { display: none; }
-.atalhos-conta { margin-inline-start: auto; display: flex; align-items: center; gap: .2rem; flex: none; }
+.atalhos-conta { position: relative; z-index: 2; display: flex; align-items: center; gap: .4rem; justify-self: start; flex-wrap: wrap; }
+.visita-topo { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1.75rem 0 1rem; }
+.visita-topo h2 { margin: 0; }
+#em-nome-btn { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; flex: none; border-radius: .65rem; border: 1px solid var(--line); background: var(--bg); }
+#em-nome-btn:hover, #em-nome-btn[aria-expanded="true"] { background: var(--soft); border-color: var(--orange); }
+#quem-ativo { padding: .4rem .65rem; border-radius: .6rem; background: var(--soft); font-size: .9rem; overflow-wrap: anywhere; }
 .atalho-tutorial { display: inline-flex; align-items: center; justify-content: center; gap: .3rem; color: var(--ink); min-height: 2.75rem; }
 #tut-abrir { padding: 0 .44rem; border: 0; border-radius: .65rem; background: var(--soft); font: 700 .84rem var(--body); }
 #tut-abrir:hover, #tut-abrir:focus-visible { text-decoration: underline; }
@@ -678,7 +683,8 @@ nav {
 
 <div class="app wrap">
   <div class="conta" id="conta" hidden>
-    <div class="conta-identidade"><span class="av" id="conta-av"></span><div><strong id="conta-nome"></strong><p id="cong-nome" hidden></p></div><div class="atalhos-conta"><button id="tut-abrir" class="atalho-tutorial" type="button" aria-haspopup="dialog"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M2 9 12 4l10 5-10 5L2 9Z"/><path d="M6 11v5c3 3 9 3 12 0v-5m4-2v7"/></svg><span>Tutorial</span></button><button id="sair" class="sair-discreto" type="button">Sair</button></div></div>
+    <div class="conta-identidade"><span class="av" id="conta-av"></span><div><strong id="conta-nome"></strong><p id="cong-nome" hidden></p></div></div>
+    <div class="atalhos-conta"><button id="tut-abrir" class="atalho-tutorial" type="button" aria-haspopup="dialog"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M2 9 12 4l10 5-10 5L2 9Z"/><path d="M6 11v5c3 3 9 3 12 0v-5m4-2v7"/></svg><span>Tutorial</span></button><button id="sair" class="sair-discreto" type="button">Sair</button></div>
     <div class="conta-acoes">
     <select id="cong-sel" aria-label="Congregação" hidden></select>
     </div>
@@ -742,9 +748,13 @@ nav {
     </section>
 
     <section id="registrar" class="page" aria-labelledby="t-registrar">
-      <h2 id="t-registrar">Nova visita</h2>
+      <div class="visita-topo">
+        <h2 id="t-registrar">Nova visita</h2>
+        <span id="em-nome-campo" hidden><button id="em-nome-btn" type="button" aria-label="Registrar em nome de outro publicador" title="Registrar em nome de outro publicador" aria-controls="quem-bloco" aria-expanded="false"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="9" cy="7" r="3"/><path d="M3 19v-1a5 5 0 0 1 5-5h2a5 5 0 0 1 5 5v1m4-9v6m-3-3h6"/></svg></button></span>
+      </div>
       <form id="form" novalidate>
-        <label class="sn" id="em-nome-campo" hidden><input type="checkbox" id="em-nome"><span>Registrar em nome de outro publicador</span></label>
+        <input type="checkbox" id="em-nome" hidden tabindex="-1" aria-hidden="true">
+        <p id="quem-ativo" hidden aria-live="polite"></p>
         <div id="quem-bloco" hidden>
           <div class="field">
             <label for="quem-busca">Quem fez a visita?</label>
@@ -2467,6 +2477,6 @@ $("#excluir").addEventListener("cancel", (e) => { e.preventDefault(); fecharAnim
 
 </script>
 <script src="/qrcode.js"></script>
-<script src="/agenda.js"></script>
+<script src="/agenda.js?v=visita-icone"></script>
 </body>
 </html>

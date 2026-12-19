@@ -22,12 +22,21 @@ function ajustarForm() {
   $("#em-nome-campo").hidden = !pode;
   if (!pode) $("#em-nome").checked = false;
   $("#quem-bloco").hidden = !emNome();
+  $("#em-nome-btn")?.setAttribute("aria-expanded", String(emNome()));
+  mostrarQuemAtivo();
   $("#hora-rotulo").textContent = emNome() ? "Hora (se anotada)" : "Hora";
   $("#seguimento").hidden = !segueFicha();
   $("#resp-campo").hidden = !emNome();
   $("#aviso-nao").hidden = $("#resultado").value !== "nao_visitar";
 }
 
+function mostrarQuemAtivo() {
+  const p = $("#quem-ativo"); if (!p) return;
+  const s = $("#quem");
+  const nome = emNome() && s.value ? s.selectedOptions[0]?.textContent : "";
+  p.textContent = nome ? "Registrando por: " + nome : "";
+  p.hidden = !nome;
+}
 function opcoesQuem() {
   const s = $("#quem"), atual = s.value, q = norm($("#quem-busca").value.trim());
   const lista = [
@@ -37,6 +46,7 @@ function opcoesQuem() {
   s.replaceChildren(new Option(lista.length ? "Escolha quem fez" : "Ninguém com esse nome", ""), ...lista.map(([v, n]) => new Option(n, v)));
   s.value = atual;
   if (!s.value && q && lista.length === 1) s.value = lista[0][0];
+  mostrarQuemAtivo();
 }
 
 // quem responde: por padrão quem fez a visita, se usa o app; senão quem está lançando
@@ -137,13 +147,20 @@ function abrirDuvida(info, aplicar, sobre) {
   if (!$("#ficha").open) $("#ficha").showModal();
 }
 
+$("#em-nome-btn")?.addEventListener("click", () => {
+  if ($("#em-nome-campo").hidden) return;
+  const op = $("#em-nome");
+  op.checked = !op.checked;
+  op.dispatchEvent(new Event("change", { bubbles: true }));
+  if (op.checked) $("#quem-busca").focus();
+});
 $("#em-nome").addEventListener("change", () => {
   $("#data").value = emNome() ? "" : hoje(); $("#hora").value = emNome() ? "" : agora();
   if (emNome()) carregarEquipe();
   ajustarForm(); sugerirResponsavel();
 });
 $("#quem-busca").addEventListener("input", () => { opcoesQuem(); sugerirResponsavel(); });
-$("#quem").addEventListener("change", sugerirResponsavel);
+$("#quem").addEventListener("change", () => { sugerirResponsavel(); mostrarQuemAtivo(); });
 $("#resultado").addEventListener("change", ajustarForm);
 [fim, num, $("#bloco"), $("#apto"), $("#complemento"), sem].forEach((x) => x.addEventListener("input", () => { acompFicha = continua = cardAlvo = null; distinta = false; ajustarForm(); }));
 $("#novo-pub").addEventListener("click", async () => {
@@ -153,7 +170,7 @@ $("#novo-pub").addEventListener("click", async () => {
   if (!res.ok) { m.textContent = res.rede ? SEM_REDE : res.erro; return; }
   m.textContent = ""; $("#quem-busca").value = "";
   await carregarEquipe();
-  $("#quem").value = `pub:${res.id}`; sugerirResponsavel();
+  $("#quem").value = `pub:${res.id}`; sugerirResponsavel(); mostrarQuemAtivo();
   aviso(`${res.nome} cadastrado sem acesso.`);
 });
 
