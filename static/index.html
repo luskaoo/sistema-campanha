@@ -577,6 +577,9 @@ nav {
 #conta-nome, #cong-nome { display: block; white-space: normal; overflow: visible; overflow-wrap: anywhere; }
 #cong-nome { color: var(--muted); font-weight: 600; margin: .15rem 0 0; }
 #cong-nome[hidden] { display: none; }
+#novo-card > #novo, #novo-card > #convite-pronto { max-width: none; }
+#novo-card > #convite-pronto { padding-top: .85rem; border-top: 1px solid var(--line); }
+#tut-abrir[hidden], #tut-entrar[hidden] { display: none; }
 .conta-acoes { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; }
 .conta-acoes .ghost, .conta-acoes select { min-height: 2.75rem; }
 .conta-acoes select { width: min(100%, 16rem); flex: 0 1 auto; }
@@ -610,7 +613,7 @@ nav {
 #lista .tentativas > summary { white-space: normal; display: flex; justify-content: space-between; gap: .6rem; }
 #lista .tentativas > summary::after { flex-shrink: 0; margin-inline-start: auto; }
 
-#novo, #congregacoes { background: #fff; border: 1px solid var(--line); border-radius: 18px; padding: clamp(.85rem, 3vw, 1.15rem); margin-bottom: .85rem; max-width: none; }
+#novo-card, #congregacoes { background: #fff; border: 1px solid var(--line); border-radius: 18px; padding: clamp(.85rem, 3vw, 1.15rem); margin-bottom: .85rem; max-width: none; }
 #congregacoes > .grupo { margin: 0; }
 .cg-linha { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .4rem .7rem; padding: .55rem 0; border-top: 1px solid var(--line); }
 .cg-linha .endereco { flex: 1 1 10rem; min-width: 0; margin: 0; overflow-wrap: anywhere; }
@@ -665,7 +668,7 @@ nav {
     <div class="conta-identidade"><span class="av" id="conta-av"></span><div><strong id="conta-nome"></strong><p id="cong-nome" hidden></p></div></div>
     <div class="conta-acoes">
     <select id="cong-sel" aria-label="Congregação" hidden></select>
-    <button class="ghost" id="tut-abrir" type="button">▶ Tutorial</button>
+    <button class="ghost" id="tut-abrir" type="button" hidden>▶ Tutorial</button>
     <button class="ghost" id="sair" type="button">Sair</button>
     </div>
   </div>
@@ -696,7 +699,7 @@ nav {
         </div>
         <p class="erro" id="m-login" role="alert"></p>
         <button class="send rise" style="--i:4" type="submit">Entrar</button>
-        <button class="ghost" id="tut-entrar" type="button">▶ Tutorial</button>
+        <button class="ghost" id="tut-entrar" type="button" hidden>▶ Tutorial</button>
       </form>
       <form id="aceitar" novalidate hidden>
         <p id="convite-nome"></p>
@@ -966,6 +969,7 @@ nav {
     </section>
     <section id="admin" class="page" aria-labelledby="t-admin" hidden>
       <h2 id="t-admin">Área administrativa</h2>
+      <div id="novo-card">
       <form id="novo" novalidate autocomplete="off">
         <h3 class="grupo" id="novo-t">Novo usuário</h3>
         <div class="field">
@@ -993,6 +997,17 @@ nav {
         <p class="erro" id="m-novo" role="alert"></p>
         <button class="send" type="submit">Preparar cadastro e gerar convite</button>
       </form>
+      <div id="convite-pronto" hidden>
+        <div class="field">
+          <label for="convite-link" id="convite-para"></label>
+          <input id="convite-link" readonly>
+        </div>
+        <button class="send" id="copiar" type="button">Copiar link</button>
+        <button class="ghost" id="qr-btn" type="button" aria-expanded="false" aria-controls="qr">Gerar QR Code</button>
+        <div id="qr" role="img" aria-label="QR Code do convite" hidden></div>
+        <p class="resumo">Envie para a pessoa. Vale por 48 horas e só funciona uma vez. A conta só ganha acesso quando ela aceitar.</p>
+      </div>
+      </div>
       <div id="congregacoes" hidden>
         <h3 class="grupo">Congregações</h3>
         <div id="congregacoes-lista" class="dia-cards"></div>
@@ -1006,16 +1021,6 @@ nav {
           <p class="erro" id="m-cg" role="alert"></p>
           <button class="send" type="submit">Salvar congregação</button>
         </form>
-      </div>
-      <div id="convite-pronto" hidden>
-        <div class="field">
-          <label for="convite-link" id="convite-para"></label>
-          <input id="convite-link" readonly>
-        </div>
-        <button class="send" id="copiar" type="button">Copiar link</button>
-        <button class="ghost" id="qr-btn" type="button" aria-expanded="false" aria-controls="qr">Gerar QR Code</button>
-        <div id="qr" role="img" aria-label="QR Code do convite" hidden></div>
-        <p class="resumo">Envie para a pessoa. Vale por 48 horas e só funciona uma vez. A conta só ganha acesso quando ela aceitar.</p>
       </div>
       <div id="pessoas" hidden>
         <h2>Usuários</h2>
