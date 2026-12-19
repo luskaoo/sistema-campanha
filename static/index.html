@@ -693,11 +693,13 @@ nav {
 #mapa-compartilhar-dica a { color:#aeeaff; }
 
 .prog-nav { display:grid; grid-template-columns:44px minmax(0,1fr) 44px; align-items:center; text-align:center; gap:.45rem; }
-#prog-minha-nome { min-height:44px; max-width:100%; margin-bottom:.65rem; }
 .prog-dia[hidden], .prog-turno[hidden] { display:none; }
 .prog-nav button { min-height:44px; font-size:1.25rem; }
 .prog-dias { display:grid; gap:.6rem; }
 .prog-dia { border:1px solid var(--line); border-radius:12px; padding:.65rem; }
+.prog-dia.prog-minha { border-color:#21694b; }
+.prog-turno.prog-minha { border:1px solid #21694b; background:#e3f5e9; }
+.prog-distintivo { display:block; margin:.15rem 0; color:#155339; font-weight:700; }
 .prog-dia h3 { margin:0 0 .42rem; font-size:1rem; }
 .prog-turnos { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.5rem; }
 .prog-turno { min-width:0; border-radius:8px; background:var(--soft); padding:.5rem; overflow-wrap:anywhere; }
@@ -1159,8 +1161,6 @@ nav {
         </div>
         <p id="prog-local"></p>
         <p id="prog-status" role="status"></p>
-        <label id="prog-minha-rotulo" hidden>Minha programação <select id="prog-minha-nome" aria-label="Minha programação"></select></label>
-        <p id="prog-minha-vazio" class="vazio" hidden>Não há saídas para esse nome nesta semana.</p>
         <div id="prog-dias" class="prog-dias"></div>
         <div id="prog-salvar" class="prog-botoes" hidden>
           <button class="ghost" id="prog-rascunho" type="button">Salvar rascunho</button>
@@ -1187,10 +1187,11 @@ nav {
         </details>
         <details id="prog-cadastro" hidden>
           <summary>Cadastro de dirigentes da escala</summary>
-          <p>Este cadastro não cria conta nem dá acesso ao Anotar.</p>
+          <p>Vincule o dirigente a uma conta existente. Este cadastro não cria logins.</p>
           <form id="prog-novo">
             <label>Nome <input id="prog-nome" maxlength="100" required></label>
-            <button class="ghost" type="submit">Cadastrar dirigente</button>
+            <label>Conta do Anotar <select id="prog-conta" required></select></label>
+            <button class="ghost" type="submit">Vincular dirigente</button>
           </form>
         </details>
       </div>
@@ -2355,13 +2356,7 @@ function progRender(d) {
   $("#prog-admin").hidden=!editor; $("#prog-cadastro").hidden=!master; $("#prog-salvar").hidden=!editor;
   $("#prog-status").textContent=editor && !d.publicada ? "Semana ainda não publicada." : "";
   lista.replaceChildren();
-  const f=$("#prog-minha-nome");
-  $("#prog-minha-vazio").hidden=true;
-  $("#prog-minha-rotulo").hidden=!d.escolha.length || !editor && !d.publicada;
-  f.hidden=$("#prog-minha-rotulo").hidden;
-  f.replaceChildren(progOp("","Toda a escala"),...d.escolha.map(n=>progOp(n.id,n.nome)));
-  f.value=ler("prog-preferencia-"+programa.cid+":"+eu.id);
-  if(f.selectedIndex===-1)f.value="";
+  $("#prog-conta").replaceChildren(progOp("","Escolher conta"),...d.contas.map(n=>progOp(n.id,n.nome)));
   if (!editor && !d.publicada) { lista.append(el("p","vazio","Ainda não há programação publicada para esta semana.")); return; }
   for (const [i,dia] of ["Segunda","Terça","Quarta","Quinta","Sexta","Sábado","Domingo"].entries()) {
     const card=el("article","prog-dia"), turnos=el("div","prog-turnos");
@@ -2369,42 +2364,36 @@ function progRender(d) {
     for (const [t,rotulo] of [["manha","Manhã"],["tarde","Tarde"]]) {
       const k=i+":"+t, item=d.grade[k], bloco=el("div","prog-turno");
       const label=el(editor ? "label" : "strong","",rotulo);
-      bloco.dataset.dirigente=String(item?.id || ""); bloco.append(label); turnos.append(bloco);
+      bloco.append(label); turnos.append(bloco);
+      const minha = id => {
+        const eMinha=!!d.meu_dirigente && Number(id)===d.meu_dirigente;
+        bloco.classList.toggle("prog-minha",eMinha);
+        let selo=bloco.querySelector(".prog-distintivo");
+        if (eMinha && !selo) bloco.append(el("small","prog-distintivo","Tua saída"));
+        if (!eMinha && selo) selo.remove();
+        card.classList.toggle("prog-minha",!!turnos.querySelector(".prog-minha"));
+      };
+      minha(item?.id);
       if (!editor) { bloco.append(el("div","",item?.nome || "Sem saída")); continue; }
       const s=el("select"); s.dataset.turno=k; s.setAttribute("aria-label",dia+" "+rotulo);
       s.append(progOp("","Sem saída"));
       for (const n of d.dirigentes) s.append(progOp(n.id,n.nome));
       if (item?.pendente) s.append(progOp("revisar","Revisar nome"));
       s.value=item?.pendente ? "revisar" : item?.id || "";
-      const avisoNome=el("small","prog-pendencia","❗ "+(item?.origem || "Dirigente não informado"));
+      if(item?.pendente && !master) s.disabled=true;
+      const avisoNome=el("small","prog-pendencia","❗ "+(item?.origem || "Dirigente não informado")+(master ? " · Revisar nome ou vínculo" : " · Revisão do Master"));
       avisoNome.hidden=s.value!=="revisar";
-      s.addEventListener("change", () => { programa.sujo=true; avisoNome.hidden=s.value!=="revisar"; progFiltrar(); });
+      s.addEventListener("change", () => { programa.sujo=true; avisoNome.hidden=s.value!=="revisar"; minha(s.value); });
       label.append(s); bloco.append(avisoNome);
-      if (master && item?.pendente && item.origem) {
-        const b=el("button","ghost","Cadastrar este nome"); b.type="button";
-        b.addEventListener("click",()=>{ $("#prog-cadastro").open=true; $("#prog-nome").value=item.origem; $("#prog-nome").focus(); });
+      if (master && item?.pendente) {
+        const b=el("button","ghost","Revisar ou vincular"); b.type="button";
+        b.addEventListener("click",()=>{ $("#prog-cadastro").open=true; $("#prog-nome").value=item.origem || ""; $("#prog-conta").value=""; $("#prog-nome").focus(); });
         bloco.append(b);
       }
     }
     lista.append(card);
   }
-  progFiltrar();
 }
-
-function progFiltrar() {
-  const filtro=$("#prog-minha-nome");
-  if (!programa.dados || filtro.hidden) return;
-  guardar("prog-preferencia-"+programa.cid+":"+eu.id,filtro.value);
-  for (const card of $("#prog-dias").children) {
-    const turnos=[...card.querySelectorAll(".prog-turno")];
-    if (!turnos.length) continue;
-    for (const t of turnos) t.hidden=!!filtro.value && (t.querySelector("select")?.value || t.dataset.dirigente)!==filtro.value;
-    card.hidden=turnos.every(t=>t.hidden);
-  }
-  $("#prog-minha-vazio").hidden=!filtro.value || !!$("#prog-dias .prog-dia:not([hidden])");
-}
-$("#prog-minha-nome").addEventListener("change",progFiltrar);
-
 async function abrirProgramacao(semana="",manter=false) {
   const cid=eu?.congregacao?.id;
   if (!cid || (!semana && cid===programa.cid && programa.sujo)) return;
@@ -2469,9 +2458,9 @@ $("#prog-config").addEventListener("submit",e=>{
 });
 $("#prog-novo").addEventListener("submit",e=>{
   e.preventDefault();
-  const nome=$("#prog-nome").value;
+  const nome=$("#prog-nome").value, usuario=+$("#prog-conta").value;
   progOperar(e.submitter || e.target.querySelector("button"),async()=>{
-    const n=await progApi("POST","/dirigentes",{nome});
+    const n=await progApi("POST","/dirigentes",{nome,usuario});
     const escolhas=progEscolhas(), semana=programa.semana;
     await abrirProgramacao(semana,programa.sujo);
     for (const s of $("#prog-dias").querySelectorAll("select")) {

@@ -18,6 +18,9 @@ DDL = (
     """CREATE TABLE IF NOT EXISTS programacao_dirigentes (
        id INTEGER PRIMARY KEY, cong INTEGER NOT NULL, nome TEXT NOT NULL, chave TEXT NOT NULL,
        UNIQUE(cong,chave))""",
+    """CREATE TABLE IF NOT EXISTS programacao_vinculos (
+       cong INTEGER NOT NULL, dirigente INTEGER NOT NULL, usuario INTEGER NOT NULL,
+       PRIMARY KEY(cong,dirigente), UNIQUE(cong,usuario))""",
     """CREATE TABLE IF NOT EXISTS programacao_semanas (
        cong INTEGER NOT NULL, semana TEXT NOT NULL, revisao INTEGER NOT NULL,
        rascunho TEXT NOT NULL, publicada TEXT, PRIMARY KEY(cong,semana))""",
@@ -99,9 +102,19 @@ def preparar(c):
         c.execute(sql)
 
 
+def dirigentes_validos(c,cid):
+    # A conta nunca recebe permissões por estar associada a um nome na escala.
+    return list(c.execute("""SELECT d.id,d.nome,d.chave,u.id AS usuario
+          FROM programacao_dirigentes d
+          JOIN programacao_vinculos v ON v.cong=d.cong AND v.dirigente=d.id
+          JOIN usuarios u ON u.id=v.usuario AND u.ativo=1
+          WHERE d.cong=? AND (u.tipo='master' OR (u.congregacao_id=d.cong AND u.tipo IN ('admin','dirigente')))
+          ORDER BY d.chave""",(cid,)))
+
+
 def importar(c, cid, semana, grade):
     preparar(c)
-    nomes = {r["chave"]: r["id"] for r in c.execute("SELECT id,chave FROM programacao_dirigentes WHERE cong=?", (cid,))}
+    nomes = {r["chave"]: r["id"] for r in dirigentes_validos(c,cid)}
     for item in grade.values():
         achou = nomes.get(chave(item["origem"]))
         item.update(id=achou, pendente=achou is None)
@@ -109,15 +122,25 @@ def importar(c, cid, semana, grade):
                      (cid,semana,json.dumps(grade,ensure_ascii=False))).rowcount == 1
 
 
-def montar(c,cid,semana,editor):
+def montar(c,cid,semana,editor,conta):
     preparar(c)
     linha = c.execute("SELECT revisao,rascunho,publicada FROM programacao_semanas WHERE cong=? AND semana=?", (cid,semana)).fetchone()
     cfg = c.execute("SELECT local,manha,tarde FROM programacao_config WHERE cong=?", (cid,)).fetchone()
     nomes = [dict(x) for x in c.execute("SELECT id,nome,chave FROM programacao_dirigentes WHERE cong=? ORDER BY chave", (cid,))]
     por_id = {n["id"]:n["nome"] for n in nomes}
-    por_chave = {n["chave"]:n["id"] for n in nomes}
+    validos = dirigentes_validos(c,cid)
+    por_chave = {n["chave"]:n["id"] for n in validos}
+    ativos = {n["id"] for n in validos}
+    contas = []
+    if conta["tipo"]=="master":
+        contas=[dict(r) for r in c.execute("""SELECT u.id,u.nome,v.dirigente FROM usuarios u
+                 LEFT JOIN programacao_vinculos v ON v.usuario=u.id AND v.cong=?
+                 WHERE u.ativo=1 AND (u.id=? OR (u.congregacao_id=? AND u.tipo IN ('admin','dirigente')))
+                 ORDER BY u.nome""",(cid,conta["id"],cid))]
     grade = json.loads(linha["rascunho"] if editor else linha["publicada"] or "{}") if linha else {}
     for item in grade.values():
+        if editor and item.get("id") and item["id"] not in ativos:
+            item.update(origem=item.get("origem") or por_id.get(item["id"],""),id=None,pendente=True)
         if editor and item.get("pendente") and item["origem"]:
             id_ = por_chave.get(chave(item["origem"]))
             if id_:
@@ -126,8 +149,8 @@ def montar(c,cid,semana,editor):
     return dict(congregacao=cid, semana=semana, configuracao=dict(cfg) if cfg else dict(local="",manha="",tarde=""),
                 publicada=bool(linha and linha["publicada"] is not None),
                 revisao=(linha["revisao"] if linha else 0) if editor else None, grade=grade,
-                dirigentes=[dict(id=n["id"],nome=n["nome"]) for n in nomes] if editor else [],
-                escolha=[dict(id=n["id"],nome=n["nome"]) for n in nomes])
+                dirigentes=[dict(id=n["id"],nome=n["nome"]) for n in validos] if editor else [],
+                contas=contas, meu_dirigente=next((n["id"] for n in validos if n["usuario"]==conta["id"]),None))
 
 
 def registrar(app, db, exige, hoje_pt):
@@ -163,7 +186,7 @@ def registrar(app, db, exige, hoje_pt):
                     prox = c.execute("SELECT semana FROM programacao_semanas WHERE cong=? AND semana>=?"
                                      + filtro + " ORDER BY semana LIMIT 1",(g.cong,atual)).fetchone()
                     semana = prox["semana"] if prox else atual
-                return resposta(montar(c,g.cong,semana,editor))
+                return resposta(montar(c,g.cong,semana,editor,g.eu))
         except ValueError as e:
             return erro(str(e))
 
@@ -175,14 +198,29 @@ def registrar(app, db, exige, hoje_pt):
         j = request.get_json(silent=True)
         try:
             nome = limpo(j.get("nome") if isinstance(j,dict) else "",100)
-            if not nome:
-                raise ValueError("Informe o nome do dirigente.")
+            uid = j.get("usuario") if isinstance(j,dict) else None
+            if not nome or type(uid) is not int or uid<1:
+                raise ValueError("Informe o nome e selecione a conta do dirigente.")
             with closing(db()) as c, c:
                 preparar(c)
+                c.execute("BEGIN IMMEDIATE")
+                u = c.execute("""SELECT 1 FROM usuarios WHERE id=? AND ativo=1 AND
+                              (id=? OR (congregacao_id=? AND tipo IN ('admin','dirigente')))""",
+                              (uid,g.eu["id"],g.cong)).fetchone()
+                if not u:
+                    return erro("Escolha uma conta ativa desta congregação.")
+                ja = c.execute("""SELECT d.id,d.nome FROM programacao_vinculos v JOIN programacao_dirigentes d
+                              ON d.id=v.dirigente AND d.cong=v.cong WHERE v.cong=? AND v.usuario=?""",
+                              (g.cong,uid)).fetchone()
+                if ja and chave(ja["nome"])!=chave(nome):
+                    return erro("Essa conta já está vinculada a "+ja["nome"]+". Escolha esse dirigente no turno.",409)
                 c.execute("INSERT OR IGNORE INTO programacao_dirigentes(cong,nome,chave) VALUES(?,?,?)",
                           (g.cong,nome,chave(nome)))
                 linha = c.execute("SELECT id,nome FROM programacao_dirigentes WHERE cong=? AND chave=?",
                                   (g.cong,chave(nome))).fetchone()
+                c.execute("""INSERT INTO programacao_vinculos VALUES(?,?,?)
+                          ON CONFLICT(cong,dirigente) DO UPDATE SET usuario=excluded.usuario""",
+                          (g.cong,linha["id"],uid))
                 return resposta(dict(linha))
         except ValueError as e:
             return erro(str(e))
@@ -251,15 +289,27 @@ def registrar(app, db, exige, hoje_pt):
                 if rev != j["revisao"]:
                     return erro("A escala mudou em outra tela. Reabra a semana antes de editar.",409)
                 anterior = json.loads(linha["rascunho"]) if linha else {}
-                permitidos = {r["id"] for r in c.execute("SELECT id FROM programacao_dirigentes WHERE cong=?",(g.cong,))}
+                validos=dirigentes_validos(c,g.cong)
+                permitidos={r["id"] for r in validos}
+                chaves_ativas={r["chave"] for r in validos}
+                if g.eu["tipo"]!="master":
+                    for k,item in anterior.items():
+                        pendente=(item.get("pendente") and chave(item.get("origem","")) not in chaves_ativas
+                                   or item.get("id") and item["id"] not in permitidos)
+                        if pendente and valores.get(k)!="revisar":
+                            return erro("Somente o Master revisa os turnos marcados em vermelho.",403)
                 grade = {}
                 for k, v in valores.items():
                     if not re.fullmatch(r"[0-6]:(manha|tarde)",k):
                         raise ValueError("Turno inválido.")
                     orig = anterior.get(k,{}).get("origem","")
                     if v == "revisar":
-                        if not anterior.get(k,{}).get("pendente"):
+                        if not (anterior.get(k,{}).get("pendente") or anterior.get(k,{}).get("id") not in (None,*permitidos)):
                             raise ValueError("Turno sem pendência.")
+                        if not orig and anterior.get(k,{}).get("id"):
+                            antigo=c.execute("SELECT nome FROM programacao_dirigentes WHERE cong=? AND id=?",
+                                             (g.cong,anterior[k]["id"])).fetchone()
+                            orig=antigo["nome"] if antigo else ""
                         grade[k] = dict(origem=orig,id=None,pendente=True)
                     elif type(v) is int and v in permitidos:
                         grade[k] = dict(origem=orig,id=v,pendente=False)

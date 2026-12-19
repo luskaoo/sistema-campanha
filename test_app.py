@@ -1761,7 +1761,10 @@ assert an.get(url_pr).status_code==401 and pu.get(url_pr).status_code==403 and b
 assert ad.put("/api/programacao/config?cong=1",json=cfg_pr).status_code==200
 assert dr.put("/api/programacao/config?cong=1",json=cfg_pr).status_code==403
 assert ad.post("/api/programacao/dirigentes?cong=1",json={"nome":"José Teste"}).status_code==403
-nome_placa=ms.post("/api/programacao/dirigentes?cong=1",json={"nome":"José Teste"}).get_json()["id"]
+conta_ad=ad.get("/api/eu").get_json()["id"]
+conta_dr=dr.get("/api/eu").get_json()["id"]
+assert ms.post("/api/programacao/dirigentes?cong=1",json={"nome":"José Teste"}).status_code==400
+nome_placa=ms.post("/api/programacao/dirigentes?cong=1",json={"nome":"José Teste","usuario":conta_ad}).get_json()["id"]
 campos_pr=dict(congregacao=nome_pr,manha_1_dia="28/12/2026",manha_1_dirigente="JOSE   TESTE",tarde_1_dia="01/01/2027",tarde_1_dirigente="Nome Incerto")
 assert ler_campos(campos_pr)[1]=="2026-12-28"
 def enviar_pr(campos):
@@ -1775,8 +1778,15 @@ mudanca=dict(semana="2026-12-28",revisao=1,publicar=True,grade={"0:manha":nome_p
 assert ad.put(url_pr,json=mudanca).status_code==400
 assert ad.put(url_pr,json={**mudanca,"publicar":False}).status_code==200
 assert not enviar_pr(campos_pr).get_json()["criada"]
-assert ad.put(url_pr,json={**mudanca,"revisao":2,"grade":{"0:manha":nome_placa,"4:tarde":nome_placa}}).status_code==200
+assert ad.put(url_pr,json={**mudanca,"revisao":2,"grade":{"0:manha":nome_placa,"4:tarde":nome_placa}}).status_code==403
+assert ms.put(url_pr,json={**mudanca,"revisao":2,"grade":{"0:manha":nome_placa,"4:tarde":nome_placa}}).status_code==200
 assert dr.get(url_pr).get_json()["grade"]["4:tarde"]["nome"]=="José Teste"
+assert dr.get(url_pr).get_json()["meu_dirigente"] is None
+id_proprio=ms.post("/api/programacao/dirigentes?cong=1",json={"nome":"Nome diferente na escala","usuario":conta_dr}).get_json()["id"]
+assert ad.put(url_pr,json={**mudanca,"revisao":3,"grade":{"0:manha":id_proprio}}).status_code==200
+d_proprio=dr.get(url_pr).get_json()
+assert d_proprio["grade"]["0:manha"]["id"]==d_proprio["meu_dirigente"]==id_proprio
+assert d_proprio["dirigentes"]==[]
 assert not be.get(f"/api/programacao?cong={beta_pr}&semana=2026-12-28").get_json()["grade"]
 assert ad.put(url_pr,json={**mudanca,"publicar":False}).status_code==409
 
