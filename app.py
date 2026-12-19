@@ -933,6 +933,9 @@ def plano(txt):
     return chave_nome(re.sub(r"[.,]", " ", re.sub(r"\bavenida\b", "av", txt, flags=re.I)))
 
 
+RESULTADO_SQL = "COALESCE(NULLIF(resultado, ''), CASE WHEN falou THEN 'conversa' ELSE 'nc' END)"
+
+
 def filtros(a):
     """WHERE da lista geral a partir da URL: q (rua/número), de, ate, publicador, territorio e falou. ValueError se inválido."""
     onde, args = [], []
@@ -959,6 +962,8 @@ def filtros(a):
         onde.append("territorio <> '' AND CAST(territorio AS INTEGER) = ?")  # "07" e "7" são o mesmo território
         args.append(int(terr))
     tipo, _, valor = a.get("publicador", "").partition(":")
+    if g.eu["tipo"] == "publicador":  # filtrar por autor revelaria quem fez o registro: o publicador não tem esse filtro
+        tipo = ""
     if tipo == "id":
         onde.append(DA_CONTA)
         args += [int(valor)] * 2
@@ -973,9 +978,8 @@ def filtros(a):
     if a.get("falou") in ("sim", "nao"):
         onde.append("falou = ?")
         args.append(int(a["falou"] == "sim"))
-    if g.eu["tipo"] == "publicador":  # publicador só vê os próprios registros
-        onde.append(DA_CONTA)
-        args += [g.eu["id"]] * 2
+    if g.eu["tipo"] == "publicador":  # publicador vê a congregação, sem revisita nem estudo bíblico (de ninguém)
+        onde.append(f"{RESULTADO_SQL} NOT IN ('re', 'eb')")
     return onde, args
 
 
@@ -1076,21 +1080,22 @@ def listar():
 
     def item(r):
         autor = meu or r["usuario_id"] == g.eu["id"] or r["publicador_id"] in meus_pubs
+        alheio = g.eu["tipo"] == "publicador" and not autor  # o que é de outro publicador: só o necessário para achar o endereço
         # visita de um acompanhamento: observações só para quem fez, responde ou recebeu acesso
         ve_obs = autor or (r["acomp_id"] in libero if r["acomp_id"] else responsaveis)
         local = ident(r)
         tem = lambda e: r["acomp_id"] in marcados[e][0] or local in marcados[e][1]
         digitou = r["digitado_por"]
         em_nome = digitou and (r["publicador_id"] or digitou != r["usuario_id"])
-        return {
+        d = {
             "id": r["id"],
             "data": r["data"],
-            "nomes": [titulo_limpo(n) for n in r["nome"].split("\n")],  # também arruma registros antigos
-            "autor_tipo": tipo_autor(r),
+            "nomes": [] if alheio else [titulo_limpo(n) for n in r["nome"].split("\n")],  # também arruma registros antigos
+            "autor_tipo": "" if alheio else tipo_autor(r),
             "endereco": rua_limpa(r["endereco"]),  # também arruma registros antigos
             "numero": r["numero"],
             "falou": bool(r["falou"]),
-            "obs": r["obs"] if ve_obs else "",
+            "obs": r["obs"] if ve_obs and not alheio else "",
             "visita": r["visita"],
             "hora": r["hora"],
             "complemento": r["complemento"],
@@ -1100,8 +1105,9 @@ def listar():
             "unidade": rotulo_unidade(r),
             "acompanhado": tem("ativo"),
             "nao_visitar": tem("nao_visitar"),
-            "digitado_por": nomes.get(digitou, "conta excluída") if em_nome and (responsaveis or autor or digitou == g.eu["id"]) else "",
+            "digitado_por": nomes.get(digitou, "conta excluída") if em_nome and (responsaveis or autor or digitou == g.eu["id"]) and not alheio else "",
         }
+        return d
 
     if request.args.get("agrupar"):
         return cards(meu, item)
@@ -1197,7 +1203,7 @@ def detalhes(c, r, correcoes, meus_pubs):
     pode = pode_corrigir(c, r, meus_pubs)
     ve = pode or bool(r["acomp_id"] and ficha_visivel(c, r["acomp_id"])) or (not r["acomp_id"] and g.eu["tipo"] in LIDERANCA)
     return {
-        "resultado": (r["resultado"] or ("conversa" if r["falou"] else "nc")) if ve or not r["falou"] else "",
+        "resultado": (r["resultado"] or ("conversa" if r["falou"] else "nc")) if ve or not r["falou"] or g.eu["tipo"] == "publicador" else "",
         "pode_corrigir": pode,
         "pode_excluir": g.eu["tipo"] == "master",
         "correcoes": correcoes.get(r["id"], []) if ve else [],

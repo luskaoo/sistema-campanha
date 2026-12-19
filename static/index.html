@@ -692,7 +692,6 @@ nav {
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
         <input id="meus-busca" type="search" aria-label="Buscar rua em todos os dias" placeholder="Buscar rua em todos os dias" autocomplete="off">
       </div>
-      <div class="sinais" id="sinais-meus" role="status" hidden></div>
       <div class="chips"><button class="chip" type="button" id="meus-nc" aria-pressed="false">NC de hoje</button></div>
       <p class="resumo" id="meus-resumo" aria-live="polite"></p>
       <div id="meus-lista"></div>
@@ -998,7 +997,7 @@ let total = 0, tentativas = 0, mais = false, pedido = 0, buscando = false; // a 
 let dados = [], filtro = "todos", vistos = new Set(), primeira = true, animar = true, carregado = false;
 let eu = null; // quem está logado; a cópia no aparelho deixa registrar mesmo sem sinal (quem manda nas permissões é o servidor)
 try { eu = JSON.parse(ler("eu")); } catch {}
-const PAGINAS = { master: ["registrar", "registros", "meus", "agenda", "admin"], admin: ["registrar", "registros", "meus", "agenda", "admin"], dirigente: ["registrar", "registros", "meus", "agenda", "admin"], publicador: ["registrar", "meus", "agenda"] }; // publicador só vê os próprios registros
+const PAGINAS = { master: ["registrar", "registros", "meus", "agenda", "admin"], admin: ["registrar", "registros", "meus", "agenda", "admin"], dirigente: ["registrar", "registros", "meus", "agenda", "admin"], publicador: ["registrar", "registros", "meus", "agenda"] }; // publicador só vê os próprios registros
 // link de convite: "/#convite=TOKEN" (depois do # o token não vai para o log do servidor)
 const tokenDoLink = () => (location.hash.match(/^#convite=([\w-]+)/) || [])[1] || "";
 let convite = tokenDoLink(); // enquanto houver convite, a tela é a de aceitar, mesmo com alguém logado
@@ -1028,7 +1027,7 @@ function ir(p, empilhar = false) {
   if (!convite && !redefinicao) history[empilhar ? "pushState" : "replaceState"](null, "", "#/" + p); // Voltar do celular volta de aba, não sai do site; "#/" não coincide com nenhum id, então o navegador não rola sozinho
   window.scrollTo(0, 0);
   if (p === "registros") { animar = true; carregar(); carregarPublicadores(); }
-  if (p === "meus") { carregarMeus(); verSinais("#sinais-meus", $("#meus-busca").value, 0); }
+  if (p === "meus") carregarMeus();
   if (p === "registros") verSinais("#sinais-busca", $("#busca").value, 0);
   if (p === "registrar") verSinais("#sinais-form", fim.value, 0);
   if (p === "agenda") carregarAgenda();
@@ -1254,7 +1253,6 @@ function verSinais(alvo, rua, ms = 600) {
   }, ms);
 }
 $("#busca").addEventListener("input", (e) => verSinais("#sinais-busca", e.target.value));
-$("#meus-busca").addEventListener("input", (e) => verSinais("#sinais-meus", e.target.value));
 
 /* ---------- última tentativa no mesmo local (só com sinal; sem ele, não aparece e não atrapalha) ---------- */
 let esperaUltima, ultimaChave = "";
@@ -1473,7 +1471,7 @@ $("#limpar-filtros").addEventListener("click", () => { $("#busca").value = $("#f
 function limparListas() {
   pedido++; dados = []; meus = []; carregado = false; mais = false; buscando = false;
   limparAgenda();
-  $("#f-terr").value = ""; topoTerr.escolher(""); terrDia.clear(); abertos.clear(); for (const x of ["#sinais-form", "#sinais-busca", "#sinais-meus"]) verSinais(x, ""); $("#lista").replaceChildren(); $("#meus-lista").replaceChildren(); $("#resumo").textContent = $("#meus-resumo").textContent = "";
+  $("#f-terr").value = ""; topoTerr.escolher(""); terrDia.clear(); abertos.clear(); for (const x of ["#sinais-form", "#sinais-busca"]) verSinais(x, ""); $("#lista").replaceChildren(); $("#meus-lista").replaceChildren(); $("#resumo").textContent = $("#meus-resumo").textContent = "";
 }
 
 /* ---------- meus registros: um bloco fechado por dia ---------- */
@@ -1633,6 +1631,7 @@ function aplicarConta(pagina) {
     $("#admin-rotulo").textContent = master ? "Admin" : "Usuários";
     $("#t-admin").textContent = master ? "Área administrativa" : eu.tipo === "admin" ? "Usuários da congregação" : "Convidar publicador";
     $("#novo-t").textContent = gestor ? "Novo usuário" : "Convite";
+    $("#f-pub").closest(".field").hidden = eu.tipo === "publicador"; // sem filtro por autor para quem não é liderança
     $("#pessoas").hidden = !gestor; $("#u-vinculo-campo").hidden = !master;
     $("#auditoria-bloco").hidden = $("#lixeira").hidden = !master;
     document.querySelector(".tabela-u").classList.toggle("sem-cong", !master);
