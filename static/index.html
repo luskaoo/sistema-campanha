@@ -161,9 +161,12 @@ input[aria-invalid="true"] + span { border-color: #b3261e; }
 }
 .ghost:active { transform: scale(.97); }
 .ghost[hidden], #inst-ok[hidden], #excluir-ok[hidden] { display: none; }
-#conf, #instalar, #senha, #excluir, #ficha { margin: auto; inset: 0; border: 0; padding: 0; border-radius: 24px; width: min(92vw, 26rem); max-height: 90dvh; background: #fff; box-shadow: var(--sombra-m); }
-#conf::backdrop, #instalar::backdrop, #senha::backdrop, #excluir::backdrop, #ficha::backdrop { background: rgba(28, 26, 23, .55); }
-#conf[open], #instalar[open], #senha[open], #excluir[open], #ficha[open] { animation: sobe .4s var(--ease); }
+#conf, #instalar, #senha, #excluir, #ficha, #tutorial { margin: auto; inset: 0; border: 0; padding: 0; border-radius: 24px; width: min(92vw, 26rem); max-height: 90dvh; background: #fff; box-shadow: var(--sombra-m); }
+#conf::backdrop, #instalar::backdrop, #senha::backdrop, #excluir::backdrop, #ficha::backdrop, #tutorial::backdrop { background: rgba(28, 26, 23, .55); }
+.tut { display: grid; gap: .8rem; padding: 1rem; }
+.tut h3 { margin: 0; }
+.tut video { width: 100%; max-height: 65dvh; border-radius: 12px; background: #000; }
+#conf[open], #instalar[open], #senha[open], #excluir[open], #ficha[open], #tutorial[open] { animation: sobe .4s var(--ease); }
 #instalar[open]::backdrop, #senha[open]::backdrop, #excluir[open]::backdrop, #ficha[open]::backdrop { animation: aparece .4s; }
 #instalar.saindo, #senha.saindo, #excluir.saindo, #ficha.saindo { animation: some .25s ease-in forwards; }
 #instalar.saindo::backdrop, #senha.saindo::backdrop, #excluir.saindo::backdrop, #ficha.saindo::backdrop { animation: some .25s ease-in forwards; }
@@ -299,6 +302,12 @@ form[hidden] { display: none; }
 .ultima { padding: .6rem .9rem; border-radius: 12px; background: var(--soft); border: 1.5px solid var(--line); font-size: .9rem; font-weight: 600; }
 .ultima[hidden] { display: none; }
 .ultima.alerta { border-color: #b3261e; color: #b3261e; }
+.sinais { margin-top: .9rem; padding: .6rem .9rem; border-radius: 12px; background: var(--soft); border: 1.5px solid var(--line); font-size: .9rem; max-height: 14rem; overflow-y: auto; }
+.sinais[hidden] { display: none; }
+.sinais p { margin: 0 0 .4rem; font-weight: 700; }
+.sinais ul { list-style: none; margin: 0; padding: 0; display: grid; gap: .3rem; }
+.sinais li.nao { color: #b3261e; font-weight: 700; }
+#form .sinais { margin-top: 0; }
 #em-nome-campo[hidden], #quem-bloco[hidden], #seguimento[hidden], #resp-campo[hidden], #aviso-nao[hidden], #sem-acesso[hidden] { display: none; }
 #quem-bloco, #seguimento { display: grid; gap: 1.1rem; }
 #em-nome-campo { justify-content: flex-start; }
@@ -503,6 +512,7 @@ nav {
     <span class="av" id="conta-av"></span>
     <span id="conta-nome"></span>
     <select id="cong-sel" aria-label="Congregação" hidden></select>
+    <button class="ghost" id="tut-abrir" type="button">▶ Tutorial</button>
     <button class="ghost" id="sair" type="button">Sair</button>
   </div>
   <div class="fila" id="fila" role="status" hidden>
@@ -532,6 +542,7 @@ nav {
         </div>
         <p class="erro" id="m-login" role="alert"></p>
         <button class="send rise" style="--i:4" type="submit">Entrar</button>
+        <button class="ghost" id="tut-entrar" type="button">▶ Tutorial</button>
       </form>
       <form id="aceitar" novalidate hidden>
         <p id="convite-nome"></p>
@@ -620,6 +631,7 @@ nav {
           </div>
         </div>
         <div class="ultima" id="ultima" role="status" hidden></div>
+        <div class="sinais" id="sinais-form" role="status" hidden></div>
         <div class="field rise" style="--i:6">
           <label for="resultado">Resultado</label>
           <select id="resultado">
@@ -680,6 +692,7 @@ nav {
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
         <input id="meus-busca" type="search" aria-label="Buscar rua em todos os dias" placeholder="Buscar rua em todos os dias" autocomplete="off">
       </div>
+      <div class="sinais" id="sinais-meus" role="status" hidden></div>
       <div class="chips"><button class="chip" type="button" id="meus-nc" aria-pressed="false">NC de hoje</button></div>
       <p class="resumo" id="meus-resumo" aria-live="polite"></p>
       <div id="meus-lista"></div>
@@ -720,6 +733,7 @@ nav {
         </div>
         <button class="ghost" id="limpar-filtros" type="button">Limpar filtros</button>
       </div>
+      <div class="sinais" id="sinais-busca" role="status" hidden></div>
       <p class="resumo" id="resumo" aria-live="polite"></p>
       <div id="lista"></div>
     </section>
@@ -916,6 +930,15 @@ nav {
   </div>
 </nav>
 
+<dialog id="tutorial" aria-labelledby="tut-t">
+  <div class="tut">
+    <h3 id="tut-t">Tutorial</h3>
+    <video id="tut-video" controls playsinline preload="metadata" controlslist="nodownload noremoteplayback" disablepictureinpicture disableremoteplayback></video>
+    <p class="msg" id="m-tut" role="alert"></p>
+    <button class="ghost" id="tut-fechar" type="button">Fechar</button>
+  </div>
+</dialog>
+
 <dialog id="instalar" aria-labelledby="inst-t">
   <div class="conf-corpo">
     <img class="icone" src="/img/icone-192.png" alt="">
@@ -1005,7 +1028,9 @@ function ir(p, empilhar = false) {
   if (!convite && !redefinicao) history[empilhar ? "pushState" : "replaceState"](null, "", "#/" + p); // Voltar do celular volta de aba, não sai do site; "#/" não coincide com nenhum id, então o navegador não rola sozinho
   window.scrollTo(0, 0);
   if (p === "registros") { animar = true; carregar(); carregarPublicadores(); }
-  if (p === "meus") carregarMeus();
+  if (p === "meus") { carregarMeus(); verSinais("#sinais-meus", $("#meus-busca").value, 0); }
+  if (p === "registros") verSinais("#sinais-busca", $("#busca").value, 0);
+  if (p === "registrar") verSinais("#sinais-form", fim.value, 0);
   if (p === "agenda") carregarAgenda();
   if (p === "registrar" && eu && eu.tipo !== "publicador") carregarEquipe();
   if (p === "admin" && ["master", "admin"].includes(eu.tipo)) { carregarUsuarios(); $("#auditoria-bloco").open = false; if (eu.tipo === "master") { formCongregacao(false); carregarCongregacoes(); carregarSemAcesso(); carregarLixeira(); } }
@@ -1038,6 +1063,7 @@ sem.addEventListener("change", () => { num.disabled = sem.checked; if (sem.check
 
 function limparCampos() {
   $("#ultima").hidden = true; ultimaChave = "";
+  verSinais("#sinais-form", fim.value, 1500); // o envio pode ter mudado a rua
   num.value = $("#complemento").value = $("#bloco").value = $("#apto").value = $("#obs").value = $("#hora").value = ""; sem.checked = false; num.disabled = false; $("#data").value = hoje();
   limparExtras();
 }
@@ -1201,9 +1227,37 @@ $("#conf-ok").addEventListener("click", async () => {
   aviso([`Enviado: ${ordinal(res.visita)}.`, res.aviso].filter(Boolean).join(" "));
 });
 
+/* ---------- NC e "não visitar" da rua, de toda a congregação ---------- */
+const sinaisEspera = {}, sinaisRua = {};
+function verSinais(alvo, rua, ms = 600) {
+  const caixa = $(alvo); rua = rua.trim();
+  clearTimeout(sinaisEspera[alvo]);
+  if (sinaisRua[alvo] !== rua) { caixa.hidden = true; caixa.replaceChildren(); }
+  sinaisRua[alvo] = rua;
+  if (!rua || !eu) return;
+  sinaisEspera[alvo] = setTimeout(async () => {
+    try {
+      const r = await fetch("/api/rua", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ endereco: rua }) });
+      const itens = r.ok ? await r.json() : [];
+      if (sinaisRua[alvo] !== rua || !eu) return;
+      const ul = el("ul");
+      for (const i of itens) {
+        const casa = [i.numero === "S/N" ? "Sem número" : "Nº " + i.numero, i.unidade, i.territorio && "Território " + i.territorio].filter(Boolean).join(" · ");
+        const nao = i.situacao === "nao_visitar";
+        ul.append(el("li", nao ? "nao" : "", nao ? `⚠ ${casa}: não visitar` : `${casa}: não em casa em ${br(i.data)}`));
+      }
+      caixa.replaceChildren(el("p", "", "Nesta rua"), ul);
+      caixa.hidden = !itens.length;
+    } catch {} // sem sinal: não aparece e não atrapalha
+  }, ms);
+}
+$("#busca").addEventListener("input", (e) => verSinais("#sinais-busca", e.target.value));
+$("#meus-busca").addEventListener("input", (e) => verSinais("#sinais-meus", e.target.value));
+
 /* ---------- última tentativa no mesmo local (só com sinal; sem ele, não aparece e não atrapalha) ---------- */
 let esperaUltima, ultimaChave = "";
 function verUltima() {
+  verSinais("#sinais-form", fim.value);
   clearTimeout(esperaUltima);
   esperaUltima = setTimeout(async () => {
     const local = { endereco: fim.value.trim(), numero: sem.checked ? "S/N" : num.value.trim(), bloco: $("#bloco").value.trim(), apto: $("#apto").value.trim(), complemento: $("#complemento").value.trim() };
@@ -1413,12 +1467,12 @@ async function carregarPublicadores() {
 $("#abrir-filtros").addEventListener("click", (e) => { const f = $("#filtros"); f.hidden = !f.hidden; e.currentTarget.setAttribute("aria-expanded", !f.hidden); });
 ["#f-de", "#f-ate", "#f-pub"].forEach((x) => $(x).addEventListener("change", () => refiltrar(0)));
 $("#f-terr").addEventListener("input", (e) => { e.target.value = e.target.value.replace(/\D/g, ""); refiltrar(300); });
-$("#limpar-filtros").addEventListener("click", () => { $("#busca").value = $("#f-de").value = $("#f-ate").value = $("#f-pub").value = $("#f-terr").value = ""; chip("todos"); refiltrar(0); });
+$("#limpar-filtros").addEventListener("click", () => { $("#busca").value = $("#f-de").value = $("#f-ate").value = $("#f-pub").value = $("#f-terr").value = ""; verSinais("#sinais-busca", ""); chip("todos"); refiltrar(0); });
 // conta saiu: nada do que ela via fica na tela para a próxima
 function limparListas() {
   pedido++; dados = []; meus = []; carregado = false; mais = false; buscando = false;
   limparAgenda();
-  $("#f-terr").value = ""; topoTerr.opcoes([], ""); terrDia.clear(); abertos.clear(); $("#lista").replaceChildren(); $("#meus-lista").replaceChildren(); $("#resumo").textContent = $("#meus-resumo").textContent = "";
+  $("#f-terr").value = ""; topoTerr.opcoes([], ""); terrDia.clear(); abertos.clear(); for (const x of ["#sinais-form", "#sinais-busca", "#sinais-meus"]) verSinais(x, ""); $("#lista").replaceChildren(); $("#meus-lista").replaceChildren(); $("#resumo").textContent = $("#meus-resumo").textContent = "";
 }
 
 /* ---------- meus registros: um bloco fechado por dia ---------- */
@@ -1605,9 +1659,18 @@ function entrou(u) {
   guardar("eu", JSON.stringify(eu)); erro.textContent = "";
   aplicarConta(paginaDoHash()); enviarFila();
 }
+/* ---------- tutorial em vídeo (só logado; o servidor confere a cada trecho) ---------- */
+const tut = $("#tutorial"), tutVideo = $("#tut-video");
+$("#tut-abrir").addEventListener("click", () => { $("#m-tut").textContent = ""; tutVideo.src = "/api/tutorial"; tut.showModal(); });
+$("#tut-entrar").addEventListener("click", () => aviso("Entre na sua conta para ver o tutorial."));
+$("#tut-fechar").addEventListener("click", () => tut.close());
+tut.addEventListener("close", () => { tutVideo.pause(); tutVideo.removeAttribute("src"); tutVideo.load(); });
+tutVideo.addEventListener("error", () => { if (tut.open) $("#m-tut").textContent = "Não consegui abrir o vídeo. Confira a internet e entre de novo se precisar."; });
+tutVideo.addEventListener("contextmenu", (e) => e.preventDefault());
+
 function deslogar() {
   if (!eu) return;
-  eu = null; guardar("eu", ""); limparListas();
+  eu = null; guardar("eu", ""); limparListas(); tut.close();
   conf.close(); $("#senha").close(); $("#excluir").close();
   aplicarConta("entrar");
 }

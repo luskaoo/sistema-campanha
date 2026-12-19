@@ -365,13 +365,16 @@ grava(beto, numero="50", complemento="Bloco B, apto 302", data="2026-12-01", hor
 grava(beto, numero="50", complemento="Bloco B, apto 303", data="2026-12-02", hora="19:40", falou=True)
 u = ultima(complemento="bl. B ap 302")
 assert {k: u[k] for k in ("data", "hora", "falou")} == {"data": "2026-12-01", "hora": "08:15", "falou": False} and u["existe"]["pode_tentar"]
-assert ultima(complemento="Bloco B apartamento 303")["hora"] == "19:40"
-assert ultima(bloco="Bloco B", apto="Apto 303")["hora"] == "19:40" and ultima(bloco="b", apto="303")["hora"] == "19:40"  # campos próprios
+dele = lambda **x: beto.post("/api/ultima", json={"endereco": "Rua das Flores", "numero": "50", **x}).get_json()
+assert dele(complemento="Bloco B apartamento 303")["hora"] == "19:40"
+assert dele(bloco="Bloco B", apto="Apto 303")["hora"] == "19:40" and dele(bloco="b", apto="303")["hora"] == "19:40"  # campos próprios
+u = ultima(complemento="Bloco B apartamento 303")  # conversa de outro publicador: diz que existe, sem data nem situação
+assert u["existe"] and not {"data", "hora", "falou"} & set(u)
 for comp, duvidas in (("", 2), ("apto 302", 1), ("Bloco A, apto 302", 0), ("Bloco B, apto 30", 0)):
     u = ultima(complemento=comp)
     assert "data" not in u and len(u.get("parecidos", [])) == duvidas, (comp, u)
 grava(beto, numero="60", data="2026-12-03", hora="11:11")
-assert ultima(numero="060")["hora"] == "11:11" and ultima(numero="60", complemento="fundos") == {}
+assert dele(numero="060")["hora"] == "11:11" and ultima(numero="060")["existe"] and ultima(numero="60", complemento="fundos") == {}
 assert ultima(numero="S/N") == {} and ultima(numero="") == {} and ultima(numero="61") == {}
 grava(beto, numero="S/N", complemento="casa azul")
 u = ultima(numero="S/N", complemento="casa azul")
@@ -1458,5 +1461,73 @@ mantigo = logar("Chefe Antigo", "1234")[0]
 assert len(mantigo.get("/api/visitas?limite=1000").get_json()) == 7 and mantigo.get("/api/eu").get_json()["congregacao"]["nome"] == "Congregação Sarandi"
 assert [i["id"] for i in mantigo.get("/api/agenda").get_json()["minhas"]] == []
 app.DB = antigo_db
+
+# ---- NC e "não visitar" da rua valem para a congregação toda; o resto continua privado ----
+app.DB = os.path.join(tempfile.mkdtemp(), "rua.db")
+app.salvar_usuario("Mestre Rua", "", "senha1234", "master")
+mr = app.app.test_client()
+assert mr.post("/api/entrar", json={"nome": "Mestre Rua", "senha": "senha1234"}).status_code == 200
+app.CADASTRO_CONGREGACOES = True
+outra = mr.post("/api/congregacoes", json={"nome": "Congregação Vizinha"}).get_json()["id"]
+def publicador(nome, cong):
+    token = mr.post("/api/convites", json={"nome": nome, "tipo": "publicador", "congregacao": cong}).get_json()["token"]
+    cli = app.app.test_client()
+    assert cli.get("/api/tutorial").status_code == 401  # só o convite não abre o vídeo
+    r = cli.post("/api/convite/aceitar", json={"token": token, "senha": "1234", "confirmacao": "1234"})
+    assert r.status_code in (200, 201), r.get_json()
+    return cli
+ana, bia, caio = publicador("Ana Um", 1), publicador("Bia Dois", 1), publicador("Caio Fora", outra)
+def visita(cli, numero, resultado, rua="Rua das Acácias", **mais):
+    r = cli.post("/api/visitas", json={"data": "2026-12-10", "hora": "10:00", "endereco": rua, "numero": numero, "resultado": resultado,
+                                       "obs": "segredo", "territorio": "5", "distinta": True, **mais})
+    assert r.status_code == 201, r.get_json()
+    return r.get_json()["id"]
+visita(ana, "10", "nc")
+visita(ana, "20", "conversa")
+visita(ana, "30", "re", contato="Dona Zica", contato_tel="51 9", consentiu=True, proximo_dia="2026-12-30")
+visita(ana, "40", "nc")
+visita(ana, "40", "nao_visitar")
+visita(ana, "50", "nc", rua="Rua das Acácias Velhas")
+visita(caio, "60", "nc")
+rua = bia.post("/api/rua", json={"endereco": "rua das acacias"}).get_json()
+assert [(x["numero"], x["situacao"]) for x in rua] == [("40", "nao_visitar"), ("10", "nc")], rua  # sem conversa, revisita, outra rua nem outra congregação
+assert set(rua[1]) == {"numero", "unidade", "situacao", "territorio", "data"} and "data" not in rua[0] and rua[1]["data"] == "2026-12-10"
+assert bia.post("/api/rua", json={"endereco": "Rua das Acácias 10"}).get_json() == rua
+assert [x["numero"] for x in caio.post("/api/rua", json={"endereco": "Rua das Acácias"}).get_json()] == ["60"]
+assert bia.post("/api/rua", json={"endereco": "rua"}).get_json() == []
+assert app.app.test_client().post("/api/rua", json={"endereco": "Rua das Acácias"}).status_code == 401
+# consulta do endereço: conversa alheia não mostra data nem situação; NC mostra; não visitar avisa
+ultima = lambda n: bia.post("/api/ultima", json={"endereco": "Rua das Acácias", "numero": n}).get_json()
+assert ultima("20")["existe"] and not {"data", "hora", "falou"} & set(ultima("20"))
+assert ultima("10")["data"] == "2026-12-10" and ultima("40")["nao_visitar"] is True and "data" not in ultima("40")
+# compartilhar o aviso não abre o registro, a ficha nem deixa editar ou excluir
+assert bia.get("/api/visitas?limite=100").get_json() == []
+idnc = ana.get("/api/visitas?limite=100").get_json()[-1]["id"]
+assert bia.put(f"/api/visitas/{idnc}", json={"data": "2026-12-10", "hora": "10:00", "endereco": "Rua X", "numero": "1", "resultado": "nc"}).status_code == 404
+assert bia.post(f"/api/visitas/{idnc}/excluir", json={"previa": True}).status_code in (403, 404)
+ficha = ana.get("/api/agenda").get_json()["minhas"][0]["id"]
+assert bia.get(f"/api/acompanhamentos/{ficha}").status_code in (403, 404)
+# tutorial: só com sessão válida, também por trechos; sem cache compartilhado; acaba ao sair
+video = os.path.join(tempfile.mkdtemp(), "v.mp4")
+with open(video, "wb") as f:
+    f.write(b"0123456789")
+antigo_video, app.TUTORIAL = app.TUTORIAL, video
+assert app.app.test_client().get("/api/tutorial", headers={"Range": "bytes=2-4"}).status_code == 401
+r = bia.get("/api/tutorial")
+assert r.status_code == 200 and r.data == b"0123456789" and r.headers["Cache-Control"] == "private, no-store"
+r = bia.get("/api/tutorial", headers={"Range": "bytes=2-4"})
+assert r.status_code == 206 and r.data == b"234" and r.headers["Cache-Control"] == "private, no-store"
+cookie = bia.get_cookie("sessao").value
+assert bia.post("/api/sair").status_code == 200 and bia.get("/api/tutorial").status_code == 401
+bia.set_cookie("sessao", cookie)
+assert bia.get("/api/tutorial", headers={"Range": "bytes=0-1"}).status_code == 401  # o cookie antigo não vale mais
+bia = app.app.test_client()
+assert bia.post("/api/entrar", json={"nome": "Bia Dois", "senha": "1234"}).status_code == 200 and bia.get("/api/tutorial").status_code == 200
+idbia = next(u["id"] for u in mr.get("/api/usuarios").get_json() if u["nome"] == "Bia Dois")
+assert mr.post(f"/api/usuarios/{idbia}/ativo", json={"ativo": False, "confirmar": True}).status_code == 200
+assert bia.get("/api/tutorial").status_code == 401  # conta inativada perde o vídeo na hora
+app.TUTORIAL = os.path.join(tempfile.mkdtemp(), "nao-existe.mp4")
+assert caio.get("/api/tutorial").status_code == 404
+app.TUTORIAL, app.DB = antigo_video, antigo_db
 
 print("OK")

@@ -126,7 +126,7 @@ function abrirDuvida(info, aplicar, sobre) {
   c.oninput = null; t.id = "ficha-t";
   for (const x of info.parecidos) {
     const li = el("li");
-    li.append(el("strong", "", `${x.endereco}, ${x.numero === "S/N" ? "sem número" : x.numero}`), el("span", "", x.unidade), el("small", "", `${nTentativas(x.tentativas)} · última em ${br(x.data)}`),
+    li.append(el("strong", "", `${x.endereco}, ${x.numero === "S/N" ? "sem número" : x.numero}`), el("span", "", x.unidade), el("small", "", x.data ? `${nTentativas(x.tentativas)} · última em ${br(x.data)}` : "Endereço já cadastrado"),
       botao("É este endereço", "ghost", () => { fecharAnimado($("#ficha")); aplicar({ card: x.chave }); }));
     lista.append(li);
   }

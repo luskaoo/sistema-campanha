@@ -13,7 +13,7 @@ from contextlib import closing
 from datetime import date, timedelta
 from functools import wraps
 
-from flask import Flask, g, has_app_context, jsonify, request
+from flask import Flask, g, has_app_context, jsonify, request, send_file
 from werkzeug.security import check_password_hash, generate_password_hash
 
 mimetypes.add_type("application/manifest+json", ".webmanifest")
@@ -25,6 +25,8 @@ DB = os.environ.get("DB_PATH", os.path.join(os.path.dirname(__file__), "dados.db
 PUBLIC_URL = os.environ.get("ANOTAR_PUBLIC_URL", "").strip().rstrip("/")
 # cadastro de novas congregações: só depois de conferida a migração e o isolamento, ligue com ANOTAR_CADASTRO_CONGREGACOES=1
 CADASTRO_CONGREGACOES = os.environ.get("ANOTAR_CADASTRO_CONGREGACOES", "") == "1"
+# vídeo do tutorial: fica fora de static/ e do Git; só sai pela rota /api/tutorial, para quem está logado
+TUTORIAL = os.environ.get("ANOTAR_TUTORIAL", "").strip() or os.path.join(os.path.dirname(os.path.abspath(__file__)), "privado", "tutorial-anotar.mp4")
 
 # "nome" é o publicador logado (registros antigos têm até 3 nomes, um por linha); "visita" é o número da tentativa
 SCHEMA = """CREATE TABLE IF NOT EXISTS visitas (
@@ -1413,9 +1415,20 @@ def parecidos(todas, chave, nova):
     for kc in achados:
         rows = [r for r in todas if chave(r) == kc]
         u = rows[-1]
-        saida.append({"chave": kc, "id": u["id"], "endereco": rua_limpa(u["endereco"]), "numero": u["numero"], "unidade": rotulo_unidade(u) or "Sem unidade",
-                      "tentativas": len(rows), "data": u["data"]})
-    return sorted(saida, key=lambda x: x["data"], reverse=True)[:5]
+        item = {"chave": kc, "id": u["id"], "endereco": rua_limpa(u["endereco"]), "numero": u["numero"], "unidade": rotulo_unidade(u) or "Sem unidade"}
+        if ve_tentativa(rows):
+            item.update(tentativas=len(rows), data=u["data"])
+        saida.append((u["data"], item))
+    return [x for _, x in sorted(saida, key=lambda x: x[0], reverse=True)[:5]]
+
+
+def ve_tentativa(rows):
+    """Publicador só sabe quando e como foi a última tentativa se o card tem registro dele ou se ela foi NC."""
+    if g.eu["tipo"] != "publicador" or resultado_de(rows[-1]) == "nc":
+        return True
+    with closing(db()) as c:
+        meus_pubs = {r["id"] for r in c.execute("SELECT id FROM publicadores WHERE usuario_id=?", (g.eu["id"],))}
+    return any(r["usuario_id"] == g.eu["id"] or r["publicador_id"] in meus_pubs for r in rows)
 
 
 def conferir_local(todas, chave, fichas, meus_pubs, nova):
@@ -1426,7 +1439,9 @@ def conferir_local(todas, chave, fichas, meus_pubs, nova):
     resp = {}
     if rows:
         u = rows[-1]
-        resp.update(data=u["data"], hora=u["hora"], falou=bool(u["falou"]), existe={"chave": k, "id": u["id"], "pode_tentar": s["pode_tentar"],
+        if ve_tentativa(rows):
+            resp.update(data=u["data"], hora=u["hora"], falou=bool(u["falou"]))
+        resp.update(existe={"chave": k, "id": u["id"], "pode_tentar": s["pode_tentar"],
                                                                          "meu": any(r["usuario_id"] == g.eu["id"] or r["publicador_id"] in meus_pubs for r in rows)})
     else:
         p = parecidos(todas, chave, nova)
@@ -1457,6 +1472,55 @@ def ultima():
         meus_pubs = {r["id"] for r in c.execute("SELECT id FROM publicadores WHERE usuario_id=?", (g.eu["id"],))}
         fichas = c.execute("SELECT id, local, estado, responsavel_id FROM fichas_vivas WHERE estado<>'encerrado'").fetchall()
     return jsonify(conferir_local(todas, chave, fichas, meus_pubs, nova))
+
+
+@app.get("/api/tutorial")
+@exige()
+def tutorial():
+    if not os.path.isfile(TUTORIAL):
+        return jsonify(erro="O vídeo do tutorial não está disponível."), 404
+    resp = send_file(TUTORIAL, mimetype="video/mp4", conditional=True, max_age=0)  # conditional: atende os trechos (Range)
+    resp.headers["Cache-Control"] = "private, no-store"
+    return resp
+
+
+def resultado_de(r):
+    return r["resultado"] or ("conversa" if r["falou"] else "nc")
+
+
+@app.post("/api/rua")  # POST: o endereço não fica no log do servidor
+@exige()
+def sinais_da_rua():
+    """NC e "não visitar" da rua, de qualquer publicador da congregação: só o que identifica a casa.
+    Nada de nome, morador, observação, autor, id ou histórico: não dá acesso ao registro nem à ficha."""
+    rua = plano(str(corpo().get("endereco") or "")[:160])
+    if not rua:
+        return jsonify([])
+    with closing(db()) as c:  # vivas e fichas_vivas já são só da congregação do pedido
+        todas, chave = agrupador(c)
+        fichas = c.execute("SELECT id, local, endereco, numero, complemento, bloco, apto FROM fichas_vivas WHERE estado='nao_visitar'").fetchall()
+    ruas = {plano(r["endereco"]) for r in [*todas, *fichas]}
+    if rua not in ruas:
+        rua = re.sub(r" \d+$", "", rua)  # "rua x 10", como se digita na busca
+    cards = {}
+    for r in todas:
+        cards.setdefault(chave(r), []).append(r)
+    saida, vistas = [], set()
+    item = lambda r, situacao: {"numero": r["numero"], "unidade": rotulo_unidade(r), "situacao": situacao}
+    for rows in cards.values():
+        if rua not in {plano(r["endereco"]) for r in rows}:
+            continue
+        u = rows[-1]
+        ids, locais = {r["acomp_id"] for r in rows}, {ident(r) for r in rows} - {""}
+        doc = {f["id"] for f in fichas if f["id"] in ids or f["local"] in locais}
+        vistas |= doc
+        if doc or resultado_de(u) == "nao_visitar":  # o pedido vale mais que um NC anterior ou posterior
+            saida.append({**item(u, "nao_visitar"), "territorio": u["territorio"]})
+        elif resultado_de(u) == "nc":
+            saida.append({**item(u, "nc"), "territorio": u["territorio"], "data": u["data"]})
+    saida += [{**item(f, "nao_visitar"), "territorio": ""} for f in fichas if f["id"] not in vistas and plano(f["endereco"]) == rua]
+    saida.sort(key=lambda x: (x["situacao"] != "nao_visitar", int(x["numero"]) if x["numero"].isdigit() else 10**9, x["unidade"]))
+    return jsonify(saida)
 
 
 @app.get("/api/ruas")

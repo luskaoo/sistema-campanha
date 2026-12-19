@@ -7,3 +7,5 @@ package-lock.json
 .claude/
 __pycache__/
 conta-teste.txt
+privado/
+*.mp4
