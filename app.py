@@ -2406,6 +2406,11 @@ def dashboard():
     )
 
 
+# Programação usa o mesmo escopo de conta e congregação do aplicativo.
+from programacao import registrar as registrar_programacao
+registrar_programacao(app, db, exige, hoje_pt)
+
+
 if __name__ == "__main__":
     if sys.argv[1:] == ["master"]:
         criar_master()

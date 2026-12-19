@@ -691,6 +691,26 @@ nav {
 #mapa-imagem[hidden], #mapa-compartilhar-dica[hidden] { display:none; }
 #mapa-compartilhar-dica { flex-basis:100%; margin:.15rem 0; font-size:.86rem; color:#e3ecf7; }
 #mapa-compartilhar-dica a { color:#aeeaff; }
+
+.prog-nav { display:grid; grid-template-columns:44px minmax(0,1fr) 44px; align-items:center; text-align:center; gap:.45rem; }
+#prog-minha-nome { min-height:44px; max-width:100%; margin-bottom:.65rem; }
+.prog-dia[hidden], .prog-turno[hidden] { display:none; }
+.prog-nav button { min-height:44px; font-size:1.25rem; }
+.prog-dias { display:grid; gap:.6rem; }
+.prog-dia { border:1px solid var(--line); border-radius:12px; padding:.65rem; }
+.prog-dia h3 { margin:0 0 .42rem; font-size:1rem; }
+.prog-turnos { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.5rem; }
+.prog-turno { min-width:0; border-radius:8px; background:var(--soft); padding:.5rem; overflow-wrap:anywhere; }
+.prog-turno label,.prog-turno small { display:block; }
+.prog-turno select,#prog-admin input { width:100%; min-width:0; min-height:44px; margin:.2rem 0; }
+.prog-pendencia { color:#9f1c27; font-weight:700; }
+.prog-botoes { display:flex; flex-wrap:wrap; gap:.5rem; margin-top:.7rem; }
+.prog-botoes[hidden] { display:none; }
+#prog-admin details + details { margin-top:.75rem; }
+#prog-admin summary { cursor:pointer; font-weight:700; padding:.5rem 0; }
+#prog-admin form { display:grid; gap:.25rem; margin:.4rem 0; }
+.prog-botoes button,#prog-admin button { min-height:44px; }
+@media(max-width:375px) { .prog-turnos:has(select) { grid-template-columns:1fr; } }
 </style>
 </head>
 <body>
@@ -1128,6 +1148,53 @@ nav {
         <p id="mapas-envio" role="status"></p>
       </div>
     </section>
+    <section class="page" id="programacao" aria-labelledby="prog-t" hidden>
+      <div class="card">
+        <h2 id="prog-t">Programação</h2>
+        <p id="prog-cong" class="resumo"></p>
+        <div class="prog-nav">
+          <button class="ghost" id="prog-antes" type="button" aria-label="Semana anterior">‹</button>
+          <strong id="prog-semana"></strong>
+          <button class="ghost" id="prog-depois" type="button" aria-label="Próxima semana">›</button>
+        </div>
+        <p id="prog-local"></p>
+        <p id="prog-status" role="status"></p>
+        <label id="prog-minha-rotulo" hidden>Minha programação <select id="prog-minha-nome" aria-label="Minha programação"></select></label>
+        <p id="prog-minha-vazio" class="vazio" hidden>Não há saídas para esse nome nesta semana.</p>
+        <div id="prog-dias" class="prog-dias"></div>
+        <div id="prog-salvar" class="prog-botoes" hidden>
+          <button class="ghost" id="prog-rascunho" type="button">Salvar rascunho</button>
+          <button class="ghost" id="prog-publicar" type="button">Publicar semana</button>
+        </div>
+      </div>
+      <div id="prog-admin" class="card" hidden>
+        <details>
+          <summary>Importar programação em PDF</summary>
+          <form id="prog-importar">
+            <label for="prog-pdf">PDF preenchido da semana</label>
+            <input id="prog-pdf" type="file" accept="application/pdf,.pdf" required>
+            <button class="ghost" type="submit">Importar para revisão</button>
+          </form>
+        </details>
+        <details>
+          <summary>Local e horários fixos</summary>
+          <form id="prog-config">
+            <label>Local <input id="prog-local-fixo" maxlength="200" required></label>
+            <label>Manhã <input id="prog-manha" type="time" required></label>
+            <label>Tarde <input id="prog-tarde" type="time" required></label>
+            <button class="ghost" type="submit">Salvar local e horários</button>
+          </form>
+        </details>
+        <details id="prog-cadastro" hidden>
+          <summary>Cadastro de dirigentes da escala</summary>
+          <p>Este cadastro não cria conta nem dá acesso ao Anotar.</p>
+          <form id="prog-novo">
+            <label>Nome <input id="prog-nome" maxlength="100" required></label>
+            <button class="ghost" type="submit">Cadastrar dirigente</button>
+          </form>
+        </details>
+      </div>
+    </section>
   </main>
 </div>
 
@@ -1194,6 +1261,7 @@ nav {
     <button class="tab" type="button" data-p="meus"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6m-6 4h6m-6 4h4"/></svg><span>Meus registros</span></button>
     <button class="tab" type="button" data-p="dashboard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 4v16h16M8 16v-4m5 4V8m5 8v-6"/></svg><span>Dashboard</span></button>
     <button class="tab" type="button" data-p="admin"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="9" cy="7" r="3"/><path d="M3 20v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2M16 4a3 3 0 0 1 0 6m5 10v-2a4 4 0 0 0-3-4"/></svg><span>Admin</span></button>
+    <button class="tab" data-p="programacao" type="button" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18m-13 5 2 2 4-4"/></svg><span>Programação</span></button>
     <button class="tab" data-p="territorios" type="button" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3V6zm6-3v15m6-12v15"/></svg><span>Territórios</span></button>
     <button id="tut-abrir" class="tab atalho-tutorial" type="button" aria-haspopup="dialog"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M2 9 12 4l10 5-10 5L2 9Z"/><path d="M6 11v5c3 3 9 3 12 0v-5m4-2v7"/></svg><span>Tutorial</span></button>
   </div>
@@ -1316,7 +1384,7 @@ let total = 0, tentativas = 0, mais = false, pedido = 0, buscando = false; // a 
 let dados = [], filtro = "todos", vistos = new Set(), primeira = true, animar = true, carregado = false;
 let eu = null; // quem está logado; a cópia no aparelho deixa registrar mesmo sem sinal (quem manda nas permissões é o servidor)
 try { eu = JSON.parse(ler("eu")); } catch {}
-const PAGINAS = { master: ["registrar", "registros", "meus", "agenda", "dashboard", "admin", "territorios"], admin: ["registrar", "registros", "meus", "agenda", "admin", "territorios"], dirigente: ["registrar", "registros", "meus", "agenda", "admin", "territorios"], publicador: ["registrar", "registros", "meus", "agenda"] }; // publicador só vê os próprios registros
+const PAGINAS = { master: ["registrar", "registros", "meus", "agenda", "dashboard", "admin", "territorios", "programacao"], admin: ["registrar", "registros", "meus", "agenda", "admin", "territorios", "programacao"], dirigente: ["registrar", "registros", "meus", "agenda", "admin", "territorios", "programacao"], publicador: ["registrar", "registros", "meus", "agenda"] }; // publicador só vê os próprios registros
 // link de convite: "/#convite=TOKEN" (depois do # o token não vai para o log do servidor)
 const tokenDoLink = () => (location.hash.match(/^#convite=([\w-]+)/) || [])[1] || "";
 let convite = tokenDoLink(); // enquanto houver convite, a tela é a de aceitar, mesmo com alguém logado
@@ -1369,6 +1437,7 @@ function ir(p, empilhar = false) {
   if (p === "registros") verSinais("#sinais-busca", $("#busca").value, 0);
   if (p === "registrar") verSinais("#sinais-form", fim.value, 0);
   if (p === "agenda") carregarAgenda();
+  if (p === "programacao") abrirProgramacao();
   if (p === "territorios") carregarMapas();
   if (p === "dashboard") { prepararDashboard(); carregarDashboard(); }
   if (p === "registrar" && eu && eu.tipo !== "publicador") carregarEquipe();
@@ -2259,6 +2328,161 @@ $("#cong-sel").addEventListener("change", async (e) => { // seletor do Master: a
   location.reload(); // recarrega: nada da congregação anterior fica na tela
 });
 
+
+
+/* ---------- programação semanal de saídas ---------- */
+const programa = {semana:"",cid:null,dados:null,req:0,sujo:false,ocupado:false};
+const progPodeEditar = () => ["master","admin"].includes(eu?.tipo);
+function progIso(d) { return d.getUTCFullYear()+"-"+String(d.getUTCMonth()+1).padStart(2,"0")+"-"+String(d.getUTCDate()).padStart(2,"0"); }
+function progSoma(s,n) { const d = new Date(s+"T12:00:00Z"); d.setUTCDate(d.getUTCDate()+n); return progIso(d); }
+const progRotulo = s => s.slice(8,10)+"/"+s.slice(5,7)+"/"+s.slice(0,4);
+const progMensagem = (m) => { $("#prog-status").textContent = m || ""; if (m) aviso(m); };
+async function progApi(metodo,rota="",corpo=null,pdf=false,consulta="") {
+  const u = "/api/programacao"+rota+"?cong="+programa.cid+(consulta ? "&"+consulta : "");
+  const headers = pdf ? {"X-Anotar-Programacao":"1"} : {"Content-Type":"application/json"};
+  const r = await fetch(u,{method:metodo,headers,body:corpo == null ? null : pdf ? corpo : JSON.stringify(corpo),cache:"no-store"});
+  const d = await r.json().catch(()=>({}));
+  if (!r.ok) throw Error(d.erro || "Não foi possível concluir. Tenta de novo.");
+  return d;
+}
+function progOp(v,t) { return new Option(t,String(v)); }
+function progRender(d) {
+  const editor = progPodeEditar(), master = eu?.tipo === "master";
+  const c = d.configuracao, lista = $("#prog-dias");
+  $("#prog-semana").textContent = progRotulo(d.semana)+" a "+progRotulo(progSoma(d.semana,6));
+  $("#prog-local").textContent = c.local ? c.local+" · Manhã "+c.manha+" · Tarde "+c.tarde : "Local e horários ainda não definidos.";
+  $("#prog-local-fixo").value=c.local; $("#prog-manha").value=c.manha; $("#prog-tarde").value=c.tarde;
+  $("#prog-admin").hidden=!editor; $("#prog-cadastro").hidden=!master; $("#prog-salvar").hidden=!editor;
+  $("#prog-status").textContent=editor && !d.publicada ? "Semana ainda não publicada." : "";
+  lista.replaceChildren();
+  const f=$("#prog-minha-nome");
+  $("#prog-minha-vazio").hidden=true;
+  $("#prog-minha-rotulo").hidden=!d.escolha.length || !editor && !d.publicada;
+  f.hidden=$("#prog-minha-rotulo").hidden;
+  f.replaceChildren(progOp("","Toda a escala"),...d.escolha.map(n=>progOp(n.id,n.nome)));
+  f.value=ler("prog-preferencia-"+programa.cid+":"+eu.id);
+  if(f.selectedIndex===-1)f.value="";
+  if (!editor && !d.publicada) { lista.append(el("p","vazio","Ainda não há programação publicada para esta semana.")); return; }
+  for (const [i,dia] of ["Segunda","Terça","Quarta","Quinta","Sexta","Sábado","Domingo"].entries()) {
+    const card=el("article","prog-dia"), turnos=el("div","prog-turnos");
+    card.append(el("h3","",dia+" · "+progRotulo(progSoma(d.semana,i)).slice(0,5)),turnos);
+    for (const [t,rotulo] of [["manha","Manhã"],["tarde","Tarde"]]) {
+      const k=i+":"+t, item=d.grade[k], bloco=el("div","prog-turno");
+      const label=el(editor ? "label" : "strong","",rotulo);
+      bloco.dataset.dirigente=String(item?.id || ""); bloco.append(label); turnos.append(bloco);
+      if (!editor) { bloco.append(el("div","",item?.nome || "Sem saída")); continue; }
+      const s=el("select"); s.dataset.turno=k; s.setAttribute("aria-label",dia+" "+rotulo);
+      s.append(progOp("","Sem saída"));
+      for (const n of d.dirigentes) s.append(progOp(n.id,n.nome));
+      if (item?.pendente) s.append(progOp("revisar","Revisar nome"));
+      s.value=item?.pendente ? "revisar" : item?.id || "";
+      const avisoNome=el("small","prog-pendencia","❗ "+(item?.origem || "Dirigente não informado"));
+      avisoNome.hidden=s.value!=="revisar";
+      s.addEventListener("change", () => { programa.sujo=true; avisoNome.hidden=s.value!=="revisar"; progFiltrar(); });
+      label.append(s); bloco.append(avisoNome);
+      if (master && item?.pendente && item.origem) {
+        const b=el("button","ghost","Cadastrar este nome"); b.type="button";
+        b.addEventListener("click",()=>{ $("#prog-cadastro").open=true; $("#prog-nome").value=item.origem; $("#prog-nome").focus(); });
+        bloco.append(b);
+      }
+    }
+    lista.append(card);
+  }
+  progFiltrar();
+}
+
+function progFiltrar() {
+  const filtro=$("#prog-minha-nome");
+  if (!programa.dados || filtro.hidden) return;
+  guardar("prog-preferencia-"+programa.cid+":"+eu.id,filtro.value);
+  for (const card of $("#prog-dias").children) {
+    const turnos=[...card.querySelectorAll(".prog-turno")];
+    if (!turnos.length) continue;
+    for (const t of turnos) t.hidden=!!filtro.value && (t.querySelector("select")?.value || t.dataset.dirigente)!==filtro.value;
+    card.hidden=turnos.every(t=>t.hidden);
+  }
+  $("#prog-minha-vazio").hidden=!filtro.value || !!$("#prog-dias .prog-dia:not([hidden])");
+}
+$("#prog-minha-nome").addEventListener("change",progFiltrar);
+
+async function abrirProgramacao(semana="",manter=false) {
+  const cid=eu?.congregacao?.id;
+  if (!cid || (!semana && cid===programa.cid && programa.sujo)) return;
+  if (cid!==programa.cid) { programa.cid=cid; programa.semana=""; programa.dados=null; programa.sujo=false; }
+  const req=++programa.req;
+  $("#prog-cong").textContent=eu?.congregacao?.nome || "";
+  $("#prog-status").textContent="Carregando…"; $("#prog-dias").replaceChildren();
+  $("#prog-salvar").hidden=$("#prog-admin").hidden=true;
+  try {
+    const d=await progApi("GET","",null,false,semana || programa.semana ? "semana="+encodeURIComponent(semana || programa.semana) : "");
+    if (req!==programa.req || cid!==eu?.congregacao?.id) return;
+    programa.dados=d; programa.semana=d.semana; programa.sujo=manter; progRender(d);
+  } catch(e) {
+    if(req===programa.req) $("#prog-status").textContent=e.message;
+  }
+}
+const progEscolhas = () => Object.fromEntries([...$("#prog-dias").querySelectorAll("select")].map(s=>[s.dataset.turno,s.value==="revisar" ? s.value : s.value ? +s.value : null]));
+function progMudanca(n) {
+  if (!programa.semana || programa.ocupado) return;
+  if (programa.sujo && !confirm("Mudar de semana sem salvar estas alterações?")) return;
+  abrirProgramacao(progSoma(programa.semana,n));
+}
+$("#prog-antes").addEventListener("click",()=>progMudanca(-7));
+$("#prog-depois").addEventListener("click",()=>progMudanca(7));
+async function progOperar(b, f) {
+  if(programa.ocupado || !programa.dados) return;
+  const cid=programa.cid;
+  programa.ocupado=true; b.disabled=true;
+  try { await f(cid); }
+  catch(e) { progMensagem(e.message); }
+  finally { programa.ocupado=false; b.disabled=false; }
+}
+for (const [id,publicar] of [["#prog-rascunho",false],["#prog-publicar",true]]) {
+  $(id).addEventListener("click",e=>{
+    const d=programa.dados, grade=progEscolhas();
+    progOperar(e.currentTarget,async()=>{
+      await progApi("PUT","",{semana:d.semana,revisao:d.revisao,grade,publicar});
+      await abrirProgramacao(d.semana); progMensagem(publicar ? "Semana publicada." : "Rascunho salvo.");
+    });
+  });
+}
+$("#prog-importar").addEventListener("submit",e=>{
+  e.preventDefault();
+  if(programa.sujo && !confirm("Importar sem salvar as alterações na tela atual?")) return;
+  const arquivo=$("#prog-pdf").files[0];
+  if (!arquivo || arquivo.size>1024*1024) return progMensagem("Escolha um PDF de até 1 MB.");
+  progOperar(e.submitter || e.target.querySelector("button"),async()=>{
+    const d=await progApi("POST","/importar",arquivo,true);
+    await abrirProgramacao(d.semana);
+    progMensagem(d.criada ? "PDF importado. Revise os nomes antes de publicar." : "A semana já existe. Nenhuma alteração anterior foi substituída.");
+  });
+});
+$("#prog-config").addEventListener("submit",e=>{
+  e.preventDefault();
+  const cfg={local:$("#prog-local-fixo").value,manha:$("#prog-manha").value,tarde:$("#prog-tarde").value};
+  progOperar(e.submitter || e.target.querySelector("button"),async()=>{
+    await progApi("PUT","/config",cfg);
+    programa.dados.configuracao=cfg;
+    $("#prog-local").textContent = cfg.local+" · Manhã "+cfg.manha+" · Tarde "+cfg.tarde;
+    progMensagem("Local e horários salvos.");
+  });
+});
+$("#prog-novo").addEventListener("submit",e=>{
+  e.preventDefault();
+  const nome=$("#prog-nome").value;
+  progOperar(e.submitter || e.target.querySelector("button"),async()=>{
+    const n=await progApi("POST","/dirigentes",{nome});
+    const escolhas=progEscolhas(), semana=programa.semana;
+    await abrirProgramacao(semana,programa.sujo);
+    for (const s of $("#prog-dias").querySelectorAll("select")) {
+      const v=escolhas[s.dataset.turno];
+      if(v==="revisar" || v===undefined) continue;
+      s.value=v || ""; s.dispatchEvent(new Event("change"));
+    }
+    $("#prog-cadastro").open=true; $("#prog-nome").value="";
+    progMensagem(n.nome+" está na lista de dirigentes.");
+  });
+});
 
 /* ---------- mapas de território ---------- */
 let mapasVersao = 0;

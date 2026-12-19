@@ -1731,4 +1731,53 @@ assert mt.post("/api/congregacao/selecionar", json={"id": beta_mapa}).status_cod
 assert mt.get("/api/territorios/1/7").status_code == 404
 assert mt.get(f"/api/territorios/{beta_mapa}/7").data == mini_png
 
+
+import json, os,tempfile, threading,io
+from pathlib import Path
+from datetime import date
+from pypdf import PdfWriter
+from pypdf.generic import DictionaryObject,ArrayObject,NameObject,TextStringObject
+def pdf_escala(campos):
+    w=PdfWriter();w.add_blank_page(600,800)
+    fs=ArrayObject()
+    for k,v in campos.items():
+        fs.append(w._add_object(DictionaryObject({NameObject("/FT"):NameObject("/Tx"),NameObject("/T"):TextStringObject(k),NameObject("/V"):TextStringObject(v)})))
+    w.root_object[NameObject("/AcroForm")]=w._add_object(DictionaryObject({NameObject("/Fields"):fs}))
+    o=io.BytesIO();w.write(o);return o.getvalue()
+
+# Programação: rascunho, confirmação, diretório e visibilidade por congregação
+from programacao import ler_campos
+app.DB=os.path.join(tempfile.mkdtemp(),"programacao.db")
+with app.closing(app.db()) as c, c:
+    beta_pr=c.execute("INSERT INTO congregacoes (nome,chave_nome,criado) VALUES ('Beta Escala','beta escala',0)").lastrowid
+    nome_pr=c.execute("SELECT nome FROM congregacoes WHERE id=1").fetchone()["nome"]
+for nome_,tipo_,cid_ in [("Mas Escala","master",1),("Adm Escala","admin",1),("Dir Escala","dirigente",1),("Pub Escala","publicador",1),("Beta Escala","dirigente",beta_pr)]:
+    app.salvar_usuario(nome_,"","1234",tipo_,cid_)
+ms,ad,dr,pu,be=(logar(x,"1234")[0] for x in ("Mas Escala","Adm Escala","Dir Escala","Pub Escala","Beta Escala"))
+an=app.app.test_client()
+url_pr="/api/programacao?cong=1&semana=2026-12-28"
+cfg_pr={"local":"Salão fictício","manha":"08:15","tarde":"16:45"}
+assert an.get(url_pr).status_code==401 and pu.get(url_pr).status_code==403 and be.get(url_pr).status_code==409
+assert ad.put("/api/programacao/config?cong=1",json=cfg_pr).status_code==200
+assert dr.put("/api/programacao/config?cong=1",json=cfg_pr).status_code==403
+assert ad.post("/api/programacao/dirigentes?cong=1",json={"nome":"José Teste"}).status_code==403
+nome_placa=ms.post("/api/programacao/dirigentes?cong=1",json={"nome":"José Teste"}).get_json()["id"]
+campos_pr=dict(congregacao=nome_pr,manha_1_dia="28/12/2026",manha_1_dirigente="JOSE   TESTE",tarde_1_dia="01/01/2027",tarde_1_dirigente="Nome Incerto")
+assert ler_campos(campos_pr)[1]=="2026-12-28"
+def enviar_pr(campos):
+    return ad.post("/api/programacao/importar?cong=1",data=pdf_escala(campos),headers={"X-Anotar-Programacao":"1"},content_type="application/pdf")
+assert enviar_pr({**campos_pr,"congregacao":"Outra"}).status_code==409
+assert enviar_pr(campos_pr).get_json()==dict(criada=True,semana="2026-12-28")
+assert ad.get(url_pr).get_json()["grade"]["0:manha"]["id"]==nome_placa
+assert ad.get(url_pr).get_json()["grade"]["4:tarde"]["pendente"]
+assert not dr.get(url_pr).get_json()["grade"]
+mudanca=dict(semana="2026-12-28",revisao=1,publicar=True,grade={"0:manha":nome_placa,"4:tarde":"revisar"})
+assert ad.put(url_pr,json=mudanca).status_code==400
+assert ad.put(url_pr,json={**mudanca,"publicar":False}).status_code==200
+assert not enviar_pr(campos_pr).get_json()["criada"]
+assert ad.put(url_pr,json={**mudanca,"revisao":2,"grade":{"0:manha":nome_placa,"4:tarde":nome_placa}}).status_code==200
+assert dr.get(url_pr).get_json()["grade"]["4:tarde"]["nome"]=="José Teste"
+assert not be.get(f"/api/programacao?cong={beta_pr}&semana=2026-12-28").get_json()["grade"]
+assert ad.put(url_pr,json={**mudanca,"publicar":False}).status_code==409
+
 print("OK")
