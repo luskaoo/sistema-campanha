@@ -6,12 +6,14 @@ import re
 import secrets
 import sqlite3
 import sys
+import tempfile
 import time
 import unicodedata
 from collections import Counter
 from contextlib import closing
 from datetime import date, datetime, timedelta, timezone
 from functools import wraps
+from io import BytesIO
 
 from flask import Flask, g, has_app_context, jsonify, request, send_file
 from werkzeug.security import check_password_hash, generate_password_hash
@@ -1497,6 +1499,88 @@ def tutorial():
     resp = send_file(TUTORIAL, mimetype="video/mp4", conditional=True, max_age=0)  # conditional: atende os trechos (Range)
     resp.headers["Cache-Control"] = "private, no-store"
     return resp
+
+
+# Mapas privados, fora do diretório público e independentes das versões do código.
+MAPA_MAX = 900 * 1024
+PAPEIS_MAPA = ("master", "admin", "dirigente")
+
+
+def pasta_mapas(cid):
+    return os.path.join(os.path.dirname(os.path.abspath(DB)), "mapas-territorios", str(cid))
+
+
+def tipo_mapa(dados):
+    if (len(dados) >= 45 and dados[:16] == b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"
+            and dados.endswith(b"\x00\x00\x00\x00IEND\xaeB\x60\x82")):
+        return "image/png"
+    if len(dados) > 12 and dados.startswith(b"\xff\xd8\xff") and dados.endswith(b"\xff\xd9"):
+        return "image/jpeg"
+    if (len(dados) >= 20 and dados[:4] == b"RIFF" and dados[8:16] in
+            (b"WEBPVP8 ", b"WEBPVP8L", b"WEBPVP8X") and int.from_bytes(dados[4:8], "little") == len(dados) - 8):
+        return "image/webp"
+    return None
+
+
+def mapa_privado(resp):
+    resp.headers["Cache-Control"] = "private, no-store"
+    resp.headers["X-Content-Type-Options"] = "nosniff"
+    return resp
+
+
+@app.get("/api/territorios")
+@exige(*PAPEIS_MAPA)
+def listar_mapas():
+    try:
+        entradas = os.listdir(pasta_mapas(g.cong))
+    except FileNotFoundError:
+        entradas = []
+    numeros = sorted(int(x[:-4]) for x in entradas if re.fullmatch(r"[1-9][0-9]{0,2}\.img", x))
+    return mapa_privado(jsonify(congregacao=g.cong, numeros=numeros))
+
+
+@app.route("/api/territorios/<int:cid>/<int:numero>", methods=["GET", "POST"])
+@exige(*PAPEIS_MAPA)
+def mapa_territorio(cid, numero):
+    if cid != g.cong or not 1 <= numero <= 999:
+        return jsonify(erro="Território não encontrado nesta congregação."), 404
+    pasta = pasta_mapas(g.cong)
+    caminho = os.path.join(pasta, f"{numero}.img")
+    if request.method == "GET":
+        try:
+            with open(caminho, "rb") as f:
+                dados = f.read(MAPA_MAX + 1)
+        except FileNotFoundError:
+            return jsonify(erro="Mapa não encontrado."), 404
+        mime = tipo_mapa(dados) if len(dados) <= MAPA_MAX else None
+        if not mime:
+            return jsonify(erro="Imagem indisponível."), 404
+        return mapa_privado(send_file(BytesIO(dados), mimetype=mime, conditional=False, etag=False))
+    # A rota é exclusiva para o uploader do app; o restante da API mantém o limite original.
+    if request.headers.get("X-Anotar-Mapa") != "1":
+        return jsonify(erro="Envie a imagem pelo Anotar."), 400
+    if request.content_length is None or request.content_length > MAPA_MAX:
+        return jsonify(erro="Envie uma imagem de até 900 KB."), 413
+    request.max_content_length = MAPA_MAX
+    dados = request.get_data(cache=False)
+    if not tipo_mapa(dados):
+        return jsonify(erro="Selecione uma imagem PNG, JPG ou WebP válida."), 415
+    os.makedirs(pasta, mode=0o700, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=pasta, delete=False) as t:
+        temporario = t.name
+        t.write(dados)
+    try:
+        if request.args.get("substituir") == "1":
+            os.replace(temporario, caminho)
+        else:
+            try:
+                os.link(temporario, caminho)
+            except FileExistsError:
+                return jsonify(erro="Este número já tem um mapa. Marque Substituir para atualizar."), 409
+    finally:
+        if os.path.exists(temporario):
+            os.unlink(temporario)
+    return mapa_privado(jsonify(numero=numero)), 201
 
 
 def resultado_de(r):

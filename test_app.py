@@ -1692,4 +1692,43 @@ tent = [t_ for c_ in cards(ma, "rua autoria")[0] for t_ in c_["tentativas"]]
 assert sorted(t_["nomes"][0] if t_["nomes"] else "" for t_ in tent) == ["Ana Autora", "Bia Autora", "Bia Autora"]  # o de papel mostra quem fez, não o mestre que digitou
 assert all(t_["digitado_por"] == "Mestre Autor" for t_ in tent if t_["nomes"] == ["Bia Autora"] and t_["digitado_por"])
 
+
+# mapas privados: mesmo número pode existir em duas congregações, sem acesso cruzado
+import base64
+app.DB = os.path.join(tempfile.mkdtemp(), "mapas.db")
+mini_png = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aAH0AAAAASUVORK5CYII=")
+with app.closing(app.db()) as c, c:
+    beta_mapa = c.execute("INSERT INTO congregacoes (nome,chave_nome,criado) VALUES ('Beta Mapas','beta mapas',0)").lastrowid
+for nome_mapa, perfil_mapa, cid_mapa in (
+    ("Master Mapas","master",1), ("Admin Mapas","admin",1), ("Dirigente Mapas","dirigente",1),
+    ("Pub Mapas","publicador",1), ("Admin Beta Mapas","admin",beta_mapa),
+):
+    app.salvar_usuario(nome_mapa, "", "1234", perfil_mapa, cid_mapa)
+mt, at, dt, pt, bt = (logar(x, "1234")[0] for x in ("Master Mapas","Admin Mapas","Dirigente Mapas","Pub Mapas","Admin Beta Mapas"))
+anon_mapa = app.app.test_client()
+def enviar_mapa(cli, cid=1, n=7, dados=mini_png, substituir="", header=True):
+    return cli.post(f"/api/territorios/{cid}/{n}{substituir}", data=dados, content_type="image/png",
+                    headers={"X-Anotar-Mapa": "1"} if header else {})
+assert anon_mapa.get("/api/territorios").status_code == 401
+assert anon_mapa.get("/api/territorios/1/7").status_code == 401
+assert pt.get("/api/territorios").status_code == 403
+assert pt.get("/api/territorios/1/7").status_code == 403
+assert enviar_mapa(pt).status_code == 403
+assert enviar_mapa(dt, header=False).status_code == 400
+assert enviar_mapa(at, dados=b"<svg></svg>").status_code == 415
+assert enviar_mapa(at, dados=b"x" * (app.MAPA_MAX + 1)).status_code == 413
+assert enviar_mapa(dt).status_code == 201
+assert enviar_mapa(at).status_code == 409
+assert enviar_mapa(at, substituir="?substituir=1").status_code == 201
+assert at.get("/api/territorios").get_json() == {"congregacao": 1, "numeros": [7]}
+assert bt.get("/api/territorios").get_json()["numeros"] == []
+assert bt.get("/api/territorios/1/7").status_code == 404
+assert enviar_mapa(bt).status_code == 404
+assert enviar_mapa(bt, cid=beta_mapa).status_code == 201
+r_mapa = mt.get("/api/territorios/1/7")
+assert r_mapa.data == mini_png and r_mapa.mimetype == "image/png" and r_mapa.headers["Cache-Control"] == "private, no-store"
+assert mt.post("/api/congregacao/selecionar", json={"id": beta_mapa}).status_code == 200
+assert mt.get("/api/territorios/1/7").status_code == 404
+assert mt.get(f"/api/territorios/{beta_mapa}/7").data == mini_png
+
 print("OK")

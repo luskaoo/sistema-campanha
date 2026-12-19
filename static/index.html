@@ -665,6 +665,19 @@ nav {
   .tabela-u td.u-sit { grid-column: 1; grid-row: auto; flex-direction: row; flex-wrap: wrap; }
 }
 @media (prefers-reduced-motion: reduce) { .resultados.chamar-atencao .res-grande { animation: none; } }
+
+.mapas-grade { display:grid; grid-template-columns:repeat(auto-fill,minmax(4.1rem,1fr)); gap:.55rem; }
+.mapas-grade button { aspect-ratio:1; min-height:44px; font-size:1.25rem; }
+#mapas-form { display:grid; gap:.65rem; }
+#mapas-arquivos { max-width:100%; min-width:0; }
+#mapas-numeros label { display:grid; grid-template-columns:minmax(0,1fr) 5rem; align-items:center; gap:.5rem; margin:.4rem 0; }
+#mapas-numeros span { overflow-wrap:anywhere; }
+#mapas-numeros input { min-width:0; width:100%; }
+#mapa-dialogo { width:min(62rem, calc(100% - 1rem)); max-height:calc(100dvh - 1rem); overflow:auto; }
+.mapa-modal { padding:clamp(.6rem,2vw,1.4rem); }
+.mapa-barra { display:flex; align-items:center; justify-content:space-between; gap:.5rem; }
+#mapa-imagem { display:block; width:100%; height:auto; }
+#mapa-imagem[hidden] { display:none; }
 </style>
 </head>
 <body>
@@ -1082,6 +1095,26 @@ nav {
         <div id="lixeira-lista" class="dia-cards"></div>
       </div>
     </section>
+    <section class="page" id="territorios" aria-labelledby="territorios-t" hidden>
+      <div class="card">
+        <h2 id="territorios-t">Territórios</h2>
+        <p id="mapas-cong" class="resumo"></p>
+        <p id="mapas-status" aria-live="polite"></p>
+        <div id="mapas-lista" class="mapas-grade"></div>
+      </div>
+      <div class="card">
+        <h3>Enviar imagens</h3>
+        <p>Selecione uma ou várias imagens e confira o número de cada mapa. Use PNG, JPG ou WebP de até 900 KB por imagem.</p>
+        <form id="mapas-form">
+          <label for="mapas-arquivos">Escolher imagens</label>
+          <input type="file" id="mapas-arquivos" accept="image/png,image/jpeg,image/webp" multiple required>
+          <div id="mapas-numeros"></div>
+          <label><input id="mapas-trocar" type="checkbox"> Substituir mapas que já têm esse número</label>
+          <button class="btn" id="mapas-enviar" type="submit">Enviar imagens</button>
+        </form>
+        <p id="mapas-envio" role="status"></p>
+      </div>
+    </section>
   </main>
 </div>
 
@@ -1148,6 +1181,7 @@ nav {
     <button class="tab" type="button" data-p="meus">Meus registros</button>
     <button class="tab" type="button" data-p="dashboard">Dashboard</button>
     <button class="tab" type="button" data-p="admin">Admin</button>
+    <button class="tab" data-p="territorios" type="button" hidden>Territórios</button>
     <button id="tut-abrir" class="tab atalho-tutorial" type="button" aria-haspopup="dialog"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M2 9 12 4l10 5-10 5L2 9Z"/><path d="M6 11v5c3 3 9 3 12 0v-5m4-2v7"/></svg><span>Tutorial</span></button>
   </div>
   <div class="tabs" id="tabs">
@@ -1182,6 +1216,13 @@ nav {
   </div>
 </nav>
 
+<dialog id="mapa-dialogo" aria-labelledby="mapa-titulo">
+  <div class="mapa-modal">
+    <div class="mapa-barra"><h3 id="mapa-titulo">Mapa</h3><form method="dialog"><button type="submit" class="ghost">Fechar</button></form></div>
+    <p id="mapa-status" role="status"></p>
+    <img id="mapa-imagem" alt="" hidden>
+  </div>
+</dialog>
 <dialog id="tutorial" aria-labelledby="tut-t">
   <div class="tut">
     <h3 id="tut-t">Tutorial</h3>
@@ -1250,7 +1291,7 @@ let total = 0, tentativas = 0, mais = false, pedido = 0, buscando = false; // a 
 let dados = [], filtro = "todos", vistos = new Set(), primeira = true, animar = true, carregado = false;
 let eu = null; // quem está logado; a cópia no aparelho deixa registrar mesmo sem sinal (quem manda nas permissões é o servidor)
 try { eu = JSON.parse(ler("eu")); } catch {}
-const PAGINAS = { master: ["registrar", "registros", "meus", "agenda", "dashboard", "admin"], admin: ["registrar", "registros", "meus", "agenda", "admin"], dirigente: ["registrar", "registros", "meus", "agenda", "admin"], publicador: ["registrar", "registros", "meus", "agenda"] }; // publicador só vê os próprios registros
+const PAGINAS = { master: ["registrar", "registros", "meus", "agenda", "dashboard", "admin", "territorios"], admin: ["registrar", "registros", "meus", "agenda", "admin", "territorios"], dirigente: ["registrar", "registros", "meus", "agenda", "admin", "territorios"], publicador: ["registrar", "registros", "meus", "agenda"] }; // publicador só vê os próprios registros
 // link de convite: "/#convite=TOKEN" (depois do # o token não vai para o log do servidor)
 const tokenDoLink = () => (location.hash.match(/^#convite=([\w-]+)/) || [])[1] || "";
 let convite = tokenDoLink(); // enquanto houver convite, a tela é a de aceitar, mesmo com alguém logado
@@ -1303,6 +1344,7 @@ function ir(p, empilhar = false) {
   if (p === "registros") verSinais("#sinais-busca", $("#busca").value, 0);
   if (p === "registrar") verSinais("#sinais-form", fim.value, 0);
   if (p === "agenda") carregarAgenda();
+  if (p === "territorios") carregarMapas();
   if (p === "dashboard") { prepararDashboard(); carregarDashboard(); }
   if (p === "registrar" && eu && eu.tipo !== "publicador") carregarEquipe();
   if (p === "admin" && ["master", "admin"].includes(eu.tipo)) { carregarUsuarios(); $("#auditoria-bloco").open = false; if (eu.tipo === "master") { formCongregacao(false); carregarCongregacoes(); carregarSemAcesso(); carregarLixeira(); } }
@@ -2190,6 +2232,91 @@ $("#cong-sel").addEventListener("change", async (e) => { // seletor do Master: a
   eu.congregacao = eu.congregacoes.find((c) => c.id === +e.target.value);
   guardar("eu", JSON.stringify(eu)); guardar("equipe", ""); guardar("endereco", ""); guardar("contexto", `${eu.id}:${eu.congregacao.id}`);
   location.reload(); // recarrega: nada da congregação anterior fica na tela
+});
+
+
+/* ---------- mapas de território ---------- */
+let mapasVersao = 0;
+const mapasCid = () => eu?.congregacao?.id;
+async function carregarMapas() {
+  const versao = ++mapasVersao, cid = mapasCid();
+  const lista = $("#mapas-lista"), status = $("#mapas-status");
+  lista.replaceChildren();
+  $("#mapas-cong").textContent = eu?.congregacao?.nome || "";
+  status.textContent = "Carregando mapas…";
+  try {
+    const r = await fetch("/api/territorios", {cache: "no-store"});
+    if (!r.ok) throw Error();
+    const dados = await r.json();
+    if (versao !== mapasVersao || mapasCid() !== cid) return;
+    if (dados.congregacao !== cid) throw Error();
+    status.textContent = dados.numeros.length ? "" : "Nenhum mapa enviado para esta congregação.";
+    for (const n of dados.numeros) {
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "ghost"; b.textContent = String(n).padStart(2, "0");
+      b.setAttribute("aria-label", "Abrir território " + n);
+      b.addEventListener("click", () => abrirMapa(cid, n));
+      lista.append(b);
+    }
+  } catch {
+    if (versao === mapasVersao) status.textContent = "Não foi possível carregar os mapas. Volte e tente de novo.";
+  }
+}
+const mapaDialogo = $("#mapa-dialogo"), mapaImagem = $("#mapa-imagem"), mapaStatus = $("#mapa-status");
+function abrirMapa(cid, numero) {
+  if (cid !== mapasCid()) return;
+  $("#mapa-titulo").textContent = "Território " + numero;
+  mapaImagem.alt = "Mapa do território " + numero;
+  mapaImagem.hidden = true;
+  mapaStatus.textContent = "Abrindo imagem…";
+  mapaDialogo.showModal();
+  mapaImagem.src = "/api/territorios/" + cid + "/" + numero;
+}
+mapaImagem.addEventListener("load", () => { if (mapaDialogo.open) { mapaImagem.hidden = false; mapaStatus.textContent = ""; } });
+mapaImagem.addEventListener("error", () => { if (mapaDialogo.open) mapaStatus.textContent = "Não foi possível abrir esta imagem."; });
+mapaDialogo.addEventListener("close", () => { mapaImagem.hidden = true; mapaImagem.removeAttribute("src"); });
+const mapasArquivos = $("#mapas-arquivos"), mapasNumeros = $("#mapas-numeros");
+mapasArquivos.addEventListener("change", () => {
+  mapasNumeros.replaceChildren();
+  for (const arquivo of mapasArquivos.files) {
+    const linha = document.createElement("label"), nome = document.createElement("span"), n = document.createElement("input");
+    nome.textContent = arquivo.name;
+    n.type = "number"; n.inputMode = "numeric"; n.min = "1"; n.max = "999"; n.required = true;
+    n.setAttribute("aria-label", "Número do território para " + arquivo.name);
+    const palpites = arquivo.name.replace(/\.[^.]+$/, "").match(/[0-9]+/g);
+    if (palpites?.length === 1 && +palpites[0] >= 1 && +palpites[0] <= 999) n.value = String(+palpites[0]);
+    linha.append(nome, n); mapasNumeros.append(linha);
+  }
+});
+$("#mapas-form").addEventListener("submit", async e => {
+  e.preventDefault();
+  const cid = mapasCid(), arquivos = [...mapasArquivos.files], mensagem = $("#mapas-envio");
+  const campos = [...mapasNumeros.querySelectorAll("input")];
+  const numeros = campos.map(x => +x.value), botao = $("#mapas-enviar");
+  const substituir = $("#mapas-trocar");
+  if (!cid || !arquivos.length || arquivos.length !== numeros.length || botao.disabled) return;
+  if (new Set(numeros).size !== numeros.length) { mensagem.textContent = "Use um número diferente para cada imagem."; return; }
+  if (arquivos.some(f => f.size > 900 * 1024)) { mensagem.textContent = "Cada imagem pode ter até 900 KB."; return; }
+  if (substituir.checked && !confirm("Substituir os mapas existentes pelos arquivos selecionados?")) return;
+  const sufixo = substituir.checked ? "?substituir=1" : "";
+  const controles = [botao, mapasArquivos, substituir, ...campos];
+  controles.forEach(x => x.disabled = true);
+  const falhas = [];
+  let enviados = 0;
+  try {
+    for (const [i, arquivo] of arquivos.entries()) {
+      const n = numeros[i];
+      mensagem.textContent = "Enviando " + (i + 1) + " de " + arquivos.length + "…";
+      try {
+        const r = await fetch("/api/territorios/" + cid + "/" + n + sufixo, {method: "POST", headers: {"X-Anotar-Mapa": "1"}, body: arquivo});
+        if (!r.ok) { const d = await r.json().catch(() => ({})); throw Error(d.erro || "Não foi possível enviar."); }
+        enviados++;
+      } catch (erro) { falhas.push(n + ": " + (erro.message || "Falha no envio.")); }
+    }
+    mensagem.textContent = enviados + " de " + arquivos.length + " imagens enviadas." + (falhas.length ? " " + falhas.join(" ") : "");
+    if (!falhas.length) { e.target.reset(); mapasNumeros.replaceChildren(); }
+    await carregarMapas();
+  } finally { controles.forEach(x => x.disabled = false); }
 });
 
 /* ---------- área administrativa ---------- */
