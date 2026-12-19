@@ -442,7 +442,7 @@ input:focus, textarea:focus, select:focus { scroll-margin: 6rem 0 10rem; }
 .t-det { display: flex; flex-wrap: wrap; font-weight: 600; }
 .t-det span { white-space: nowrap; margin-right: .35rem; }
 .t-det span:not(:last-child)::after { content: " ·"; color: var(--muted); }  /* o · fica no fim da linha, nunca no começo */
-.t-autor { display: block; font-weight: 600; color: #3d3832; }
+.t-autor { display: block; font-size: .85rem; font-weight: 600; color: var(--muted); }
 .icone-btn { flex: none; width: 2.75rem; height: 2.75rem; display: grid; place-items: center; border-radius: 99px; transition: background .2s; }
 .icone-btn:hover { background: rgba(255, 128, 0, .16); }
 .icone-btn svg { width: 1.25rem; height: 1.25rem; }
@@ -1535,7 +1535,9 @@ function cartao(v, n, novo) {
     const det = el("div", "t-det");
     det.append(...[t.visita ? ordinal(t.visita) : "", t.territorio && "Território " + t.territorio, RESULTADO_CURTO[t.resultado] || (t.falou ? "Atendido" : "Não em casa")].filter(Boolean).map((x) => el("span", "", x)));
     li.append(cab, det);
-    if (t.nomes.length) li.append(el("span", "t-autor", t.nomes.join(", ")));
+    const quem = t.nomes.filter(Boolean); // quem fez a visita (em papel, o nome de quem foi, não de quem digitou)
+    if (quem.length) li.append(el("span", "t-autor", "Publicador: " + quem.join(", ")));
+    else if (t.autor_tipo) li.append(el("span", "t-autor", "Publicador não informado")); // registro antigo sem autoria; quem não pode ver nomes não vê este aviso
     if (t.unidade !== v.unidade || t.endereco !== v.endereco) li.append(el("small", "", `Anotado como: ${t.endereco}, ${t.numero}${t.unidade ? " · " + t.unidade : ""}`));
     if (t.digitado_por) li.append(el("small", "", `Digitado por ${t.digitado_por}`));
     if (t.obs) li.append(el("p", "obs", t.obs));

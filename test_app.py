@@ -1676,4 +1676,20 @@ assert nums(mb, "rua das acacias 99") == [] and nums(mb, "rua das acacias") == [
 assert nums(mb, "24 de outubro") == ["5"] and nums(mb, "avenida 24 de outubro 5") == ["5"]
 assert nums(pb, "rua das acacias 12") == ["12"]
 
+# histórico: quem fez cada tentativa (duas pessoas diferentes e um registro em nome de outra)
+app.DB = os.path.join(tempfile.mkdtemp(), "autoria.db")
+app.salvar_usuario("Mestre Autor", "", "1111", "master")
+app.salvar_usuario("Ana Autora", "", "2222", "publicador")
+app.salvar_usuario("Bia Autora", "", "3333", "publicador")
+ma, _ = logar("Mestre Autor", "1111")[0], 0
+aa = logar("Ana Autora", "2222")[0]
+ba = logar("Bia Autora", "3333")[0]
+ida = ba.get("/api/eu").get_json()["id"]
+for cli_ in (aa, ba):
+    assert cli_.post("/api/visitas", json={**base, "endereco": "Rua Autoria", "numero": "7", "hora": "09:00", "resultado": "nc", "obs": "", "territorio": "3"}).status_code == 201
+assert ma.post("/api/visitas", json={**base, "endereco": "Rua Autoria", "numero": "7", "hora": "10:00", "resultado": "nc", "obs": "", "territorio": "3", "em_nome": f"id:{ida}", "continua": None}).status_code == 201
+tent = [t_ for c_ in cards(ma, "rua autoria")[0] for t_ in c_["tentativas"]]
+assert sorted(t_["nomes"][0] if t_["nomes"] else "" for t_ in tent) == ["Ana Autora", "Bia Autora", "Bia Autora"]  # o de papel mostra quem fez, não o mestre que digitou
+assert all(t_["digitado_por"] == "Mestre Autor" for t_ in tent if t_["nomes"] == ["Bia Autora"] and t_["digitado_por"])
+
 print("OK")
