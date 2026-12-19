@@ -583,6 +583,14 @@ nav {
 .conta-acoes { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; }
 .conta-acoes .ghost, .conta-acoes select { min-height: 2.75rem; }
 .conta-acoes select { width: min(100%, 16rem); flex: 0 1 auto; }
+.conta-acoes:not(:has(> :not([hidden]))) { display: none; }
+.sair-discreto { margin-inline-start: auto; flex: none; align-self: center; min-width: 2.75rem; min-height: 2.75rem; padding: 0 .55rem; border: 0; border-radius: .55rem; background: transparent; color: var(--muted); font: 600 .85rem var(--body); }
+.sair-discreto:hover, .sair-discreto:focus-visible { color: var(--ink); background: var(--soft); text-decoration: underline; }
+#terr-rotulo { font-weight: 700; }
+#territorio[hidden], #terr-opcoes[hidden] { display: none; }
+#terr-opcoes { display: grid; grid-template-columns: repeat(auto-fit, minmax(2.75rem, 1fr)); gap: .35rem; max-height: 14rem; overflow: auto; padding: .45rem; border: 1px solid var(--line); border-radius: 14px; }
+#terr-opcoes button { min-height: 2.75rem; min-width: 0; padding: 0; border: 1px solid var(--line); border-radius: .55rem; font-weight: 700; background: #fff; }
+#terr-opcoes button:hover, #terr-opcoes button[aria-pressed="true"] { background: var(--soft); border-color: var(--orange); }
 
 #res-rotulo { font: 800 1.24rem/1.2 var(--display); color: var(--ink); }
 .resultados { grid-template-columns: repeat(2, minmax(0,1fr)); }
@@ -665,11 +673,10 @@ nav {
 
 <div class="app wrap">
   <div class="conta" id="conta" hidden>
-    <div class="conta-identidade"><span class="av" id="conta-av"></span><div><strong id="conta-nome"></strong><p id="cong-nome" hidden></p></div></div>
+    <div class="conta-identidade"><span class="av" id="conta-av"></span><div><strong id="conta-nome"></strong><p id="cong-nome" hidden></p></div><button id="sair" class="sair-discreto" type="button">Sair</button></div>
     <div class="conta-acoes">
     <select id="cong-sel" aria-label="Congregação" hidden></select>
     <button class="ghost" id="tut-abrir" type="button" hidden>▶ Tutorial</button>
-    <button class="ghost" id="sair" type="button">Sair</button>
     </div>
   </div>
   <div class="fila" id="fila" role="status" hidden>
@@ -746,9 +753,10 @@ nav {
         <div class="passo rise" style="--i:3" id="passo-territorio">
           <span class="passo-n">1</span>
           <div class="field">
-            <label for="territorio">Território</label>
-            <p class="terr-atual" id="terr-atual" hidden><span id="terr-texto"></span><button class="ghost mini" id="terr-trocar" type="button">Trocar</button></p>
-            <select id="territorio" name="territorio" required><option value="">Escolha o território</option></select>
+            <span id="terr-rotulo">Território</span>
+            <p class="terr-atual" id="terr-atual"><span id="terr-texto">Nenhum selecionado</span><button class="ghost mini" id="terr-trocar" type="button" aria-expanded="false" aria-controls="terr-opcoes" aria-describedby="m-territorio">Escolher</button></p>
+            <select id="territorio" name="territorio" hidden tabindex="-1" aria-hidden="true"><option value="">Escolha o território</option></select>
+            <div id="terr-opcoes" role="group" aria-labelledby="terr-rotulo" hidden></div>
             <p class="msg" id="m-territorio" role="alert"></p>
           </div>
         </div>
@@ -1269,6 +1277,7 @@ function ir(p, empilhar = false) {
   fecharMais();
   const diretas = abasDiretas();
   const idx = diretas.indexOf(p);
+  mostrarTerritorio();
   if (p === "registrar") observarResultados();
   $("#tabs").style.setProperty("--on", Math.max(0, idx < 0 && !$("#tab-mais").hidden ? diretas.length : idx));
   if (idx < 0 && !$("#tab-mais").hidden) $("#tab-mais").setAttribute("aria-current", "page");
@@ -1309,16 +1318,41 @@ fim.addEventListener("input", (e) => guardar("endereco", e.target.value));
 const terr = $("#territorio"), chaveTerr = () => `territorio:${eu?.id}:${eu?.congregacao?.id}`;
 const TERRITORIOS = Array.from({ length: 30 }, (_, i) => String(i + 1));
 for (const s of [terr, $("#f-terr")]) s.append(...TERRITORIOS.map((n) => new Option(n, n)));
-terr.addEventListener("change", () => { try { sessionStorage.setItem(chaveTerr(), terr.value); } catch {} });
-const lembrarTerritorio = () => { try { terr.value = sessionStorage.getItem(chaveTerr()) || ""; } catch { terr.value = ""; } mostrarTerritorio(); };
-// com território escolhido, a tela mostra "Território X · Trocar" em vez da lista inteira
-function mostrarTerritorio(editar = false) {
-  const v = terr.value, fechado = !!v && !editar;
-  terr.hidden = fechado; $("#terr-atual").hidden = !fechado;
-  $("#terr-texto").textContent = v ? `Território ${v}` : "";
+const terrTrocar = $("#terr-trocar"), terrOpcoes = $("#terr-opcoes");
+for (const n of TERRITORIOS) {
+  const b = document.createElement("button");
+  b.type = "button"; b.textContent = n; b.dataset.terr = n;
+  b.setAttribute("aria-label", `Território ${n}`);
+  terrOpcoes.append(b);
 }
-$("#terr-trocar").addEventListener("click", () => { mostrarTerritorio(true); terr.focus(); });
-terr.addEventListener("change", () => mostrarTerritorio(false));
+const lembrarTerritorio = () => { try { terr.value = sessionStorage.getItem(chaveTerr()) || ""; } catch { terr.value = ""; } mostrarTerritorio(); };
+function mostrarTerritorio(editar = false) {
+  const v = terr.value;
+  terrOpcoes.hidden = !editar; terrTrocar.setAttribute("aria-expanded", String(editar));
+  terrTrocar.textContent = v || editar ? "Trocar" : "Escolher";
+  $("#terr-texto").textContent = v ? `Território ${v}` : "Nenhum selecionado";
+  if (editar) terrOpcoes.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.terr === v)));
+}
+function focarOpcaoTerritorio() { (terrOpcoes.querySelector('[aria-pressed="true"]') || terrOpcoes.firstElementChild).focus(); }
+terrTrocar.addEventListener("click", () => {
+  const abrir = terrOpcoes.hidden; mostrarTerritorio(abrir);
+  if (abrir) focarOpcaoTerritorio();
+});
+terrOpcoes.addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-terr]"); if (!b) return;
+  terr.value = b.dataset.terr;
+  terr.dispatchEvent(new Event("change", { bubbles: true }));
+  terrTrocar.focus();
+});
+terr.addEventListener("change", () => {
+  try { sessionStorage.setItem(chaveTerr(), terr.value); } catch {}
+  mostrarTerritorio();
+  if (terr.value) { terrTrocar.removeAttribute("aria-invalid"); $("#m-territorio").textContent = ""; }
+});
+document.addEventListener("click", (e) => { if (!terrOpcoes.hidden && !$("#passo-territorio").contains(e.target)) mostrarTerritorio(); });
+$("#passo-territorio").addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !terrOpcoes.hidden) { e.preventDefault(); mostrarTerritorio(); terrTrocar.focus(); }
+});
 
 // Não em casa, Conversou e os outros: botões grandes; o select escondido continua valendo para a revisão
 function sincronizarResultado() {
@@ -1341,7 +1375,7 @@ function limparCampos() {
   limparExtras();
 }
 /* ---------- erros por campo ---------- */
-const ALVO = { data: "#data", hora: "#hora", endereco: "#endereco", numero: "#numero", quem: "#quem", territorio: "#territorio", resultado: "#resultado", proximo: "#p-dia", consentiu: "#consentiu" };
+const ALVO = { data: "#data", hora: "#hora", endereco: "#endereco", numero: "#numero", quem: "#quem", territorio: "#terr-trocar", resultado: "#resultado", proximo: "#p-dia", consentiu: "#consentiu" };
 function limparErro(campo) {
   const m = $("#m-" + campo); if (m) m.textContent = "";
   document.querySelectorAll(ALVO[campo]).forEach((x) => x.removeAttribute("aria-invalid"));
@@ -1366,7 +1400,7 @@ function conferir(c) { // devolve [[campo, mensagem], ...] na ordem em que apare
 function mostrarErros(lista) {
   lista.forEach(([c, msg]) => { $("#m-" + c).textContent = msg; document.querySelectorAll(ALVO[c]).forEach((x) => x.setAttribute("aria-invalid", "true")); });
   const c0 = lista[0][0];
-  if (c0 === "territorio") mostrarTerritorio(true);
+  if (c0 === "territorio") mostrarTerritorio();
   if (c0 === "resultado") $("#outros").open = true;
   const alvo = c0 === "resultado" ? $("#resultados .res-grande") : document.querySelector(ALVO[c0]); // o primeiro campo com problema, de cima para baixo
   alvo.closest("details") && (alvo.closest("details").open = true); // campo dentro de "Mais detalhes" não fica escondido
