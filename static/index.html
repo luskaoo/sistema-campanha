@@ -584,7 +584,12 @@ nav {
 .conta-acoes .ghost, .conta-acoes select { min-height: 2.75rem; }
 .conta-acoes select { width: min(100%, 16rem); flex: 0 1 auto; }
 .conta-acoes:not(:has(> :not([hidden]))) { display: none; }
-.sair-discreto { margin-inline-start: auto; flex: none; align-self: center; min-width: 2.75rem; min-height: 2.75rem; padding: 0 .55rem; border: 0; border-radius: .55rem; background: transparent; color: var(--muted); font: 600 .85rem var(--body); }
+.atalhos-conta { margin-inline-start: auto; display: flex; align-items: center; gap: .2rem; flex: none; }
+.atalho-tutorial { display: inline-flex; align-items: center; justify-content: center; gap: .3rem; color: var(--ink); min-height: 2.75rem; }
+#tut-abrir { padding: 0 .44rem; border: 0; border-radius: .65rem; background: var(--soft); font: 700 .84rem var(--body); }
+#tut-abrir:hover, #tut-abrir:focus-visible { text-decoration: underline; }
+.atalho-tutorial svg { flex: none; }
+.sair-discreto { flex: none; align-self: center; min-width: 2.75rem; min-height: 2.75rem; padding: 0 .55rem; border: 0; border-radius: .55rem; background: transparent; color: var(--muted); font: 600 .85rem var(--body); }
 .sair-discreto:hover, .sair-discreto:focus-visible { color: var(--ink); background: var(--soft); text-decoration: underline; }
 #terr-rotulo { font-weight: 700; }
 #territorio[hidden], #terr-opcoes[hidden] { display: none; }
@@ -673,10 +678,9 @@ nav {
 
 <div class="app wrap">
   <div class="conta" id="conta" hidden>
-    <div class="conta-identidade"><span class="av" id="conta-av"></span><div><strong id="conta-nome"></strong><p id="cong-nome" hidden></p></div><button id="sair" class="sair-discreto" type="button">Sair</button></div>
+    <div class="conta-identidade"><span class="av" id="conta-av"></span><div><strong id="conta-nome"></strong><p id="cong-nome" hidden></p></div><div class="atalhos-conta"><button id="tut-abrir" class="atalho-tutorial" type="button" aria-haspopup="dialog"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M2 9 12 4l10 5-10 5L2 9Z"/><path d="M6 11v5c3 3 9 3 12 0v-5m4-2v7"/></svg><span>Tutorial</span></button><button id="sair" class="sair-discreto" type="button">Sair</button></div></div>
     <div class="conta-acoes">
     <select id="cong-sel" aria-label="Congregação" hidden></select>
-    <button class="ghost" id="tut-abrir" type="button" hidden>▶ Tutorial</button>
     </div>
   </div>
   <div class="fila" id="fila" role="status" hidden>
@@ -706,7 +710,7 @@ nav {
         </div>
         <p class="erro" id="m-login" role="alert"></p>
         <button class="send rise" style="--i:4" type="submit">Entrar</button>
-        <button class="ghost" id="tut-entrar" type="button" hidden>▶ Tutorial</button>
+        <button class="ghost atalho-tutorial" id="tut-entrar" type="button"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M2 9 12 4l10 5-10 5L2 9Z"/><path d="M6 11v5c3 3 9 3 12 0v-5m4-2v7"/></svg><span>Tutorial</span></button>
       </form>
       <form id="aceitar" novalidate hidden>
         <p id="convite-nome"></p>
