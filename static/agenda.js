@@ -452,6 +452,9 @@ async function abrirFicha(id) {
     c.append(reagendar);
 
     if (f.tipo !== "estudo") c.append(secao("Estudo começou", botao("Marcar estudo em andamento", "ghost", () => acaoFicha("estudo", {}, "Estudo em andamento."))));
+    const diaEstudo = el("input"), hojeIso = new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10); // hoje em Porto Alegre
+    diaEstudo.type = "date"; diaEstudo.id = "fi-estudo-dia"; diaEstudo.value = hojeIso; diaEstudo.max = hojeIso;
+    c.append(secao("Estudo realizado", campo("Dia do estudo", diaEstudo), botao("Marcar estudo como realizado", "ghost", () => (diaEstudo.value ? acaoFicha("estudo_realizado", { dia: diaEstudo.value }, "Estudo registrado.") : aviso("Escolha o dia.")))));
 
     const motivo = escolha("fi-motivo", [["sem_interesse", "Sem interesse no momento"], ["outro", "Outro motivo"], ["nao_visitar", "Pediu para não receber visitas"]]);
     c.append(secao("Encerrar", campo("Motivo", motivo), botao("Encerrar acompanhamento", "ghost perigo", () => acaoFicha("encerrar", { motivo: motivo.value }, "Acompanhamento encerrado."))));

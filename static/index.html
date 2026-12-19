@@ -277,6 +277,41 @@ form[hidden] { display: none; }
 .dia-itens .busca-linha, .dia-itens .filtro-terr { margin-top: 0; }
 .dia-itens .chips { margin-top: 0; flex-wrap: nowrap; }
 .dia-cards { display: grid; gap: .8rem; }
+.dash-filtros { display: grid; gap: .6rem; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); align-items: end; margin-bottom: .6rem; }
+.dash-atalhos { display: flex; flex-wrap: wrap; gap: .4rem; grid-column: 1 / -1; }
+.dash-cards { display: grid; gap: .6rem; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); margin: .6rem 0; }
+.dash-cards div { background: var(--card, #fff); border-radius: 12px; padding: .7rem .8rem; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+.dash-cards b { display: block; font-size: 1.6rem; font-variant-numeric: tabular-nums; }
+.dash-cards span { color: var(--muted); font-size: .85rem; }
+.dash-graficos { display: grid; gap: 1rem; grid-template-columns: 1fr; }
+.dash-graf { margin: 0; min-width: 0; background: var(--card, #fff); border-radius: 12px; padding: .7rem; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+.dash-destaque { border: 2px solid var(--accent, #e8590c); }
+.dash-graf figcaption { font-weight: 600; margin-bottom: .4rem; }
+.dash-barras { display: flex; align-items: flex-end; gap: 2px; height: 170px; }
+.dash-col { flex: 1 1 0; min-width: 0; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; }
+.dash-col .par { display: flex; align-items: flex-end; gap: 1px; width: 100%; height: calc(100% - 1.2rem); }
+.dash-b { flex: 1; min-width: 0; border-radius: 3px 3px 0 0; background: var(--sw1, #2b6cb0); }
+.dash-b.b2 { background: var(--sw2, #f08c00); }
+.dash-col small { font-size: .6rem; color: var(--muted); height: 1.2rem; overflow: hidden; }
+.dash-legenda { font-size: .8rem; color: var(--muted); margin: .4rem 0 0; }
+.sw { display: inline-block; width: .7rem; height: .7rem; border-radius: 2px; margin: 0 .3rem 0 .6rem; vertical-align: middle; }
+.sw-1 { background: var(--sw1, #2b6cb0); } .sw-2 { background: var(--sw2, #f08c00); }
+.dash-linha { display: grid; grid-template-columns: minmax(0, 11rem) 1fr 3rem; gap: .5rem; align-items: center; margin: .3rem 0; font-size: .9rem; }
+.dash-linha i { display: block; height: .9rem; border-radius: 4px; background: var(--sw1, #2b6cb0); }
+.dash-linha b { text-align: right; font-variant-numeric: tabular-nums; }
+.dash-tabela { width: 100%; border-collapse: collapse; font-size: .85rem; font-variant-numeric: tabular-nums; }
+.dash-tabela th, .dash-tabela td { padding: .35rem .4rem; border-bottom: 1px solid rgba(0,0,0,.08); text-align: right; }
+.dash-tabela th:first-child, .dash-tabela td:first-child { text-align: left; }
+.dash-tabela tfoot td { font-weight: 600; }
+@media (min-width: 720px) { .dash-graficos { grid-template-columns: 1fr 1fr; } .dash-destaque { grid-column: 1 / -1; } }
+@media (max-width: 600px) {
+  .dash-tabela thead { display: none; }
+  .dash-tabela tr { display: grid; grid-template-columns: 1fr 1fr; gap: 0 .6rem; padding: .5rem 0; border-bottom: 1px solid rgba(0,0,0,.1); }
+  .dash-tabela td { display: flex; justify-content: space-between; border: 0; padding: .15rem 0; }
+  .dash-tabela td:first-child { grid-column: 1 / -1; font-weight: 600; }
+  .dash-tabela td::before { content: attr(data-rot); color: var(--muted); }
+  .dash-tabela td:first-child::before { content: none; }
+}
 .dia-cards.troca .item { animation: rise .5s var(--ease) both; animation-delay: calc(var(--i, 0) * 70ms); } /* só ao trocar a ordem */
 .dia-itens .chip.toque { animation: toque .4s var(--ease); }
 @keyframes toque { 40% { transform: scale(1.07); } }
@@ -752,6 +787,39 @@ nav {
       <div id="agenda-lista"></div>
     </section>
 
+    <section id="dashboard" class="page" aria-labelledby="t-dashboard" hidden>
+      <h2 id="t-dashboard">Dashboard da campanha</h2>
+      <div class="dash-filtros">
+        <div class="field"><label for="d-de">De</label><input type="date" id="d-de"></div>
+        <div class="field"><label for="d-ate">Até</label><input type="date" id="d-ate"></div>
+        <div class="field"><label for="d-cong">Congregação</label><select id="d-cong"></select></div>
+        <div class="field"><label for="d-terr">Território</label><select id="d-terr"><option value="">Todos</option></select></div>
+        <div class="dash-atalhos">
+          <button type="button" class="ghost" id="d-hoje">Hoje</button>
+          <button type="button" class="ghost" id="d-semana">Últimos 7 dias</button>
+          <button type="button" class="ghost" id="d-mes">Este mês</button>
+        </div>
+      </div>
+      <p class="resumo" id="d-aviso" role="status"></p>
+      <div class="dash-cards" id="d-cards"></div>
+      <p class="resumo" id="d-desde"></p>
+      <h3 class="grupo">Por dia</h3>
+      <div class="dash-graficos">
+        <figure class="dash-graf"><figcaption>Visitas por dia</figcaption><div class="dash-barras" id="g-visitas"></div>
+          <p class="dash-legenda"><span class="sw sw-1"></span>Endereços únicos <span class="sw sw-2"></span>Tentativas</p></figure>
+        <figure class="dash-graf"><figcaption>Participação por dia</figcaption><div class="dash-barras" id="g-part"></div>
+          <p class="dash-legenda"><span class="sw sw-1"></span>Publicadores <span class="sw sw-2"></span>Dirigentes</p></figure>
+        <figure class="dash-graf dash-destaque"><figcaption>Estudos bíblicos por dia</figcaption><div class="dash-barras" id="g-estudos"></div>
+          <p class="dash-legenda"><span class="sw sw-1"></span>Interesses registrados <span class="sw sw-2"></span>Estudos realizados</p></figure>
+      </div>
+      <h3 class="grupo">Territórios</h3>
+      <div class="field"><label for="d-ordem">Ordenar por</label>
+        <select id="d-ordem"><option value="tentativas">Tentativas</option><option value="conversas">Conversas</option><option value="revisitas">Revisitas</option><option value="interesses">Interesses em estudo</option><option value="estudos">Estudos realizados</option></select></div>
+      <div class="dash-ranking" id="d-ranking"></div>
+      <h3 class="grupo">Tabela do período</h3>
+      <p class="resumo">Para conferir os números e preparar o resumo. Não é enviada a ninguém.</p>
+      <table class="dash-tabela" id="d-tabela"></table>
+    </section>
     <section id="admin" class="page" aria-labelledby="t-admin" hidden>
       <h2 id="t-admin">Área administrativa</h2>
       <div id="congregacoes" hidden>
@@ -922,6 +990,10 @@ nav {
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"/></svg>
       <span id="agenda-rotulo">Agenda</span>
     </button>
+    <button class="tab" data-p="dashboard">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
+      Dashboard
+    </button>
     <button class="tab" data-p="admin">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-3.5 2.7-5.5 6-5.5s6 2 6 5.5M16 5a3.5 3.5 0 0 1 0 6.5M18 15c2 .8 3 2.5 3 5"/></svg>
       <span id="admin-rotulo">Admin</span>
@@ -997,7 +1069,7 @@ let total = 0, tentativas = 0, mais = false, pedido = 0, buscando = false; // a 
 let dados = [], filtro = "todos", vistos = new Set(), primeira = true, animar = true, carregado = false;
 let eu = null; // quem está logado; a cópia no aparelho deixa registrar mesmo sem sinal (quem manda nas permissões é o servidor)
 try { eu = JSON.parse(ler("eu")); } catch {}
-const PAGINAS = { master: ["registrar", "registros", "meus", "agenda", "admin"], admin: ["registrar", "registros", "meus", "agenda", "admin"], dirigente: ["registrar", "registros", "meus", "agenda", "admin"], publicador: ["registrar", "registros", "meus", "agenda"] }; // publicador só vê os próprios registros
+const PAGINAS = { master: ["registrar", "registros", "meus", "agenda", "dashboard", "admin"], admin: ["registrar", "registros", "meus", "agenda", "admin"], dirigente: ["registrar", "registros", "meus", "agenda", "admin"], publicador: ["registrar", "registros", "meus", "agenda"] }; // publicador só vê os próprios registros
 // link de convite: "/#convite=TOKEN" (depois do # o token não vai para o log do servidor)
 const tokenDoLink = () => (location.hash.match(/^#convite=([\w-]+)/) || [])[1] || "";
 let convite = tokenDoLink(); // enquanto houver convite, a tela é a de aceitar, mesmo com alguém logado
@@ -1031,11 +1103,12 @@ function ir(p, empilhar = false) {
   if (p === "registros") verSinais("#sinais-busca", $("#busca").value, 0);
   if (p === "registrar") verSinais("#sinais-form", fim.value, 0);
   if (p === "agenda") carregarAgenda();
+  if (p === "dashboard") { prepararDashboard(); carregarDashboard(); }
   if (p === "registrar" && eu && eu.tipo !== "publicador") carregarEquipe();
   if (p === "admin" && ["master", "admin"].includes(eu.tipo)) { carregarUsuarios(); $("#auditoria-bloco").open = false; if (eu.tipo === "master") { formCongregacao(false); carregarCongregacoes(); carregarSemAcesso(); carregarLixeira(); } }
 }
 document.querySelectorAll(".tab").forEach((t) => t.addEventListener("click", () => ir(t.dataset.p, $(".page:not([hidden])").id !== t.dataset.p)));
-const paginaDoHash = () => { const p = location.hash.replace(/^#\/?/, ""); return ["registros", "meus", "agenda", "admin"].includes(p) ? p : "registrar"; };
+const paginaDoHash = () => { const p = location.hash.replace(/^#\/?/, ""); return ["registros", "meus", "agenda", "dashboard", "admin"].includes(p) ? p : "registrar"; };
 window.addEventListener("popstate", () => (tokenDoLink() || tokenRedef() ? location.reload() : ir(paginaDoHash()))); // link de convite colado na aba já aberta
 
 // mesma regra do servidor: inicial maiúscula em cada palavra, exceto de/da/do/das/dos/e (o servidor ainda confere ao salvar)
@@ -1614,6 +1687,75 @@ function fecharAnimado(dlg) { // anima a saída antes de fechar de fato
   inst.addEventListener("close", () => guardar("instalar-dispensado", Date.now()));
   $("#inst-fechar").addEventListener("click", fechar);
   $("#inst-ok").addEventListener("click", () => { fechar(); if (evt) { evt.prompt(); evt = null; } });
+}
+
+/* ---------- dashboard da campanha (só o master; o servidor também recusa) ---------- */
+const hojePT = () => new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10);
+const somarDias = (iso, n) => { const d = new Date(iso + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+const diaCurto = (iso) => `${iso.slice(8)}/${iso.slice(5, 7)}`;
+const diaLongo = (iso) => `${iso.slice(8)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
+let dashPronto = false, dashVez = 0;
+function prepararDashboard() {
+  if (dashPronto) return;
+  dashPronto = true;
+  $("#d-cong").append(new Option("Todas as congregações", "todas"), ...(eu.congregacoes || []).map((c) => new Option(c.nome, c.id)));
+  $("#d-cong").value = String(eu.congregacao?.id ?? "");
+  $("#d-terr").append(...Array.from({ length: 30 }, (_, i) => new Option(i + 1, i + 1)));
+  for (const id of ["#d-de", "#d-ate", "#d-cong", "#d-terr", "#d-ordem"]) $(id).addEventListener("change", carregarDashboard);
+  $("#d-hoje").onclick = () => { $("#d-de").value = $("#d-ate").value = hojePT(); carregarDashboard(); };
+  $("#d-semana").onclick = () => { $("#d-de").value = somarDias(hojePT(), -6); $("#d-ate").value = hojePT(); carregarDashboard(); };
+  $("#d-mes").onclick = () => { $("#d-de").value = hojePT().slice(0, 8) + "01"; $("#d-ate").value = hojePT(); carregarDashboard(); };
+  $("#d-de").value = $("#d-ate").value = hojePT();
+}
+async function carregarDashboard() {
+  const vez = ++dashVez, q = new URLSearchParams({ de: $("#d-de").value, ate: $("#d-ate").value, cong: $("#d-cong").value, territorio: $("#d-terr").value, ordem: $("#d-ordem").value });
+  $("#d-aviso").textContent = "Carregando…";
+  const res = await chamar("GET", `/api/dashboard?${q}`);
+  if (vez !== dashVez) return; // resposta antiga: já mudou o filtro
+  if (!res.ok) { $("#d-aviso").textContent = res.erro; return; }
+  $("#d-aviso").textContent = res.de === res.ate ? `Dia ${diaLongo(res.de)}` : `De ${diaLongo(res.de)} até ${diaLongo(res.ate)}`;
+  desenharDashboard(res);
+}
+function desenharDashboard(d) {
+  const r = d.resumo, cartoes = [["Endereços visitados", r.enderecos], ["Tentativas", r.tentativas], ["Participantes com atividade registrada", r.participantes], ["Interesses em estudo bíblico", r.interesses], ["Estudos bíblicos realizados", r.estudos]];
+  $("#d-cards").replaceChildren(...cartoes.map(([rotulo, n]) => { const x = el("div"); x.append(el("b", "", n), el("span", "", rotulo)); return x; }));
+  $("#d-desde").textContent = `Estudos realizados contados desde ${diaLongo(d.estudos_desde)}. Antes disso o app não guardava essa data.`;
+  const barras = (id, pares) => {
+    const max = Math.max(1, ...d.dias.flatMap((x) => pares.map(([k]) => x[k])));
+    $(id).replaceChildren(...d.dias.map((x) => {
+      const col = el("div", "dash-col"), par = el("div", "par");
+      for (const [k, cls] of pares) { const b = el("div", `dash-b ${cls}`); b.style.height = `${(x[k] / max) * 100}%`; b.title = `${diaCurto(x.dia)}: ${x[k]}`; par.append(b); }
+      col.append(par, el("small", "", diaCurto(x.dia)));
+      return col;
+    }));
+  };
+  barras("#g-visitas", [["enderecos", "b1"], ["tentativas", "b2"]]);
+  barras("#g-part", [["publicadores", "b1"], ["dirigentes", "b2"]]);
+  barras("#g-estudos", [["interesses", "b1"], ["estudos", "b2"]]);
+  const nomeOrdem = $("#d-ordem").selectedOptions[0].textContent;
+  const maior = Math.max(1, ...d.territorios.map((t) => t[d.ordem]));
+  $("#d-ranking").replaceChildren(...(d.territorios.length ? d.territorios.map((t) => {
+    const linha = el("div", "dash-linha"), nome = `${d.cong === null ? t.congregacao + " · " : ""}${t.territorio ? "Território " + t.territorio : "Sem território"}`;
+    const barra = el("i"); barra.style.width = `${(t[d.ordem] / maior) * 100}%`;
+    linha.append(el("span", "", nome), barra, el("b", "", t[d.ordem]));
+    return linha;
+  }) : [el("p", "resumo", "Nenhum território com movimento neste período.")]));
+  $("#d-ranking").prepend(el("p", "resumo", `Ordenado por ${nomeOrdem.toLowerCase()}.`));
+  const colunas = [["Dia", null], ["Endereços", "enderecos"], ["Tentativas", "tentativas"], ["Publicadores", "publicadores"], ["Dirigentes", "dirigentes"], ["NC", "nc"], ["Conversas", "conversa"], ["Revisitas", "re"], ["Sem interesse", "sem_interesse"], ["Não visitar", "nao_visitar"], ["Interesses (1ª vez)", "interesses"], ["Estudos realizados", "estudos"]];
+  const cab = el("thead"), tr0 = el("tr");
+  tr0.append(...colunas.map(([rot]) => el("th", "", rot)));
+  cab.append(tr0);
+  const corpo = el("tbody");
+  for (const x of d.dias) {
+    const tr = el("tr");
+    tr.append(...colunas.map(([rot, k]) => { const td = el("td", "", k ? x[k] : diaCurto(x.dia)); td.dataset.rot = rot; return td; }));
+    corpo.append(tr);
+  }
+  const soma = (k) => d.dias.reduce((s, x) => s + x[k], 0);
+  const pes = el("tfoot"), tr1 = el("tr");
+  tr1.append(...colunas.map(([rot, k]) => { const v = k === "enderecos" ? r.enderecos : k === "publicadores" || k === "dirigentes" ? "" : k === "tentativas" ? r.tentativas : k === "interesses" ? r.interesses : k === "estudos" ? r.estudos : k ? soma(k) : "Total"; const td = el("td", "", v); td.dataset.rot = rot; return td; }));
+  pes.append(tr1);
+  $("#d-tabela").replaceChildren(cab, corpo, pes);
 }
 
 /* ---------- conta: entrar e sair ---------- */

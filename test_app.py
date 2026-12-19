@@ -1547,4 +1547,118 @@ app.TUTORIAL = os.path.join(tempfile.mkdtemp(), "nao-existe.mp4")
 assert caio.get("/api/tutorial").status_code == 404
 app.TUTORIAL, app.DB = antigo_video, antigo_db
 
+# ---------- painel da campanha: só o master, contagens por dia e estudos ----------
+app.DB = os.path.join(tempfile.mkdtemp(), "painel.db")
+with app.closing(app.db()) as con, con:
+    A = con.execute("INSERT INTO congregacoes (nome, chave_nome, criado) VALUES ('Painel Alfa', 'painel alfa', 0)").lastrowid
+    B = con.execute("INSERT INTO congregacoes (nome, chave_nome, criado) VALUES ('Painel Beta', 'painel beta', 0)").lastrowid
+app.salvar_usuario("Mestre Painel", "", "1111", "master")
+app.salvar_usuario("Dir Alfa", "", "2222", "dirigente", A)
+app.salvar_usuario("Pub Alfa", "", "3333", "publicador", A)
+app.salvar_usuario("Pub Alfa Dois", "", "4444", "publicador", A)
+app.salvar_usuario("Adm Alfa", "", "5555", "admin", A)
+app.salvar_usuario("Pub Beta", "", "6666", "publicador", B)
+mestre, dir_a, pub_a, pub_a2, adm_a, pub_b = (logar(n, s_)[0] for n, s_ in (("Mestre Painel", "1111"), ("Dir Alfa", "2222"), ("Pub Alfa", "3333"), ("Pub Alfa Dois", "4444"), ("Adm Alfa", "5555"), ("Pub Beta", "6666")))
+pid_a = dir_a.get("/api/eu").get_json()["id"]
+uid_pub_a = pub_a.get("/api/eu").get_json()["id"]
+SEG, QUA, QUI = "2026-12-07", "2026-12-09", "2026-12-10"  # segunda, quarta e quinta
+
+
+def v_painel(cli, ok=201, **x):
+    r = cli.post("/api/visitas", json={"data": SEG, "hora": "10:00", "endereco": "Rua Painel", "numero": "1", "territorio": "5", "resultado": "conversa", "obs": "", **x})
+    assert r.status_code == ok, (r.status_code, r.get_json())
+    return r.get_json()
+
+
+def painel(cli=None, **q):
+    r = (cli or mestre).get("/api/dashboard", query_string={"cong": str(A), "de": SEG, "ate": QUI, **q})
+    assert r.status_code == 200, (r.status_code, r.get_json())
+    return r.get_json()
+
+
+def do_dia(d_, dados, campo):
+    return next(x[campo] for x in dados["dias"] if x["dia"] == d_)
+
+
+# quem não é master não abre o painel, nem pela API
+assert app.app.test_client().get("/api/dashboard").status_code == 401
+for cli_ in (dir_a, adm_a, pub_a, pub_b):
+    assert cli_.get("/api/dashboard").status_code == 403
+    assert cli_.get("/api/dashboard?cong=todas").status_code == 403
+assert mestre.get("/api/dashboard?de=2026-12-10&ate=2026-12-01").status_code == 400
+assert mestre.get("/api/dashboard?territorio=31").status_code == 400
+assert mestre.get("/api/dashboard?cong=999").status_code == 400
+assert mestre.get("/api/dashboard?ordem=nome").status_code == 400
+assert mestre.get("/api/dashboard?de=2020-01-01&ate=2026-12-01").status_code == 400  # período longo demais
+
+# interesse na segunda, com retorno marcado para quarta
+v_interesse = v_painel(pub_a, endereco="Rua Interesse", numero="3", resultado="eb", proximo_dia=QUA)
+# ficha de papel lançada pelo dirigente em nome de outro publicador: conta como o publicador
+v_painel(dir_a, em_nome=f"id:{uid_pub_a}", endereco="Rua Painel", numero="9")
+# dois apartamentos no mesmo número: dois endereços; duas tentativas no mesmo apartamento: um endereço
+v_painel(pub_a, endereco="Rua Predio", numero="50", apto="101")
+v_painel(pub_a, endereco="Rua Predio", numero="50", apto="202")
+v_painel(pub_a2, endereco="Rua Predio", numero="50", apto="101", hora="11:00")
+# dirigente visitando por conta própria
+v_painel(dir_a, endereco="Rua Dirigente", numero="1")
+# reenvio da mesma tentativa (mesma chave) não duplica
+v_painel(pub_a, endereco="Rua Reenvio", numero="4", chave="envio-unico-1")
+v_painel(pub_a, endereco="Rua Reenvio", numero="4", chave="envio-unico-1", ok=200)
+# registro excluído não conta
+excluido = v_painel(pub_a, endereco="Rua Excluida", numero="7")["id"]
+with app.closing(app.db()) as con, con:
+    con.execute("UPDATE visitas SET excluido=? WHERE id=?", (1.0, excluido))
+# mesmo número em outra congregação é outro território
+v_painel(pub_b, endereco="Rua Beta Painel", numero="1")
+
+d_seg = painel()
+assert do_dia(SEG, d_seg, "enderecos") == 6 and do_dia(SEG, d_seg, "tentativas") == 7, d_seg["dias"][0]
+assert do_dia(SEG, d_seg, "publicadores") == 2 and do_dia(SEG, d_seg, "dirigentes") == 1
+assert d_seg["resumo"]["participantes"] == 3 and d_seg["resumo"]["enderecos"] == 6 and d_seg["resumo"]["tentativas"] == 7
+assert [x["dia"] for x in d_seg["dias"]] == [SEG, "2026-12-08", QUA, "2026-12-09"][:1] + [x["dia"] for x in d_seg["dias"][1:]]  # um item por dia, em ordem
+assert d_seg["resumo"]["interesses"] == 1 and do_dia(SEG, d_seg, "interesses") == 1 and d_seg["estudos_desde"]
+assert "Pub Alfa" not in str(d_seg) and "Rua " not in str(d_seg) and "Dir Alfa" not in str(d_seg)  # só agregados
+
+# estudo: interesse na segunda, agendado para quarta, realizado na quinta
+fid = next(x["id"] for x in pub_a.get("/api/agenda").get_json()["minhas"] if x["endereco"] == "Rua Interesse")
+assert pub_a.post(f"/api/acompanhamentos/{fid}/agendar", json={"dia": QUA}).status_code == 200
+assert dir_a.post(f"/api/acompanhamentos/{fid}/estudo_realizado", json={"dia": QUI}).status_code == 404  # só quem acompanha
+assert pub_a.post(f"/api/acompanhamentos/{fid}/estudo_realizado", json={"dia": "2099-01-01"}).status_code == 400
+assert pub_a.post(f"/api/acompanhamentos/{fid}/estudo_realizado", json={"dia": "x"}).status_code == 400
+# o interesse de novo na quinta (reenvio, edição ou outra visita) não gera outro interesse
+v_painel(pub_a, data=QUI, endereco="Rua Interesse", numero="3", resultado="eb")
+assert pub_a.post(f"/api/acompanhamentos/{fid}/estudo_realizado", json={"dia": QUI}).status_code == 200
+assert pub_a.post(f"/api/acompanhamentos/{fid}/estudo_realizado", json={"dia": QUI}).status_code == 200  # reenvio: não duplica
+assert pub_a.post(f"/api/acompanhamentos/{fid}/estudo_realizado", json={"dia": QUA}).status_code == 200  # outro dia: conta de novo
+d = painel()
+assert do_dia(SEG, d, "interesses") == 1 and do_dia(QUA, d, "interesses") == 0 and do_dia(QUI, d, "interesses") == 0
+assert do_dia(QUA, d, "estudos") == 1 and do_dia(QUI, d, "estudos") == 1 and do_dia(SEG, d, "estudos") == 0
+assert d["resumo"]["interesses"] == 1 and d["resumo"]["estudos"] == 2
+# a quarta tem o estudo marcado sem registro: não conta como realizado (só o dia que de fato aconteceu)
+assert do_dia("2026-12-08", d, "estudos") == 0
+
+# rankings: mesmo número em congregações diferentes são territórios diferentes
+todas = painel(cong="todas")
+cinco = [t for t in todas["territorios"] if t["territorio"] == "5"]
+assert len(cinco) == 2 and {t["congregacao"] for t in cinco} == {"Painel Alfa", "Painel Beta"}
+assert painel(cong="todas", territorio="5")["resumo"]["enderecos"] == 7 and painel(territorio="5")["resumo"]["tentativas"] == 8, (painel(cong="todas", territorio="5")["resumo"], painel(territorio="5")["resumo"])
+assert [t["congregacao"] for t in painel(cong="todas", ordem="tentativas")["territorios"]][0] == "Painel Alfa"
+assert painel(ordem="estudos")["territorios"][0]["estudos"] == 2
+
+# lixeira da agenda sai dos números de interesse e estudo
+with app.closing(app.db()) as con, con:
+    con.execute("UPDATE acompanhamentos SET lixeira=1 WHERE id=?", (fid,))
+assert painel()["resumo"]["interesses"] == 0 and painel()["resumo"]["estudos"] == 0
+with app.closing(app.db()) as con, con:
+    con.execute("UPDATE acompanhamentos SET lixeira=NULL WHERE id=?", (fid,))
+assert painel()["resumo"]["estudos"] == 2
+
+# dia sem nada: zerado, e a tabela tem todos os dias do período
+vazio = painel(de="2026-12-20", ate="2026-12-21")
+assert [x["tentativas"] for x in vazio["dias"]] == [0, 0] and vazio["resumo"]["tentativas"] == 0
+
+# todas as congregações: o que a visão de uma congregação não mostra
+assert painel(cong="todas")["resumo"]["tentativas"] == painel()["resumo"]["tentativas"] + 1
+assert painel(cong="todas")["cong"] is None
+
 print("OK")

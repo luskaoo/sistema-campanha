@@ -10,7 +10,7 @@ import time
 import unicodedata
 from collections import Counter
 from contextlib import closing
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from functools import wraps
 
 from flask import Flask, g, has_app_context, jsonify, request, send_file
@@ -129,6 +129,10 @@ SCHEMA_CONTAS = (
     "CREATE TABLE IF NOT EXISTS logins (id INTEGER PRIMARY KEY AUTOINCREMENT, usuario_id INTEGER NOT NULL, entrou REAL NOT NULL, saiu REAL, motivo TEXT NOT NULL DEFAULT '')",
     "CREATE INDEX IF NOT EXISTS ix_logins_usuario ON logins(usuario_id, entrou)",
     # link de redefinição de senha: só o hash do token fica aqui. usado=1 depois de trocada a senha
+    # estudo bíblico realizado: uma linha por dia de estudo (reenviar o mesmo dia não duplica)
+    "CREATE TABLE IF NOT EXISTS estudos (id INTEGER PRIMARY KEY AUTOINCREMENT, acomp_id INTEGER NOT NULL, congregacao_id INTEGER, dia TEXT NOT NULL, registrado_por INTEGER NOT NULL, quando REAL NOT NULL, UNIQUE (acomp_id, dia))",
+    # marcos: desde quando cada dado passou a ser registrado (o painel mostra)
+    "CREATE TABLE IF NOT EXISTS marcos (chave TEXT PRIMARY KEY, valor TEXT NOT NULL)",
     "CREATE TABLE IF NOT EXISTS redefinicoes (token TEXT PRIMARY KEY, usuario_id INTEGER NOT NULL, criado_por INTEGER NOT NULL, expira REAL NOT NULL, usado INTEGER NOT NULL DEFAULT 0)",
 )
 TIPOS = ("master", "admin", "dirigente", "publicador")  # master: global; admin: gere uma congregação
@@ -182,6 +186,9 @@ def db():
     c.execute(SCHEMA)
     for tabela in SCHEMA_CONTAS:
         c.execute(tabela)
+    if not c.execute("SELECT 1 FROM marcos WHERE chave='estudos_desde'").fetchone():  # primeira vez com a tabela de estudos
+        c.execute("INSERT INTO marcos (chave, valor) VALUES ('estudos_desde', ?)", (hoje_pt(),))
+        c.commit()  # migrar abre a própria transação
     for tabela, cols in NOVAS.items():
         tem = {r[1] for r in c.execute(f"PRAGMA table_info({tabela})")}
         for col, tipo in cols:
@@ -1551,6 +1558,11 @@ TIPOS_FICHA = {"re": "RE", "eb": "EB (interesse)", "estudo": "Estudo em andament
 AVISO_NAO_VISITAR = "O morador pediu para não receber visitas: nenhum retorno foi aberto."
 
 
+def hoje_pt():
+    """Data de hoje em Porto Alegre (UTC-3 o ano todo desde 2019, sem horário de verão). Sem tzdata no Windows, por isso não usa zoneinfo."""
+    return datetime.now(timezone(timedelta(hours=-3))).date().isoformat()
+
+
 def br(dia, hora=""):
     if not dia:
         return "a combinar"
@@ -1754,6 +1766,22 @@ def iniciar_estudo(aid):
         if f["tipo"] != "estudo":
             c.execute("UPDATE acompanhamentos SET tipo='estudo' WHERE id=?", (aid,))
             anotar(c, aid, "Estudo em andamento")
+    return mexer(aid, agir)
+
+
+@app.post("/api/acompanhamentos/<int:aid>/estudo_realizado")
+@exige()
+def estudo_realizado(aid):
+    def agir(c, f, j):
+        dia = str(j.get("dia") or hoje_pt()).strip()
+        try:
+            date.fromisoformat(dia)
+        except ValueError:
+            return "Data inválida."
+        if dia > hoje_pt():
+            return "O estudo ainda não aconteceu."
+        if c.execute("INSERT OR IGNORE INTO estudos (acomp_id, congregacao_id, dia, registrado_por, quando) VALUES (?,?,?,?,?)", (aid, f["congregacao_id"], dia, g.eu["id"], time.time())).rowcount:
+            anotar(c, aid, f"Estudo realizado em {br(dia)}")
     return mexer(aid, agir)
 
 
@@ -2163,6 +2191,134 @@ def criar():
         v["visita"] = 1 + max((r["visita"] or 0 for r in c.execute(f"SELECT {COLUNAS} FROM visitas WHERE congregacao_id=?", (g.cong,)) if chave(r) == meu), default=0)
         novo = c.execute(f"INSERT INTO visitas ({', '.join(v)}) VALUES ({','.join('?' * len(v))})", tuple(v.values())).lastrowid
     return jsonify(ok=True, id=novo, visita=v["visita"], **({"aviso": aviso} if aviso else {})), 201
+
+
+DASH_MAX_DIAS = 400
+DASH_ORDENS = ("tentativas", "conversas", "revisitas", "interesses", "estudos")
+
+
+@app.get("/api/dashboard")
+@exige("master")
+def dashboard():
+    """Só o master global. Agregados: sem nomes, telefones, endereços nem observações."""
+    a, hoje = request.args, hoje_pt()
+    de, ate = a.get("de") or hoje, a.get("ate") or hoje
+    terr = a.get("territorio", "")
+    ordem = a.get("ordem") or "tentativas"
+    try:
+        date.fromisoformat(de), date.fromisoformat(ate)
+    except ValueError:
+        return jsonify(erro="Data inválida."), 400
+    if de > ate or (date.fromisoformat(ate) - date.fromisoformat(de)).days > DASH_MAX_DIAS or (terr and not re.fullmatch(r"[1-9]|[12]\d|30", terr, re.ASCII)) or ordem not in DASH_ORDENS:
+        return jsonify(erro="Confira o período, o território e a ordem."), 400
+    escolha = a.get("cong", "")
+    with closing(db()) as c:
+        if escolha == "todas":
+            cong = None
+        else:
+            cong = int(escolha) if escolha.isdigit() else g.cong
+            if not c.execute("SELECT 1 FROM congregacoes WHERE id=?", (cong,)).fetchone():
+                return jsonify(erro="Congregação inválida."), 400
+        onde, args = "v.excluido IS NULL", []
+        if cong is not None:
+            onde += " AND v.congregacao_id=?"
+            args.append(cong)
+        rows = c.execute(
+            f"""SELECT v.id, v.data, v.hora, v.endereco, v.numero, v.complemento, v.bloco, v.apto, v.territorio, v.resultado, v.falou,
+                       v.usuario_id, v.publicador_id, v.acomp_id, v.congregacao_id, v.nome, a.lixeira AS lixeira
+                FROM visitas v LEFT JOIN acompanhamentos a ON a.id=v.acomp_id WHERE {onde} ORDER BY v.data, v.hora, v.id""",
+            args,
+        ).fetchall()
+        tipos = {r[0]: r[1] for r in c.execute("SELECT id, tipo FROM usuarios")}
+        nomes_cong = {r[0]: r[1] for r in c.execute("SELECT id, nome FROM congregacoes")}
+        estudos = c.execute(
+            "SELECT e.acomp_id, e.dia, e.congregacao_id FROM estudos e JOIN acompanhamentos a ON a.id=e.acomp_id WHERE a.lixeira IS NULL AND e.dia BETWEEN ? AND ?"
+            + (" AND e.congregacao_id=?" if cong is not None else ""),
+            (de, ate, *([cong] if cong is not None else [])),
+        ).fetchall()
+
+    dentro = lambda d: de <= d <= ate
+    no_terr = lambda r: not terr or (r["territorio"] or "").lstrip("0") == terr
+    cong_de = lambda r: r["congregacao_id"]
+    endereco = lambda r: (cong_de(r), ident(r) or ("visita", r["id"]))  # sem número, cada visita é uma casa: nunca junta casas diferentes
+    def pessoa(r):  # (quem fez, papel) — quem digitou não conta
+        if r["usuario_id"]:
+            return (cong_de(r), "u", r["usuario_id"]), ("publicador" if tipos.get(r["usuario_id"]) == "publicador" else "dirigente")
+        if r["publicador_id"]:
+            return (cong_de(r), "p", r["publicador_id"]), "publicador"
+        return (cong_de(r), "n", r["nome"]), "publicador"  # registro antigo sem conta: pelo nome, só para não contar a mesma pessoa duas vezes
+    res_de = lambda r: r["resultado"] or ("conversa" if r["falou"] else "nc")
+
+    # interesse: só a primeira vez por acompanhamento, na data dessa visita (reagendar, editar ou estudar depois não gera outro)
+    primeiro = {}
+    for r in rows:
+        if res_de(r) == "eb" and r["lixeira"] is None:
+            chave = (cong_de(r), r["acomp_id"]) if r["acomp_id"] else (cong_de(r), "visita", r["id"])
+            primeiro.setdefault(chave, r)
+    interesses = [r for r in primeiro.values() if dentro(r["data"]) and no_terr(r)]
+
+    terr_do_acomp = {}  # território da ficha: o da primeira visita dela
+    for r in rows:
+        if r["acomp_id"]:
+            terr_do_acomp.setdefault(r["acomp_id"], r["territorio"] or "")
+    estudos = [e for e in estudos if not terr or (terr_do_acomp.get(e["acomp_id"], "").lstrip("0") == terr)]
+
+    periodo = [r for r in rows if dentro(r["data"]) and no_terr(r)]
+    dias = {}
+    def dia(d):
+        return dias.setdefault(d, {"enderecos": set(), "pub": set(), "dir": set(), "res": Counter(), "tentativas": 0, "interesses": 0, "estudos": 0})
+    for r in periodo:
+        x = dia(r["data"])
+        x["enderecos"].add(endereco(r))
+        x["tentativas"] += 1
+        chave, papel = pessoa(r)
+        x["pub" if papel == "publicador" else "dir"].add(chave)
+        x["res"][res_de(r)] += 1
+    for r in interesses:
+        dia(r["data"])["interesses"] += 1
+    for e in estudos:
+        dia(e["dia"])["estudos"] += 1
+
+    # totais: cada endereço e cada pessoa uma vez no período
+    todos_enderecos = {endereco(r) for r in periodo}
+    todas_pessoas = {pessoa(r)[0] for r in periodo}
+    serie = []
+    d0 = date.fromisoformat(de)
+    for i in range((date.fromisoformat(ate) - d0).days + 1):
+        k = (d0 + timedelta(days=i)).isoformat()
+        x = dias.get(k, {"enderecos": set(), "pub": set(), "dir": set(), "res": Counter(), "tentativas": 0, "interesses": 0, "estudos": 0})
+        serie.append({
+            "dia": k, "enderecos": len(x["enderecos"]), "tentativas": x["tentativas"],
+            "publicadores": len(x["pub"]), "dirigentes": len(x["dir"]),
+            "nc": x["res"]["nc"], "conversa": x["res"]["conversa"], "re": x["res"]["re"], "sem_interesse": x["res"]["sem_interesse"],
+            "nao_visitar": x["res"]["nao_visitar"], "interesses": x["interesses"], "estudos": x["estudos"],
+        })
+
+    # ranking por território: conta por congregação + número, nunca por pessoa
+    rank = {}
+    def item(k, r):
+        return rank.setdefault(k, {"congregacao": nomes_cong.get(cong_de(r), ""), "territorio": r["territorio"] or "", "tentativas": 0, "conversas": 0, "revisitas": 0, "interesses": 0, "estudos": 0})
+    for r in periodo:
+        x = item((cong_de(r), r["territorio"] or ""), r)
+        x["tentativas"] += 1
+        x["conversas"] += res_de(r) == "conversa"
+        x["revisitas"] += res_de(r) == "re"
+    for r in interesses:
+        item((cong_de(r), r["territorio"] or ""), r)["interesses"] += 1
+    for e in estudos:
+        t = terr_do_acomp.get(e["acomp_id"], "")
+        item((e["congregacao_id"], t), {"congregacao_id": e["congregacao_id"], "territorio": t})["estudos"] += 1
+    territorios = sorted(rank.values(), key=lambda x: (-x[ordem], x["congregacao"], int(x["territorio"] or 0)))
+    territorios = [x for x in territorios if any(x[k] for k in DASH_ORDENS)]
+
+    with closing(db()) as c:
+        desde = c.execute("SELECT valor FROM marcos WHERE chave='estudos_desde'").fetchone()[0]
+    return jsonify(
+        hoje=hoje, de=de, ate=ate, cong=cong, territorio=terr, ordem=ordem, estudos_desde=desde,
+        congregacoes=[{"id": k, "nome": v} for k, v in nomes_cong.items()],
+        resumo=dict(enderecos=len(todos_enderecos), tentativas=len(periodo), participantes=len(todas_pessoas), interesses=len(interesses), estudos=len(estudos)),
+        dias=serie, territorios=territorios,
+    )
 
 
 if __name__ == "__main__":
