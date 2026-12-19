@@ -712,7 +712,23 @@ nav {
 #prog-admin summary { cursor:pointer; font-weight:700; padding:.5rem 0; }
 #prog-admin form { display:grid; gap:.25rem; margin:.4rem 0; }
 .prog-botoes button,#prog-admin button { min-height:44px; }
-@media(max-width:375px) { .prog-turnos:has(select) { grid-template-columns:1fr; } }
+#prog-status:not(:empty) { margin:.65rem 0; }
+.prog-resumo { display:grid; gap:.5rem; margin:.7rem 0 .4rem; }
+.prog-local-bloco,.prog-horarios > div { padding:.48rem .68rem; border-radius:9px; background:var(--soft); }
+.prog-resumo span { display:block; font-size:.81rem; font-weight:600; }
+.prog-local-bloco strong { display:block; line-height:1.35; overflow-wrap:anywhere; font-weight:600; }
+.prog-horarios { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.5rem; }
+.prog-horarios strong { font-size:1.03rem; font-variant-numeric:tabular-nums; }
+.prog-turno [hidden] { display:none; }
+.prog-turno .prog-revisar { margin-top:.35rem; width:auto; padding:.35rem .75rem; min-height:44px; }
+@media(max-width:560px) {
+  .prog-turnos { grid-template-columns:1fr; gap:.4rem; }
+  .prog-turno { display:grid; grid-template-columns:minmax(3.7rem,auto) minmax(0,1fr); gap:.15rem .5rem; align-items:center; }
+  .prog-turno > label,.prog-turno > strong { margin:0; }
+  .prog-turno > select { margin:0; font-size:.95rem; }
+  .prog-turno > small,.prog-turno .prog-revisar { grid-column:2; }
+  .prog-turno .prog-revisar { justify-self:start; }
+}
 </style>
 </head>
 <body>
@@ -1159,7 +1175,13 @@ nav {
           <strong id="prog-semana"></strong>
           <button class="ghost" id="prog-depois" type="button" aria-label="Próxima semana">›</button>
         </div>
-        <p id="prog-local"></p>
+        <div class="prog-resumo" id="prog-resumo">
+          <div class="prog-local-bloco"><span>Local de saída</span><strong id="prog-local"></strong></div>
+          <div class="prog-horarios" aria-label="Horários das saídas">
+            <div><span>Manhã</span><strong id="prog-hora-manha">—</strong></div>
+            <div><span>Tarde</span><strong id="prog-hora-tarde">—</strong></div>
+          </div>
+        </div>
         <p id="prog-status" role="status"></p>
         <div id="prog-dias" class="prog-dias"></div>
         <div id="prog-salvar" class="prog-botoes" hidden>
@@ -2347,11 +2369,16 @@ async function progApi(metodo,rota="",corpo=null,pdf=false,consulta="") {
   return d;
 }
 function progOp(v,t) { return new Option(t,String(v)); }
+function progMostrarLocal(c) {
+  $("#prog-local").textContent = c.local || "Ainda não definido";
+  $("#prog-hora-manha").textContent = c.manha || "—";
+  $("#prog-hora-tarde").textContent = c.tarde || "—";
+}
 function progRender(d) {
   const editor = progPodeEditar(), master = eu?.tipo === "master";
   const c = d.configuracao, lista = $("#prog-dias");
   $("#prog-semana").textContent = progRotulo(d.semana)+" a "+progRotulo(progSoma(d.semana,6));
-  $("#prog-local").textContent = c.local ? c.local+" · Manhã "+c.manha+" · Tarde "+c.tarde : "Local e horários ainda não definidos.";
+  progMostrarLocal(c);
   $("#prog-local-fixo").value=c.local; $("#prog-manha").value=c.manha; $("#prog-tarde").value=c.tarde;
   $("#prog-admin").hidden=!editor; $("#prog-cadastro").hidden=!master; $("#prog-salvar").hidden=!editor;
   $("#prog-status").textContent=editor && !d.publicada ? "Semana ainda não publicada." : "";
@@ -2375,21 +2402,28 @@ function progRender(d) {
       };
       minha(item?.id);
       if (!editor) { bloco.append(el("div","",item?.nome || "Sem saída")); continue; }
-      const s=el("select"); s.dataset.turno=k; s.setAttribute("aria-label",dia+" "+rotulo);
+      const s=el("select"); s.dataset.turno=k; s.id="prog-turno-"+i+"-"+t;
+      label.htmlFor=s.id; s.setAttribute("aria-label",dia+" "+rotulo);
       s.append(progOp("","Sem saída"));
       for (const n of d.dirigentes) s.append(progOp(n.id,n.nome));
       if (item?.pendente) s.append(progOp("revisar","Revisar nome"));
       s.value=item?.pendente ? "revisar" : item?.id || "";
       if(item?.pendente && !master) s.disabled=true;
       const avisoNome=el("small","prog-pendencia","❗ "+(item?.origem || "Dirigente não informado")+(master ? " · Revisar nome ou vínculo" : " · Revisão do Master"));
-      avisoNome.hidden=s.value!=="revisar";
-      s.addEventListener("change", () => { programa.sujo=true; avisoNome.hidden=s.value!=="revisar"; minha(s.value); });
-      label.append(s); bloco.append(avisoNome);
+      let revisar=null;
+      const mostrarPendencia=()=>{
+        const visivel=s.value==="revisar";
+        avisoNome.hidden=!visivel;
+        if(revisar) revisar.hidden=!visivel;
+      };
+      s.addEventListener("change", () => { programa.sujo=true; mostrarPendencia(); minha(s.value); });
+      bloco.append(s,avisoNome);
       if (master && item?.pendente) {
-        const b=el("button","ghost","Revisar ou vincular"); b.type="button";
-        b.addEventListener("click",()=>{ $("#prog-cadastro").open=true; $("#prog-nome").value=item.origem || ""; $("#prog-conta").value=""; $("#prog-nome").focus(); });
-        bloco.append(b);
+        revisar=el("button","ghost prog-revisar","Revisar vínculo"); revisar.type="button";
+        revisar.addEventListener("click",()=>{ $("#prog-cadastro").open=true; $("#prog-nome").value=item.origem || ""; $("#prog-conta").value=""; $("#prog-nome").focus(); });
+        bloco.append(revisar);
       }
+      mostrarPendencia();
     }
     lista.append(card);
   }
@@ -2452,7 +2486,7 @@ $("#prog-config").addEventListener("submit",e=>{
   progOperar(e.submitter || e.target.querySelector("button"),async()=>{
     await progApi("PUT","/config",cfg);
     programa.dados.configuracao=cfg;
-    $("#prog-local").textContent = cfg.local+" · Manhã "+cfg.manha+" · Tarde "+cfg.tarde;
+    progMostrarLocal(cfg);
     progMensagem("Local e horários salvos.");
   });
 });
