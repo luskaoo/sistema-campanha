@@ -324,8 +324,8 @@ form[hidden] { display: none; }
 .funil svg { width: 1.25rem; height: 1.25rem; }
 .funil[aria-expanded=true] { border-color: var(--orange); background: var(--soft); }
 .funil.ativo::after { content: ""; position: absolute; top: .1rem; right: .1rem; width: .7rem; height: .7rem; border-radius: 50%; background: var(--orange); border: 2px solid #fff; }
-.tentativas { margin-top: .7rem; border-top: 1px solid var(--line); }
-.tentativas summary { min-height: 2.75rem; display: flex; align-items: center; font-weight: 700; font-size: .9rem; cursor: pointer; }
+.tentativas { margin-top: .7rem; padding-top: .2rem; border-top: 1px solid var(--line); }
+.tentativas summary { min-height: 2.75rem; display: flex; align-items: center; font-weight: 700; font-size: .9rem; cursor: pointer; white-space: nowrap; }
 .tentativas ol { list-style: none; margin: 0; padding: 0; display: grid; gap: .6rem; }
 .tentativas li { display: grid; gap: .15rem; padding: .6rem .7rem; border-radius: 12px; background: var(--soft); font-size: .9rem; overflow-wrap: anywhere; }
 .tentativas small { color: var(--muted); }
@@ -372,12 +372,14 @@ form[hidden] { display: none; }
 .animar .item { animation: rise .6s var(--ease) both; animation-delay: calc(var(--i, 0) * 45ms); }
 .item.novo { animation: flash 1.8s ease-out; }
 @keyframes flash { 0% { background: var(--soft); } 100% { background: #fff; } }
-.item-topo { display: flex; justify-content: space-between; align-items: flex-start; gap: .75rem; }
+.item-topo { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: .5rem .75rem; }
+.item-topo > .fim { flex: 1 1 auto; min-width: 0; }  /* endereço longo ocupa a linha; o selo desce sozinho */
 .endereco { font: 800 1.3rem/1.15 var(--display); letter-spacing: -.015em; overflow-wrap: anywhere; }
 .comp { margin-top: .25rem; font-weight: 600; font-size: .95rem; overflow-wrap: anywhere; }
 .data { margin-top: .3rem; color: var(--muted); font-size: .9rem; }
 .data::first-letter { text-transform: uppercase; }
-.nomes { list-style: none; padding: 0; margin-top: .85rem; padding-top: .8rem; border-top: 1px solid var(--line); display: grid; gap: .45rem; }
+.nomes { list-style: none; padding: 0; margin-top: .6rem; display: grid; gap: .45rem; }
+.nomes:empty { display: none; }
 .nomes li { display: flex; align-items: center; gap: .55rem; font-size: .9rem; font-weight: 600; overflow-wrap: anywhere; }
 .av {
   flex: none; width: 1.55rem; height: 1.55rem; border-radius: 50%;
@@ -386,7 +388,7 @@ form[hidden] { display: none; }
 }
 .obs { margin-top: .75rem; overflow-wrap: anywhere; white-space: pre-wrap; color: #3d3832; }
 .pill {
-  flex: none; display: inline-flex; align-items: center; gap: .4rem;
+  flex: none; white-space: nowrap; display: inline-flex; align-items: center; gap: .4rem;
   padding: .3rem .7rem; border-radius: 99px; font-size: .85rem; font-weight: 700;
 }
 .pill::before { content: ""; width: .5rem; height: .5rem; border-radius: 50%; background: currentColor; }
@@ -403,10 +405,15 @@ form[hidden] { display: none; }
 
 /* ---------- ícones de perfil, lápis e menus ---------- */
 .av svg { width: .95rem; height: .95rem; }
-.t-topo { display: flex; align-items: center; gap: .15rem; min-height: 2.75rem; margin: -.35rem -.35rem 0 0; }
-.t-topo strong { flex: 1; min-width: 0; }
-.t-autor { display: flex; align-items: center; gap: .45rem; font-weight: 600; }
-.t-autor .av { width: 1.35rem; height: 1.35rem; }
+.t-topo { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .4rem; min-height: 2.75rem; margin: -.35rem -.35rem 0 0; }
+@media (max-width: 360px) { .t-topo { gap: .2rem; } .t-topo strong { font-size: .8rem; } }
+.t-topo strong { flex: 1 1 auto; min-width: 0; font-size: .85rem; white-space: nowrap; }
+.t-topo .av { flex: none; width: 1.2rem; height: 1.2rem; }
+.t-topo .icone-btn, .t-topo .menu summary { width: 2.25rem; height: 2.25rem; }  /* cabe na linha do histórico em 320 px */
+.t-det { display: flex; flex-wrap: wrap; font-weight: 600; }
+.t-det span { white-space: nowrap; margin-right: .35rem; }
+.t-det span:not(:last-child)::after { content: " ·"; color: var(--muted); }  /* o · fica no fim da linha, nunca no começo */
+.t-autor { display: block; font-weight: 600; color: #3d3832; }
 .icone-btn { flex: none; width: 2.75rem; height: 2.75rem; display: grid; place-items: center; border-radius: 99px; transition: background .2s; }
 .icone-btn:hover { background: rgba(255, 128, 0, .16); }
 .icone-btn svg { width: 1.25rem; height: 1.25rem; }
@@ -420,7 +427,7 @@ form[hidden] { display: none; }
 .menu-lista button { text-align: left; min-height: 2.75rem; padding: .5rem .8rem; border-radius: 10px; font-weight: 600; font-size: .95rem; }
 .menu-lista button:hover, .menu-lista button:focus-visible { background: var(--soft); }
 .menu-lista .perigo { color: #b3261e; }
-.item-topo > .lado { display: flex; flex-direction: column; align-items: flex-end; gap: .2rem; }
+.item-topo > .lado { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: .3rem; }
 .ultima .acoes { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .6rem; }
 .ultima .acoes .ghost { min-height: 2.75rem; }
 .ultima p + p { margin-top: .35rem; }
@@ -1412,11 +1419,12 @@ const quando = (iso) => { const d = data(iso); return (d.getFullYear() === new D
 const norm = (s) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
 const abertos = new Set(); // cards com o histórico aberto continuam abertos quando a lista se redesenha
+const RESULTADO_CURTO = { nc: "Não em casa", conversa: "Conversou", re: "Revisitar", eb: "Interesse em estudo", sem_interesse: "Sem interesse", nao_visitar: "Não visitar" };
 const rotuloResultado = (v) => RESULTADOS[v.resultado] || (v.falou ? "Atendido" : "NC · Não em casa");
 function cartao(v, n, novo) {
   const it = el("article", "item" + (novo ? " novo" : ""));
   it.style.setProperty("--i", Math.min(n, 12));
-  const topo = el("div", "item-topo"), end = el("div"), lado = el("div", "lado");
+  const topo = el("div", "item-topo"), end = el("div", "fim"), lado = el("div", "lado");
   end.append(el("p", "endereco", `${v.endereco}, ${v.numero}`));
   if (v.unidade) end.append(el("p", "comp", v.unidade));
   end.append(el("p", "data", br(v.data, v.hora) + (v.hora ? "" : " · Hora não informada") + (v.visita ? ` · ${ordinal(v.visita)}` : "") + (v.resultado ? ` · ${RESULTADOS[v.resultado]}` : "")));
@@ -1437,11 +1445,13 @@ function cartao(v, n, novo) {
   for (const t of v.tentativas) {
     const li = el("li"), cab = el("div", "t-topo"), qual = t.visita ? ordinal(t.visita) : "tentativa";
     const quandoFoi = br(t.data, t.hora) + (t.hora ? "" : " · Hora não informada");
-    cab.append(el("strong", "", quandoFoi));
+    cab.append(icone(t.autor_tipo), el("strong", "", quandoFoi));
     if (t.pode_corrigir) cab.append(botaoIcone("lapis", `Corrigir ${qual} de ${quandoFoi}`, () => corrigirRegistro(t)));
     if (t.pode_excluir) cab.append(menu(`Mais ações: ${qual} de ${quandoFoi}`, [["Excluir esta tentativa", () => excluirTentativa(t), "perigo"]]));
-    li.append(cab, el("span", "", [t.visita ? ordinal(t.visita) : "", t.territorio && "Território " + t.territorio, rotuloResultado(t)].filter(Boolean).join(" · ")));
-    const autor = el("span", "t-autor"); autor.append(icone(t.autor_tipo), el("span", "", t.nomes.join(", "))); li.append(autor);
+    const det = el("div", "t-det");
+    det.append(...[t.visita ? ordinal(t.visita) : "", t.territorio && "Território " + t.territorio, RESULTADO_CURTO[t.resultado] || (t.falou ? "Atendido" : "Não em casa")].filter(Boolean).map((x) => el("span", "", x)));
+    li.append(cab, det);
+    if (t.nomes.length) li.append(el("span", "t-autor", t.nomes.join(", ")));
     if (t.unidade !== v.unidade || t.endereco !== v.endereco) li.append(el("small", "", `Anotado como: ${t.endereco}, ${t.numero}${t.unidade ? " · " + t.unidade : ""}`));
     if (t.digitado_por) li.append(el("small", "", `Digitado por ${t.digitado_por}`));
     if (t.obs) li.append(el("p", "obs", t.obs));
