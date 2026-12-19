@@ -324,6 +324,35 @@ form[hidden] { display: none; }
 .funil svg { width: 1.25rem; height: 1.25rem; }
 .funil[aria-expanded=true] { border-color: var(--orange); background: var(--soft); }
 .funil.ativo::after { content: ""; position: absolute; top: .1rem; right: .1rem; width: .7rem; height: .7rem; border-radius: 50%; background: var(--orange); border: 2px solid #fff; }
+.funil.com-texto { width: auto; padding: 0 .8rem; gap: .35rem; grid-auto-flow: column; font-weight: 700; font-size: .9rem; }
+/* Registrar em passos: 1 Território, 2 Rua e número, 3 O que aconteceu, depois Mais detalhes e Revisar */
+.passo { position: relative; display: grid; gap: .7rem; padding-left: 2.3rem; margin-top: 1rem; }
+.passo-n { position: absolute; left: 0; top: .1rem; width: 1.7rem; height: 1.7rem; border-radius: 99px; background: var(--orange); color: var(--ink); font-weight: 800; font-size: .9rem; display: grid; place-items: center; }
+.passo > .field { margin: 0; }
+.rotulo { font-weight: 700; font-size: .95rem; }
+.num-linha { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem .9rem; }
+.num-linha input { flex: 1 1 7rem; min-width: 0; }
+.num-linha .sn { margin: 0; white-space: nowrap; }
+.terr-atual { display: flex; align-items: center; justify-content: space-between; gap: .6rem; min-height: 3rem; margin: 0; padding: .4rem .6rem .4rem .9rem; border-radius: 14px; background: var(--soft); font-weight: 700; }
+.mini { min-height: 2.5rem; padding: 0 .9rem; }
+.resultados { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; }
+.res-grande { min-height: 4.2rem; border-radius: 16px; border: 2px solid var(--line); background: #fff; color: var(--ink); font-weight: 800; font-size: 1.05rem; line-height: 1.15; padding: .4rem; transition: background .25s, border-color .25s, box-shadow .25s; }
+.res-grande[aria-pressed="true"] { border-color: var(--orange); background: linear-gradient(180deg, #ff9122, var(--orange)); box-shadow: inset 0 1px 0 rgba(255,255,255,.4), 0 10px 18px -10px rgba(200,90,0,.85); }
+.outros { margin-top: .2rem; }
+.outros summary { min-height: 2.75rem; display: flex; align-items: center; font-weight: 700; font-size: .95rem; color: var(--muted); cursor: pointer; }
+.outros-lista { grid-template-columns: 1fr; margin-top: .4rem; }
+.outros-lista button { min-height: 3rem; padding: .4rem .9rem; border-radius: 12px; border: 1.5px solid var(--line); background: #fff; color: var(--ink); text-align: left; font-weight: 600; font-size: .95rem; }
+.outros-lista button[aria-pressed="true"] { border-color: var(--orange); background: var(--soft); }
+.nao-visitar { width: 100%; min-height: 3rem; margin-top: .4rem; border-radius: 12px; border: 1.5px dashed #b3261e; background: #fff; color: #b3261e; font-weight: 700; font-size: .95rem; }
+.nao-visitar[aria-pressed="true"] { background: #fdecea; }
+.mais { margin-top: 1rem; border: 1px solid var(--line); border-radius: 14px; padding: 0 .8rem; }
+.mais summary { min-height: 3rem; display: flex; align-items: center; font-weight: 700; cursor: pointer; }
+.mais[open] { padding-bottom: .8rem; }
+.mais .par { margin-bottom: .6rem; }
+.mais .field { margin-bottom: .6rem; }
+/* teclado no celular: o campo focado não some atrás do teclado nem da barra de baixo */
+input:focus, textarea:focus, select:focus { scroll-margin: 6rem 0 10rem; }
+@media (max-width: 380px) { .resultados { grid-template-columns: 1fr; } .res-grande { min-height: 3.4rem; } }
 .tentativas { margin-top: .7rem; padding-top: .2rem; border-top: 1px solid var(--line); }
 .tentativas summary { min-height: 2.75rem; display: flex; align-items: center; font-weight: 700; font-size: .9rem; cursor: pointer; white-space: nowrap; }
 .tentativas ol { list-style: none; margin: 0; padding: 0; display: grid; gap: .6rem; }
@@ -628,65 +657,62 @@ nav {
           </div>
           <button class="ghost letras" id="novo-pub" type="button">Cadastrar publicador sem acesso</button>
         </div>
-        <div class="par rise" style="--i:3">
+        <div class="passo rise" style="--i:3" id="passo-territorio">
+          <span class="passo-n">1</span>
           <div class="field">
-            <label for="data">Data da tentativa</label>
-            <input id="data" name="data" type="date" required>
-            <p class="msg" id="m-data" role="alert"></p>
-          </div>
-          <div class="field">
-            <label for="hora" id="hora-rotulo">Hora</label>
-            <input id="hora" name="hora" type="time" required>
-            <p class="msg" id="m-hora" role="alert"></p>
+            <label for="territorio">Território</label>
+            <p class="terr-atual" id="terr-atual" hidden><span id="terr-texto"></span><button class="ghost mini" id="terr-trocar" type="button">Trocar</button></p>
+            <select id="territorio" name="territorio" required><option value="">Escolha o território</option></select>
+            <p class="msg" id="m-territorio" role="alert"></p>
           </div>
         </div>
-        <div class="field rise" style="--i:4">
-          <label for="territorio">Número do território</label>
-          <select id="territorio" name="territorio" required><option value="">Escolha o território</option></select>
-          <p class="msg" id="m-territorio" role="alert"></p>
-        </div>
-        <div class="field rise" style="--i:4">
-          <label for="endereco">Endereço</label>
-          <input id="endereco" name="endereco" maxlength="160" autocomplete="off" placeholder="Nome da rua" required>
-          <p class="msg" id="m-endereco" role="alert"></p>
-        </div>
-        <div class="row rise" style="--i:5">
+        <div class="passo rise" style="--i:4">
+          <span class="passo-n">2</span>
+          <div class="field">
+            <label for="endereco">Rua</label>
+            <input id="endereco" name="endereco" maxlength="160" autocomplete="off" placeholder="Nome da rua" required>
+            <p class="msg" id="m-endereco" role="alert"></p>
+          </div>
           <div class="field">
             <label for="numero">Número</label>
-            <input id="numero" name="numero" maxlength="8" inputmode="numeric" pattern="[0-9]*" autocomplete="off" placeholder="123" required>
+            <div class="num-linha">
+              <input id="numero" name="numero" maxlength="8" inputmode="numeric" pattern="[0-9]*" autocomplete="off" placeholder="123" required>
+              <label class="sn"><input type="checkbox" id="sem-numero"><span>Sem número</span></label>
+            </div>
             <p class="msg" id="m-numero" role="alert"></p>
-            <label class="sn"><input type="checkbox" id="sem-numero"><span>Sem número</span></label>
-          </div>
-          <div class="field">
-            <label for="bloco">Torre/Bloco</label>
-            <input id="bloco" name="bloco" maxlength="30" autocomplete="off" placeholder="Opcional">
-          </div>
-        </div>
-        <div class="par rise" style="--i:5">
-          <div class="field">
-            <label for="apto">Apartamento/Unidade</label>
-            <input id="apto" name="apto" maxlength="30" autocomplete="off" placeholder="Opcional">
-          </div>
-          <div class="field">
-            <label for="complemento">Complemento</label>
-            <input id="complemento" name="complemento" maxlength="60" autocomplete="off" placeholder="Fundos, casa 2…">
           </div>
         </div>
         <div class="ultima" id="ultima" role="status" hidden></div>
         <div class="sinais" id="sinais-form" role="status" hidden></div>
-        <div class="field rise" style="--i:6">
-          <label for="resultado">Resultado</label>
-          <select id="resultado">
-            <option value="">Escolha o resultado</option>
-            <option value="nc">NC · Não em casa</option>
-            <option value="conversa">Conversou</option>
-            <option value="re">RE · Revisitar</option>
-            <option value="eb">EB · Interesse em estudo bíblico</option>
-            <option value="sem_interesse">Sem interesse no momento</option>
-            <option value="nao_visitar">Pediu para não receber visitas</option>
-          </select>
-          <p class="msg" id="m-resultado" role="alert"></p>
-          <p class="ultima alerta" id="aviso-nao" hidden>Os retornos marcados para este endereço serão cancelados.</p>
+        <div class="passo rise" style="--i:5" id="passo-resultado">
+          <span class="passo-n">3</span>
+          <div class="field">
+            <span class="rotulo" id="res-rotulo">O que aconteceu?</span>
+            <div class="resultados" role="group" aria-labelledby="res-rotulo" id="resultados">
+              <button class="res-grande" type="button" data-r="nc">Não em casa</button>
+              <button class="res-grande" type="button" data-r="conversa">Conversou</button>
+            </div>
+            <details class="outros" id="outros">
+              <summary>Outros resultados</summary>
+              <div class="resultados outros-lista" id="resultados-outros">
+                <button type="button" data-r="re">RE · Revisitar</button>
+                <button type="button" data-r="eb">Interesse em estudo bíblico</button>
+                <button type="button" data-r="sem_interesse">Sem interesse no momento</button>
+              </div>
+            </details>
+            <button class="nao-visitar" type="button" data-r="nao_visitar" id="nao-visitar">Pediu para não receber visitas</button>
+            <select id="resultado" hidden>
+              <option value="">Escolha o resultado</option>
+              <option value="nc">NC · Não em casa</option>
+              <option value="conversa">Conversou</option>
+              <option value="re">RE · Revisitar</option>
+              <option value="eb">EB · Interesse em estudo bíblico</option>
+              <option value="sem_interesse">Sem interesse no momento</option>
+              <option value="nao_visitar">Pediu para não receber visitas</option>
+            </select>
+            <p class="msg" id="m-resultado" role="alert"></p>
+            <p class="ultima alerta" id="aviso-nao" hidden>Os retornos marcados para este endereço serão cancelados.</p>
+          </div>
         </div>
         <div id="seguimento" hidden>
           <div class="field">
@@ -719,12 +745,41 @@ nav {
             <select id="resp"></select>
           </div>
         </div>
-        <div class="field rise" style="--i:7">
-          <label for="obs">Observações</label>
-          <textarea id="obs" name="obs" maxlength="1000" placeholder="Algo importante sobre a visita (opcional)"></textarea>
-        </div>
+        <details class="mais rise" style="--i:6" id="mais">
+          <summary>Mais detalhes (data, hora, apto, observações)</summary>
+          <div class="par">
+            <div class="field">
+              <label for="data">Data da tentativa</label>
+              <input id="data" name="data" type="date" required>
+              <p class="msg" id="m-data" role="alert"></p>
+            </div>
+            <div class="field">
+              <label for="hora" id="hora-rotulo">Hora</label>
+              <input id="hora" name="hora" type="time" required>
+              <p class="msg" id="m-hora" role="alert"></p>
+            </div>
+          </div>
+          <div class="par">
+            <div class="field">
+              <label for="bloco">Torre/Bloco</label>
+              <input id="bloco" name="bloco" maxlength="30" autocomplete="off" placeholder="Opcional">
+            </div>
+            <div class="field">
+              <label for="apto">Apartamento/Unidade</label>
+              <input id="apto" name="apto" maxlength="30" autocomplete="off" placeholder="Opcional">
+            </div>
+          </div>
+          <div class="field">
+            <label for="complemento">Complemento</label>
+            <input id="complemento" name="complemento" maxlength="60" autocomplete="off" placeholder="Fundos, casa 2…">
+          </div>
+          <div class="field">
+            <label for="obs">Observações</label>
+            <textarea id="obs" name="obs" maxlength="1000" placeholder="Algo importante sobre a visita (opcional)"></textarea>
+          </div>
+        </details>
         <p class="erro" id="erro" role="alert"></p>
-        <button class="send rise" style="--i:8" type="submit">Enviar registro</button>
+        <button class="send rise" style="--i:8" type="submit">Revisar visita</button>
       </form>
     </section>
 
@@ -749,8 +804,9 @@ nav {
         <button class="chip" data-f="todos" aria-pressed="true">Todas</button>
         <button class="chip" data-f="sim" aria-pressed="false">Atendido</button>
         <button class="chip" data-f="nao" aria-pressed="false">Não atendido</button>
-        <button class="funil" id="abrir-filtros" type="button" aria-label="Filtros" aria-expanded="false" aria-controls="filtros">
+        <button class="funil com-texto" id="abrir-filtros" type="button" aria-expanded="false" aria-controls="filtros">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h18l-7 8v5l-4 2v-7z"/></svg>
+          <span>Filtros</span>
         </button>
       </div>
       <div id="filtros" hidden>
@@ -774,9 +830,9 @@ nav {
         </div>
         <button class="ghost" id="limpar-filtros" type="button">Limpar filtros</button>
       </div>
-      <div class="sinais" id="sinais-busca" role="status" hidden></div>
       <p class="resumo" id="resumo" aria-live="polite"></p>
       <div id="lista"></div>
+      <div class="sinais" id="sinais-busca" role="status" hidden></div>
     </section>
 
     <section id="agenda" class="page" aria-labelledby="t-agenda" hidden>
@@ -970,7 +1026,7 @@ nav {
     <p>Revise os dados antes de registrar.</p>
     <dl id="conf-lista"></dl>
     <div class="conf-botoes">
-      <button class="send" id="conf-ok" type="button">Confirmar e enviar</button>
+      <button class="send" id="conf-ok" type="button">Salvar visita</button>
       <button class="ghost" id="conf-voltar" type="button">Voltar e corrigir</button>
     </div>
   </div>
@@ -1136,7 +1192,25 @@ const terr = $("#territorio"), chaveTerr = () => `territorio:${eu?.id}:${eu?.con
 const TERRITORIOS = Array.from({ length: 30 }, (_, i) => String(i + 1));
 for (const s of [terr, $("#f-terr")]) s.append(...TERRITORIOS.map((n) => new Option(n, n)));
 terr.addEventListener("change", () => { try { sessionStorage.setItem(chaveTerr(), terr.value); } catch {} });
-const lembrarTerritorio = () => { try { terr.value = sessionStorage.getItem(chaveTerr()) || ""; } catch { terr.value = ""; } };
+const lembrarTerritorio = () => { try { terr.value = sessionStorage.getItem(chaveTerr()) || ""; } catch { terr.value = ""; } mostrarTerritorio(); };
+// com território escolhido, a tela mostra "Território X · Trocar" em vez da lista inteira
+function mostrarTerritorio(editar = false) {
+  const v = terr.value, fechado = !!v && !editar;
+  terr.hidden = fechado; $("#terr-atual").hidden = !fechado;
+  $("#terr-texto").textContent = v ? `Território ${v}` : "";
+}
+$("#terr-trocar").addEventListener("click", () => { mostrarTerritorio(true); terr.focus(); });
+terr.addEventListener("change", () => mostrarTerritorio(false));
+
+// Não em casa, Conversou e os outros: botões grandes; o select escondido continua valendo para a revisão
+function sincronizarResultado() {
+  const r = $("#resultado").value;
+  document.querySelectorAll("#form [data-r]").forEach((b) => { const on = b.dataset.r === r; b.setAttribute("aria-pressed", on); b.classList.toggle("on", on); });
+  if (["re", "eb", "sem_interesse"].includes(r)) $("#outros").open = true;
+}
+document.querySelectorAll("#form [data-r]").forEach((b) => b.addEventListener("click", () => { $("#resultado").value = b.dataset.r; $("#resultado").dispatchEvent(new Event("change", { bubbles: true })); }));
+$("#resultado").addEventListener("change", sincronizarResultado);
+
 
 // número: só dígitos; "Sem número" desliga a caixa e envia S/N
 num.addEventListener("input", () => { num.value = num.value.replace(/\D/g, ""); });
@@ -1145,7 +1219,7 @@ sem.addEventListener("change", () => { num.disabled = sem.checked; if (sem.check
 function limparCampos() {
   $("#ultima").hidden = true; ultimaChave = "";
   verSinais("#sinais-form", fim.value, 1500); // o envio pode ter mudado a rua
-  num.value = $("#complemento").value = $("#bloco").value = $("#apto").value = $("#obs").value = $("#hora").value = ""; sem.checked = false; num.disabled = false; $("#data").value = hoje();
+  num.value = $("#complemento").value = $("#bloco").value = $("#apto").value = $("#obs").value = ""; $("#hora").value = emNome() ? "" : agora(); sem.checked = false; num.disabled = false; $("#data").value = hoje();
   limparExtras();
 }
 /* ---------- erros por campo ---------- */
@@ -1173,7 +1247,11 @@ function conferir(c) { // devolve [[campo, mensagem], ...] na ordem em que apare
 }
 function mostrarErros(lista) {
   lista.forEach(([c, msg]) => { $("#m-" + c).textContent = msg; document.querySelectorAll(ALVO[c]).forEach((x) => x.setAttribute("aria-invalid", "true")); });
-  const alvo = document.querySelector(ALVO[lista[0][0]]); // o primeiro campo com problema, de cima para baixo
+  const c0 = lista[0][0];
+  if (c0 === "territorio") mostrarTerritorio(true);
+  if (c0 === "resultado") $("#outros").open = true;
+  const alvo = c0 === "resultado" ? $("#resultados .res-grande") : document.querySelector(ALVO[c0]); // o primeiro campo com problema, de cima para baixo
+  alvo.closest("details") && (alvo.closest("details").open = true); // campo dentro de "Mais detalhes" não fica escondido
   alvo.focus(); alvo.scrollIntoView({ block: "center", behavior: "smooth" });
 }
 
@@ -1278,7 +1356,7 @@ $("#conf-voltar").addEventListener("click", () => conf.close());
 $("#conf-ok").addEventListener("click", async () => {
   conf.close();
   const corpo = coletar();
-  const falhar = (msg) => { erro.textContent = msg; btn.textContent = "Enviar registro"; btn.disabled = false; };
+  const falhar = (msg) => { erro.textContent = msg; btn.textContent = "Revisar visita"; btn.disabled = false; };
   btn.disabled = true; btn.textContent = "Enviando…";
   corpo.chave = chave ||= novaChave();
   emEnvio = corpo.chave;
@@ -1295,7 +1373,7 @@ $("#conf-ok").addEventListener("click", async () => {
     if (res.status === 409) conferirConta();
     if (!salvo) return falhar("Não enviou e este aparelho não conseguiu salvar. Não feche esta tela e tente de novo.");
     chave = null; limparCampos(); mostrarFila();
-    btn.textContent = "Enviar registro"; btn.disabled = false;
+    btn.textContent = "Revisar visita"; btn.disabled = false;
     aviso("Salvo neste aparelho. Ainda não enviado.");
     return;
   }
@@ -1304,7 +1382,7 @@ $("#conf-ok").addEventListener("click", async () => {
   const pop = $("#pop"); pop.classList.remove("on"); void pop.offsetWidth; pop.classList.add("on");
   btn.classList.add("ok");
   btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 13l4 4L19 7"/></svg>Registrado!';
-  setTimeout(() => { btn.classList.remove("ok"); btn.textContent = "Enviar registro"; btn.disabled = false; }, 1800);
+  setTimeout(() => { btn.classList.remove("ok"); btn.textContent = "Revisar visita"; btn.disabled = false; }, 1800);
   aviso([`Enviado: ${ordinal(res.visita)}.`, res.aviso].filter(Boolean).join(" "));
 });
 
@@ -1427,7 +1505,8 @@ function cartao(v, n, novo) {
   const topo = el("div", "item-topo"), end = el("div", "fim"), lado = el("div", "lado");
   end.append(el("p", "endereco", `${v.endereco}, ${v.numero}`));
   if (v.unidade) end.append(el("p", "comp", v.unidade));
-  end.append(el("p", "data", br(v.data, v.hora) + (v.hora ? "" : " · Hora não informada") + (v.visita ? ` · ${ordinal(v.visita)}` : "") + (v.resultado ? ` · ${RESULTADOS[v.resultado]}` : "")));
+  const ntent = v.tentativas.length; // o cartão mostra quantas tentativas e o último resultado, sem abrir o histórico
+  end.append(el("p", "data", [br(v.data, v.hora) + (v.hora ? "" : " · Hora não informada"), ntent > 1 ? `${ntent} tentativas` : "", RESULTADO_CURTO[v.resultado] || (v.falou ? "Atendido" : "Não em casa")].filter(Boolean).join(" · ")));
   lado.append(el("span", "pill " + (v.falou ? "sim" : "nao"), v.falou ? "Atendido" : "Não atendido"));
   if (v.pode_excluir) lado.append(menu("Mais ações deste endereço", [["Unir com outro card…", () => unirCard(v)], [`Excluir todas as tentativas deste endereço/unidade (${v.n_total})`, () => excluirCard(v), "perigo"]]));
   topo.append(end, lado);
@@ -1473,6 +1552,9 @@ function desenhar() {
   if (!dados.length) {
     const v = el("div", "vazio", comFiltro ? "Nenhum registro encontrado." : "Ainda não há visitas registradas. A primeira pode ser sua.");
     if (!comFiltro) { const m = el("img"); m.src = "/img/berguinha.webp"; m.alt = ""; m.width = 418; m.height = 640; v.prepend(m); const b = el("button", "", "Registrar visita"); b.onclick = () => ir("registrar", true); v.append(document.createElement("br"), b); }
+    // "rua 12" sem resultado não vira "rua 120": oferece ver a rua inteira
+    const busca = $("#busca").value.trim(), rua = busca.replace(/\s*\d+$/, "");
+    if (rua && rua !== busca) { const b = el("button", "ghost", "Ver todos os números desta rua"); b.onclick = () => { $("#busca").value = rua; $("#busca").dispatchEvent(new Event("input", { bubbles: true })); }; v.append(b); }
     lista.append(v); return;
   }
   dados.forEach((v, n) => lista.append(cartao(v, n % 50, !primeira && !vistos.has(v.id))));
@@ -1559,6 +1641,12 @@ function limparListas() {
 
 /* ---------- meus registros: um bloco fechado por dia ---------- */
 let meus = [], aberto = new Set(), invertido = new Set(), buscaDia = new Map(), terrDia = new Map(); // aberto: dias que a pessoa abriu; invertido: dias vistos do último para o primeiro
+// "rua 12" acha o nº 12, não o 120; "rua" sozinha acha todos os números
+function buscaCasa(v, busca) {
+  const q = norm(busca).trim(), m = q.match(/^(.*\D) ?(\d+)$/), rua = norm(v.endereco);
+  if (!m) return norm(`${v.endereco} ${v.numero}`).includes(q);
+  return rua.includes(q) || (rua.includes(m[1].trim()) && norm(v.numero).replace(/^0+/, "") === m[2].replace(/^0+/, ""));
+}
 const noTerritorio = (v, n) => !n || v.tentativas.some((t) => t.territorio && +t.territorio === +n); // "07" e "7" são o mesmo
 // põe o funil ao lado do campo de busca; ao abrir, a pessoa escolhe um território
 function funilTerritorio(busca, rotulo, mudar) {
@@ -1584,7 +1672,7 @@ function desenharMeus() {
   const gq = norm($("#meus-busca").value.trim()); // busca geral: vale para todos os dias
   const soNc = $("#meus-nc").getAttribute("aria-pressed") === "true";
   const gt = topoTerr.sel.value;
-  const achados = meus.filter((v) => noTerritorio(v, gt) && (!gq || norm(`${v.endereco} ${v.numero}`).includes(gq)) && (!soNc || v.nc_hoje));
+  const achados = meus.filter((v) => noTerritorio(v, gt) && (!gq || buscaCasa(v, gq)) && (!soNc || v.nc_hoje));
   const soma = (itens) => itens.reduce((t, v) => t + v.tentativas.length, 0);
   $("#meus-resumo").textContent = !meus.length ? "" : `${locais(achados.length)} · ${nTentativas(soma(achados))}`;
   if (!meus.length) { lista.append(el("div", "vazio", "Você ainda não enviou registros.")); return; }
@@ -1602,7 +1690,7 @@ function desenharMeus() {
       const inv = invertido.has(dia);
       const q = norm((buscaDia.get(dia) || "").trim());
       const qt = terrDia.get(dia) || "";
-      const vis = (inv ? [...regs].reverse() : regs).filter((v) => noTerritorio(v, qt)).filter((v) => !q || norm(`${v.endereco} ${v.numero}`).includes(q));
+      const vis = (inv ? [...regs].reverse() : regs).filter((v) => noTerritorio(v, qt)).filter((v) => !q || buscaCasa(v, q));
       cards.replaceChildren(...(vis.length ? vis.map((v, n) => cartao(v, n, false)) : [el("div", "vazio", qt ? "Nada neste território neste dia." : "Nenhuma rua encontrada neste dia.")]));
       cards.classList.remove("troca"); if (animado) { void cards.offsetWidth; cards.classList.add("troca"); }
       chips.querySelectorAll(".chip").forEach((b) => b.setAttribute("aria-pressed", (b.dataset.inv === "1") === inv));
@@ -1795,6 +1883,7 @@ function aplicarConta(pagina) {
   }
   const cn = $("#cong-nome"); cn.textContent = (eu && eu.congregacao && eu.congregacao.nome) || ""; cn.hidden = fora || !cn.textContent;
   lembrarTerritorio(); mostrarFila(); ajustarForm();
+  if (!$("#hora").value) $("#hora").value = agora(); // hora corrente por padrão; pode editar
   ir(pagina);
   if (!fora) carregarAgenda(); // já mostra na aba os pedidos de transferência
 }

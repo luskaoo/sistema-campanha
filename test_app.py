@@ -684,7 +684,7 @@ assert [(f["tipo"], f["dia"]) for f in agenda(ana)["minhas"]] == [("eb", "2027-0
 assert [t["resultado"] for t in c["tentativas"]] == ["nc"] and not any(t["nomes"] or t["obs"] or t["correcoes"] or t["pode_corrigir"] for t in c["tentativas"])
 c = um(d, "rua card")
 assert c["acompanhado"] and not c["pode_tentar"] and c["acomp"] is None
-assert [t["resultado"] for t in c["tentativas"]] == ["nc", "", ""] and not any(t["pode_corrigir"] or t["obs"] or t["correcoes"] for t in c["tentativas"])
+assert all(t["resultado"] for t in c["tentativas"]) and all(t["pode_corrigir"] for t in c["tentativas"])  # dirigente: todos os registros da congregação
 env(beto, ok=403, hora="00:04", continua=v1)  # card desatualizado: o servidor segura
 env(beto, ok=403, hora="00:04")  # digitando o endereço à mão também
 
@@ -762,12 +762,12 @@ def contar():
 e = env(ana, endereco="Rua Erro", hora="00:10", obs="antes")["id"]
 n = contar()
 corrigir(beto, e, ok=404, endereco="Rua Erro", hora="00:11")
-corrigir(d, e, ok=404, endereco="Rua Erro", hora="00:11")  # dirigente sem relação com o registro
 corrigir(ana, e, endereco="Rua Erro", hora="00:11", obs="depois")
 [t] = um(ana, "rua erro")["tentativas"]
 assert (t["hora"], t["obs"], t["pode_corrigir"]) == ("00:11", "depois", True) and contar() == n
-[x] = t["correcoes"]
+x = t["correcoes"][0]
 assert x["autor"] == "Ana Pub" and "Hora: 00:10 → 00:11" in x["texto"] and "antes" not in x["texto"] and x["quando"] > 0
+corrigir(d, e, endereco="Rua Erro", hora="00:11", obs="dirigente corrige")  # dirigente corrige qualquer registro da congregação
 [tb] = cards(beto, "rua erro")[0]  # publicador vê o registro de outro, mas sem corrigir, sem nomes e sem o que foi corrigido
 assert all(not t["pode_corrigir"] and t["obs"] == "" and t["nomes"] == [] and t["correcoes"] == [] for t in tb["tentativas"])
 r = corrigir(ana, e, ok=409, endereco="Rua Erro", hora="00:11", resultado="re", obs="depois")
@@ -788,7 +788,6 @@ f = ficha(ana, fid)
 assert (f["dia"], f["estado"], f["tipo"]) == ("2027-02-02", "ativo", "re") and "Resultado: RE · Revisitar → NC" in textos(ana, fid)
 assert contar() == (n[0], n[1] + 1)
 # master e dirigente: o que digitaram, ou o de uma ficha liberada para eles
-corrigir(d, e, ok=404, endereco="Rua Certa", hora="00:12")
 did = d.get("/api/eu").get_json()["id"]
 acao(ana, fid, "acesso", usuario=did, pode=True)
 corrigir(d, e, endereco="Rua Certa", hora="00:12", obs="depois")
@@ -935,7 +934,7 @@ base = {**base, "endereco": "Rua Torre", "numero": "100", "complemento": "Torre 
 primeira = next(c_ for c_ in cards(m, "rua torre")[0] if c_["chave"] == card["chave"])["tentativas"][0]
 assert primeira["visita"] == 1 and primeira["pode_corrigir"] and primeira["pode_excluir"]
 corrigir(beto, primeira["id"], ok=404, hora="00:09")  # publicador: só as próprias
-corrigir(d, primeira["id"], ok=404, hora="00:09")  # dirigente: escopo de antes
+corrigir(d, primeira["id"], hora="00:09")  # dirigente: qualquer registro da congregação
 corrigir(m, primeira["id"], hora="00:09", obs="hora corrigida")
 t = next(c_ for c_ in cards(m, "rua torre")[0] if c_["chave"] == card["chave"])["tentativas"]
 t1 = next(x for x in t if x["id"] == primeira["id"])
@@ -1660,5 +1659,21 @@ assert [x["tentativas"] for x in vazio["dias"]] == [0, 0] and vazio["resumo"]["t
 # todas as congregações: o que a visão de uma congregação não mostra
 assert painel(cong="todas")["resumo"]["tentativas"] == painel()["resumo"]["tentativas"] + 1
 assert painel(cong="todas")["cong"] is None
+
+# busca "rua 12" não traz o nº 120; "rua" sozinha traz todos; rua com número no nome continua funcionando
+app.DB = os.path.join(tempfile.mkdtemp(), "busca.db")
+app.salvar_usuario("Mestre Busca", "", "1111", "master")
+app.salvar_usuario("Pub Busca", "", "2222", "publicador")
+mb = logar("Mestre Busca", "1111")[0]
+pb = logar("Pub Busca", "2222")[0]
+for n_ in ("12", "120", "1"):
+    assert mb.post("/api/visitas", json={"data": "2026-12-10", "hora": "10:00", "endereco": "Rua das Acacias", "numero": n_, "resultado": "nc", "obs": "", "territorio": "3"}).status_code == 201
+assert mb.post("/api/visitas", json={"data": "2026-12-10", "hora": "10:00", "endereco": "Avenida 24 de Outubro", "numero": "5", "resultado": "nc", "obs": "", "territorio": "3"}).status_code == 201
+def nums(cli, q):
+    return sorted({x["numero"] for x in cli.get("/api/visitas", query_string={"q": q, "limite": 100}).get_json()})
+assert nums(mb, "rua das acacias 12") == ["12"] and nums(mb, "rua das acacias 120") == ["120"]
+assert nums(mb, "rua das acacias 99") == [] and nums(mb, "rua das acacias") == ["1", "12", "120"]
+assert nums(mb, "24 de outubro") == ["5"] and nums(mb, "avenida 24 de outubro 5") == ["5"]
+assert nums(pb, "rua das acacias 12") == ["12"]
 
 print("OK")

@@ -948,8 +948,13 @@ def filtros(a):
     onde, args = [], []
     q = plano(a.get("q", "")[:160])
     if q:
-        onde.append("instr(plano(endereco || ' ' || numero), ?) > 0")
-        args.append(q)
+        m = re.fullmatch(r"(.*\D) ?(\d+)", q)  # "rua 12": o número tem de ser 12, não 120
+        if m:
+            onde.append("(instr(plano(endereco), ?) > 0 OR (instr(plano(endereco), ?) > 0 AND ltrim(numero, '0') = ?))")
+            args += [q, m[1].strip(), m[2].lstrip("0")]
+        else:
+            onde.append("instr(plano(endereco || ' ' || numero), ?) > 0")
+            args.append(q)
     de, ate = a.get("de", ""), a.get("ate", "")
     for d in (de, ate):
         if d:
@@ -1197,12 +1202,8 @@ def cards(meu, item):
 
 
 def pode_corrigir(c, r, meus_pubs):
-    """Publicador: as próprias. Dirigente: também as que digitou ou de ficha que pode ver. Master: qualquer uma da campanha."""
-    if g.eu["tipo"] == "master" or r["usuario_id"] == g.eu["id"] or r["publicador_id"] in meus_pubs:
-        return True
-    if g.eu["tipo"] != "dirigente":
-        return False
-    return bool(ficha_visivel(c, r["acomp_id"])) if r["acomp_id"] else r["digitado_por"] == g.eu["id"]
+    """Publicador: as próprias (inclusive as de papel em nome dele). Dirigente e master: qualquer registro da própria congregação."""
+    return g.eu["tipo"] in ("master", "dirigente") or r["usuario_id"] == g.eu["id"] or r["publicador_id"] in meus_pubs
 
 
 def detalhes(c, r, correcoes, meus_pubs):

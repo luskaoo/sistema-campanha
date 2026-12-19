@@ -138,7 +138,7 @@ function abrirDuvida(info, aplicar, sobre) {
 }
 
 $("#em-nome").addEventListener("change", () => {
-  $("#data").value = emNome() ? "" : hoje(); $("#hora").value = "";
+  $("#data").value = emNome() ? "" : hoje(); $("#hora").value = emNome() ? "" : agora();
   if (emNome()) carregarEquipe();
   ajustarForm(); sugerirResponsavel();
 });
