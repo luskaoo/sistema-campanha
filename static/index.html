@@ -579,7 +579,6 @@ nav {
 #cong-nome[hidden] { display: none; }
 #novo-card > #novo, #novo-card > #convite-pronto { max-width: none; }
 #novo-card > #convite-pronto { padding-top: .85rem; border-top: 1px solid var(--line); }
-#tut-abrir[hidden], #tut-entrar[hidden] { display: none; }
 .conta-acoes { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; }
 .conta-acoes .ghost, .conta-acoes select { min-height: 2.75rem; }
 .conta-acoes select { width: min(100%, 16rem); flex: 0 1 auto; }
@@ -591,8 +590,6 @@ nav {
 #em-nome-btn:hover, #em-nome-btn[aria-expanded="true"] { background: var(--soft); border-color: var(--orange); }
 #quem-ativo { padding: .4rem .65rem; border-radius: .6rem; background: var(--soft); font-size: .9rem; overflow-wrap: anywhere; }
 .atalho-tutorial { display: inline-flex; align-items: center; justify-content: center; gap: .3rem; color: var(--ink); min-height: 2.75rem; }
-#tut-abrir { padding: 0 .44rem; border: 0; border-radius: .65rem; background: var(--soft); font: 700 .84rem var(--body); }
-#tut-abrir:hover, #tut-abrir:focus-visible { text-decoration: underline; }
 .atalho-tutorial svg { flex: none; }
 .sair-discreto { flex: none; align-self: center; min-width: 2.75rem; min-height: 2.75rem; padding: 0 .55rem; border: 0; border-radius: .55rem; background: transparent; color: var(--muted); font: 600 .85rem var(--body); }
 .sair-discreto:hover, .sair-discreto:focus-visible { color: var(--ink); background: var(--soft); text-decoration: underline; }
@@ -644,6 +641,9 @@ nav {
 .mais-abas[hidden] { display: none; }
 .mais-abas .tab { display: block; width: 100%; min-height: 2.75rem; padding: .45rem .8rem; text-align: left; font-size: .95rem; border-radius: 10px; }
 .mais-abas .tab:is(:hover, :focus-visible, [aria-current]) { background: var(--soft); }
+.mais-abas .tab[hidden] { display: none; }
+.mais-abas #tut-abrir { display: flex; justify-content: flex-start; gap: .5rem; }
+.mais-abas #tut-abrir svg { width: 1.2rem; height: 1.2rem; }
 .tabs { grid-template-columns: repeat(var(--n, 3), minmax(0,1fr)); }
 .tabs > .tab { overflow-wrap: anywhere; grid-template-rows: 1.5rem minmax(2.3em,auto); }
 
@@ -684,7 +684,7 @@ nav {
 <div class="app wrap">
   <div class="conta" id="conta" hidden>
     <div class="conta-identidade"><span class="av" id="conta-av"></span><div><strong id="conta-nome"></strong><p id="cong-nome" hidden></p></div></div>
-    <div class="atalhos-conta"><button id="tut-abrir" class="atalho-tutorial" type="button" aria-haspopup="dialog"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M2 9 12 4l10 5-10 5L2 9Z"/><path d="M6 11v5c3 3 9 3 12 0v-5m4-2v7"/></svg><span>Tutorial</span></button><button id="sair" class="sair-discreto" type="button">Sair</button></div>
+    <div class="atalhos-conta"><button id="sair" class="sair-discreto" type="button">Sair</button></div>
     <div class="conta-acoes">
     <select id="cong-sel" aria-label="Congregação" hidden></select>
     </div>
@@ -716,7 +716,6 @@ nav {
         </div>
         <p class="erro" id="m-login" role="alert"></p>
         <button class="send rise" style="--i:4" type="submit">Entrar</button>
-        <button class="ghost atalho-tutorial" id="tut-entrar" type="button"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M2 9 12 4l10 5-10 5L2 9Z"/><path d="M6 11v5c3 3 9 3 12 0v-5m4-2v7"/></svg><span>Tutorial</span></button>
       </form>
       <form id="aceitar" novalidate hidden>
         <p id="convite-nome"></p>
@@ -1145,9 +1144,11 @@ nav {
 
 <nav aria-label="Páginas">
   <div class="mais-abas" id="mais-abas" hidden>
+    <button class="tab" type="button" data-p="agenda">Agenda</button>
     <button class="tab" type="button" data-p="meus">Meus registros</button>
     <button class="tab" type="button" data-p="dashboard">Dashboard</button>
     <button class="tab" type="button" data-p="admin">Admin</button>
+    <button id="tut-abrir" class="tab atalho-tutorial" type="button" aria-haspopup="dialog"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M2 9 12 4l10 5-10 5L2 9Z"/><path d="M6 11v5c3 3 9 3 12 0v-5m4-2v7"/></svg><span>Tutorial</span></button>
   </div>
   <div class="tabs" id="tabs">
     <button class="tab" data-p="registrar" aria-current="page">
@@ -1307,9 +1308,9 @@ function ir(p, empilhar = false) {
   if (p === "admin" && ["master", "admin"].includes(eu.tipo)) { carregarUsuarios(); $("#auditoria-bloco").open = false; if (eu.tipo === "master") { formCongregacao(false); carregarCongregacoes(); carregarSemAcesso(); carregarLixeira(); } }
 }
 document.querySelectorAll(".tab[data-p]").forEach((t) => t.addEventListener("click", () => ir(t.dataset.p, $(".page:not([hidden])").id !== t.dataset.p)));
-const abasDiretas = () => permitidas().includes("dashboard") ? ["registrar", "registros", "agenda"] : permitidas();
+const abasDiretas = () => permitidas().filter(p => (eu?.tipo === "publicador" ? ["registrar", "registros", "meus"] : ["registrar", "registros", "agenda"]).includes(p));
 function fecharMais() { $("#mais-abas").hidden = true; $("#tab-mais").setAttribute("aria-expanded", "false"); }
-$("#tab-mais").addEventListener("click", () => { const abrir = $("#mais-abas").hidden; $("#mais-abas").hidden = !abrir; $("#tab-mais").setAttribute("aria-expanded", String(abrir)); if (abrir) $("#mais-abas button").focus({ preventScroll: true }); });
+$("#tab-mais").addEventListener("click", () => { const abrir = $("#mais-abas").hidden; $("#mais-abas").hidden = !abrir; $("#tab-mais").setAttribute("aria-expanded", String(abrir)); if (abrir) $("#mais-abas button:not([hidden])").focus({ preventScroll: true }); });
 document.addEventListener("click", e => { if (!$("#mais-abas").contains(e.target) && !$("#tab-mais").contains(e.target)) fecharMais(); });
 document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("#mais-abas").hidden) { fecharMais(); $("#tab-mais").focus(); } });
 const paginaDoHash = () => { const p = location.hash.replace(/^#\/?/, ""); return ["registros", "meus", "agenda", "dashboard", "admin"].includes(p) ? p : "registrar"; };
@@ -2033,10 +2034,13 @@ function aplicarConta(pagina) {
   const pode = permitidas(), master = eu?.tipo === "master", gestor = master || eu?.tipo === "admin", fora = !eu || !!convite || !!redefinicao;
   document.body.classList.toggle("deslogado", fora);
   $("#convite-pronto").hidden = true; $("#convite-link").value = ""; mostrarQr(false);
-  const agrupar = master && !fora;
-  document.querySelectorAll("#tabs .tab[data-p]").forEach(t => { t.hidden = !pode.includes(t.dataset.p) || (agrupar && !abasDiretas().includes(t.dataset.p)); });
-  $("#tab-mais").hidden = !agrupar;
-  $("#tabs").style.setProperty("--n", agrupar ? 4 : pode.length);
+  const diretas = abasDiretas();
+  fecharMais();
+  document.querySelectorAll("#tabs .tab[data-p]").forEach(t => { t.hidden = !diretas.includes(t.dataset.p); });
+  document.querySelectorAll("#mais-abas .tab[data-p]").forEach(t => { t.hidden = !pode.includes(t.dataset.p) || diretas.includes(t.dataset.p); });
+  $('#mais-abas [data-p="admin"]').textContent = master ? "Admin" : eu?.tipo === "admin" ? "Usuários" : "Convites";
+  $("#tab-mais").hidden = fora;
+  $("#tabs").style.setProperty("--n", fora ? 1 : diretas.length + 1);
   $("#conta").hidden = fora;
   if (eu) {
     $("#conta-av").replaceWith(Object.assign(icone(eu.tipo), { id: "conta-av" }));
@@ -2072,10 +2076,12 @@ function entrou(u) {
 }
 /* ---------- tutorial em vídeo (só logado; o servidor confere a cada trecho) ---------- */
 const tut = $("#tutorial"), tutVideo = $("#tut-video");
-$("#tut-abrir").addEventListener("click", () => { $("#m-tut").textContent = ""; tutVideo.src = "/api/tutorial"; tut.showModal(); });
-$("#tut-entrar").addEventListener("click", () => aviso("Entre na sua conta para ver o tutorial."));
+$("#tut-abrir").addEventListener("click", () => {
+  if (!eu || convite || redefinicao) return;
+  fecharMais(); $("#m-tut").textContent = ""; tutVideo.src = "/api/tutorial"; tut.showModal();
+});
 $("#tut-fechar").addEventListener("click", () => tut.close());
-tut.addEventListener("close", () => { tutVideo.pause(); tutVideo.removeAttribute("src"); tutVideo.load(); });
+tut.addEventListener("close", () => { tutVideo.pause(); tutVideo.removeAttribute("src"); tutVideo.load(); if (!$("#tab-mais").hidden) $("#tab-mais").focus({ preventScroll: true }); });
 tutVideo.addEventListener("error", () => { if (tut.open) $("#m-tut").textContent = "Não consegui abrir o vídeo. Confira a internet e entre de novo se precisar."; });
 tutVideo.addEventListener("contextmenu", (e) => e.preventDefault());
 
