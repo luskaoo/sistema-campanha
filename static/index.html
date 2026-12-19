@@ -639,11 +639,11 @@ nav {
 
 .mais-abas { position: absolute; inset: auto max(1rem, calc((100% - 30rem) / 2)) calc(100% + .35rem) auto; width: min(14rem, calc(100% - 2rem)); background: #fff; border: 1px solid var(--line); border-radius: 15px; box-shadow: var(--sombra-m); padding: .3rem; }
 .mais-abas[hidden] { display: none; }
-.mais-abas .tab { display: block; width: 100%; min-height: 2.75rem; padding: .45rem .8rem; text-align: left; font-size: .95rem; border-radius: 10px; }
+.mais-abas .tab { display: flex; align-items: center; justify-content: flex-start; gap: .55rem; width: 100%; min-height: 2.75rem; padding: .45rem .8rem; text-align: left; font-size: .95rem; border-radius: 10px; }
 .mais-abas .tab:is(:hover, :focus-visible, [aria-current]) { background: var(--soft); }
 .mais-abas .tab[hidden] { display: none; }
-.mais-abas #tut-abrir { display: flex; justify-content: flex-start; gap: .5rem; }
-.mais-abas #tut-abrir svg { width: 1.2rem; height: 1.2rem; }
+.mais-abas { max-height: min(22rem, calc(100dvh - 6rem)); overflow-y: auto; }
+.mais-abas .tab svg { width: 1.2rem; height: 1.2rem; flex: 0 0 1.2rem; }
 .tabs { grid-template-columns: repeat(var(--n, 3), minmax(0,1fr)); }
 .tabs > .tab { overflow-wrap: anywhere; grid-template-rows: 1.5rem minmax(2.3em,auto); }
 
@@ -673,11 +673,24 @@ nav {
 #mapas-numeros label { display:grid; grid-template-columns:minmax(0,1fr) 5rem; align-items:center; gap:.5rem; margin:.4rem 0; }
 #mapas-numeros span { overflow-wrap:anywhere; }
 #mapas-numeros input { min-width:0; width:100%; }
-#mapa-dialogo { width:min(62rem, calc(100% - 1rem)); max-height:calc(100dvh - 1rem); overflow:auto; }
-.mapa-modal { padding:clamp(.6rem,2vw,1.4rem); }
-.mapa-barra { display:flex; align-items:center; justify-content:space-between; gap:.5rem; }
-#mapa-imagem { display:block; width:100%; height:auto; }
-#mapa-imagem[hidden] { display:none; }
+#mapa-dialogo { width:min(76rem,calc(100% - 1rem)); height:min(54rem,calc(100dvh - 1rem)); max-width:none; max-height:none; padding:0; border:1px solid #334155; border-radius:16px; color:#f8fafc; background:#101722; overflow:hidden; }
+#mapa-dialogo::backdrop { background:rgba(5,10,18,.88); }
+.mapa-modal { display:grid; grid-template-rows:auto minmax(0,1fr) auto; height:100%; }
+.mapa-barra,.mapa-acoes { display:flex; align-items:center; justify-content:space-between; gap:.4rem; padding:.55rem clamp(.5rem,2vw,1rem); background:#172131; }
+.mapa-barra h3 { margin:0; color:inherit; }
+.mapa-acoes { flex-wrap:wrap; padding-bottom:max(.55rem,env(safe-area-inset-bottom)); }
+.mapa-gestos { display:flex; gap:.35rem; flex-wrap:wrap; }
+#mapa-dialogo button { color:#f8fafc; background:#223044; border:1px solid #52647b; padding:.4rem .65rem; min-width:44px; min-height:44px; border-radius:9px; font:inherit; }
+#mapa-dialogo button:focus-visible { outline:2px solid #9be8ff; outline-offset:2px; }
+#mapa-dialogo button:disabled { opacity:.45; }
+#mapa-dialogo #mapa-compartilhar:not(:disabled) { background:#146545; border-color:#40896b; }
+#mapa-tela { position:relative; overflow:hidden; touch-action:none; overscroll-behavior:contain; user-select:none; background:#0a101a; cursor:grab; }
+#mapa-tela:active { cursor:grabbing; }
+#mapa-status { position:absolute; inset:50% .8rem auto; margin:0; transform:translateY(-50%); text-align:center; color:#f8fafc; pointer-events:none; }
+#mapa-imagem { position:absolute; top:50%; left:50%; max-width:none; width:auto; height:auto; transform-origin:center; pointer-events:none; }
+#mapa-imagem[hidden], #mapa-compartilhar-dica[hidden] { display:none; }
+#mapa-compartilhar-dica { flex-basis:100%; margin:.15rem 0; font-size:.86rem; color:#e3ecf7; }
+#mapa-compartilhar-dica a { color:#aeeaff; }
 </style>
 </head>
 <body>
@@ -1177,11 +1190,11 @@ nav {
 
 <nav aria-label="Páginas">
   <div class="mais-abas" id="mais-abas" hidden>
-    <button class="tab" type="button" data-p="agenda">Agenda</button>
-    <button class="tab" type="button" data-p="meus">Meus registros</button>
-    <button class="tab" type="button" data-p="dashboard">Dashboard</button>
-    <button class="tab" type="button" data-p="admin">Admin</button>
-    <button class="tab" data-p="territorios" type="button" hidden>Territórios</button>
+    <button class="tab" type="button" data-p="agenda"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18M8 15h2m4 0h2"/></svg><span>Agenda</span></button>
+    <button class="tab" type="button" data-p="meus"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6m-6 4h6m-6 4h4"/></svg><span>Meus registros</span></button>
+    <button class="tab" type="button" data-p="dashboard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 4v16h16M8 16v-4m5 4V8m5 8v-6"/></svg><span>Dashboard</span></button>
+    <button class="tab" type="button" data-p="admin"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="9" cy="7" r="3"/><path d="M3 20v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2M16 4a3 3 0 0 1 0 6m5 10v-2a4 4 0 0 0-3-4"/></svg><span>Admin</span></button>
+    <button class="tab" data-p="territorios" type="button" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3V6zm6-3v15m6-12v15"/></svg><span>Territórios</span></button>
     <button id="tut-abrir" class="tab atalho-tutorial" type="button" aria-haspopup="dialog"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M2 9 12 4l10 5-10 5L2 9Z"/><path d="M6 11v5c3 3 9 3 12 0v-5m4-2v7"/></svg><span>Tutorial</span></button>
   </div>
   <div class="tabs" id="tabs">
@@ -1218,9 +1231,21 @@ nav {
 
 <dialog id="mapa-dialogo" aria-labelledby="mapa-titulo">
   <div class="mapa-modal">
-    <div class="mapa-barra"><h3 id="mapa-titulo">Mapa</h3><form method="dialog"><button type="submit" class="ghost">Fechar</button></form></div>
-    <p id="mapa-status" role="status"></p>
-    <img id="mapa-imagem" alt="" hidden>
+    <div class="mapa-barra"><h3 id="mapa-titulo">Mapa</h3><form method="dialog"><button type="submit" autofocus>Fechar</button></form></div>
+    <div id="mapa-tela" role="group" aria-label="Mapa interativo. Use dois dedos para ampliar ou girar.">
+      <p id="mapa-status" role="status"></p>
+      <img id="mapa-imagem" alt="" draggable="false" hidden>
+    </div>
+    <div class="mapa-acoes">
+      <div class="mapa-gestos" role="group" aria-label="Ajustar imagem">
+        <button type="button" id="mapa-menos" aria-label="Diminuir mapa" title="Diminuir" disabled>−</button>
+        <button type="button" id="mapa-mais" aria-label="Ampliar mapa" title="Ampliar" disabled>+</button>
+        <button type="button" id="mapa-girar" aria-label="Girar mapa 90 graus" title="Girar 90 graus" disabled>↻</button>
+        <button type="button" id="mapa-ajustar" disabled>Ajustar</button>
+      </div>
+      <button type="button" id="mapa-compartilhar" disabled>Compartilhar no WhatsApp</button>
+      <p id="mapa-compartilhar-dica" role="status" hidden><button type="button" id="mapa-baixar">Salvar imagem</button> e anexar pelo <a href="https://web.whatsapp.com/" target="_blank" rel="noopener noreferrer">WhatsApp Web</a>.</p>
+    </div>
   </div>
 </dialog>
 <dialog id="tutorial" aria-labelledby="tut-t">
@@ -2080,7 +2105,7 @@ function aplicarConta(pagina) {
   fecharMais();
   document.querySelectorAll("#tabs .tab[data-p]").forEach(t => { t.hidden = !diretas.includes(t.dataset.p); });
   document.querySelectorAll("#mais-abas .tab[data-p]").forEach(t => { t.hidden = !pode.includes(t.dataset.p) || diretas.includes(t.dataset.p); });
-  $('#mais-abas [data-p="admin"]').textContent = master ? "Admin" : eu?.tipo === "admin" ? "Usuários" : "Convites";
+  $('#mais-abas [data-p="admin"] span').textContent = master ? "Admin" : eu?.tipo === "admin" ? "Usuários" : "Convites";
   $("#tab-mais").hidden = fora;
   $("#tabs").style.setProperty("--n", fora ? 1 : diretas.length + 1);
   $("#conta").hidden = fora;
@@ -2262,19 +2287,127 @@ async function carregarMapas() {
     if (versao === mapasVersao) status.textContent = "Não foi possível carregar os mapas. Volte e tente de novo.";
   }
 }
+
 const mapaDialogo = $("#mapa-dialogo"), mapaImagem = $("#mapa-imagem"), mapaStatus = $("#mapa-status");
-function abrirMapa(cid, numero) {
-  if (cid !== mapasCid()) return;
-  $("#mapa-titulo").textContent = "Território " + numero;
-  mapaImagem.alt = "Mapa do território " + numero;
-  mapaImagem.hidden = true;
-  mapaStatus.textContent = "Abrindo imagem…";
-  mapaDialogo.showModal();
-  mapaImagem.src = "/api/territorios/" + cid + "/" + numero;
+const mapaTela = $("#mapa-tela"), mapaCompartilhar = $("#mapa-compartilhar"), mapaDica = $("#mapa-compartilhar-dica");
+const mapaControles = ["#mapa-menos","#mapa-mais","#mapa-girar","#mapa-ajustar","#mapa-compartilhar"].map(x => $(x));
+let mapaEstado, mapaArquivo, mapaObjeto, mapaPedido, mapaPronto = false;
+const mapaPontos = new Map();
+const mapaLimite = (x, min, max) => Math.max(min, Math.min(max, x));
+function mapaReiniciar() { mapaEstado = {x:0,y:0,giro:0,zoom:1}; }
+function mapaMedidas(giro) {
+  const w = mapaImagem.naturalWidth, h = mapaImagem.naturalHeight;
+  const cw = mapaTela.clientWidth, ch = mapaTela.clientHeight;
+  const c = Math.abs(Math.cos(giro)), s = Math.abs(Math.sin(giro));
+  const rw = w*c+h*s, rh = w*s+h*c;
+  const base = Math.max(.001,Math.min((cw-12)/rw,(ch-12)/rh,2));
+  return {base,rw,rh,cw,ch};
 }
-mapaImagem.addEventListener("load", () => { if (mapaDialogo.open) { mapaImagem.hidden = false; mapaStatus.textContent = ""; } });
-mapaImagem.addEventListener("error", () => { if (mapaDialogo.open) mapaStatus.textContent = "Não foi possível abrir esta imagem."; });
-mapaDialogo.addEventListener("close", () => { mapaImagem.hidden = true; mapaImagem.removeAttribute("src"); });
+function mapaDesenhar() {
+  if (!mapaPronto || !mapaDialogo.open) return;
+  const e = mapaEstado, d = mapaMedidas(e.giro), escala = d.base*e.zoom;
+  const mx = Math.max(0,(d.rw*escala-d.cw)/2), my = Math.max(0,(d.rh*escala-d.ch)/2);
+  e.x = mapaLimite(e.x,-mx,mx); e.y = mapaLimite(e.y,-my,my);
+  mapaImagem.style.transform = "translate(-50%,-50%) translate("+e.x+"px,"+e.y+"px) rotate("+e.giro+"rad) scale("+escala+")";
+}
+function mapaTransformar(antes,depois,fator=1,giro=0) {
+  if (!mapaPronto) return;
+  const e = mapaEstado, base = mapaMedidas(e.giro).base;
+  const novo = (e.giro+giro)%(2*Math.PI), zoom = mapaLimite(e.zoom*fator,1,8);
+  const razao = (mapaMedidas(novo).base*zoom)/(base*e.zoom);
+  const x = antes.x-e.x, y = antes.y-e.y, c = Math.cos(giro), s = Math.sin(giro);
+  e.x = depois.x-(x*c-y*s)*razao; e.y = depois.y-(x*s+y*c)*razao;
+  e.giro = novo; e.zoom = zoom; mapaDesenhar();
+}
+function mapaPonto(ev) {
+  const r = mapaTela.getBoundingClientRect();
+  return {x:ev.clientX-r.left-r.width/2,y:ev.clientY-r.top-r.height/2};
+}
+function mapaGesto() {
+  const [a,b] = mapaPontos.values();
+  return a && b ? {x:(a.x+b.x)/2,y:(a.y+b.y)/2,dist:Math.hypot(b.x-a.x,b.y-a.y),ang:Math.atan2(b.y-a.y,b.x-a.x)} : a;
+}
+mapaTela.addEventListener("pointerdown", e => {
+  if (!mapaPronto || e.button !== 0 || mapaPontos.size >= 2) return;
+  mapaPontos.set(e.pointerId,mapaPonto(e)); mapaTela.setPointerCapture(e.pointerId);
+});
+mapaTela.addEventListener("pointermove", e => {
+  if (!mapaPontos.has(e.pointerId)) return;
+  const antes = mapaGesto(); mapaPontos.set(e.pointerId,mapaPonto(e)); const depois = mapaGesto();
+  if (antes.dist > 8 && depois.dist > 8) {
+    const delta = depois.ang-antes.ang;
+    mapaTransformar(antes,depois,depois.dist/antes.dist,Math.atan2(Math.sin(delta),Math.cos(delta)));
+  } else mapaTransformar(antes,depois);
+});
+for (const ev of ["pointerup","pointercancel","lostpointercapture"]) mapaTela.addEventListener(ev,e => mapaPontos.delete(e.pointerId));
+mapaTela.addEventListener("wheel", e => {
+  if (!mapaPronto) return;
+  e.preventDefault(); const p = mapaPonto(e);
+  mapaTransformar(p,p, e.deltaY < 0 ? 1.22 : 1/1.22);
+}, {passive:false});
+const mapaCentro = {x:0,y:0};
+$("#mapa-mais").addEventListener("click",() => mapaTransformar(mapaCentro,mapaCentro,1.45));
+$("#mapa-menos").addEventListener("click",() => mapaTransformar(mapaCentro,mapaCentro,1/1.45));
+$("#mapa-girar").addEventListener("click",() => mapaTransformar(mapaCentro,mapaCentro,1,Math.PI/2));
+$("#mapa-ajustar").addEventListener("click",() => { mapaReiniciar(); mapaDesenhar(); });
+if ("ResizeObserver" in window) new ResizeObserver(mapaDesenhar).observe(mapaTela);
+else window.addEventListener("resize",mapaDesenhar);
+
+function fecharMapa() {
+  mapaPedido?.abort(); mapaPedido = null; mapaPontos.clear();
+  mapaPronto = false; mapaArquivo = null; mapaImagem.hidden = true; mapaImagem.removeAttribute("src");
+  if (mapaObjeto) { URL.revokeObjectURL(mapaObjeto); mapaObjeto = null; }
+}
+async function abrirMapa(cid, numero) {
+  if (cid !== mapasCid() || mapaDialogo.open) return;
+  fecharMapa(); mapaReiniciar(); mapaDica.hidden = true;
+  const pedido = new AbortController(); mapaPedido = pedido;
+  mapaControles.forEach(x => x.disabled = true);
+  $("#mapa-titulo").textContent = "Território " + numero;
+  mapaImagem.alt = "Mapa do território " + numero; mapaStatus.textContent = "Abrindo imagem…";
+  mapaDialogo.showModal();
+  try {
+    const r = await fetch("/api/territorios/" + cid + "/" + numero,{signal:pedido.signal,cache:"no-store"});
+    const blob = await r.blob(), ext = {"image/png":"png","image/jpeg":"jpg","image/webp":"webp"}[blob.type];
+    if (!r.ok || !ext) throw Error();
+    if (pedido !== mapaPedido || !mapaDialogo.open) return;
+    mapaArquivo = new File([blob],"territorio-"+String(numero).padStart(2,"0")+"."+ext,{type:blob.type});
+    mapaObjeto = URL.createObjectURL(mapaArquivo); mapaImagem.src = mapaObjeto;
+  } catch {
+    if (pedido === mapaPedido && mapaDialogo.open) mapaStatus.textContent = "Não foi possível abrir esta imagem.";
+  }
+}
+mapaImagem.addEventListener("load", () => {
+  if (!mapaDialogo.open || !mapaArquivo || mapaImagem.src !== mapaObjeto) return;
+  mapaPronto = true; mapaImagem.hidden = false; mapaStatus.textContent = "";
+  mapaControles.forEach(x => x.disabled = false); mapaDesenhar();
+});
+mapaImagem.addEventListener("error", () => {
+  if (mapaDialogo.open && mapaArquivo) mapaStatus.textContent = "Não foi possível abrir esta imagem.";
+});
+mapaDialogo.addEventListener("close", fecharMapa);
+mapaDialogo.addEventListener("click", e => { if (e.target === mapaDialogo) mapaDialogo.close(); });
+function mapaSalvar() {
+  if (!mapaArquivo || !mapaObjeto) return;
+  const a = document.createElement("a");
+  a.href = mapaObjeto; a.download = mapaArquivo.name; mapaDialogo.append(a); a.click(); a.remove();
+  mapaDica.hidden = false;
+}
+$("#mapa-baixar").addEventListener("click",mapaSalvar);
+mapaCompartilhar.addEventListener("click", async () => {
+  if (!mapaPronto || !mapaArquivo) return;
+  const arquivos = {files:[mapaArquivo]};
+  try {
+    if (navigator.share && navigator.canShare?.(arquivos)) {
+      await navigator.share(arquivos); return;
+    }
+  } catch (e) {
+    if (e.name === "AbortError" || !mapaDialogo.open) return;
+    // Uma falha de compartilhamento não dispara um download sem novo pedido.
+    mapaDica.hidden = false; return;
+  }
+  mapaSalvar();
+});
 const mapasArquivos = $("#mapas-arquivos"), mapasNumeros = $("#mapas-numeros");
 mapasArquivos.addEventListener("change", () => {
   mapasNumeros.replaceChildren();
