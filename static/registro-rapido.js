@@ -42,7 +42,7 @@ async function atualizarMaster(){
   if(usuarios.some(u=>String(u.id)===escolhida))pessoa.value=escolhida;
   $("cong-nome").hidden=false;$("cong-nome").textContent=v.congregacao;
   const t=$("rr-territorio"), anterior=t.value;
-  t.replaceChildren(new Option("Escolha o território",""),...v.territorios.map(n=>new Option("Território "+n,n)));
+  t.replaceChildren(new Option("Selecione",""),...v.territorios.map(n=>new Option("Território "+n,n)));
   if(v.territorios.includes(Number(anterior)))t.value=anterior;
   $("ativos").replaceChildren();
   if(!v.links.length)$("ativos").append(texto("p","Nenhum link ativo.","sub"));
