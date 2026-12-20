@@ -707,7 +707,9 @@ nav {
 .prog-dias { display:grid; gap:.6rem; }
 .prog-dia { border:1px solid var(--line); border-radius:12px; padding:.65rem; }
 .prog-dia.prog-sem-saida { background:#f4f5f6; }
-.prog-dia.prog-sem-saida .prog-turno { background:#eaecef; }
+.prog-turno:not(.prog-tem-saida) { background:#eaecef; color:#565d66; }
+.prog-turno:not(.prog-tem-saida) select { background-color:#f5f6f7; border-color:#c9ced4; color:inherit; }
+.prog-turno select option { color:var(--ink); }
 .prog-dia.prog-minha { border-color:#21694b; }
 .prog-turno.prog-minha { border:1px solid #21694b; background:#e3f5e9; }
 .prog-distintivo { display:block; margin:.15rem 0; color:#155339; font-weight:700; }
