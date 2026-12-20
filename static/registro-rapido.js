@@ -53,6 +53,37 @@ async function atualizarMaster(){
   if(Array.from(filtro.options).some(o=>o.value===escolhido))filtro.value=escolhido;
   filtro.onchange=()=>pintaEnvios(v.envios,filtro.value);pintaEnvios(v.envios,filtro.value);
 }
+const idEndereco=x=>JSON.stringify([x.rua_chave,x.numero,x.territorio]);
+function pedirExclusao(titulo,descricao,acao,fn){
+  if(window.parent!==window&&typeof window.parent.confirmar==="function"){
+    window.parent.confirmar({titulo,texto:descricao,rotulo:acao,acao:(_motivo,d)=>fn(d.msg)});
+    window.parent.document.getElementById("excluir-voltar").focus();
+    return;
+  }
+  const d=$("rr-confirmar"), sim=$("rr-confirmar-sim"), nao=$("rr-confirmar-nao");
+  $("rr-confirmar-titulo").textContent=titulo;$("rr-confirmar-texto").textContent=descricao;
+  sim.textContent=acao;
+  sim.onclick=()=>{d.close();fn()};
+  nao.onclick=()=>d.close();
+  d.showModal();nao.focus();
+}
+async function excluirEnvio(x,todo,controle,erro){
+  const status=$("rr-exclusao-status");
+  status.textContent="";controle.disabled=true;
+  try{
+    const r=await api("/master/"+x.link_id+"/excluir",{confirmar:true,lote:x.lote,ordem:x.ordem,
+      ...(todo?{escopo:"endereco",total:x.total_endereco}:{})});
+    status.textContent=todo?(r.excluidas===1?"Endereço excluído.":r.excluidas+" tentativas excluídas."):"Tentativa excluída.";
+    try{await atualizarMaster()}catch{status.textContent+=" Toque em Atualizar envios para recarregar a lista."}
+    return true;
+  }catch(e){(erro||((t)=>{status.textContent=t}))(e.message);return false}
+  finally{controle.disabled=false}
+}
+function lixeira(rotulo,acao){
+  const b=botao("",()=>acao(b));b.className="rr-lixeira";b.title=rotulo;b.setAttribute("aria-label",rotulo);
+  b.innerHTML='<svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M9 6V4h6v2M5 6l1 14h12l1-14M10 10v6m4-6v6"/></svg>';
+  return b;
+}
 function pintaEnvios(envios,filtro){
   const itens=envios.filter(x=>!filtro||(x.territorio?String(x.territorio):"sem")===filtro);
   const abertos=new Set(Array.from($("envios").querySelectorAll("details[open]"),el=>el.dataset.casa));
@@ -60,32 +91,27 @@ function pintaEnvios(envios,filtro){
   if(!itens.length)$("envios").append(texto("p","Nenhum envio neste filtro.","sub"));
   const enderecos=new Map();
   for(const x of itens){
-    const id=casaId(x.rua,x.numero);
+    const id=idEndereco(x);
     if(!enderecos.has(id))enderecos.set(id,[]);
     enderecos.get(id).push(x);
   }
   for(const [primeiro,...outros] of enderecos.values()){
-    const card=texto("details","","bloco"),
-      cab=texto("summary",primeiro.rua+", "+primeiro.numero+" · "+(outros.length+1)+(outros.length?" tentativas recentes":" tentativa recente"),"linha-info");
-    card.dataset.casa=casaId(primeiro.rua,primeiro.numero);card.open=abertos.has(card.dataset.casa);
-    card.append(cab,texto("p","Último resultado: "+rotulo(primeiro.resultado),"sub"));
+    const endereco=primeiro.rua+", "+primeiro.numero, total=primeiro.total_endereco,
+      terr=primeiro.territorio?"Território "+primeiro.territorio:"Sem território",
+      card=texto("div","","bloco rr-card"), det=texto("details",""),
+      cab=texto("summary",endereco+" · "+total+(total===1?" tentativa":" tentativas"),"linha-info"),
+      excluirCard=lixeira("Excluir todas as tentativas de "+endereco,b=>
+        pedirExclusao("Excluir endereço?",endereco+" · "+terr+". "+(total===1?"A única tentativa será removida.":"Todas as "+total+" tentativas deste card serão removidas.")+" Os outros cards não mudam.","Excluir endereço",erro=>excluirEnvio(primeiro,true,b,erro)));
+    det.dataset.casa=idEndereco(primeiro);det.open=abertos.has(det.dataset.casa);
+    det.append(cab,texto("p","Último resultado: "+rotulo(primeiro.resultado),"sub"));
     for(const x of [primeiro,...outros]){
       const linha=texto("p",(x.tentativa?x.tentativa+"ª tentativa · ":"")+rotulo(x.resultado),"linha-info");
-      linha.append(texto("small",x.nome+" · "+mostraData(x.anotado)+(x.territorio?" · Território "+x.territorio:""),"sub rr-autor"));
-      const excluir=botao("",async()=>{
-         $("rr-exclusao-status").textContent="";
-        if(!confirm("Excluir esta tentativa de "+x.nome+" em "+x.rua+", "+x.numero+"? As outras tentativas ficam como estão."))return;
-        excluir.disabled=true;
-        try{
-          await api("/master/"+x.link_id+"/excluir",{confirmar:true,lote:x.lote,ordem:x.ordem});
-          const i=envios.indexOf(x);if(i>=0)envios.splice(i,1);
-          pintaEnvios(envios,$("rr-filtro-territorio").value);$("rr-exclusao-status").textContent="Tentativa excluída.";
-        }catch(e){excluir.disabled=false;$("rr-exclusao-status").textContent=e.message}
-      });
-      excluir.className="rr-lixeira";excluir.title="Excluir tentativa";excluir.setAttribute("aria-label","Excluir tentativa de "+x.nome);
-      excluir.innerHTML='<svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M9 6V4h6v2M5 6l1 14h12l1-14M10 10v6m4-6v6"/></svg>';
-      const item=texto("div","","rr-envio");item.append(linha,excluir);card.append(item);
+      linha.append(texto("small",x.nome+" · "+mostraData(x.anotado),"sub rr-autor"));
+      const excluir=lixeira("Excluir tentativa de "+x.nome,b=>
+        pedirExclusao("Excluir tentativa?",x.nome+" · "+endereco+". As outras tentativas ficam como estão.","Excluir tentativa",erro=>excluirEnvio(x,false,b,erro)));
+      const item=texto("div","","rr-envio");item.append(linha,excluir);det.append(item);
     }
+    card.append(det,excluirCard,texto("p",terr,"sub rr-territorio-card"));
     $("envios").append(card);
   }
 }

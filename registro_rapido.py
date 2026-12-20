@@ -107,7 +107,8 @@ def registrar(app, db, exige, corpo, resumo, localizar_ruas, sugerir_ruas, terri
                 LEFT JOIN rapido_destinatarios d ON d.link_id=l.id
                 WHERE l.congregacao_id=? AND l.revogado=0 AND l.expira>? ORDER BY l.id DESC""", (g.cong,time.time()))]
             envios = []
-            for r in c.execute("""SELECT l.nome, l.rua, l.enviado, v.numero, v.link_id, v.lote, v.ordem,
+            for r in c.execute("""SELECT l.nome, l.rua, l.rua_chave, l.enviado, v.numero, v.link_id, v.lote, v.ordem,
+                    COUNT(*) OVER (PARTITION BY l.rua_chave,v.numero,rt.numero) AS total_endereco,
                     CASE WHEN sv.lote IS NULL THEN v.resultado ELSE 'nao_visitar' END AS resultado,
                     v.anotado, v.tentativa, rt.numero AS territorio
                 FROM rapido_links t JOIN rapido_lotes l ON l.link_id=t.id
@@ -166,19 +167,39 @@ def registrar(app, db, exige, corpo, resumo, localizar_ruas, sugerir_ruas, terri
     def rapido_excluir(ident):
         j = corpo()
         lote, ordem = j.get("lote"), j.get("ordem")
+        todo = j.get("escopo") == "endereco"
+        total = j.get("total")
+        if todo and (type(total) is not int or total < 1):
+            return resposta({"erro": "Confira o total de tentativas antes de excluir."}, 400)
         if (j.get("confirmar") is not True or not isinstance(lote, str) or not LOTE.fullmatch(lote)
                 or type(ordem) is not int or not 0 <= ordem < MAX_LINHAS):
             return resposta({"erro": "Confirme a exclusão da tentativa."}, 400)
         with closing(db()) as c, c:
             c.execute("BEGIN IMMEDIATE")
-            existe = c.execute("""SELECT 1 FROM rapido_linhas v JOIN rapido_links l ON l.id=v.link_id
+            alvo = c.execute("""SELECT b.rua_chave, v.numero, rt.numero AS territorio
+                FROM rapido_linhas v JOIN rapido_links l ON l.id=v.link_id
+                JOIN rapido_lotes b ON b.link_id=v.link_id AND b.lote=v.lote
+                LEFT JOIN rapido_territorios rt ON rt.link_id=v.link_id
                 WHERE v.link_id=? AND v.lote=? AND v.ordem=? AND l.congregacao_id=?""",
                 (ident, lote, ordem, g.cong)).fetchone()
-            if not existe:
+            if not alvo:
                 return resposta({"erro": "Tentativa não encontrada."}, 404)
-            c.execute("INSERT OR IGNORE INTO rapido_exclusoes VALUES (?,?,?,?,?)",
-                      (ident, lote, ordem, g.eu["id"], time.time()))
-        return resposta({"ok": True})
+            linhas = [(ident, lote, ordem)]
+            if todo:
+                linhas = c.execute("""SELECT v.link_id,v.lote,v.ordem FROM rapido_links l
+                    JOIN rapido_lotes b ON b.link_id=l.id
+                    JOIN rapido_linhas v ON v.link_id=b.link_id AND v.lote=b.lote
+                    LEFT JOIN rapido_territorios rt ON rt.link_id=l.id
+                    WHERE l.congregacao_id=? AND b.rua_chave=? AND v.numero=? AND rt.numero IS ?
+                    AND NOT EXISTS (SELECT 1 FROM rapido_exclusoes e WHERE
+                        e.link_id=v.link_id AND e.lote=v.lote AND e.ordem=v.ordem)""",
+                    (g.cong, alvo["rua_chave"], alvo["numero"], alvo["territorio"])).fetchall()
+                if len(linhas) != total:
+                    return resposta({"erro": "A lista mudou. Atualize os envios e confirme novamente."}, 409)
+            agora = time.time()
+            c.executemany("INSERT OR IGNORE INTO rapido_exclusoes VALUES (?,?,?,?,?)",
+                          [(*linha,g.eu["id"],agora) for linha in linhas])
+        return resposta({"ok": True, "excluidas": len(linhas)})
 
     @app.route("/api/registro-rapido/validar", methods=["GET", "POST"])
     def rapido_validar():

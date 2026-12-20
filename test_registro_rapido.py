@@ -120,6 +120,26 @@ assert len(master.get(api+"/master").json["envios"]) == 5
 assert all(v["rua"] != "Rua QR" for v in master.get(api+"/master").json["envios"])
 assert fora.post(api+"/enviar",json=named,headers=h3).json["ja_enviado"]
 assert not master.get("/api/visitas").json
+# Cards ficam isolados por endereço, território e congregação.
+itens = master.get(api+"/master").json["envios"]
+casa = next(v for v in itens if v["numero"] == "10")
+bulk_api = api+f"/master/{casa['link_id']}/excluir"
+bulk = {"confirmar":True,"escopo":"endereco","lote":casa["lote"],"ordem":casa["ordem"],"total":4}
+assert casa["total_endereco"] == 4
+k_outra = master.post(api+"/master",json={"criar":True,"territorio":2}).json["chave"]
+assert fora.post(api+"/enviar",json={**lote("Rua Ficticia",[visita("10")],uuid4().hex),"convite":k_outra}).status_code == 201
+assert master.post("/api/congregacao/selecionar",json={"id":beta}).status_code == 200
+assert master.post(bulk_api,json=bulk).status_code == 404
+assert master.post("/api/congregacao/selecionar",json={"id":1}).status_code == 200
+assert master.post(bulk_api,json={**bulk,"total":3}).status_code == 409
+assert master.post(bulk_api,json={**bulk,"confirmar":False}).status_code == 400
+assert master.post(bulk_api,json=bulk).json["excluidas"] == 4
+restam = master.get(api+"/master").json["envios"]
+assert {(v["numero"],v["territorio"]) for v in restam} == {("12",1),("10",2)}
+assert not master.get("/api/visitas").json
+# Restaura apenas a amostra fictícia para testes opcionais de navegador.
+with closing(app.db()) as c, c:
+    c.execute("DELETE FROM rapido_exclusoes WHERE link_id=?", (casa["link_id"],))
 print("REGISTRO_RAPIDO_BACKEND_OK")
 
 if "--browser" in sys.argv:
