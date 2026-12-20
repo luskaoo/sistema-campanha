@@ -814,6 +814,19 @@ nav {
   .mais-abas .tab { min-inline-size: 0; overflow-wrap: anywhere; }
   #conf, #instalar, #senha, #excluir, #ficha, #tutorial { max-height: calc(100dvh - 1.1rem - env(safe-area-inset-top) - env(safe-area-inset-bottom)); overflow: auto; }
 }
+/* A entrada mantém a identidade da campanha sem ocupar o espaço do formulário. */
+@media (max-width: 600px) {
+  body.deslogado .top { padding-block: calc(.86rem + env(safe-area-inset-top)) 1.35rem; }
+  body.deslogado .top h1 { font-size: clamp(1.4rem, 7vw, 2.35rem); }
+  body.deslogado .top h1 .pa { font-size: 1.22em; --r: -1.5deg; }
+  #entrar .fala { grid-template-columns: clamp(3rem, 18vw, 5.25rem) minmax(0,1fr) clamp(3rem, 18vw, 5.25rem); }
+  #entrar .balao { padding: .72rem .55rem; }
+}
+@media (max-width: 365px) and (max-height: 620px), (max-width: 600px) and (max-height: 560px) {
+  body.deslogado .top { padding-block: calc(.72rem + env(safe-area-inset-top)) .95rem; }
+  body.deslogado .top h1 { font-size: clamp(1.25rem, 6.6vw, 1.8rem); }
+  #entrar .fala { margin-block: .8rem; }
+}
 @media (max-width: 365px), (max-width: 600px) and (max-height: 580px) {
   body:not(.deslogado) .top .wrap { padding-inline-end: max(14px, env(safe-area-inset-right)); }
   body:not(.deslogado) .top .duo { display: none; }
