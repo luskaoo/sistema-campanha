@@ -55,6 +55,7 @@ async function atualizarMaster(){
 }
 function pintaEnvios(envios,filtro){
   const itens=envios.filter(x=>!filtro||(x.territorio?String(x.territorio):"sem")===filtro);
+  const abertos=new Set(Array.from($("envios").querySelectorAll("details[open]"),el=>el.dataset.casa));
   $("envios").replaceChildren();
   if(!itens.length)$("envios").append(texto("p","Nenhum envio neste filtro.","sub"));
   const enderecos=new Map();
@@ -66,10 +67,24 @@ function pintaEnvios(envios,filtro){
   for(const [primeiro,...outros] of enderecos.values()){
     const card=texto("details","","bloco"),
       cab=texto("summary",primeiro.rua+", "+primeiro.numero+" · "+(outros.length+1)+(outros.length?" tentativas recentes":" tentativa recente"),"linha-info");
+    card.dataset.casa=casaId(primeiro.rua,primeiro.numero);card.open=abertos.has(card.dataset.casa);
     card.append(cab,texto("p","Último resultado: "+rotulo(primeiro.resultado),"sub"));
     for(const x of [primeiro,...outros]){
       const linha=texto("p",(x.tentativa?x.tentativa+"ª tentativa · ":"")+rotulo(x.resultado),"linha-info");
-      linha.append(texto("small",x.nome+" · "+mostraData(x.anotado)+(x.territorio?" · Território "+x.territorio:""),"sub rr-autor"));card.append(linha);
+      linha.append(texto("small",x.nome+" · "+mostraData(x.anotado)+(x.territorio?" · Território "+x.territorio:""),"sub rr-autor"));
+      const excluir=botao("",async()=>{
+         $("rr-exclusao-status").textContent="";
+        if(!confirm("Excluir esta tentativa de "+x.nome+" em "+x.rua+", "+x.numero+"? As outras tentativas ficam como estão."))return;
+        excluir.disabled=true;
+        try{
+          await api("/master/"+x.link_id+"/excluir",{confirmar:true,lote:x.lote,ordem:x.ordem});
+          const i=envios.indexOf(x);if(i>=0)envios.splice(i,1);
+          pintaEnvios(envios,$("rr-filtro-territorio").value);$("rr-exclusao-status").textContent="Tentativa excluída.";
+        }catch(e){excluir.disabled=false;$("rr-exclusao-status").textContent=e.message}
+      });
+      excluir.className="rr-lixeira";excluir.title="Excluir tentativa";excluir.setAttribute("aria-label","Excluir tentativa de "+x.nome);
+      excluir.innerHTML='<svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M9 6V4h6v2M5 6l1 14h12l1-14M10 10v6m4-6v6"/></svg>';
+      const item=texto("div","","rr-envio");item.append(linha,excluir);card.append(item);
     }
     $("envios").append(card);
   }

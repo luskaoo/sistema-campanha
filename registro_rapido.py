@@ -35,6 +35,9 @@ DDL = (
     """CREATE TABLE IF NOT EXISTS rapido_sem_visita (
         link_id INTEGER NOT NULL, lote TEXT NOT NULL, ordem INTEGER NOT NULL,
         PRIMARY KEY (link_id, lote, ordem))""",
+    """CREATE TABLE IF NOT EXISTS rapido_exclusoes (
+        link_id INTEGER NOT NULL, lote TEXT NOT NULL, ordem INTEGER NOT NULL, por INTEGER NOT NULL, quando REAL NOT NULL,
+        PRIMARY KEY (link_id, lote, ordem))""",
     "CREATE INDEX IF NOT EXISTS rapido_turno ON rapido_lotes(link_id, turno, rua_chave)",
 )
 
@@ -104,14 +107,16 @@ def registrar(app, db, exige, corpo, resumo, localizar_ruas, sugerir_ruas, terri
                 LEFT JOIN rapido_destinatarios d ON d.link_id=l.id
                 WHERE l.congregacao_id=? AND l.revogado=0 AND l.expira>? ORDER BY l.id DESC""", (g.cong,time.time()))]
             envios = []
-            for r in c.execute("""SELECT l.nome, l.rua, l.enviado, v.numero,
+            for r in c.execute("""SELECT l.nome, l.rua, l.enviado, v.numero, v.link_id, v.lote, v.ordem,
                     CASE WHEN sv.lote IS NULL THEN v.resultado ELSE 'nao_visitar' END AS resultado,
                     v.anotado, v.tentativa, rt.numero AS territorio
                 FROM rapido_links t JOIN rapido_lotes l ON l.link_id=t.id
                 JOIN rapido_linhas v ON v.link_id=l.link_id AND v.lote=l.lote
                 LEFT JOIN rapido_territorios rt ON rt.link_id=t.id
                 LEFT JOIN rapido_sem_visita sv ON sv.link_id=v.link_id AND sv.lote=v.lote AND sv.ordem=v.ordem
-                WHERE t.congregacao_id=? ORDER BY l.enviado DESC, t.id DESC, v.ordem LIMIT 200""", (g.cong,)):
+                WHERE t.congregacao_id=? AND NOT EXISTS (
+                    SELECT 1 FROM rapido_exclusoes e WHERE e.link_id=v.link_id AND e.lote=v.lote AND e.ordem=v.ordem)
+                ORDER BY l.enviado DESC, t.id DESC, v.ordem LIMIT 200""", (g.cong,)):
                 envios.append(dict(r, enviado=iso(r["enviado"]), anotado=iso(r["anotado"])))
         return resposta({"congregacao": cong, "links": links, "envios": envios, "territorios": territorios_cong(g.cong)})
 
@@ -155,6 +160,25 @@ def registrar(app, db, exige, corpo, resumo, localizar_ruas, sugerir_ruas, terri
             achou = c.execute("UPDATE rapido_links SET revogado=1 WHERE id=? AND congregacao_id=?",
                               (ident, g.cong)).rowcount
         return resposta({"ok": True}) if achou else resposta({"erro": "Link não encontrado."}, 404)
+
+    @app.post("/api/registro-rapido/master/<int:ident>/excluir")
+    @exige("master")
+    def rapido_excluir(ident):
+        j = corpo()
+        lote, ordem = j.get("lote"), j.get("ordem")
+        if (j.get("confirmar") is not True or not isinstance(lote, str) or not LOTE.fullmatch(lote)
+                or type(ordem) is not int or not 0 <= ordem < MAX_LINHAS):
+            return resposta({"erro": "Confirme a exclusão da tentativa."}, 400)
+        with closing(db()) as c, c:
+            c.execute("BEGIN IMMEDIATE")
+            existe = c.execute("""SELECT 1 FROM rapido_linhas v JOIN rapido_links l ON l.id=v.link_id
+                WHERE v.link_id=? AND v.lote=? AND v.ordem=? AND l.congregacao_id=?""",
+                (ident, lote, ordem, g.cong)).fetchone()
+            if not existe:
+                return resposta({"erro": "Tentativa não encontrada."}, 404)
+            c.execute("INSERT OR IGNORE INTO rapido_exclusoes VALUES (?,?,?,?,?)",
+                      (ident, lote, ordem, g.eu["id"], time.time()))
+        return resposta({"ok": True})
 
     @app.route("/api/registro-rapido/validar", methods=["GET", "POST"])
     def rapido_validar():

@@ -106,6 +106,20 @@ for horas in (0, 25, 800, True, "8"):
     assert master.post(api+"/master",json={"criar":True,"territorio":1,"horas":horas}).status_code == 400
 curto=master.post(api+"/master",json={"criar":True,"territorio":1,"horas":1}).json
 assert 3595 < curto["expira"]-time.time() <= 3600
+item = next(v for v in master.get(api+"/master").json["envios"] if v["rua"] == "Rua QR")
+excluir = api+f"/master/{item['link_id']}/excluir"
+alvo = {"confirmar": True, "lote": item["lote"], "ordem": item["ordem"]}
+assert fora.post(excluir,json=alvo).status_code == 401
+assert master.post(excluir,json={**alvo,"confirmar":False}).status_code == 400
+assert master.post("/api/congregacao/selecionar",json={"id":beta}).status_code == 200
+assert master.post(excluir,json=alvo).status_code == 404
+assert master.post("/api/congregacao/selecionar",json={"id":1}).status_code == 200
+assert master.post(excluir,json=alvo).status_code == 200
+assert master.post(excluir,json=alvo).status_code == 200
+assert len(master.get(api+"/master").json["envios"]) == 5
+assert all(v["rua"] != "Rua QR" for v in master.get(api+"/master").json["envios"])
+assert fora.post(api+"/enviar",json=named,headers=h3).json["ja_enviado"]
+assert not master.get("/api/visitas").json
 print("REGISTRO_RAPIDO_BACKEND_OK")
 
 if "--browser" in sys.argv:

@@ -112,6 +112,10 @@ main .numero button[aria-pressed=true]{border-color:currentColor;box-shadow:inse
 main .numero button[aria-pressed=true]::after{content:"✓"}
 .embutido{min-height:0;background:none}.embutido .top{display:none}.embutido main{margin:0 auto;padding-block:0 .5rem}
 .rr-autor{display:block}
+#envios .rr-envio{display:grid;grid-template-columns:minmax(0,1fr) 44px;align-items:center;gap:8px}
+#envios .rr-lixeira{display:grid;place-items:center;width:44px;min-width:0;min-height:44px;padding:0;color:#a1222c;background:transparent;border:0}
+#envios .rr-lixeira:hover{background:#fce9ea}
+
 main .numero button.discreto{grid-column:1/-1;white-space:nowrap;justify-self:end;font-size:.82rem;padding:.3rem .15rem;color:#a2261a;border:none;background:transparent;min-height:44px;text-decoration:underline}
 main .numero.resultado-marcado{grid-template-columns:minmax(3.3rem,.7fr) minmax(0,2.2fr)}
 main .numero.resultado-marcado button[aria-pressed=true]{grid-column:2/-1;justify-self:end;min-height:44px;border-radius:999px;padding-inline:.55rem;white-space:nowrap}
@@ -163,7 +167,7 @@ main .tentativa{margin:.1rem 0 .45rem;color:var(--muted)}main .linha-info{overfl
     </div>
     <div class="bloco"><h3>Links ativos</h3><div id="ativos"></div></div>
     <div class="bloco"><h3>Últimos envios</h3>    <label for="rr-filtro-territorio">Filtrar por território</label><select id="rr-filtro-territorio"><option value="">Todos os territórios</option></select>
-    <div id="envios"></div></div>
+    <p id="rr-exclusao-status" class="sub" role="status"></p><div id="envios"></div></div>
   </section>
   <section id="publico" hidden>
     <div id="inicio">
@@ -209,5 +213,5 @@ main .tentativa{margin:.1rem 0 .45rem;color:var(--muted)}main .linha-info{overfl
   <a href="/">‹ Voltar ao Anotar</a><a href="/#registros">Registros</a><a href="/#meus">Meus registros</a><a href="/#agenda">Agenda</a>
 </nav>
 <script src="/qrcode.js" defer></script>
-<script src="/registro-rapido.js?v=9" defer></script>
+<script src="/registro-rapido.js?v=10" defer></script>
 </body></html>
