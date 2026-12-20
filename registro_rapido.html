@@ -141,7 +141,8 @@ main .tentativa{margin:.1rem 0 .45rem;color:var(--muted)}main .linha-info{overfl
     <div class="acoes"><button id="gerar" class="primario" type="button">Gerar link</button><button id="atualizar" type="button">Atualizar envios</button></div>
     <div id="compartilhar" class="bloco" hidden>
       <label for="link">Link do convite</label><p class="sub" id="expira"></p><input id="link" type="url" readonly>
-      <div class="acoes"><button id="copiar" type="button">Copiar link</button><button id="mostrar-qr" type="button" aria-controls="qr-rapido" aria-expanded="false">Mostrar QR Code</button><a id="abrir" class="acao" target="_blank" rel="noopener noreferrer">Abrir para testar</a></div>
+      <button id="verificar" type="button" hidden>Verificar convite</button>
+      <div class="acoes" id="compartilhar-acoes" hidden><button id="copiar" type="button">Copiar link</button><button id="mostrar-qr" type="button" aria-controls="qr-rapido" aria-expanded="false">Mostrar QR Code</button><a id="abrir" class="acao" target="_blank" rel="noopener noreferrer">Abrir para testar</a></div>
       <p class="sub" id="copia-status" role="status" aria-live="polite"></p>
       <div id="qr-rapido" hidden></div>
     </div>
@@ -177,5 +178,5 @@ main .tentativa{margin:.1rem 0 .45rem;color:var(--muted)}main .linha-info{overfl
   </section>
 </main>
 <script src="/qrcode.js" defer></script>
-<script src="/registro-rapido.js?v=4" defer></script>
+<script src="/registro-rapido.js?v=5" defer></script>
 </body></html>

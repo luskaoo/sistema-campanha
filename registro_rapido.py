@@ -56,6 +56,13 @@ def registrar(app, db, exige, corpo, resumo, localizar_ruas):
     def link(c, agora, aceitar_expirado=False):
         auth = request.headers.get("Authorization", "")
         chave = auth[7:] if auth.startswith("Bearer ") else ""
+        if request.method == "POST":
+            dados = request.get_json(silent=True)
+            convite = dados.get("convite") if isinstance(dados, dict) else None
+            if convite is not None:
+                if not isinstance(convite, str) or (chave and chave != convite):
+                    return None
+                chave = convite
         if not TOKEN.fullmatch(chave):
             return None
         return c.execute("""SELECT l.id, l.criado, l.expira, d.nome AS destinatario FROM rapido_links l

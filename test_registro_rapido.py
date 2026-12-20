@@ -34,6 +34,9 @@ h = {"Authorization":"Bearer "+k}
 assert fora.get("/registro-rapido").headers["Referrer-Policy"] == "no-referrer"
 assert fora.get(api+"/validar",headers=h).status_code == 200
 assert fora.post(api+"/validar",headers=h,json={}).status_code == 200
+assert fora.post(api+"/validar",json={"convite":k}).status_code == 200
+assert fora.post(api+"/validar",headers=h,json={"convite":"X"*43}).status_code == 410
+assert fora.post(api+"/validar",json={"convite":123}).status_code == 410
 assert fora.post(api+"/validar",json={}).status_code == 410
 assert fora.get(api+"/master",headers=h).status_code == 401
 assert not master.get(api+"/master").json["envios"]
@@ -51,13 +54,14 @@ with closing(sqlite3.connect(app.base_ruas_poa())) as c, c:
 gps = {"latitude":-30.0,"longitude":-51.139,"precisao":10}
 assert fora.post(api+"/localizar",json=gps).status_code == 410
 assert fora.post(api+"/localizar",json=gps,headers=h).json == {"ruas":["Rua Teste GPS"]}
+assert fora.post(api+"/localizar",json={**gps,"convite":k}).json == {"ruas":["Rua Teste GPS"]}
 
 def visita(n,res="nc"):
     return {"numero":n,"resultado":res,"quando":int(time.time()*1000)}
 def lote(rua, casas, turno, retorno=False):
     return {"rua":rua,"nome":"Nome Fictício","lote":uuid4().hex,"turno":turno,"retorno":retorno,"linhas":casas}
 def enviar(j):
-    return fora.post(api+"/enviar",json=j,headers=h)
+    return fora.post(api+"/enviar",json={**j,"convite":k})
 turno=uuid4().hex
 j = lote("Rua Fictícia", [visita("10"),visita("12","atendeu")],turno)
 assert enviar(j).status_code == 201
@@ -119,7 +123,16 @@ if "--browser" in sys.argv:
             adm.locator("#tab-mais").click()
             adm.get_by_role("button",name="Registro rápido").click()
             adm.get_by_label("Validade do convite").select_option("4")
+            admin.route("**/api/registro-rapido/validar",lambda r:r.abort())
             adm.get_by_role("button",name="Gerar link").click()
+            verificar=adm.get_by_role("button",name="Verificar convite")
+            expect(verificar).to_be_visible()
+            pendente=adm.locator("#link").input_value()
+            expect(adm.locator("#compartilhar-acoes")).to_be_hidden()
+            admin.unroute("**/api/registro-rapido/validar")
+            verificar.click()
+            expect(adm.locator("#compartilhar-acoes")).to_be_visible()
+            assert adm.locator("#link").input_value()==pendente
             expect(adm.locator("#expira")).to_contain_text("Válido até")
             expect(adm.locator("#link")).to_have_value(__import__("re").compile(r"registro-rapido#"))
             link=adm.locator("#link").input_value()

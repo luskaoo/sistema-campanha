@@ -15,7 +15,7 @@ const rotulo=res=>res==="nc"?"Não em casa":"Atendeu";
 const linhaVazia=()=>({numero:"",resultado:"",quando:0});
 async function api(sufixo,dados,token=master?null:key){
   const headers={};
-  if(token)headers.Authorization="Bearer "+token;
+  if(token)dados={...dados,convite:token};
   if(dados)headers["Content-Type"]="application/json";
   const ctl=new AbortController(), timeout=setTimeout(()=>ctl.abort(),12000);
   try {
@@ -69,13 +69,21 @@ if(master){
   $("gerar").onclick=async()=>{const b=$("gerar");b.disabled=true;try{
     $("compartilhar").hidden=true;
     const v=await api("/master",{criar:true,nome:limpa($("nome-convidado").value),horas:Number($("duracao").value)}), url=location.origin+"/registro-rapido#"+v.chave;
-    try{await api("/validar",{},v.chave)}catch{await atualizarMaster();throw new Error("O link foi gerado, mas não consegui confirmar a abertura. Não envie este convite e tente de novo.")}
+    $("verificar").hidden=true;
+    $("verificar").onclick=()=>validarNovo(v.chave);
     $("expira").textContent="Válido até "+mostraData(v.expira*1000);
     $("copiar").textContent="Copiar link";$("copia-status").textContent="";
     $("qr-rapido").hidden=true;$("qr-rapido").replaceChildren();$("mostrar-qr").setAttribute("aria-expanded","false");$("mostrar-qr").textContent="Mostrar QR Code";
-    $("link").value=url;$("abrir").href=url;$("compartilhar").hidden=false;msg("Link gerado. Copie pra enviar pelo WhatsApp.");
+    $("link").value=url;$("abrir").href=url;$("compartilhar").hidden=false;
+    await validarNovo(v.chave);
     await atualizarMaster();
   }catch(e){msg(e.message)}finally{b.disabled=false}};
+  async function validarNovo(chave){
+    const verificar=$("verificar"),acoes=$("compartilhar-acoes");
+    acoes.hidden=true;verificar.hidden=true;msg("Conferindo o novo convite…");
+    try{await api("/validar",{},chave);acoes.hidden=false;msg("Link gerado. Copie pra enviar pelo WhatsApp.")}
+    catch(e){verificar.hidden=false;msg(e.status===410?"O servidor não reconheceu este convite. Não compartilhe.":"Não consegui verificar agora. Confira a conexão e toque em Verificar convite.")}
+  }
   $("copiar").onclick=async()=>{
     const campo=$("link"), botao=$("copiar"), status=$("copia-status"), valor=campo.value;
     try{await navigator.clipboard.writeText(valor);if(campo.value===valor){botao.textContent="✓ Copiado";status.textContent="Link copiado. Já podes colar no WhatsApp."}}
