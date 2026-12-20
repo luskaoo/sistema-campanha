@@ -449,7 +449,7 @@ function pinta(){
   $("nome").readOnly=!!s.nomeConfirmado||s.teveEnvio;
   $("nova-rua").hidden=s.modo!=="casas";
   $("encerrar").hidden=!s.teveEnvio&&s.modo!=="casas";
-  if(s.modo==="casas"){$("rua-atual").textContent=s.rua;pintaLinhas()}
+  if(s.modo==="casas"){$("rua-atual").textContent=s.rua;$("rua-atual").classList.toggle("rua-do-pin",!!s.ruaDoPin);pintaLinhas()}
   if(s.modo==="voltas")pintaVolta();
   pintaTentar();
 }
@@ -488,7 +488,7 @@ function pintaLinhas(){
         l.numero=num;l.resultado=res;l.quando=Date.now();msg("");pintaTentar();
         if(i===s.linhas.length-1&&s.linhas.length<80){
           s.linhas.push(linhaVazia());salvar();pintaLinhas();
-          $("linhas").children[i+1].querySelector("input").focus({preventScroll:true});
+          window.focarCampoAnotar($("linhas").children[i+1].querySelector("input"));
         }else{pintaResultado(row,l.resultado);salvar()}
       });
       b.dataset.res=res;if(res==="nao_visitar")b.classList.add("discreto");b.setAttribute("aria-pressed",String(l.resultado===res));row.append(b);
@@ -595,6 +595,7 @@ function limparSugestoes(){
   clearTimeout(ruaTimer);ruaVez++;$("rua-opcoes").replaceChildren();
 }
 $("rua").oninput=()=>{
+  $("rua").classList.remove("rua-do-pin");
   s.ruaDigitada=$("rua").value;salvar();limparSugestoes();
   const termo=limpa(s.ruaDigitada), vez=ruaVez;
   if(termo.length<3||!navigator.onLine)return;
@@ -603,7 +604,7 @@ $("rua").oninput=()=>{
       const r=await api("/ruas",{termo});
       if(vez!==ruaVez||s.modo!=="rua"||limpa($("rua").value)!==termo)return;
       for(const rua of r.ruas)$("rua-opcoes").append(botao(rua,()=>{
-        limparSugestoes();limpaGps();$("rua").value=rua;s.ruaDigitada=rua;salvar();$("confirma-rua").focus();
+        limparSugestoes();limpaGps();$("rua").classList.remove("rua-do-pin");$("rua").value=rua;s.ruaDigitada=rua;salvar();$("confirma-rua").focus();
       }));
     }catch{}
   },250);
@@ -614,8 +615,8 @@ $("escolha-rua").onsubmit=e=>{
   const nome=limpa($("nome").value),rua=limpa($("rua").value);
   if(!nome){msg("Digite teu nome primeiro.");$("nome").focus();return}
   if(!rua){msg("Digite a rua ou use o pin.");$("rua").focus();return}
-  limparSugestoes();s.nome=nome;s.rua=rua;s.ruaDigitada="";s.modo="casas";s.linhas=[linhaVazia()];limpaGps();salvar();pinta();msg("");
-  $("linhas").querySelector("input").focus({preventScroll:true});
+  limparSugestoes();s.nome=nome;s.rua=rua;s.ruaDoPin=$("rua").classList.contains("rua-do-pin");$("rua").classList.remove("rua-do-pin");s.ruaDigitada="";s.modo="casas";s.linhas=[linhaVazia()];limpaGps();salvar();pinta();msg("");
+  window.focarCampoAnotar($("linhas").querySelector("input"));
 };
 $("gps").onclick=()=>{
   if(!navigator.onLine){$("gps-msg").textContent="Sem internet. Digite o nome da rua.";return}
@@ -630,7 +631,7 @@ $("gps").onclick=()=>{
       if(id!==gpsId)return;
       if(!r.ruas.length){fim("Não encontrei rua próxima. Digite o nome da rua.");return}
       fim("Toque no nome da tua rua.");
-      for(const rua of r.ruas)$("gps-opcoes").append(botao(rua,()=>{limpaGps();$("rua").value=rua;s.ruaDigitada=rua;salvar();$("confirma-rua").focus()}));
+      for(const rua of r.ruas)$("gps-opcoes").append(botao(rua,()=>{limparSugestoes();limpaGps();$("rua").classList.add("rua-do-pin");$("rua").value=rua;s.ruaDigitada=rua;salvar();$("confirma-rua").focus()}));
     }catch(e){
       if(e.status===410&&id===gpsId){fim("");avisoConvite(e.message)}
       else fim("Não consegui localizar. Digite o nome da rua.");

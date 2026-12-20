@@ -112,8 +112,11 @@ h1 .pa {
 .nc-linha select{max-width:9rem}
 .nc-casa:has(button){grid-template-columns:minmax(0,1fr) minmax(0,1.15fr) minmax(0,.85fr)}
 .nc-casa>*{overflow-wrap:anywhere}
-#nc-publico .nc-atendeu,#nc-app .nc-atendeu{background:var(--green-soft);color:#176525;border-color:#88b891}
-.nc-selo{border-radius:.55rem;padding:.3rem .5rem;background:var(--soft)}
+.nc-selo{display:inline-grid;place-items:center;width:7.25rem;max-width:100%;min-height:32px;text-align:center;line-height:1.15;font-weight:700;border-radius:999px;padding:.25rem .4rem;background:var(--soft)}
+.nc-selo[data-res="nc"],.nc-casa .nc-ausente{background:var(--soft);color:#8a4500;border-color:#dbad80}
+.nc-selo[data-res="atendeu"],#nc-publico .nc-atendeu,#nc-app .nc-atendeu{background:var(--green-soft);color:#00700f;border-color:#97c59f}
+.nc-casa:not(:has(button)){grid-template-columns:minmax(0,1fr) 7.25rem}
+.nc-selo-status{display:block;margin-top:.2rem;text-align:center;font-size:.78rem;color:var(--muted)}
 .nc-card details{margin:.5rem 0}
 .nc-modal{position:fixed;inset:0;margin:auto;height:fit-content;overflow:auto;color:var(--ink);background:#fff;border:1px solid var(--line);border-radius:1rem;width:min(27rem,calc(100% - 2rem));max-height:80dvh;padding:1rem}
 .nc-modal::backdrop{background:#25170688}
@@ -141,6 +144,13 @@ main .acoes{display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.75rem}main .acoes>
 main .rua{display:grid;grid-template-columns:minmax(0,1fr) 48px;gap:.4rem;align-items:end}
 main .numero{display:grid;grid-template-columns:minmax(3.3rem,.7fr) minmax(0,1.2fr) minmax(0,1fr);gap:.35rem;align-items:center;margin-top:.45rem}
 main .numero button{padding:.28rem .12rem;font-size:1rem}
+main #gps-opcoes button,main #rua.rua-do-pin{background:var(--green-soft);border-color:#659d72;color:#176525}
+main #rua-atual.rua-do-pin{background:var(--green-soft);color:#176525;border-radius:.65rem;padding:.55rem .65rem}
+#publico-acoes:has(button:not([hidden])){margin-top:2rem;padding-top:1.15rem;border-top:1px solid var(--line)}
+#publico-acoes .acoes{margin:0}
+#publico-acoes .acoes:not(:has(button:not([hidden]))){display:none}
+#encerrar:not([hidden]){display:grid;width:100%;margin-top:.7rem;background:#e8f1fa;color:#15446d;border-color:#82a5c7}
+#nc-publico .nc-treino-fim{margin-top:1.25rem;min-height:48px}
 main .numero button[data-res=nc]{background:var(--soft);color:#8a4500;border-color:#dbad80}
 main .numero button[data-res=atendeu]{background:var(--green-soft);color:#00700f;border-color:#97c59f}
 main .numero button[aria-pressed=true]{border-color:currentColor;box-shadow:inset 0 0 0 1px currentColor;display:inline-flex;align-items:center;justify-content:center;flex-wrap:nowrap;gap:.25rem}
@@ -169,7 +179,7 @@ main .numero button[aria-pressed=true]::after{content:"✓"}
 
 main .numero button.discreto{grid-column:1/-1;width:100%;min-height:44px;border-radius:12px;border:1.5px dashed #b3261e;background:#fff;color:#b3261e;font-weight:700;font-size:.95rem;padding:.55rem .6rem;line-height:1.24}
 main .numero.resultado-marcado{grid-template-columns:minmax(3.3rem,.7fr) minmax(0,2.2fr)}
-main .numero.resultado-marcado button[aria-pressed=true]{grid-column:2/-1;justify-self:end;width:min(100%,11.75rem);min-height:44px;border-radius:999px;padding-inline:.55rem;white-space:nowrap}
+main .numero.resultado-marcado button[aria-pressed=true]{grid-column:2/-1;justify-self:end;width:min(100%,9.5rem);min-height:44px;border-radius:999px;padding-inline:.55rem;white-space:nowrap}
 main .numero button.discreto[aria-pressed=true]{font-size:.82rem;color:#b3261e;background:#fdecea;border:1px solid #b3261e;border-radius:999px;padding-inline:.45rem;text-decoration:none}
 #estado-envio:empty{display:none}
 .rr-observacao{white-space:pre-wrap;overflow-wrap:anywhere}
@@ -279,11 +289,12 @@ main a.voltar{display:inline-block;color:var(--ink);padding:.65rem 0;margin-bott
       <p class="sub" id="pendencias-ajuda"></p>
       <div id="lista-pendente"></div>
     </div>
-    <div class="acoes">
-      <button id="nova-rua" type="button" hidden>Nova rua</button>
-      <button id="tentar" type="button" hidden>Tentar de novo</button>
-      <button id="encerrar" type="button" class="primario" hidden>Enviar e encerrar</button>
-
+    <div id="publico-acoes">
+      <div class="acoes">
+        <button id="nova-rua" type="button" hidden>Nova rua</button>
+        <button id="tentar" type="button" hidden>Tentar de novo</button>
+      </div>
+      <button id="encerrar" type="button" hidden>Enviar e encerrar</button>
     </div>
   </section>
   <section id="recibo" class="painel" hidden>
@@ -307,6 +318,7 @@ main a.voltar{display:inline-block;color:var(--ink);padding:.65rem 0;margin-bott
 </nav>
 <script src="/qrcode.js" defer></script>
 <script src="/treinamento.js?v=1" defer></script>
-<script src="/registro-rapido.js?v=21" defer></script>
-<script src="/nao-em-casa.js?v=5" defer></script>
+<script src="/campo-visivel.js?v=1" defer></script>
+<script src="/registro-rapido.js?v=22" defer></script>
+<script src="/nao-em-casa.js?v=6" defer></script>
 </body></html>

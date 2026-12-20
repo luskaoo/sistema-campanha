@@ -80,7 +80,11 @@ function filaTela(container,usuario,chavePublica=null,digest="",demo=null){
         row.append(n);
         if(a.estado||p||resultados.has(a.id)){
           const marcado=resultados.get(a.id)||p?.resultado||a.resultado;
-          row.append(E("span",(marcado==="nc"?"Não em casa":"Atendeu")+(p?" · aguardando":a.estado==="revisar"?" · em conferência":""),"nc-selo"));
+          const status=E("div"), selo=E("span",marcado==="nc"?"Não em casa":"Atendeu","nc-selo");
+          selo.dataset.res=marcado;
+          status.append(selo);
+          if(p||a.estado==="revisar")status.append(E("small",p?"Aguardando envio":"Em conferência","nc-selo-status"));
+          row.append(status);
         }else{
           const b1=B("Não em casa",()=>marcar(l,a,"nc"),"nc-ausente");
           const b2=B("Atendeu",()=>marcar(l,a,"atendeu"),"nc-atendeu");
@@ -94,7 +98,7 @@ function filaTela(container,usuario,chavePublica=null,digest="",demo=null){
     }
     if(q.length)wrap.append(B("Sincronizar anotações",()=>carregar(true)));
     if(demo&&listas.length){
-      const enviar=B("Enviar e encerrar",concluirTreino,"nc-primario");
+      const enviar=B("Enviar e encerrar",concluirTreino,"nc-primario nc-treino-fim");
       enviar.disabled=enviandoTreino||!resultados.size;wrap.append(enviar);
     }
   }
@@ -281,7 +285,9 @@ function painel(container){
           });
           linha.append(btn);
         }else if(a.estado){
-          linha.append(E("span",a.estado==="arquivado"?"Arquivado":a.resultado==="nc"?"Não em casa":"Atendeu","nc-selo"));
+          const selo=E("span",a.estado==="arquivado"?"Arquivado":a.resultado==="nc"?"Não em casa":"Atendeu","nc-selo");
+          if(a.estado!=="arquivado")selo.dataset.res=a.resultado;
+          linha.append(selo);
         }else if(l.ativa){
           const sel=E("select");sel.setAttribute("aria-label","Alterar "+casaTexto(a));
           sel.append(opt("Alterar",""),opt("Retirar","retirar"),...ativas.filter(x=>x.id!==l.id).map(x=>opt("Mover para "+x.nome,x.id)));

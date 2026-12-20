@@ -699,6 +699,7 @@ nav {
 .gps-campo .gps-btn[hidden], #gps-opcoes[hidden] { display:none; }
 #gps-opcoes { display:grid; gap:.35rem; margin-top:.35rem; }
 #gps-opcoes button { text-align:left; min-height:44px; white-space:normal; overflow-wrap:anywhere; }
+#gps-opcoes button, #endereco.rua-do-pin { background:var(--green-soft); border-color:#659d72; color:#176525; }
 
 .mapas-grade { display:grid; grid-template-columns:repeat(auto-fill,minmax(4.1rem,1fr)); gap:.55rem; }
 .mapas-grade button { aspect-ratio:1; min-height:44px; font-size:1.25rem; }
@@ -839,8 +840,11 @@ nav {
 .nc-linha select{max-width:9rem}
 .nc-casa:has(button){grid-template-columns:minmax(0,1fr) minmax(0,1.15fr) minmax(0,.85fr)}
 .nc-casa>*{overflow-wrap:anywhere}
-#nc-publico .nc-atendeu,#nc-app .nc-atendeu{background:var(--green-soft);color:#176525;border-color:#88b891}
-.nc-selo{border-radius:.55rem;padding:.3rem .5rem;background:var(--soft)}
+.nc-selo{display:inline-grid;place-items:center;width:7.25rem;max-width:100%;min-height:32px;text-align:center;line-height:1.15;font-weight:700;border-radius:999px;padding:.25rem .4rem;background:var(--soft)}
+.nc-selo[data-res="nc"],.nc-casa .nc-ausente{background:var(--soft);color:#8a4500;border-color:#dbad80}
+.nc-selo[data-res="atendeu"],#nc-publico .nc-atendeu,#nc-app .nc-atendeu{background:var(--green-soft);color:#00700f;border-color:#97c59f}
+.nc-casa:not(:has(button)){grid-template-columns:minmax(0,1fr) 7.25rem}
+.nc-selo-status{display:block;margin-top:.2rem;text-align:center;font-size:.78rem;color:var(--muted)}
 .nc-card details{margin:.5rem 0}
 .nc-modal{position:fixed;inset:0;margin:auto;height:fit-content;overflow:auto;color:var(--ink);background:#fff;border:1px solid var(--line);border-radius:1rem;width:min(27rem,calc(100% - 2rem));max-height:80dvh;padding:1rem}
 .nc-modal::backdrop{background:#25170688}
@@ -1692,7 +1696,7 @@ function limparGps() {
   gpsOpcoes.replaceChildren();
   gpsStatus.textContent = "";
 }
-fim.addEventListener("input", limparGps);
+fim.addEventListener("input", () => { fim.classList.remove("rua-do-pin"); limparGps(); });
 gpsBotao.addEventListener("click", () => {
   if (!eu?.localizar_rua || !navigator.geolocation) return;
   limparGps();
@@ -1724,7 +1728,8 @@ gpsBotao.addEventListener("click", () => {
           fim.value = rua;
           fim.dispatchEvent(new Event("input",{bubbles:true}));
           fim.dispatchEvent(new Event("change",{bubbles:true}));
-          if (!num.disabled) num.focus();
+          fim.classList.add("rua-do-pin");
+          if (!num.disabled) window.focarCampoAnotar(num);
         });
         gpsOpcoes.append(b);
       }
@@ -3544,7 +3549,8 @@ $("#excluir").addEventListener("cancel", (e) => { e.preventDefault(); fecharAnim
 </script>
 <script src="/qrcode.js"></script>
 <script src="/treinamento.js?v=1"></script>
-<script src="/nao-em-casa.js?v=5"></script>
+<script src="/campo-visivel.js?v=1"></script>
+<script src="/nao-em-casa.js?v=6"></script>
 <script src="/agenda.js?v=campanha-retornos-4"></script>
 </body>
 </html>
