@@ -1536,7 +1536,31 @@ def listar_mapas():
     except FileNotFoundError:
         entradas = []
     numeros = sorted(int(x[:-4]) for x in entradas if re.fullmatch(r"[1-9][0-9]{0,2}\.img", x))
-    return mapa_privado(jsonify(congregacao=g.cong, numeros=numeros))
+    inativos = [n for n in numeros if f"{n}.inativo" in entradas]
+    return mapa_privado(jsonify(congregacao=g.cong, numeros=numeros, inativos=inativos))
+
+
+@app.post("/api/territorios/<int:cid>/<int:numero>/situacao")
+@exige("master")
+def situacao_mapa(cid, numero):
+    if cid != g.cong or not 1 <= numero <= 999:
+        return jsonify(erro="Território não encontrado nesta congregação."), 404
+    ativo = corpo().get("ativo")
+    if type(ativo) is not bool:
+        return jsonify(erro="Informe a situação do território."), 400
+    pasta = pasta_mapas(cid)
+    if not os.path.isfile(os.path.join(pasta, f"{numero}.img")):
+        return jsonify(erro="Mapa não encontrado."), 404
+    marcador = os.path.join(pasta, f"{numero}.inativo")
+    if ativo:
+        try:
+            os.unlink(marcador)
+        except FileNotFoundError:
+            pass
+    else:
+        with open(marcador, "ab"):
+            pass
+    return mapa_privado(jsonify(numero=numero, ativo=ativo))
 
 
 @app.route("/api/territorios/<int:cid>/<int:numero>", methods=["GET", "POST"])
@@ -1546,6 +1570,8 @@ def mapa_territorio(cid, numero):
         return jsonify(erro="Território não encontrado nesta congregação."), 404
     pasta = pasta_mapas(g.cong)
     caminho = os.path.join(pasta, f"{numero}.img")
+    if g.eu["tipo"] != "master" and os.path.isfile(os.path.join(pasta, f"{numero}.inativo")):
+        return mapa_privado(jsonify(erro="Este território está inativo.")), 403
     if request.method == "GET":
         try:
             with open(caminho, "rb") as f:

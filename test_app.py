@@ -1720,13 +1720,35 @@ assert enviar_mapa(at, dados=b"x" * (app.MAPA_MAX + 1)).status_code == 413
 assert enviar_mapa(dt).status_code == 201
 assert enviar_mapa(at).status_code == 409
 assert enviar_mapa(at, substituir="?substituir=1").status_code == 201
-assert at.get("/api/territorios").get_json() == {"congregacao": 1, "numeros": [7]}
+assert at.get("/api/territorios").get_json() == {"congregacao": 1, "numeros": [7], "inativos": []}
 assert bt.get("/api/territorios").get_json()["numeros"] == []
 assert bt.get("/api/territorios/1/7").status_code == 404
 assert enviar_mapa(bt).status_code == 404
 assert enviar_mapa(bt, cid=beta_mapa).status_code == 201
 r_mapa = mt.get("/api/territorios/1/7")
 assert r_mapa.data == mini_png and r_mapa.mimetype == "image/png" and r_mapa.headers["Cache-Control"] == "private, no-store"
+
+sit = "/api/territorios/1/7/situacao"
+assert anon_mapa.post(sit, json={"ativo": False}).status_code == 401
+for cli in (at, dt, pt, bt):
+    assert cli.post(sit, json={"ativo": False}).status_code == 403
+assert mt.post(sit, json={"ativo": "false"}).status_code == 400
+assert mt.post("/api/territorios/1/999/situacao", json={"ativo": False}).status_code == 404
+assert mt.post(sit, json={"ativo": False}).get_json() == {"ativo": False, "numero": 7}
+assert mt.post(sit, json={"ativo": False}).status_code == 200
+for cli in (at, dt):
+    assert cli.get("/api/territorios").get_json() == {"congregacao": 1, "numeros": [7], "inativos": [7]}
+    assert cli.get("/api/territorios/1/7").status_code == 403
+    assert enviar_mapa(cli, substituir="?substituir=1").status_code == 403
+assert bt.get("/api/territorios").get_json()["inativos"] == []
+assert mt.get("/api/territorios/1/7").data == mini_png
+novo_png = mini_png[:-12] + b"\x00\x00\x00\x05tEXtX\x00NEW\x16\x17\xe8\xab" + mini_png[-12:]
+assert enviar_mapa(mt, dados=novo_png, substituir="?substituir=1").status_code == 201
+assert mt.get("/api/territorios/1/7").data == novo_png
+assert dt.get("/api/territorios/1/7").status_code == 403
+assert mt.post(sit, json={"ativo": True}).status_code == 200
+assert dt.get("/api/territorios/1/7").data == novo_png
+assert dt.get("/api/territorios").get_json()["inativos"] == []
 assert mt.post("/api/congregacao/selecionar", json={"id": beta_mapa}).status_code == 200
 assert mt.get("/api/territorios/1/7").status_code == 404
 assert mt.get(f"/api/territorios/{beta_mapa}/7").data == mini_png

@@ -668,6 +668,11 @@ nav {
 
 .mapas-grade { display:grid; grid-template-columns:repeat(auto-fill,minmax(4.1rem,1fr)); gap:.55rem; }
 .mapas-grade button { aspect-ratio:1; min-height:44px; font-size:1.25rem; }
+.mapas-grade .mapa-inativo { background:#e5e7eb; color:#374151; border-color:#9ca3af; opacity:1; }
+.mapa-inativo small { display:block; font-size:.62rem; line-height:1.15; }
+#mapa-gerencia { display:flex; flex-wrap:wrap; gap:.4rem; align-items:center; padding:.45rem .55rem; background:#172131; }
+#mapa-gerencia[hidden], #mapa-troca-cartao[hidden] { display:none; }
+#mapa-gerencia button, #mapa-troca-cartao { font-size:.84rem; }
 #mapas-form { display:grid; gap:.65rem; }
 #mapas-arquivos { max-width:100%; min-width:0; }
 #mapas-numeros label { display:grid; grid-template-columns:minmax(0,1fr) 5rem; align-items:center; gap:.5rem; margin:.4rem 0; }
@@ -1322,7 +1327,13 @@ nav {
 
 <dialog id="mapa-dialogo" aria-labelledby="mapa-titulo">
   <div class="mapa-modal">
-    <div class="mapa-barra"><h3 id="mapa-titulo">Mapa</h3><form method="dialog"><button type="submit" autofocus>Fechar</button></form></div>
+    <div><div class="mapa-barra"><h3 id="mapa-titulo">Mapa</h3><form method="dialog"><button type="submit" autofocus>Fechar</button></form></div>
+    <div id="mapa-gerencia" hidden>
+      <button type="button" id="mapa-situacao"></button>
+      <button type="button" id="mapa-troca-cartao" hidden>Trocar imagem</button>
+      <input type="file" id="mapa-nova-imagem" accept="image/png,image/jpeg,image/webp" hidden>
+      <span id="mapa-gerencia-status" role="status"></span>
+    </div></div>
     <div id="mapa-tela" role="group" aria-label="Mapa interativo. Use dois dedos para ampliar ou girar.">
       <p id="mapa-status" role="status"></p>
       <img id="mapa-imagem" alt="" draggable="false" hidden>
@@ -2523,11 +2534,18 @@ async function carregarMapas() {
     if (versao !== mapasVersao || mapasCid() !== cid) return;
     if (dados.congregacao !== cid) throw Error();
     status.textContent = dados.numeros.length ? "" : "Nenhum mapa enviado para esta congregação.";
+    const inativos = new Set(dados.inativos || []);
     for (const n of dados.numeros) {
       const b = document.createElement("button");
-      b.type = "button"; b.className = "ghost"; b.textContent = String(n).padStart(2, "0");
-      b.setAttribute("aria-label", "Abrir território " + n);
-      b.addEventListener("click", () => abrirMapa(cid, n));
+      b.type = "button"; b.className = "ghost"; b.dataset.numero = n; b.textContent = String(n).padStart(2, "0");
+      const inativo = inativos.has(n);
+      if (inativo) {
+        b.classList.add("mapa-inativo");
+        const selo = document.createElement("small"); selo.textContent = "Inativo"; b.append(selo);
+        b.disabled = eu?.tipo !== "master";
+      }
+      b.setAttribute("aria-label", (b.disabled ? "Território " : "Abrir território ") + n + (inativo ? ", inativo" : ""));
+      if (!b.disabled) b.addEventListener("click", () => abrirMapa(cid, n, inativo));
       lista.append(b);
     }
   } catch {
@@ -2539,6 +2557,58 @@ const mapaDialogo = $("#mapa-dialogo"), mapaImagem = $("#mapa-imagem"), mapaStat
 const mapaTela = $("#mapa-tela"), mapaCompartilhar = $("#mapa-compartilhar"), mapaDica = $("#mapa-compartilhar-dica");
 const mapaControles = ["#mapa-menos","#mapa-mais","#mapa-girar","#mapa-ajustar","#mapa-compartilhar"].map(x => $(x));
 let mapaEstado, mapaArquivo, mapaObjeto, mapaPedido, mapaPronto = false;
+let mapaCartao;
+const mapaGerencia = $("#mapa-gerencia"), mapaSituacao = $("#mapa-situacao"), mapaTroca = $("#mapa-troca-cartao");
+const mapaNovaImagem = $("#mapa-nova-imagem"), mapaGerenciaStatus = $("#mapa-gerencia-status");
+function mapaGerir(cartao) {
+  mapaGerencia.hidden = eu?.tipo !== "master";
+  mapaSituacao.textContent = cartao.inativo ? "Reativar" : "Inativar";
+  mapaTroca.hidden = !cartao.inativo;
+}
+async function mapaAlterar(cartao, operacao) {
+  if (!cartao || cartao !== mapaCartao || !mapaDialogo.open || cartao.cid !== mapasCid() || eu?.tipo !== "master" || mapaSituacao.disabled) return;
+  mapaSituacao.disabled = mapaTroca.disabled = true;
+  mapaGerenciaStatus.textContent = "Salvando…";
+  try {
+    await operacao("/api/territorios/" + cartao.cid + "/" + cartao.numero);
+    if (mapaCartao === cartao && mapaDialogo.open) {
+      mapaDialogo.close();
+      fecharMapa();
+    }
+    if (cartao.cid === mapasCid()) await carregarMapas();
+    if (!mapaDialogo.open && cartao.cid === mapasCid()) {
+      $("#mapas-status").textContent = "Território " + cartao.numero + " atualizado.";
+      [...$("#mapas-lista").children].find(b => b.dataset.numero === String(cartao.numero))?.focus();
+    }
+  } catch (e) {
+    if (mapaCartao === cartao) mapaGerenciaStatus.textContent = e.message || "Não foi possível salvar.";
+  } finally {
+    if (mapaCartao === cartao || !mapaCartao) mapaSituacao.disabled = mapaTroca.disabled = false;
+  }
+}
+async function mapaValidarResposta(r) {
+  if (!r.ok) {
+    const d = await r.json().catch(() => ({}));
+    throw Error(d.erro || "Não foi possível salvar.");
+  }
+}
+mapaSituacao.addEventListener("click", () => {
+  const cartao = mapaCartao;
+  if (!cartao || !confirm(cartao.inativo ? "Reativar este território?" : "Inativar este território? O número e a imagem serão preservados.")) return;
+  mapaAlterar(cartao, async url => mapaValidarResposta(await fetch(url + "/situacao", {
+    method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({ativo:cartao.inativo})
+  })));
+});
+mapaTroca.addEventListener("click", () => { mapaNovaImagem.value = ""; mapaNovaImagem.click(); });
+mapaNovaImagem.addEventListener("change", () => {
+  const cartao = mapaCartao, arquivo = mapaNovaImagem.files[0];
+  if (!cartao?.inativo || !arquivo) return;
+  if (arquivo.size > 900 * 1024) { mapaGerenciaStatus.textContent = "A imagem pode ter até 900 KB."; return; }
+  if (!confirm("Trocar a imagem mantendo o território inativo?")) return;
+  mapaAlterar(cartao, async url => mapaValidarResposta(await fetch(url + "?substituir=1", {
+    method:"POST", headers:{"X-Anotar-Mapa":"1"}, body:arquivo
+  })));
+});
 const mapaPontos = new Map();
 const mapaLimite = (x, min, max) => Math.max(min, Math.min(max, x));
 function mapaReiniciar() { mapaEstado = {x:0,y:0,giro:0,zoom:1}; }
@@ -2601,16 +2671,21 @@ if ("ResizeObserver" in window) new ResizeObserver(mapaDesenhar).observe(mapaTel
 else window.addEventListener("resize",mapaDesenhar);
 
 function fecharMapa() {
+  mapaCartao = null;
   mapaPedido?.abort(); mapaPedido = null; mapaPontos.clear();
   mapaPronto = false; mapaArquivo = null; mapaImagem.hidden = true; mapaImagem.removeAttribute("src");
   if (mapaObjeto) { URL.revokeObjectURL(mapaObjeto); mapaObjeto = null; }
 }
-async function abrirMapa(cid, numero) {
-  if (cid !== mapasCid() || mapaDialogo.open) return;
+async function abrirMapa(cid, numero, inativo = false) {
+  if (cid !== mapasCid() || mapaDialogo.open || (inativo && eu?.tipo !== "master")) return;
   fecharMapa(); mapaReiniciar(); mapaDica.hidden = true;
+  mapaCartao = {cid, numero, inativo};
+  mapaSituacao.disabled = mapaTroca.disabled = false;
+  mapaGerenciaStatus.textContent = "";
+  mapaGerir(mapaCartao);
   const pedido = new AbortController(); mapaPedido = pedido;
   mapaControles.forEach(x => x.disabled = true);
-  $("#mapa-titulo").textContent = "Território " + numero;
+  $("#mapa-titulo").textContent = "Território " + numero + (inativo ? " · Inativo" : "");
   mapaImagem.alt = "Mapa do território " + numero; mapaStatus.textContent = "Abrindo imagem…";
   mapaDialogo.showModal();
   try {
@@ -2632,7 +2707,7 @@ mapaImagem.addEventListener("load", () => {
 mapaImagem.addEventListener("error", () => {
   if (mapaDialogo.open && mapaArquivo) mapaStatus.textContent = "Não foi possível abrir esta imagem.";
 });
-mapaDialogo.addEventListener("close", fecharMapa);
+mapaDialogo.addEventListener("close", () => { if (!mapaDialogo.open) fecharMapa(); });
 mapaDialogo.addEventListener("click", e => { if (e.target === mapaDialogo) mapaDialogo.close(); });
 function mapaSalvar() {
   if (!mapaArquivo || !mapaObjeto) return;
