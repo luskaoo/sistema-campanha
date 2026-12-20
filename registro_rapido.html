@@ -137,6 +137,9 @@ main .numero.resultado-marcado{grid-template-columns:minmax(3.3rem,.7fr) minmax(
 main .numero.resultado-marcado button[aria-pressed=true]{grid-column:2/-1;justify-self:end;min-height:44px;border-radius:999px;padding-inline:.55rem;white-space:nowrap}
 main .numero button.discreto[aria-pressed=true]{width:auto;font-size:.82rem;color:#b3261e;background:#fdecea;border:1px solid #b3261e;border-radius:999px;padding-inline:.45rem;text-decoration:none}
 #estado-envio:empty{display:none}
+.rr-observacao{white-space:pre-wrap;overflow-wrap:anywhere}
+#revisar label[for="rr-observacao"]{margin-top:.8rem}
+#rr-observacao{width:100%;border:1px solid #9c8b79;border-radius:.65rem;padding:.55rem;color:inherit;font:inherit;min-height:5rem;resize:vertical}
 #revisar,#rr-confirmar{position:fixed;inset:50% auto auto 50%;transform:translate(-50%,-50%);margin:0;width:calc(100% - 1.5rem);max-width:24rem;max-height:85vh;overflow-y:auto;overscroll-behavior:contain;padding:1rem;border:1px solid #dbad80;border-radius:1rem;color:var(--ink);background:white;box-sizing:border-box;max-height:85dvh}
 #revisar::backdrop,#rr-confirmar::backdrop{background:#0008} #revisar-lista{padding-inline-start:1.2rem;overflow-wrap:anywhere}
 #nav-master{position:fixed;bottom:0;inset-inline:0;z-index:5;display:flex;justify-content:center;flex-wrap:wrap;gap:.2rem .65rem;padding:.4rem .6rem calc(.4rem + env(safe-area-inset-bottom));background:#fffaf3;border-top:1px solid #dbad80}
@@ -184,6 +187,7 @@ main .tentativa{margin:.1rem 0 .45rem;color:var(--muted)}main .linha-info{overfl
     <div class="bloco"><h3>Links ativos</h3><div id="ativos"></div></div>
     <div class="bloco"><h3>Últimos envios</h3>    <label for="rr-filtro-territorio">Filtrar por território</label><select id="rr-filtro-territorio"><option value="">Todos os territórios</option></select>
     <p id="rr-exclusao-status" class="sub" role="status"></p><div id="envios"></div></div>
+    <details id="rr-relatorios-card" class="bloco" hidden><summary>Observações dos turnos</summary><div id="rr-relatorios"></div></details>
     <dialog id="rr-confirmar" aria-labelledby="rr-confirmar-titulo" aria-describedby="rr-confirmar-texto">
       <h2 id="rr-confirmar-titulo"></h2>
       <p class="sub" id="rr-confirmar-texto"></p><div id="rr-confirmar-extra"></div><p class="sub" id="rr-confirmar-erro" role="alert"></p>
@@ -227,6 +231,8 @@ main .tentativa{margin:.1rem 0 .45rem;color:var(--muted)}main .linha-info{overfl
     <h2 id="revisar-titulo">Encerrar o turno?</h2>
     <p id="revisar-resumo"></p>
     <details id="revisar-detalhes"><summary>Ver anotações</summary><ul id="revisar-lista"></ul></details>
+    <label for="rr-observacao">Observação (opcional)</label>
+    <textarea id="rr-observacao" maxlength="600" rows="3" placeholder="Ex.: Rua das Flores, 25: pediu para não receber visitas."></textarea>
     <div class="acoes"><button type="button" id="voltar-revisao" autofocus>Voltar</button><button type="button" class="primario" id="confirmar-fim">Enviar e encerrar</button></div>
   </dialog>
 </main>
@@ -234,5 +240,5 @@ main .tentativa{margin:.1rem 0 .45rem;color:var(--muted)}main .linha-info{overfl
   <a href="/">‹ Voltar ao Anotar</a><a href="/#registros">Registros</a><a href="/#meus">Meus registros</a><a href="/#agenda">Agenda</a>
 </nav>
 <script src="/qrcode.js" defer></script>
-<script src="/registro-rapido.js?v=13" defer></script>
+<script src="/registro-rapido.js?v=14" defer></script>
 </body></html>

@@ -52,11 +52,22 @@ async function atualizarMaster(){
     $("ativos").append(item);
   }
   const filtro=$("rr-filtro-territorio"), escolhido=filtro.value;
-  const numeros=[...new Set(v.territorios.concat(v.envios.map(e=>e.territorio).filter(Boolean)))].sort((a,b)=>a-b);
+  const numeros=[...new Set(v.territorios.concat(v.envios.concat(v.relatorios||[]).map(e=>e.territorio).filter(Boolean)))].sort((a,b)=>a-b);
   filtro.replaceChildren(new Option("Todos os territórios",""),...numeros.map(n=>new Option("Território "+n,n)));
-  if(v.envios.some(e=>!e.territorio))filtro.add(new Option("Sem território","sem"));
+  if(v.envios.concat(v.relatorios||[]).some(e=>!e.territorio))filtro.add(new Option("Sem território","sem"));
   if(Array.from(filtro.options).some(o=>o.value===escolhido))filtro.value=escolhido;
-  filtro.onchange=()=>pintaEnvios(v.envios,filtro.value);pintaEnvios(v.envios,filtro.value);
+  const pintar=()=>{
+    pintaEnvios(v.envios,filtro.value);
+    const lista=$("rr-relatorios"), dados=(v.relatorios||[]).filter(x=>!filtro.value||(x.territorio?String(x.territorio):"sem")===filtro.value);
+    lista.replaceChildren();
+    $("rr-relatorios-card").hidden=!dados.length;
+    for(const x of dados){
+      const item=texto("div","","bloco");
+      item.append(texto("p",x.nome+" · "+mostraData(x.enviado)+(x.territorio?" · Território "+x.territorio:""),"sub"),
+        texto("p",x.observacao,"rr-observacao"));lista.append(item);
+    }
+  };
+  filtro.onchange=pintar;pintar();
 }
 const idEndereco=x=>JSON.stringify([x.rua_chave,x.numero,x.territorio,x.complemento,x.bloco,x.apto]);
 function pedirConfirmacao(titulo,descricao,acao,fn,extra=null){
@@ -304,7 +315,7 @@ function pintaLinhas(){
     n.inputMode="numeric";n.maxLength=11;n.placeholder="Nº";n.autocomplete="off";n.setAttribute("aria-label","Número da casa "+(i+1));n.value=l.numero;n.disabled=false;
     n.addEventListener("input",()=>{l.numero=n.value;l.resultado="";l.quando=0;pintaResultado(row,l.resultado);salvar();pintaTentar()});
     row.append(n);
-    for(const res of ["nc","atendeu","nao_visitar"]){
+    for(const res of l.resultado==="nao_visitar"?["nc","atendeu","nao_visitar"]:["nc","atendeu"]){
       const b=botao(rotulo(res),()=>{
         if(l.resultado===res){
           l.resultado="";l.quando=0;pintaResultado(row,l.resultado);salvar();pintaTentar();
@@ -333,7 +344,7 @@ function pintaVolta(){
     let sec=ruas.get(v.rua);
     if(!sec){sec=texto("div","","bloco");sec.append(texto("h3",v.rua));div.append(sec);ruas.set(v.rua,sec)}
     const row=texto("div","","numero");row.append(texto("strong",v.numero));
-    for(const res of ["nc","atendeu","nao_visitar"]){
+    for(const res of ["nc","atendeu"]){
       const b=botao(rotulo(res),()=>prepara(v.rua,[{numero:v.numero,resultado:res,quando:Date.now()}],"retorno",v.id));b.dataset.res=res;if(res==="nao_visitar")b.classList.add("discreto");row.append(b);
     }
     sec.append(row);
@@ -361,7 +372,9 @@ function aplicar({dados,destino,retorno}){
   if(destino==="nova"){s.modo="rua";limpaGps()}
 }
 function encerrarLocal(){
-  const c=contagem();s.encerrado=true;s.totalFinal=c.total;s.ncFinal=c.nc;prepararRecibo();
+  const c=contagem(), obs=(s.observacao||"").trim();
+  if(obs)s.fila.push({tipo:"relatorio",turno:s.turno,observacao:obs});
+  s.encerrado=true;s.totalFinal=c.total;s.ncFinal=c.nc;prepararRecibo();
 }
 function prepara(rua,linhas,destino,retorno=null){
   if(expirado||s.encerrado||s.fim)return;
@@ -377,7 +390,8 @@ async function enviar(){
   ocupado=true;erro="";statusEnvio();
   try{
     while(s.fila.length){
-      await api("/enviar",s.fila[0]);
+      const lote=s.fila[0];
+      await api(lote.tipo==="relatorio"?"/relatorio":"/enviar",lote);
       s.fila.shift();salvar();
     }
     prepararRecibo();
@@ -408,6 +422,7 @@ function acao(destino){
 function revisar(){
   const c=contagem(true);$("revisar-resumo").textContent=resumo(c);
   $("revisar-detalhes").open=false;
+  $("rr-observacao").value=s.observacao||"";
   $("revisar-lista").replaceChildren(...c.lista.map(v=>texto("li",v.rua+", "+v.numero+" · "+rotulo(v.resultado))));
   $("revisar").showModal();
 }
@@ -463,6 +478,7 @@ $("gps").onclick=()=>{
 $("nova-rua").onclick=()=>acao("nova");
 $("tentar").onclick=()=>acao("voltas");
 $("encerrar").onclick=()=>acao("revisar");
+$("rr-observacao").oninput=()=>{s.observacao=$("rr-observacao").value;salvar()};
 $("confirmar-fim").onclick=()=>{$("revisar").close();acao("fim")};
 $("voltar-revisao").onclick=()=>$("revisar").close();
 $("repetir").onclick=enviar;

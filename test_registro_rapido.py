@@ -175,6 +175,21 @@ assert len(cards_beta) == 1 and {x["resultado"] for x in cards_beta[0]["tentativ
 assert not master.get("/api/visitas?aparelho=t").json
 assert master.post("/api/congregacao/selecionar",json={"id":1}).status_code == 200
 assert not master.get("/api/visitas").json
+nota = {"convite":k_outra,"turno":uuid4().hex,"observacao":"Rua Guia, 31: pediu para não receber visitas.\nRevisar com o Master."}
+assert fora.post(api+"/relatorio",json=nota).status_code == 409
+rel_lote = lote("Rua Guia",[visita("31","atendeu")],nota["turno"])
+assert fora.post(api+"/enviar",json={**rel_lote,"convite":k_outra}).status_code == 201
+assert fora.post(api+"/relatorio",json={**nota,"observacao":"x"*601}).status_code == 400
+assert fora.post(api+"/relatorio",json=nota).status_code == 201
+assert fora.post(api+"/relatorio",json=nota).json["ja_enviado"]
+assert fora.post(api+"/relatorio",json={**nota,"observacao":"Outra observação"}).status_code == 409
+rel = master.get(api+"/master").json["relatorios"]
+assert len(rel)==1 and rel[0]["territorio"]==2 and rel[0]["observacao"]==nota["observacao"]
+assert fora.get(api+"/master").status_code == 401
+assert master.post("/api/congregacao/selecionar",json={"id":beta}).status_code == 200
+assert not master.get(api+"/master").json["relatorios"]
+assert master.post("/api/congregacao/selecionar",json={"id":1}).status_code == 200
+assert not master.get("/api/visitas").json
 print("REGISTRO_RAPIDO_BACKEND_OK")
 
 if "--browser" in sys.argv:

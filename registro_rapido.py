@@ -48,6 +48,9 @@ DDL = (
         link_id INTEGER NOT NULL, lote TEXT NOT NULL, ordem INTEGER NOT NULL, visita_id INTEGER NOT NULL UNIQUE,
         por INTEGER NOT NULL, quando REAL NOT NULL, confirmacao TEXT NOT NULL,
         PRIMARY KEY (link_id,lote,ordem))""",
+    """CREATE TABLE IF NOT EXISTS rapido_relatorios (
+        link_id INTEGER NOT NULL, turno TEXT NOT NULL, nome TEXT NOT NULL, observacao TEXT NOT NULL, enviado REAL NOT NULL,
+        PRIMARY KEY(link_id,turno))""",
     "CREATE INDEX IF NOT EXISTS rapido_turno ON rapido_lotes(link_id, turno, rua_chave)",
 )
 
@@ -159,7 +162,13 @@ def registrar(app, db, exige, corpo, resumo, localizar_ruas, sugerir_ruas, terri
             for r in c.execute(pendentes_sql+"SELECT *,COUNT(*) OVER (PARTITION BY "+particao+
                     ") AS total_endereco FROM pendentes ORDER BY enviado DESC,link_id DESC,ordem LIMIT 200", (g.cong,)):
                 envios.append(dict(r, enviado=iso(r["enviado"]), anotado=iso(r["anotado"])))
-        return resposta({"congregacao": cong, "links": links, "envios": envios, "territorios": territorios_cong(g.cong)})
+            relatorios = [dict(r,enviado=iso(r["enviado"])) for r in c.execute("""SELECT r.nome,r.observacao,r.enviado,
+                    rt.numero AS territorio
+                FROM rapido_relatorios r JOIN rapido_links t ON t.id=r.link_id
+                LEFT JOIN rapido_territorios rt ON rt.link_id=t.id
+                WHERE t.congregacao_id=? ORDER BY r.enviado DESC LIMIT 100""",(g.cong,))]
+        return resposta({"congregacao": cong, "links": links, "envios": envios, "relatorios": relatorios,
+                         "territorios": territorios_cong(g.cong)})
 
     @app.post("/api/registro-rapido/master")
     @exige("master")
@@ -312,6 +321,34 @@ def registrar(app, db, exige, corpo, resumo, localizar_ruas, sugerir_ruas, terri
                 return invalido()
         termo = texto(corpo().get("termo"), 80)
         return resposta({"ruas": sugerir_ruas(termo) if len(termo) >= 3 else []})
+
+    @app.post("/api/registro-rapido/relatorio")
+    def rapido_relatorio():
+        j = corpo()
+        turno, obs = j.get("turno"), j.get("observacao")
+        if (not isinstance(turno,str) or not LOTE.fullmatch(turno) or not isinstance(obs,str)
+                or not 0 < len(obs.strip()) <= 600 or len(obs) > 600
+                or any(not ch.isprintable() and ch not in "\n\r\t" for ch in obs)):
+            return resposta({"erro":"Confira a observação (até 600 caracteres)."},400)
+        agora = time.time()
+        with closing(db()) as c,c:
+            c.execute("BEGIN IMMEDIATE")
+            convite = link(c,agora,aceitar_expirado=True)
+            if convite is None:
+                return invalido()
+            args = (convite["id"],turno)
+            ja = c.execute("SELECT observacao FROM rapido_relatorios WHERE link_id=? AND turno=?",args).fetchone()
+            if ja:
+                if ja["observacao"] == obs.strip():
+                    return resposta({"ok":True,"ja_enviado":True})
+                return resposta({"erro":"Já foi enviada uma observação para este turno."},409)
+            if convite["expira"] <= agora:
+                return invalido()
+            pessoa = c.execute("SELECT nome FROM rapido_lotes WHERE link_id=? AND turno=? ORDER BY enviado LIMIT 1",args).fetchone()
+            if pessoa is None:
+                return resposta({"erro":"Envie as anotações deste turno primeiro."},409)
+            c.execute("INSERT INTO rapido_relatorios VALUES (?,?,?,?,?)",(*args,pessoa["nome"],obs.strip(),agora))
+        return resposta({"ok":True},201)
 
     @app.post("/api/registro-rapido/enviar")
     def rapido_enviar():
