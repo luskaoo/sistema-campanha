@@ -666,6 +666,13 @@ nav {
 }
 @media (prefers-reduced-motion: reduce) { .resultados.chamar-atencao .res-grande { animation: none; } }
 
+.gps-campo { display:flex; align-items:center; gap:.45rem; }
+.gps-campo input { flex:1; min-width:0; width:100%; }
+.gps-campo .gps-btn { display:grid; place-items:center; flex:0 0 44px; min-height:44px; padding:0; border:0; background:transparent; color:var(--ink,#172131); cursor:pointer; }
+.gps-campo .gps-btn[hidden], #gps-opcoes[hidden] { display:none; }
+#gps-opcoes { display:grid; gap:.35rem; margin-top:.35rem; }
+#gps-opcoes button { text-align:left; min-height:44px; white-space:normal; overflow-wrap:anywhere; }
+
 .mapas-grade { display:grid; grid-template-columns:repeat(auto-fill,minmax(4.1rem,1fr)); gap:.55rem; }
 .mapas-grade button { aspect-ratio:1; min-height:44px; font-size:1.25rem; }
 .mapas-grade .mapa-inativo { background:#e5e7eb; color:#374151; border-color:#9ca3af; opacity:1; }
@@ -846,7 +853,14 @@ nav {
           <span class="passo-n">2</span>
           <div class="field">
             <label for="endereco">Rua</label>
-            <input id="endereco" name="endereco" maxlength="160" autocomplete="off" placeholder="Nome da rua" required>
+            <div class="gps-campo">
+              <input id="endereco" name="endereco" maxlength="160" autocomplete="off" placeholder="Nome da rua" required>
+              <button type="button" class="gps-btn" id="gps-rua" title="Usar minha localização" aria-label="Usar minha localização" aria-describedby="gps-status" aria-controls="gps-opcoes" hidden>
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10c0 5.2-8 11-8 11S4 15.2 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.6"/></svg>
+              </button>
+            </div>
+            <p class="msg" id="gps-status" role="status"></p>
+            <div id="gps-opcoes" role="group" aria-label="Ruas próximas" hidden></div>
             <p class="msg" id="m-endereco" role="alert"></p>
           </div>
           <div class="field">
@@ -858,6 +872,7 @@ nav {
             <p class="msg" id="m-numero" role="alert"></p>
           </div>
         </div>
+        <p class="resumo" id="modo-offline" role="status" hidden>Sem internet. Dá pra registrar: as visitas ficam neste aparelho até sincronizar.</p>
         <div class="ultima" id="ultima" role="status" hidden></div>
         <div class="sinais" id="sinais-form" role="status" hidden></div>
         <div class="passo rise" style="--i:5" id="passo-resultado">
@@ -1424,7 +1439,7 @@ const tokenDoLink = () => (location.hash.match(/^#convite=([\w-]+)/) || [])[1] |
 let convite = tokenDoLink(); // enquanto houver convite, a tela é a de aceitar, mesmo com alguém logado
 const tokenRedef = () => (location.hash.match(/^#redefinir=([\w-]+)/) || [])[1] || ""; // link de redefinição de senha: "/#redefinir=TOKEN"
 let redefinicao = tokenRedef();
-const permitidas = () => (!convite && !redefinicao && eu && PAGINAS[eu.tipo]) || ["entrar"];
+const permitidas = () => (!convite && !redefinicao && eu && (navigator.onLine ? PAGINAS[eu.tipo] : ["registrar"])) || ["entrar"];
 // código anônimo deste aparelho: vai junto com cada registro enviado e alimenta "Meus registros"
 let aparelho = ler("aparelho");
 if (!aparelho) { aparelho = crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2); guardar("aparelho", aparelho); }
@@ -1461,7 +1476,7 @@ function ir(p, empilhar = false) {
   const diretas = abasDiretas();
   const idx = diretas.indexOf(p);
   mostrarTerritorio();
-  if (p === "registrar") observarResultados();
+  if (p === "registrar") observarResultados(); else limparGps();
   $("#tabs").style.setProperty("--on", Math.max(0, idx < 0 && !$("#tab-mais").hidden ? diretas.length : idx));
   if (idx < 0 && !$("#tab-mais").hidden) $("#tab-mais").setAttribute("aria-current", "page");
   if (!convite && !redefinicao) history[empilhar ? "pushState" : "replaceState"](null, "", "#/" + p); // Voltar do celular volta de aba, não sai do site; "#/" não coincide com nenhum id, então o navegador não rola sozinho
@@ -1499,6 +1514,63 @@ $("#data").value = hoje();
 $("#data").max = hoje();
 fim.value = ler("endereco"); // a rua fica para a próxima casa; o número, não
 fim.addEventListener("input", (e) => guardar("endereco", e.target.value));
+const gpsBotao = $("#gps-rua"), gpsStatus = $("#gps-status"), gpsOpcoes = $("#gps-opcoes");
+let gpsVez = 0, gpsConsulta = null;
+function limparGps() {
+  gpsVez++;
+  gpsConsulta?.abort();
+  gpsConsulta = null;
+  gpsBotao.disabled = false;
+  gpsOpcoes.hidden = true;
+  gpsOpcoes.replaceChildren();
+  gpsStatus.textContent = "";
+}
+fim.addEventListener("input", limparGps);
+gpsBotao.addEventListener("click", () => {
+  if (!eu?.localizar_rua || !navigator.geolocation) return;
+  limparGps();
+  if (!navigator.onLine) { gpsStatus.textContent = "Sem internet para localizar. Digite a rua normalmente."; return; }
+  const vez = gpsVez, conta = eu, ruaAntes = fim.value;
+  const atual = () => gpsVez === vez && eu === conta && !$("#registrar").hidden && fim.value === ruaAntes;
+  const dizer = (s) => { if (atual()) gpsStatus.textContent = s; };
+  const concluir = () => { if (gpsVez === vez) gpsBotao.disabled = false; };
+  gpsBotao.disabled = true;
+  dizer("Buscando a tua localização…");
+  navigator.geolocation.getCurrentPosition(async ({coords}) => {
+    if (!atual()) { concluir(); return; }
+    const pedido = new AbortController();
+    gpsConsulta = pedido;
+    const prazo = setTimeout(() => pedido.abort(), 6500);
+    try {
+      const r = await fetch("/api/ruas/localizar", {method:"POST", headers:{"Content-Type":"application/json"}, signal:pedido.signal,
+        body:JSON.stringify({latitude:coords.latitude,longitude:coords.longitude,precisao:coords.accuracy})});
+      const dados = await r.json().catch(() => ({}));
+      if (!atual()) return;
+      if (!r.ok) { dizer(dados.erro || "Não foi possível sugerir a rua. Digite o nome."); return; }
+      if (!dados.ruas?.length) { dizer("Não encontrei ruas próximas na base de Porto Alegre. Digite o nome."); return; }
+      dizer(dados.ruas.length === 1 ? "Confere se é esta rua:" : "Qual é a rua da visita?");
+      for (const rua of dados.ruas) {
+        const b = document.createElement("button");
+        b.type = "button"; b.className = "ghost"; b.textContent = rua;
+        b.addEventListener("click", () => {
+          if (!atual()) return;
+          fim.value = rua;
+          fim.dispatchEvent(new Event("input",{bubbles:true}));
+          fim.dispatchEvent(new Event("change",{bubbles:true}));
+          if (!num.disabled) num.focus();
+        });
+        gpsOpcoes.append(b);
+      }
+      gpsOpcoes.hidden = false;
+    } catch {
+      dizer("Não foi possível sugerir a rua. Digite o nome ou tente de novo.");
+    } finally { clearTimeout(prazo); if (gpsConsulta === pedido) gpsConsulta = null; concluir(); }
+  }, (e) => {
+    dizer(e.code === 1 ? "A localização não foi autorizada. Podes digitar a rua normalmente." : "O GPS não respondeu. Digite a rua ou tente novamente ao ar livre.");
+    concluir();
+  }, {enableHighAccuracy:true,timeout:10000,maximumAge:0});
+});
+
 // o território fica para os próximos registros até fechar o app (sessionStorage), separado por conta e congregação
 const terr = $("#territorio"), chaveTerr = () => `territorio:${eu?.id}:${eu?.congregacao?.id}`;
 const TERRITORIOS = Array.from({ length: 30 }, (_, i) => String(i + 1));
@@ -1598,6 +1670,7 @@ let chave = null; // código do envio: se a resposta se perder e a pessoa tocar 
 
 // uma chamada à API: {ok, id} | {rede:true} (sem conexão) | {erro, status}
 async function chamar(metodo, url, corpo) {
+  if (!navigator.onLine) return { rede: true };
   const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 15000); // sinal ruim não trava o botão
   let r;
   try {
@@ -2207,6 +2280,9 @@ function aplicarConta(pagina) {
   const diretas = abasDiretas();
   fecharMais();
   document.querySelectorAll("#tabs .tab[data-p]").forEach(t => { t.hidden = !diretas.includes(t.dataset.p); });
+  limparGps();
+  gpsBotao.hidden = !eu?.localizar_rua || !navigator.geolocation || !navigator.onLine;
+  $("#modo-offline").hidden = fora || navigator.onLine;
   document.querySelectorAll("#mais-abas .tab[data-p]").forEach(t => { t.hidden = !pode.includes(t.dataset.p) || diretas.includes(t.dataset.p); });
   $('#mais-abas [data-p="admin"] span').textContent = master ? "Admin" : eu?.tipo === "admin" ? "Usuários" : "Convites";
   $("#tab-mais").hidden = fora;
@@ -2232,10 +2308,10 @@ function aplicarConta(pagina) {
   lembrarTerritorio(); mostrarFila(); ajustarForm();
   if (!$("#hora").value) $("#hora").value = agora(); // hora corrente por padrão; pode editar
   ir(pagina);
-  if (!fora) carregarAgenda(); // já mostra na aba os pedidos de transferência
+  if (!fora && navigator.onLine) carregarAgenda(); // já mostra na aba os pedidos de transferência
 }
 function entrou(u) {
-  eu = { id: u.id, nome: u.nome, tipo: u.tipo, congregacao: u.congregacao || null, congregacoes: u.congregacoes || [] };
+  eu = { id: u.id, nome: u.nome, tipo: u.tipo, congregacao: u.congregacao || null, congregacoes: u.congregacoes || [], localizar_rua: u.localizar_rua === true };
   const contexto = `${u.id}:${u.congregacao ? u.congregacao.id : ""}`;
   if (ler("contexto") !== contexto) { // outra conta ou outra congregação neste aparelho: some o que ficou guardado da anterior
     guardar("equipe", ""); guardar("endereco", ""); fim.value = ""; guardar("contexto", contexto); limparListas();

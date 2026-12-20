@@ -1,0 +1,42 @@
+"use strict";
+// Armazena só os arquivos públicos necessários para reabrir o formulário.
+const NOME = "anotar-publico-v1";
+const PAGINA = "/";
+const ARQUIVOS = [
+  ["/qrcode.js", "/qrcode.js"], ["/agenda.js", "/agenda.js?v=visita-icone"],
+  ["/manifest.webmanifest", "/manifest.webmanifest"],
+  ...["icone-192.png","icone-512.png","berguinha.webp","chiminha.webp","chiminha_e_berguinha.webp"].map(x => ["/img/"+x,"/img/"+x])
+];
+const estaticos = new Map(ARQUIVOS);
+function porRede(url) {
+  return fetch(url,{cache:"reload",credentials:"omit",redirect:"error"});
+}
+self.addEventListener("install", e => e.waitUntil((async () => {
+  const c = await caches.open(NOME);
+  for (const [k,url] of [[PAGINA,PAGINA],...ARQUIVOS]) {
+    const r = await porRede(url);
+    if (!r.ok) throw Error("Arquivo offline indisponível");
+    await c.put(k,r);
+  }
+  await self.skipWaiting();
+})()));
+self.addEventListener("activate", e => e.waitUntil((async () => {
+  for (const k of await caches.keys())
+    if (k.startsWith("anotar-publico-") && k !== NOME) await caches.delete(k);
+  await self.clients.claim();
+})()));
+self.addEventListener("fetch", e => {
+  const r = e.request, u = new URL(r.url);
+  if (r.method !== "GET" || u.origin !== self.location.origin) return;
+  // Convites, senhas, pesquisa, mídia privada e todas as APIs sempre vão à rede.
+  const nav = r.mode === "navigate" && (u.pathname === "/" || u.pathname === "/index.html") && !u.search;
+  if (!nav && !estaticos.has(u.pathname)) return;
+  e.respondWith((async () => {
+    try { return await fetch(r); }
+    catch (err) {
+      const c = await caches.open(NOME), salvo = await c.match(nav ? PAGINA : u.pathname);
+      if (salvo) return salvo;
+      throw err;
+    }
+  })());
+});

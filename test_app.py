@@ -1753,6 +1753,42 @@ assert mt.post("/api/congregacao/selecionar", json={"id": beta_mapa}).status_cod
 assert mt.get("/api/territorios/1/7").status_code == 404
 assert mt.get(f"/api/territorios/{beta_mapa}/7").data == mini_png
 
+# Localização: dados sintéticos e conta real do ambiente de teste, sem rede externa.
+gps_lat, gps_lon = -30.0276, -51.2287
+gps_xy = app.projetar_poa(gps_lat,gps_lon)
+assert abs(gps_xy[0] - 277939.78) < .1 and abs(gps_xy[1] - 1676821.65) < .1
+gps_body = dict(latitude=gps_lat,longitude=gps_lon,precisao=14)
+gps_api = "/api/ruas/localizar"
+assert anon_mapa.post(gps_api,json=gps_body).status_code == 401
+assert pt.post(gps_api,json={**gps_body,"precisao":200}).status_code == 422
+assert pt.post(gps_api,json={**gps_body,"longitude":True}).status_code == 400
+assert pt.post(gps_api,json={**gps_body,"latitude":-23.55,"longitude":-46.63}).get_json() == {"ruas":[]}
+assert pt.post(gps_api,json=gps_body).status_code == 503
+with app.closing(app.sqlite3.connect(app.base_ruas_poa())) as c, c:
+    c.executescript("""
+        CREATE TABLE ruas(id INTEGER PRIMARY KEY,nome TEXT);
+        CREATE TABLE pontos(id INTEGER PRIMARY KEY,rua INTEGER,ax,ay,bx,by);
+        CREATE VIRTUAL TABLE trechos USING rtree(id,xmin,xmax,ymin,ymax);
+    """)
+    x,y=gps_xy
+    for i,(rua,ax,ay,bx,by) in enumerate([
+        ("Rua Meio da Quadra",x-100,y,x+100,y),
+        ("Rua da Esquina",x+45,y-100,x+45,y+100),
+        ("Rua Outra",x+45,y+8,x+110,y+8),
+        ("Rua Distante",x+80,y-100,x+80,y+100),
+    ],1):
+        c.execute("INSERT INTO ruas VALUES (?,?)",(i,rua))
+        c.execute("INSERT INTO pontos VALUES (?,?,?,?,?,?)",(i,i,ax,ay,bx,by))
+        c.execute("INSERT INTO trechos VALUES (?,?,?,?,?)",(i,min(ax,bx),max(ax,bx),min(ay,by),max(ay,by)))
+    assert app.ruas_proximas(c,x+45,y+2,18) == ["Rua da Esquina","Rua Meio da Quadra","Rua Outra"]
+    assert app.ruas_proximas(c,x,y+95,14) == []
+    assert app.ruas_proximas(c,x,y+2,14) == ["Rua Meio da Quadra"]
+for cli in (pt,bt):
+    gps_r=cli.post(gps_api,json=gps_body)
+    assert gps_r.get_json() == {"ruas":["Rua Meio da Quadra"]}
+    assert gps_r.headers["Cache-Control"] == "private, no-store"
+
+
 
 import json, os,tempfile, threading,io
 from pathlib import Path

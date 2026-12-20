@@ -357,6 +357,7 @@ def perfil_json(c, u, cong):
     if u["tipo"] == "master":
         d["congregacoes"] = [dict(x) for x in c.execute("SELECT id, nome FROM congregacoes ORDER BY id")]
         d["cadastro_congregacoes"] = CADASTRO_CONGREGACOES
+    d["localizar_rua"] = os.path.isfile(base_ruas_poa())
     return d
 
 
@@ -1646,6 +1647,81 @@ def sinais_da_rua():
     saida += [{**item(f, "nao_visitar"), "territorio": ""} for f in fichas if f["id"] not in vistas and plano(f["endereco"]) == rua]
     saida.sort(key=lambda x: (x["situacao"] != "nao_visitar", int(x["numero"]) if x["numero"].isdigit() else 10**9, x["unidade"]))
     return jsonify(saida)
+
+
+def base_ruas_poa():
+    return os.path.join(os.path.dirname(os.path.abspath(DB)), "ruas-poa.sqlite3")
+
+
+def projetar_poa(lat, lon):
+    """WGS84/SIRGAS2000 -> TM-POA, igual ao .prj da Prefeitura."""
+    from math import cos, radians, sin, sqrt, tan
+    a = 6378137.0
+    f = 1 / 298.257222101
+    e2 = f * (2 - f)
+    ep2 = e2 / (1 - e2)
+    p, l = radians(lat), radians(lon + 51)
+    s, c = sin(p), cos(p)
+    tt, cc, aa = tan(p)**2, ep2*c*c, c*l
+    n = a / sqrt(1 - e2*s*s)
+    m = a * ((1-e2/4-3*e2**2/64-5*e2**3/256)*p
+             -(3*e2/8+3*e2**2/32+45*e2**3/1024)*sin(2*p)
+             +(15*e2**2/256+45*e2**3/1024)*sin(4*p)-35*e2**3/3072*sin(6*p))
+    x = n * (aa+(1-tt+cc)*aa**3/6+(5-18*tt+tt**2+72*cc-58*ep2)*aa**5/120)
+    y = m+n*tan(p)*(aa**2/2+(5-tt+9*cc+4*cc**2)*aa**4/24+
+                   (61-58*tt+tt**2+600*cc-330*ep2)*aa**6/720)
+    return 300000 + 0.999995*x, 5000000 + 0.999995*y
+
+
+def distancia_trecho2(x, y, ax, ay, bx, by):
+    dx, dy = bx-ax, by-ay
+    d = dx*dx+dy*dy
+    t = max(0., min(1., ((x-ax)*dx+(y-ay)*dy)/d)) if d else 0.
+    return (x-ax-t*dx)**2+(y-ay-t*dy)**2
+
+
+def ruas_proximas(c, x, y, precisao):
+    raio = max(15, min(40, precisao + 10))
+    perto = {}
+    for nome, ax, ay, bx, by in c.execute("""SELECT r.nome, p.ax, p.ay, p.bx, p.by
+        FROM trechos t JOIN pontos p ON p.id=t.id JOIN ruas r ON r.id=p.rua
+        WHERE t.xmin<=? AND t.xmax>=? AND t.ymin<=? AND t.ymax>=?""",
+        (x+raio,x-raio,y+raio,y-raio)):
+        d = distancia_trecho2(x, y, ax, ay, bx, by)
+        if d <= raio**2:
+            perto[nome] = min(d, perto.get(nome, d))
+    if not perto:
+        return []
+    limite = min(perto.values())**0.5 + max(12, min(25, precisao))
+    return [nome for nome, d in sorted(perto.items(), key=lambda p: (p[1], p[0])) if d <= limite**2][:3]
+
+
+@app.post("/api/ruas/localizar")
+@exige()
+def localizar_ruas():
+    from math import isfinite
+    from pathlib import Path
+    j = corpo()
+    valores = [j.get(k) for k in ("latitude", "longitude", "precisao")]
+    if any(type(v) not in (int, float) or not -1e8 < v < 1e8 or not isfinite(v) for v in valores):
+        return jsonify(erro="Não foi possível ler a localização."), 400
+    lat, lon, precisao = valores
+    if not -90 <= lat <= 90 or not -180 <= lon <= 180 or not 0 <= precisao <= 70:
+        return jsonify(erro="O GPS está impreciso. Digite a rua ou tente de novo ao ar livre."), 422
+    if not (-30.30 <= lat <= -29.95 and -51.31 <= lon <= -50.98):
+        return jsonify(ruas=[])
+    base = Path(base_ruas_poa())
+    if not base.is_file():
+        return jsonify(erro="Busca temporariamente indisponível. Digite o nome da rua."), 503
+    try:
+        with closing(sqlite3.connect(base.as_uri() + "?mode=ro&immutable=1", uri=True)) as c:
+            x, y = projetar_poa(lat, lon)
+            opcoes = ruas_proximas(c, x, y, precisao)
+    except sqlite3.Error:
+        return jsonify(erro="Não foi possível buscar as ruas. Digite o nome da rua."), 503
+    resp = jsonify(ruas=opcoes)
+    resp.headers["Cache-Control"] = "private, no-store"
+    return resp
 
 
 @app.get("/api/ruas")

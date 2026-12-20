@@ -570,4 +570,18 @@ aplicarConta(paginaDoHash());
 if (convite) abrirConvite();
 else if (redefinicao) abrirRedefinicao();
 enviarFila();
-chamar("GET", "/api/eu").then((res) => { if (res.ok && (res.id !== eu?.id || res.nome !== eu.nome || res.tipo !== eu.tipo || res.congregacao?.id !== eu.congregacao?.id)) entrou(res); });
+function atualizarPerfilRede() {
+  return chamar("GET", "/api/eu").then((res) => {
+    if (res.ok && (res.id !== eu?.id || res.nome !== eu.nome || res.tipo !== eu.tipo || res.congregacao?.id !== eu.congregacao?.id || res.localizar_rua !== eu.localizar_rua)) entrou(res);
+  });
+}
+window.addEventListener("offline", () => { if (eu && !convite && !redefinicao) aplicarConta("registrar"); });
+window.addEventListener("online", () => {
+  if (eu && !convite && !redefinicao) { aplicarConta(paginaDoHash()); atualizarPerfilRede(); }
+});
+atualizarPerfilRede();
+if ("serviceWorker" in navigator && !convite && !redefinicao && !location.search && navigator.onLine) {
+  const prepararOffline = () => navigator.serviceWorker.register("/offline.js").catch(() => {});
+  if (document.readyState === "complete") prepararOffline();
+  else window.addEventListener("load", prepararOffline, {once:true});
+}
