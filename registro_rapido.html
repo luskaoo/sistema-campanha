@@ -110,6 +110,7 @@ main .numero button[aria-pressed=true]{background:#15472d;border-color:#15472d;c
 main .numero button[data-res=nc][aria-pressed=true]{background:#773700;border-color:#773700}
 main .tentativa{margin:.1rem 0 .45rem;color:var(--muted)}main .linha-info{overflow-wrap:anywhere}
 #mensagem:empty,#gps-msg:empty{display:none} #mensagem{padding:.65rem;background:var(--soft);border-radius:.65rem;margin-top:.75rem}
+#qr-rapido img{width:min(100%,17rem);height:auto;display:block;margin:.65rem auto 0;image-rendering:pixelated}
 #cong-nome{padding-right:clamp(4.6rem,24vw,7rem)}main a.voltar{display:inline-block;color:var(--ink);padding:.65rem 0;margin-bottom:.4rem}
 @media(max-width:360px){main.wrap{padding-inline:.75rem}main .bloco{padding:.6rem}}
 @media(prefers-reduced-motion:reduce){h1 .w,h1 .pa,.duo,.duo img{animation:none;opacity:1;transform:none}}
@@ -135,10 +136,12 @@ main .tentativa{margin:.1rem 0 .45rem;color:var(--muted)}main .linha-info{overfl
   <p id="mensagem" role="status" aria-live="polite"></p>
   <section id="master" hidden>
     <p class="sub">Piloto. Os envios aparecem só aqui, sem misturar com os registros da campanha.</p>
+    <label for="nome-convidado">Nome da pessoa (opcional)</label><input id="nome-convidado" maxlength="80" autocomplete="off" placeholder="Preencha se o link for para uma pessoa">
     <div class="acoes"><button id="gerar" class="primario" type="button">Gerar link</button><button id="atualizar" type="button">Atualizar envios</button></div>
     <div id="compartilhar" class="bloco" hidden>
       <label for="link">Link válido por 8 horas</label><input id="link" type="url" readonly>
-      <div class="acoes"><button id="copiar" type="button">Copiar link</button><a id="abrir" class="acao" target="_blank" rel="noopener noreferrer">Abrir para testar</a></div>
+      <div class="acoes"><button id="copiar" type="button">Copiar link</button><button id="mostrar-qr" type="button" aria-controls="qr-rapido" aria-expanded="false">Mostrar QR Code</button><a id="abrir" class="acao" target="_blank" rel="noopener noreferrer">Abrir para testar</a></div>
+      <div id="qr-rapido" hidden></div>
     </div>
     <div class="bloco"><h3>Links ativos</h3><div id="ativos"></div></div>
     <div class="bloco"><h3>Últimos envios</h3><div id="envios"></div></div>
@@ -171,5 +174,6 @@ main .tentativa{margin:.1rem 0 .45rem;color:var(--muted)}main .linha-info{overfl
     </div>
   </section>
 </main>
-<script src="/registro-rapido.js?v=1" defer></script>
+<script src="/qrcode.js" defer></script>
+<script src="/registro-rapido.js?v=2" defer></script>
 </body></html>

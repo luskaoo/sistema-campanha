@@ -37,7 +37,7 @@ assert not master.get(api+"/master").json["envios"]
 with closing(app.db()) as c, c:
     beta = c.execute("INSERT INTO congregacoes (nome,chave_nome,criado) VALUES ('Beta','beta',0)").lastrowid
 x,y = app.projetar_poa(-30.0,-51.139)
-with sqlite3.connect(app.base_ruas_poa()) as c:
+with closing(sqlite3.connect(app.base_ruas_poa())) as c, c:
     c.executescript("""CREATE TABLE ruas(id INTEGER PRIMARY KEY,nome TEXT);
         CREATE TABLE pontos(id INTEGER PRIMARY KEY,rua INTEGER, ax REAL,ay REAL,bx REAL,by REAL);
         CREATE VIRTUAL TABLE trechos USING rtree(id,xmin,xmax,ymin,ymax);""")
@@ -81,6 +81,15 @@ with closing(app.db()) as c, c:
     k2 = master.post(api+"/master",json={"criar":True}).json["chave"]
     c.execute("UPDATE rapido_links SET expira=0 WHERE chave=?",(app.resumo(k2),))
 assert fora.get(api+"/validar",headers={"Authorization":"Bearer "+k2}).status_code==410
+nome_qr = "Pessoa do QR"
+k3 = master.post(api+"/master",json={"criar":True,"nome":nome_qr}).json["chave"]
+h3 = {"Authorization":"Bearer "+k3}
+assert nome_qr not in k3 and fora.get(api+"/validar",headers=h3).json["nome"] == nome_qr
+named = lote("Rua QR", [visita("1")], uuid4().hex)
+named["nome"] = "Ignorar substituicao"
+assert fora.post(api+"/enviar",json=named,headers=h3).status_code == 201
+assert any(v["nome"]==nome_qr and v["rua"]=="Rua QR" for v in master.get(api+"/master").json["envios"])
+assert master.post(api+"/master",json={"criar":True,"nome":"A"*81}).status_code==400
 print("REGISTRO_RAPIDO_BACKEND_OK")
 
 if "--browser" in sys.argv:
@@ -154,6 +163,20 @@ if "--browser" in sys.argv:
             assert not erros,erros
             adm.get_by_role("button",name="Atualizar envios").click()
             expect(adm.locator("#envios")).to_contain_text("4ª tentativa")
+            adm.get_by_label("Nome da pessoa (opcional)").fill("Nome do Publicador")
+            adm.get_by_role("button",name="Gerar link").click()
+            expect(adm.locator("#link")).not_to_have_value(link)
+            novo=adm.locator("#link").input_value()
+            assert "Nome" not in novo
+            adm.get_by_role("button",name="Mostrar QR Code").click()
+            qr_img=adm.get_by_role("img",name="QR Code do link do Registro rápido")
+            expect(qr_img).to_be_visible()
+            assert qr_img.get_attribute("src").startswith("data:image/gif;base64,")
+            page.goto(novo)
+            expect(page.get_by_label("Teu nome")).to_have_value("Nome do Publicador")
+            assert page.get_by_label("Teu nome").evaluate("e => e.readOnly")
+            expect(page.locator("#publico")).to_be_visible()
+            assert not erros,erros
             b.close()
     finally:
         server.shutdown()

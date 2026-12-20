@@ -36,7 +36,7 @@ async function atualizarMaster(){
   if(!v.links.length)$("ativos").append(texto("p","Nenhum link ativo.","sub"));
   for(const l of v.links){
     const item=texto("div","","bloco"), fim=mostraData(l.expira*1000);
-    item.append(texto("p","Link "+l.id+" · vence "+fim,"sub"),botao("Encerrar link",async()=>{
+    item.append(texto("p","Link "+l.id+(l.destinatario?" · "+l.destinatario:"")+" · vence "+fim,"sub"),botao("Encerrar link",async()=>{
       if(!confirm("Encerrar este link? Os envios salvos ficam disponíveis."))return;
       try{await api("/master/"+l.id+"/encerrar",{encerrar:true});await atualizarMaster();msg("Link encerrado.")}catch(e){msg(e.message)}
     }));
@@ -54,14 +54,27 @@ async function atualizarMaster(){
 if(master){
   $("voltar").hidden=false;$("master").hidden=false;
   $("atualizar").onclick=()=>atualizarMaster().then(()=>msg("Envios atualizados.")).catch(e=>msg(e.message));
+  $("mostrar-qr").onclick=()=>{
+    const box=$("qr-rapido"), mostrar=box.hidden;
+    try{
+      if(mostrar){
+        const qr=qrcode(0,"M");qr.addData($("link").value);qr.make();
+        const img=document.createElement("img");img.src=qr.createDataURL(6,24);img.alt="QR Code do link do Registro rápido";box.replaceChildren(img);
+      }
+      box.hidden=!mostrar;$("mostrar-qr").setAttribute("aria-expanded",String(mostrar));
+      $("mostrar-qr").textContent=mostrar?"Ocultar QR Code":"Mostrar QR Code";
+    }catch{msg("Não consegui gerar o QR Code. Use Copiar link.")}
+  };
   $("gerar").onclick=async()=>{const b=$("gerar");b.disabled=true;try{
-    const v=await api("/master",{criar:true}), url=location.origin+"/registro-rapido#"+v.chave;
+    const v=await api("/master",{criar:true,nome:limpa($("nome-convidado").value)}), url=location.origin+"/registro-rapido#"+v.chave;
+    $("qr-rapido").hidden=true;$("qr-rapido").replaceChildren();$("mostrar-qr").setAttribute("aria-expanded","false");$("mostrar-qr").textContent="Mostrar QR Code";
     $("link").value=url;$("abrir").href=url;$("compartilhar").hidden=false;msg("Link gerado. Copie pra enviar pelo WhatsApp.");
     await atualizarMaster();
   }catch(e){msg(e.message)}finally{b.disabled=false}};
   $("copiar").onclick=async()=>{try{await navigator.clipboard.writeText($("link").value);msg("Link copiado.")}catch{$("link").select();msg("Link selecionado. Use Copiar.")}};
   atualizarMaster().catch(e=>msg(e.message));return;
 }
+addEventListener("hashchange",()=>location.reload());
 if(!/^[A-Za-z0-9_-]{43}$/.test(key)){msg("Abra o link completo que tu recebeu.");return}
 let s,ocupado=false,gpsId=0;
 try{s=JSON.parse(sessionStorage.getItem(storage))}catch{}
@@ -74,7 +87,7 @@ function pinta(){
   const lock=!!s.enviando;
   $("inicio").hidden=s.modo!=="rua";$("casas").hidden=s.modo!=="casas";$("pendencias").hidden=s.modo!=="voltas";
   $("nome").value=s.nome;
-  $("nome").readOnly=s.teveEnvio||lock;
+  $("nome").readOnly=!!s.nomeConfirmado||s.teveEnvio||lock;
   $("nova-rua").hidden=s.modo!=="casas"||lock;
   pintaTentar(lock);
   $("encerrar").hidden=lock||(!s.teveEnvio&&s.modo!=="casas");
@@ -202,7 +215,7 @@ $("gps").onclick=()=>{
 };
 $("nova-rua").onclick=()=>acao("nova");$("tentar").onclick=()=>acao("voltas");$("encerrar").onclick=()=>acao("fim");$("repetir").onclick=enviar;
 if(s.fim){pinta();return}
-api("/validar").then(()=>{pinta();if(s.enviando)msg("Confira se o último envio foi concluído.");}).catch(e=>{
+api("/validar").then(v=>{if(v.nome){s.nome=v.nome;s.nomeConfirmado=true;salvar()}pinta();if(s.enviando)msg("Confira se o último envio foi concluído.");}).catch(e=>{
   if(e.status===410&&!s.enviando){try{sessionStorage.removeItem(storage)}catch{}}
   if((!e.status&&s.teveEnvio)||s.enviando)pinta();
   msg(e.status?e.message:"Sem conexão. Abra o link com internet para começar.");

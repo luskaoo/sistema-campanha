@@ -27,6 +27,7 @@ DDL = (
         link_id INTEGER NOT NULL, lote TEXT NOT NULL, ordem INTEGER NOT NULL, numero TEXT NOT NULL,
         resultado TEXT NOT NULL CHECK (resultado IN ('nc', 'atendeu')), anotado REAL NOT NULL, tentativa INTEGER NOT NULL,
         PRIMARY KEY (link_id, lote, ordem))""",
+    "CREATE TABLE IF NOT EXISTS rapido_destinatarios (link_id INTEGER PRIMARY KEY, nome TEXT NOT NULL)",
     "CREATE INDEX IF NOT EXISTS rapido_links_cong ON rapido_links(congregacao_id, criado)",
     "CREATE INDEX IF NOT EXISTS rapido_turno ON rapido_lotes(link_id, turno, rua_chave)",
 )
@@ -57,7 +58,8 @@ def registrar(app, db, exige, corpo, resumo, localizar_ruas):
         chave = auth[7:] if auth.startswith("Bearer ") else ""
         if not TOKEN.fullmatch(chave):
             return None
-        return c.execute("""SELECT l.id, l.criado, l.expira FROM rapido_links l
+        return c.execute("""SELECT l.id, l.criado, l.expira, d.nome AS destinatario FROM rapido_links l
+                LEFT JOIN rapido_destinatarios d ON d.link_id=l.id
                 JOIN congregacoes c ON c.id=l.congregacao_id JOIN usuarios u ON u.id=l.autor_id
                 WHERE chave=? AND revogado=0 AND (? OR l.expira>?) AND u.ativo=1 AND u.tipo='master'
                 AND NOT EXISTS (SELECT 1 FROM congregacoes_inativas x WHERE x.congregacao_id=c.id)""",
@@ -83,8 +85,9 @@ def registrar(app, db, exige, corpo, resumo, localizar_ruas):
     def rapido_lista():
         with closing(db()) as c:
             cong = c.execute("SELECT nome FROM congregacoes WHERE id=?", (g.cong,)).fetchone()["nome"]
-            links = [dict(r) for r in c.execute("""SELECT id, criado, expira FROM rapido_links
-                WHERE congregacao_id=? AND revogado=0 AND expira>? ORDER BY id DESC""", (g.cong,time.time()))]
+            links = [dict(r) for r in c.execute("""SELECT l.id, l.criado, l.expira, d.nome AS destinatario FROM rapido_links l
+                LEFT JOIN rapido_destinatarios d ON d.link_id=l.id
+                WHERE l.congregacao_id=? AND l.revogado=0 AND l.expira>? ORDER BY l.id DESC""", (g.cong,time.time()))]
             envios = []
             for r in c.execute("""SELECT l.nome, l.rua, l.enviado, v.numero, v.resultado, v.anotado, v.tentativa
                 FROM rapido_links t JOIN rapido_lotes l ON l.link_id=t.id
@@ -96,8 +99,13 @@ def registrar(app, db, exige, corpo, resumo, localizar_ruas):
     @app.post("/api/registro-rapido/master")
     @exige("master")
     def rapido_criar():
-        if corpo().get("criar") is not True:
+        j = corpo()
+        if j.get("criar") is not True:
             return resposta({"erro": "Pedido inválido."}, 400)
+        entrada = j.get("nome", "")
+        nome = texto(entrada, 80)
+        if not isinstance(entrada, str) or (entrada.strip() and not nome):
+            return resposta({"erro": "Confira o nome da pessoa."}, 400)
         agora = time.time()
         chave = secrets.token_urlsafe(32)
         with closing(db()) as c, c:
@@ -105,8 +113,10 @@ def registrar(app, db, exige, corpo, resumo, localizar_ruas):
             if c.execute("""SELECT COUNT(*) FROM rapido_links WHERE congregacao_id=?
                     AND expira>? AND revogado=0""", (g.cong, agora)).fetchone()[0] >= 20:
                 return resposta({"erro": "Encerre um dos links ativos antes de criar outro."}, 429)
-            c.execute("INSERT INTO rapido_links(chave,congregacao_id,autor_id,criado,expira) VALUES (?,?,?,?,?)",
-                      (resumo(chave), g.cong, g.eu["id"], agora, agora+DURACAO))
+            ident = c.execute("INSERT INTO rapido_links(chave,congregacao_id,autor_id,criado,expira) VALUES (?,?,?,?,?)",
+                              (resumo(chave), g.cong, g.eu["id"], agora, agora+DURACAO)).lastrowid
+            if nome:
+                c.execute("INSERT INTO rapido_destinatarios VALUES (?,?)", (ident,nome))
         return resposta({"chave": chave}, 201)
 
     @app.post("/api/registro-rapido/master/<int:ident>/encerrar")
@@ -123,7 +133,7 @@ def registrar(app, db, exige, corpo, resumo, localizar_ruas):
     def rapido_validar():
         with closing(db()) as c:
             ativo = link(c,time.time())
-        return resposta({"ok": True}) if ativo else invalido()
+        return resposta({"ok": True, **({"nome": ativo["destinatario"]} if ativo["destinatario"] else {})}) if ativo else invalido()
 
     @app.post("/api/registro-rapido/localizar")
     def rapido_localizar():
@@ -137,7 +147,7 @@ def registrar(app, db, exige, corpo, resumo, localizar_ruas):
         j = corpo()
         nome, rua = texto(j.get("nome"), 80), texto(j.get("rua"), 150)
         lote, linhas, turno = j.get("lote"), j.get("linhas"), j.get("turno")
-        if not nome or not rua or not isinstance(lote, str) or not LOTE.fullmatch(lote) or not isinstance(turno,str) or not LOTE.fullmatch(turno) or not isinstance(linhas,list) or not 1 <= len(linhas) <= MAX_LINHAS:
+        if not rua or not isinstance(lote, str) or not LOTE.fullmatch(lote) or not isinstance(turno,str) or not LOTE.fullmatch(turno) or not isinstance(linhas,list) or not 1 <= len(linhas) <= MAX_LINHAS:
             return resposta({"erro": "Confira o nome, a rua e as casas anotadas."}, 400)
         com_resultado = []
         numeros = set()
@@ -161,6 +171,9 @@ def registrar(app, db, exige, corpo, resumo, localizar_ruas):
                 return resposta({"ok": True, "ja_enviado": True})
             if l["expira"] <= agora:
                 return invalido()
+            nome = l["destinatario"] or nome
+            if not nome:
+                return resposta({"erro": "Informe teu nome."}, 400)
             if c.execute("SELECT COUNT(*) FROM rapido_lotes WHERE link_id=?", (l["id"],)).fetchone()[0] >= 300:
                 return resposta({"erro": "Este link atingiu o limite. Peça outro ao responsável."}, 429)
             rua_chave = "".join(x for x in unicodedata.normalize("NFD", rua) if not unicodedata.combining(x)).lower()
