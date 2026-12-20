@@ -19,10 +19,13 @@ async function api(url,j,pub=false){
   }catch(e){if(e.status)throw e;throw new Error("Sem conexão. Confira a internet e tente novamente.");}
   finally{clearTimeout(timer)}
 }
+let modalSeq=0;
 function modal(t,content,actions){
   const d=E("dialog","","nc-modal"), a=E("div","","nc-acoes");
   const close=B("Voltar",()=>d.close());
-  a.append(close,...actions);d.append(E("h3",t),content,a);document.body.append(d);
+  const titulo=E("h3",t);titulo.id="nc-modal-titulo-"+(++modalSeq);
+  d.setAttribute("aria-labelledby",titulo.id);close.autofocus=true;
+  a.append(close,...actions);d.append(titulo,content,a);document.body.append(d);
   d.addEventListener("close",()=>d.remove(),{once:true});d.showModal();
   return d;
 }
