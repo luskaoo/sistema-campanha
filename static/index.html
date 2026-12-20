@@ -81,7 +81,7 @@ h1 .pa {
 }
 @keyframes word { to { opacity: 1; transform: rotate(var(--r, 0deg)); } }
 .cong[hidden] { display: none; }
-.cong { margin-top: .8rem; font-weight: 700; font-size: .9rem; overflow-wrap: anywhere; }
+.cong { margin-top: .8rem; font-weight: 700; font-size: clamp(1.05rem, 4.4vw, 1.18rem); overflow-wrap: anywhere; }
 .duo { position: absolute; right: 1.5rem; bottom: -9rem; width: 8.5rem; pointer-events: none; animation: sobe .9s .7s var(--ease) both; }
 .duo img { position: relative; top: -.3rem; display: block; width: 100%; height: auto; filter: drop-shadow(0 6px 6px rgba(60, 20, 0, .3)); animation: balanca 4s 1.8s ease-in-out infinite; transform-origin: 50% 100%; }
 .sol {
@@ -588,7 +588,7 @@ nav {
 #quem-ativo { padding: .4rem .65rem; border-radius: .6rem; background: var(--soft); font-size: .9rem; overflow-wrap: anywhere; }
 .atalho-tutorial { display: inline-flex; align-items: center; justify-content: center; gap: .3rem; color: var(--ink); min-height: 2.75rem; }
 .atalho-tutorial svg { flex: none; }
-.sair-discreto { display: block; position: relative; z-index: 2; min-width: 2.75rem; min-height: 2.75rem; padding: 0; text-align: left; border: 0; border-radius: .55rem; background: transparent; color: var(--muted); font: 600 .85rem var(--body); }
+.sair-discreto { display: flex; align-items: flex-start; gap: .3rem; position: relative; z-index: 2; min-width: 2.75rem; min-height: 2.75rem; padding: .12rem 0 0; text-align: left; border: 0; border-radius: .55rem; background: transparent; color: var(--muted); font: 600 .85rem var(--body); }
 .sair-discreto:hover, .sair-discreto:focus-visible { color: var(--ink); background: var(--soft); text-decoration: underline; }
 #terr-rotulo { font-weight: 700; }
 #territorio[hidden], #terr-opcoes[hidden] { display: none; }
@@ -761,7 +761,7 @@ nav {
   <div class="conta" id="conta" hidden>
     <div class="conta-identidade">
       <span class="av" id="conta-av"></span>
-      <div><strong id="conta-nome"></strong><button id="sair" class="sair-discreto" type="button">Sair</button></div>
+      <div><strong id="conta-nome"></strong><button id="sair" class="sair-discreto" type="button"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M10 17v3H4V4h6v3m-1 5h12m-4-4 4 4-4 4"/></svg><span>Sair</span></button></div>
     </div>
     <div class="conta-acoes">
     <select id="cong-sel" aria-label="Congregação" hidden></select>
