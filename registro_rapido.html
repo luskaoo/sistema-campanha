@@ -113,8 +113,9 @@ main .numero button[aria-pressed=true]::after{content:"✓"}
 .embutido{min-height:0;background:none}.embutido .top{display:none}.embutido main{margin:0 auto;padding-block:0 .5rem}
 .rr-autor{display:block}
 main .numero button.discreto{grid-column:1/-1;white-space:nowrap;justify-self:end;font-size:.82rem;padding:.3rem .15rem;color:#a2261a;border:none;background:transparent;min-height:44px;text-decoration:underline}
-main .numero.selecionou-bloqueio{grid-template-columns:minmax(3.3rem,.7fr) minmax(0,2.2fr)}
-main .numero button.discreto[aria-pressed=true]{grid-column:2/-1;color:#a2261a;background:#fce7e3;border-radius:999px;padding-inline:.45rem;text-decoration:none}
+main .numero.resultado-marcado{grid-template-columns:minmax(3.3rem,.7fr) minmax(0,2.2fr)}
+main .numero.resultado-marcado button[aria-pressed=true]{grid-column:2/-1;justify-self:end;min-height:44px;border-radius:999px;padding-inline:.55rem;white-space:nowrap}
+main .numero button.discreto[aria-pressed=true]{color:#a2261a;background:#fce7e3;border-radius:999px;padding-inline:.45rem;text-decoration:none}
 #estado-envio:empty{display:none}
 #revisar{position:fixed;inset:50% auto auto 50%;transform:translate(-50%,-50%);margin:0;width:calc(100% - 1.5rem);max-width:24rem;max-height:85vh;overflow-y:auto;overscroll-behavior:contain;padding:1rem;border:1px solid #dbad80;border-radius:1rem;color:var(--ink);background:white;box-sizing:border-box;max-height:85dvh}
 #revisar::backdrop{background:#0008} #revisar-lista{padding-inline-start:1.2rem;overflow-wrap:anywhere}
@@ -208,5 +209,5 @@ main .tentativa{margin:.1rem 0 .45rem;color:var(--muted)}main .linha-info{overfl
   <a href="/">‹ Voltar ao Anotar</a><a href="/#registros">Registros</a><a href="/#meus">Meus registros</a><a href="/#agenda">Agenda</a>
 </nav>
 <script src="/qrcode.js" defer></script>
-<script src="/registro-rapido.js?v=8" defer></script>
+<script src="/registro-rapido.js?v=9" defer></script>
 </body></html>

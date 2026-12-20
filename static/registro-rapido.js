@@ -185,17 +185,14 @@ function pintaTentar(){
   bt.textContent=s.modo==="voltas"?"Começar a "+(s.volta+1)+"ª volta · "+s.pendentes.length+(s.pendentes.length===1?" casa":" casas"):"Tentar de novo";
 }
 function pintaResultado(row,resultado){
-  const bloqueio=resultado==="nao_visitar";
-  row.classList.toggle("selecionou-bloqueio",bloqueio);
+  row.classList.toggle("resultado-marcado",!!resultado);
   for(const b of row.querySelectorAll("button[data-res]")){
-    const res=b.dataset.res;
-    b.hidden=bloqueio&&res!=="nao_visitar";
-    b.setAttribute("aria-pressed",String(res===resultado));
-    if(res==="nao_visitar"){
-      b.textContent=bloqueio?"Pediu para não visitar":rotulo(res);
-      if(bloqueio)b.setAttribute("aria-label","Pediu para não receber visitas. Toque para desfazer.");
-      else b.removeAttribute("aria-label");
-    }
+    const res=b.dataset.res, marcado=res===resultado;
+    b.hidden=!!resultado&&!marcado;
+    b.setAttribute("aria-pressed",String(marcado));
+    b.textContent=marcado&&res==="nao_visitar"?"Pediu para não visitar":rotulo(res);
+    if(marcado)b.setAttribute("aria-label",rotulo(res)+". Toque para desfazer.");
+    else b.removeAttribute("aria-label");
   }
 }
 function pintaLinhas(){
@@ -207,7 +204,7 @@ function pintaLinhas(){
     row.append(n);
     for(const res of ["nc","atendeu","nao_visitar"]){
       const b=botao(rotulo(res),()=>{
-        if(res==="nao_visitar"&&l.resultado===res){
+        if(l.resultado===res){
           l.resultado="";l.quando=0;pintaResultado(row,l.resultado);salvar();pintaTentar();
           row.querySelector('button[data-res="nc"]').focus({preventScroll:true});return;
         }
