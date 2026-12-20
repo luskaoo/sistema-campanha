@@ -1309,6 +1309,15 @@ def cards(meu, item):
         todas, chave = agrupador(c)
         if meu:
             onde, args = [DA_CONTA + " OR (usuario_id IS NULL AND publicador_id IS NULL AND aparelho<>'' AND aparelho=?)"], [g.eu["id"], g.eu["id"], a.get("aparelho", "")[:64]]
+            periodo = a.get("periodo", "")
+            if periodo not in ("", "campanha", "ontem", "semana"):
+                return jsonify(erro="Período inválido."), 400
+            if periodo in ("ontem", "semana"):
+                hoje = date.fromisoformat(hoje_pt())
+                primeiro = hoje - timedelta(days=1 if periodo == "ontem" else 6)
+                ultimo = primeiro if periodo == "ontem" else hoje
+                onde.append("data BETWEEN ? AND ?")
+                args.extend((primeiro.isoformat(), ultimo.isoformat()))
             antes = ""
         else:
             try:  # "Atendido/Não atendido" vale para o resultado mais recente do local, por isso fica de fora do SQL

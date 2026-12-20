@@ -261,6 +261,7 @@ form[hidden] { display: none; }
   border: 1.5px solid var(--line); background: #fff; box-shadow: var(--sombra-s);
   transition: background .25s, border-color .25s, transform .25s var(--ease);
 }
+#meus-periodos .chip { flex: 1 1 auto; padding-inline: .5rem; }
 .chip:active { transform: scale(.96); }
 .chip[aria-pressed=true] { background: var(--orange); border-color: var(--orange); font-weight: 700; }
 .dia { margin-top: .9rem; border: 1px solid var(--line); border-radius: 18px; background: #fff; box-shadow: var(--sombra-s); }
@@ -988,7 +989,12 @@ nav {
       <h2 id="t-meus">Meus registros</h2>
       <div class="busca">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
-        <input id="meus-busca" type="search" aria-label="Buscar rua em todos os dias" placeholder="Buscar rua em todos os dias" autocomplete="off">
+        <input id="meus-busca" type="search" aria-label="Buscar rua nos meus registros" placeholder="Buscar rua" autocomplete="off">
+      </div>
+      <div class="chips" id="meus-periodos" role="group" aria-label="Período dos registros">
+        <button class="chip" type="button" data-periodo="ontem" aria-pressed="false">Ontem</button>
+        <button class="chip" type="button" data-periodo="semana" aria-pressed="false">Semana</button>
+        <button class="chip" type="button" data-periodo="campanha" aria-pressed="true">Campanha</button>
       </div>
       <div class="chips"><button class="chip" type="button" id="meus-nc" aria-pressed="false">NC de hoje</button></div>
       <p class="resumo" id="meus-resumo" aria-live="polite"></p>
@@ -2100,15 +2106,24 @@ function funilTerritorio(busca, rotulo, mudar) {
 }
 const topoTerr = funilTerritorio($("#meus .busca"), "Filtrar pelo número do território", () => desenharMeus());
 topoTerr.linha.after(topoTerr.painel);
+let periodoMeus = "campanha", pedidoMeus = 0, meusCarregando = false, meusErro = false;
+function marcarPeriodoMeus(periodo) {
+  periodoMeus = periodo;
+  $("#meus-periodos").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.periodo === periodo)));
+}
 function desenharMeus() {
   const lista = $("#meus-lista"); lista.replaceChildren();
-  const gq = norm($("#meus-busca").value.trim()); // busca geral: vale para todos os dias
+  if (meusCarregando || meusErro) {
+    $("#meus-resumo").textContent = meusCarregando ? "Carregando…" : "Não consegui carregar os registros.";
+    return;
+  }
+  const gq = norm($("#meus-busca").value.trim());
   const soNc = $("#meus-nc").getAttribute("aria-pressed") === "true";
   const gt = topoTerr.sel.value;
   const achados = meus.filter((v) => noTerritorio(v, gt) && (!gq || buscaCasa(v, gq)) && (!soNc || v.nc_hoje));
   const soma = (itens) => itens.reduce((t, v) => t + v.tentativas.length, 0);
   $("#meus-resumo").textContent = !meus.length ? "" : `${locais(achados.length)} · ${nTentativas(soma(achados))}`;
-  if (!meus.length) { lista.append(el("div", "vazio", "Você ainda não enviou registros.")); return; }
+  if (!meus.length) { lista.append(el("div", "vazio", periodoMeus === "campanha" ? "Você ainda não enviou registros." : "Nenhum registro nesse período.")); return; }
   if (!achados.length) { lista.append(el("div", "vazio", soNc ? "Nenhum NC em aberto hoje." : gt ? "Nenhum registro neste território." : "Nenhuma rua encontrada.")); return; }
   const dias = new Map(); // já vem do dia mais novo para o mais antigo; dentro do dia, do primeiro ao último feito
   achados.forEach((v) => dias.set(v.data, [...(dias.get(v.data) || []), v]));
@@ -2117,7 +2132,7 @@ function desenharMeus() {
     const rotulo = dia === hoje() ? "Hoje" : quando(dia).replace(/^./, (c) => c.toUpperCase());
     t.append(rotulo, el("small", "", (dia === hoje() ? quando(dia) + " · " : "") + locais(regs.length)));
     sum.append(t); d.append(sum);
-    d.open = gq || gt || soNc ? true : aberto.has(dia); // buscando, os dias com resultado abrem sozinhos
+    d.open = gq || gt || soNc || periodoMeus === "ontem" ? true : aberto.has(dia); // buscando, os dias com resultado abrem sozinhos
     const itens = el("div", "dia-itens"), cards = el("div", "dia-cards"), chips = el("div", "chips");
     const pintar = (animado) => { // só os cartões são refeitos; os botões ficam, para a troca de cor animar
       const inv = invertido.has(dia);
@@ -2167,14 +2182,36 @@ function desenharMeus() {
   }
 }
 $("#meus-busca").addEventListener("input", desenharMeus);
-$("#meus-nc").addEventListener("click", (e) => { e.currentTarget.setAttribute("aria-pressed", e.currentTarget.getAttribute("aria-pressed") !== "true"); desenharMeus(); });
-async function carregarMeus() {
+$("#meus-periodos").querySelectorAll("button").forEach(b => b.addEventListener("click", () => {
+  marcarPeriodoMeus(b.dataset.periodo);
+  $("#meus-nc").setAttribute("aria-pressed", "false");
+  carregarMeus(true);
+}));
+$("#meus-nc").addEventListener("click", (e) => {
+  const ativar = e.currentTarget.getAttribute("aria-pressed") !== "true";
+  e.currentTarget.setAttribute("aria-pressed", String(ativar));
+  if (ativar && periodoMeus !== "campanha") { marcarPeriodoMeus("campanha"); carregarMeus(true); }
+  else desenharMeus();
+});
+async function carregarMeus(trocou = false) {
+  const req = ++pedidoMeus, uid = eu?.id, cid = eu?.congregacao?.id;
+  const atual = () => req === pedidoMeus && uid === eu?.id && cid === eu?.congregacao?.id;
+  if (trocou || !meus.length) {
+    meusCarregando = true; meusErro = false; desenharMeus();
+  }
   try {
-    const r = await fetch("/api/visitas?" + new URLSearchParams({ aparelho, hoje: hoje(), agrupar: 1 }));
+    const r = await fetch("/api/visitas?" + new URLSearchParams({ aparelho, hoje: hoje(), agrupar: 1, periodo: periodoMeus }));
+    if (!atual()) return;
     if (r.status === 401) return deslogar();
-    if (!r.ok) throw 0;
-    meus = await r.json(); desenharMeus();
-  } catch { if (!$("#meus-lista").children.length) $("#meus-lista").append(el("div", "vazio", "Não consegui carregar os registros.")); }
+    if (!r.ok) throw Error();
+    const dados = await r.json();
+    if (!atual()) return;
+    meus = dados; meusErro = meusCarregando = false; desenharMeus();
+  } catch {
+    if (atual() && (meusCarregando || !meus.length)) {
+      meusCarregando = false; meusErro = true; desenharMeus();
+    }
+  }
 }
 
 $("#busca").addEventListener("input", () => refiltrar(300));

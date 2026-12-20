@@ -2017,4 +2017,28 @@ with app.closing(app.db()) as banco:
     assert not banco.execute("SELECT 1 FROM historico WHERE acomp_id=?", (ficha,)).fetchone()
     assert banco.execute("SELECT digitado_por FROM visitas WHERE id=?", (outra,)).fetchone()[0] is None
 
+
+# Períodos em Meus registros: filtra as tentativas (inclusive no mesmo endereço) antes de montar o card.
+app.DB = os.path.join(tempfile.mkdtemp(), "periodos.db")
+app.salvar_usuario("Meu Usuário", "", "1234", "publicador")
+app.salvar_usuario("Outro Usuário", "", "1234", "publicador")
+meu = logar("Meu Usuário", "1234")[0]
+outro = logar("Outro Usuário", "1234")[0]
+hoje = date.fromisoformat(app.hoje_pt())
+relativa = lambda n: (hoje + timedelta(days=n)).isoformat()
+reg = {"hora": "09:30", "endereco": "Rua Teste", "numero": "19", "territorio": "1", "resultado": "nc"}
+for n in (-7, -6, -1, 0, 1):
+    assert meu.post("/api/visitas", json={**reg, "data": relativa(n)}).status_code == 201
+assert outro.post("/api/visitas", json={**reg, "data": relativa(-1), "numero": "81"}).status_code == 201
+base_periodo = "/api/visitas?aparelho=teste&agrupar=1&periodo="
+for p, esperadas in (("campanha", [-7, -6, -1, 0, 1]), ("ontem", [-1]), ("semana", [-6, -1, 0])):
+    r = meu.get(base_periodo + p)
+    assert r.status_code == 200
+    cards_p = r.get_json()
+    assert len(cards_p) == 1 and cards_p[0]["numero"] == "19"
+    assert cards_p[0]["data"] == relativa(esperadas[-1])
+    assert [t["data"] for t in cards_p[0]["tentativas"]] == [relativa(n) for n in esperadas]
+    assert int(r.headers["X-Tentativas"]) == len(esperadas)
+assert meu.get(base_periodo + "outro").status_code == 400
+
 print("OK")
