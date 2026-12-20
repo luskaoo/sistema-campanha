@@ -134,8 +134,8 @@ main .numero button[aria-pressed=true]::after{content:"✓"}
 
 main .numero button.discreto{grid-column:1/-1;width:100%;min-height:44px;border-radius:12px;border:1.5px dashed #b3261e;background:#fff;color:#b3261e;font-weight:700;font-size:.95rem;padding:.55rem .6rem;line-height:1.24}
 main .numero.resultado-marcado{grid-template-columns:minmax(3.3rem,.7fr) minmax(0,2.2fr)}
-main .numero.resultado-marcado button[aria-pressed=true]{grid-column:2/-1;justify-self:end;min-height:44px;border-radius:999px;padding-inline:.55rem;white-space:nowrap}
-main .numero button.discreto[aria-pressed=true]{width:auto;font-size:.82rem;color:#b3261e;background:#fdecea;border:1px solid #b3261e;border-radius:999px;padding-inline:.45rem;text-decoration:none}
+main .numero.resultado-marcado button[aria-pressed=true]{grid-column:2/-1;justify-self:end;width:min(100%,11.75rem);min-height:44px;border-radius:999px;padding-inline:.55rem;white-space:nowrap}
+main .numero button.discreto[aria-pressed=true]{font-size:.82rem;color:#b3261e;background:#fdecea;border:1px solid #b3261e;border-radius:999px;padding-inline:.45rem;text-decoration:none}
 #estado-envio:empty{display:none}
 .rr-observacao{white-space:pre-wrap;overflow-wrap:anywhere}
 #revisar label[for="rr-observacao"]{margin-top:.8rem}
