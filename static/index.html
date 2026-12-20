@@ -477,7 +477,7 @@ input:focus, textarea:focus, select:focus { scroll-margin: 6rem 0 10rem; }
 #excluir-quem .field { margin-bottom: .6rem; }
 
 /* ---------- admin: usuários (tabela no computador, cards no celular) ---------- */
-.app:has(#admin:not([hidden]) #pessoas:not([hidden])) { max-width: 64rem; }
+.app:has(#usuarios:not([hidden])) { max-width: 64rem; }
 #congregacoes, #cg-form { display: grid; gap: .6rem; }
 #congregacoes { margin-bottom: 1.5rem; }
 #congregacoes[hidden], #cg-form[hidden] { display: none; }
@@ -496,6 +496,7 @@ input:focus, textarea:focus, select:focus { scroll-margin: 6rem 0 10rem; }
 .filtros-u select[hidden] { display: none; }
 .u-nome { font-weight: 700; }
 .u-nome small { font-weight: 500; color: var(--muted); }
+.u-nome .u-autoria { display: block; margin-top: .25rem; font: 500 .8rem/1.3 var(--font, system-ui); overflow-wrap: anywhere; }
 .u-perfil { display: flex; align-items: center; gap: .45rem; }
 .u-perfil .av { width: 1.5rem; height: 1.5rem; }
 .u-sit small { display: block; color: var(--muted); font-size: .8rem; }
@@ -1127,28 +1128,10 @@ nav {
           <button class="send" type="submit">Salvar congregação</button>
         </form>
       </div>
-      <div id="pessoas" hidden>
-        <h2>Usuários</h2>
-        <div class="filtros-u" role="group" aria-label="Buscar e filtrar usuários">
-          <div class="busca">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
-            <input id="u-busca" type="search" aria-label="Buscar por nome" placeholder="Buscar por nome" autocomplete="off">
-          </div>
-          <select id="fu-tipo" aria-label="Filtrar por perfil"></select>
-          <select id="fu-vinculo" aria-label="Filtrar por vínculo"></select>
-          <select id="fu-situacao" aria-label="Filtrar por situação"></select>
-          <select id="fu-cong" aria-label="Filtrar por congregação" hidden></select>
-        </div>
-        <p class="resumo" id="u-resumo" aria-live="polite"></p>
-        <table class="tabela-u sem-cong">
-          <thead><tr><th scope="col">Nome</th><th scope="col" class="col-cong">Congregação</th><th scope="col">Perfil</th><th scope="col">Vínculo</th><th scope="col">Situação</th><th scope="col">Ações</th></tr></thead>
-          <tbody id="usuarios-lista"></tbody>
-        </table>
         <details class="secao" id="auditoria-bloco">
           <summary>Auditoria (só Master)</summary>
           <ul class="historico" id="auditoria-lista"></ul>
         </details>
-      </div>
       <div id="sem-acesso" hidden>
         <h2>Publicadores sem acesso</h2>
         <div id="sem-acesso-lista" class="dia-cards"></div>
@@ -1164,6 +1147,26 @@ nav {
         </div>
         <p class="resumo" id="lx-resumo" aria-live="polite"></p>
         <div id="lixeira-lista" class="dia-cards"></div>
+      </div>
+    </section>
+    <section class="page" id="usuarios" aria-labelledby="t-usuarios" hidden>
+      <div id="pessoas">
+        <h2 id="t-usuarios">Usuários</h2>
+        <div class="filtros-u" role="group" aria-label="Buscar e filtrar usuários">
+          <div class="busca">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+            <input id="u-busca" type="search" aria-label="Buscar por nome" placeholder="Buscar por nome" autocomplete="off">
+          </div>
+          <select id="fu-tipo" aria-label="Filtrar por perfil"></select>
+          <select id="fu-vinculo" aria-label="Filtrar por vínculo"></select>
+          <select id="fu-situacao" aria-label="Filtrar por situação"></select>
+          <select id="fu-cong" aria-label="Filtrar por congregação" hidden></select>
+        </div>
+        <p class="resumo" id="u-resumo" aria-live="polite"></p>
+        <table class="tabela-u sem-cong">
+          <thead><tr><th scope="col">Nome</th><th scope="col" class="col-cong">Congregação</th><th scope="col">Perfil</th><th scope="col">Vínculo</th><th scope="col">Situação</th><th scope="col">Ações</th></tr></thead>
+          <tbody id="usuarios-lista"></tbody>
+        </table>
       </div>
     </section>
     <section class="page" id="territorios" aria-labelledby="territorios-t" hidden>
@@ -1303,7 +1306,8 @@ nav {
     <button class="tab" type="button" data-p="agenda"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18M8 15h2m4 0h2"/></svg><span>Agenda</span></button>
     <button class="tab" type="button" data-p="meus"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6m-6 4h6m-6 4h4"/></svg><span>Meus registros</span></button>
     <button class="tab" type="button" data-p="dashboard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 4v16h16M8 16v-4m5 4V8m5 8v-6"/></svg><span>Dashboard</span></button>
-    <button class="tab" type="button" data-p="admin"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="9" cy="7" r="3"/><path d="M3 20v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2M16 4a3 3 0 0 1 0 6m5 10v-2a4 4 0 0 0-3-4"/></svg><span>Admin</span></button>
+    <button class="tab" type="button" data-p="admin"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s7-3 7-10V5l-7-3-7 3v7c0 7 7 10 7 10Z"/><path d="m9 12 2 2 4-4"/></svg><span>Admin</span></button>
+    <button class="tab" type="button" data-p="usuarios"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="9" cy="7" r="3"/><path d="M3 20v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2M16 4a3 3 0 0 1 0 6m5 10v-2a4 4 0 0 0-3-4"/></svg><span>Usuários</span></button>
     <button class="tab" data-p="programacao" type="button" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18m-13 5 2 2 4-4"/></svg><span>Programação</span></button>
     <button class="tab" data-p="territorios" type="button" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3V6zm6-3v15m6-12v15"/></svg><span>Territórios</span></button>
     <button id="tut-abrir" class="tab atalho-tutorial" type="button" aria-haspopup="dialog"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M2 9 12 4l10 5-10 5L2 9Z"/><path d="M6 11v5c3 3 9 3 12 0v-5m4-2v7"/></svg><span>Tutorial</span></button>
@@ -1433,7 +1437,7 @@ let total = 0, tentativas = 0, mais = false, pedido = 0, buscando = false; // a 
 let dados = [], filtro = "todos", vistos = new Set(), primeira = true, animar = true, carregado = false;
 let eu = null; // quem está logado; a cópia no aparelho deixa registrar mesmo sem sinal (quem manda nas permissões é o servidor)
 try { eu = JSON.parse(ler("eu")); } catch {}
-const PAGINAS = { master: ["registrar", "registros", "meus", "agenda", "dashboard", "admin", "territorios", "programacao"], admin: ["registrar", "registros", "meus", "agenda", "admin", "territorios", "programacao"], dirigente: ["registrar", "registros", "meus", "agenda", "admin", "territorios", "programacao"], publicador: ["registrar", "registros", "meus", "agenda"] }; // publicador só vê os próprios registros
+const PAGINAS = { master: ["registrar", "registros", "meus", "agenda", "dashboard", "admin", "usuarios", "territorios", "programacao"], admin: ["registrar", "registros", "meus", "agenda", "admin", "usuarios", "territorios", "programacao"], dirigente: ["registrar", "registros", "meus", "agenda", "admin", "territorios", "programacao"], publicador: ["registrar", "registros", "meus", "agenda"] }; // publicador só vê os próprios registros
 // link de convite: "/#convite=TOKEN" (depois do # o token não vai para o log do servidor)
 const tokenDoLink = () => (location.hash.match(/^#convite=([\w-]+)/) || [])[1] || "";
 let convite = tokenDoLink(); // enquanto houver convite, a tela é a de aceitar, mesmo com alguém logado
@@ -1490,7 +1494,8 @@ function ir(p, empilhar = false) {
   if (p === "territorios") carregarMapas();
   if (p === "dashboard") { prepararDashboard(); carregarDashboard(); }
   if (p === "registrar" && eu && eu.tipo !== "publicador") carregarEquipe();
-  if (p === "admin" && ["master", "admin"].includes(eu.tipo)) { carregarUsuarios(); $("#auditoria-bloco").open = false; if (eu.tipo === "master") { formCongregacao(false); carregarCongregacoes(); carregarSemAcesso(); carregarLixeira(); } }
+  if (p === "usuarios") carregarUsuarios();
+  if (p === "admin" && eu.tipo === "master") { $("#auditoria-bloco").open = false; formCongregacao(false); carregarCongregacoes(); carregarSemAcesso(); carregarLixeira(); }
 }
 document.querySelectorAll(".tab[data-p]").forEach((t) => t.addEventListener("click", () => ir(t.dataset.p, $(".page:not([hidden])").id !== t.dataset.p)));
 const abasDiretas = () => permitidas().filter(p => (eu?.tipo === "publicador" ? ["registrar", "registros", "meus"] : ["registrar", "registros", "agenda"]).includes(p));
@@ -1498,7 +1503,7 @@ function fecharMais() { $("#mais-abas").hidden = true; $("#tab-mais").setAttribu
 $("#tab-mais").addEventListener("click", () => { const abrir = $("#mais-abas").hidden; $("#mais-abas").hidden = !abrir; $("#tab-mais").setAttribute("aria-expanded", String(abrir)); if (abrir) $("#mais-abas button:not([hidden])").focus({ preventScroll: true }); });
 document.addEventListener("click", e => { if (!$("#mais-abas").contains(e.target) && !$("#tab-mais").contains(e.target)) fecharMais(); });
 document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("#mais-abas").hidden) { fecharMais(); $("#tab-mais").focus(); } });
-const paginaDoHash = () => { const p = location.hash.replace(/^#\/?/, ""); return ["registros", "meus", "agenda", "dashboard", "admin"].includes(p) ? p : "registrar"; };
+const paginaDoHash = () => { const p = location.hash.replace(/^#\/?/, ""); return ["registros", "meus", "agenda", "dashboard", "admin", "usuarios", "programacao", "territorios"].includes(p) ? p : "registrar"; };
 window.addEventListener("popstate", () => (tokenDoLink() || tokenRedef() ? location.reload() : ir(paginaDoHash()))); // link de convite colado na aba já aberta
 
 // mesma regra do servidor: inicial maiúscula em cada palavra, exceto de/da/do/das/dos/e (o servidor ainda confere ao salvar)
@@ -2284,7 +2289,7 @@ function aplicarConta(pagina) {
   gpsBotao.hidden = !eu?.localizar_rua || !navigator.geolocation || !navigator.onLine;
   $("#modo-offline").hidden = fora || navigator.onLine;
   document.querySelectorAll("#mais-abas .tab[data-p]").forEach(t => { t.hidden = !pode.includes(t.dataset.p) || diretas.includes(t.dataset.p); });
-  $('#mais-abas [data-p="admin"] span').textContent = master ? "Admin" : eu?.tipo === "admin" ? "Usuários" : "Convites";
+  $('#mais-abas [data-p="admin"] span').textContent = gestor ? "Admin" : "Convites";
   $("#tab-mais").hidden = fora;
   $("#tabs").style.setProperty("--n", fora ? 1 : diretas.length + 1);
   $("#conta").hidden = fora;
@@ -2292,10 +2297,10 @@ function aplicarConta(pagina) {
     $("#conta-av").replaceWith(Object.assign(icone(eu.tipo), { id: "conta-av" }));
     $("#conta-nome").textContent = eu.nome;
     $("#admin-rotulo").textContent = master ? "Admin" : "Usuários";
-    $("#t-admin").textContent = master ? "Área administrativa" : eu.tipo === "admin" ? "Usuários da congregação" : "Convidar publicador";
+    $("#t-admin").textContent = gestor ? "Área administrativa" : "Convidar publicador";
     $("#novo-t").textContent = gestor ? "Novo usuário" : "Convite";
     $("#f-pub").closest(".field").hidden = eu.tipo === "publicador"; // sem filtro por autor para quem não é liderança
-    $("#pessoas").hidden = !gestor; $("#u-vinculo-campo").hidden = !master;
+    $("#u-vinculo-campo").hidden = !master;
     $("#auditoria-bloco").hidden = $("#lixeira").hidden = !master;
     document.querySelector(".tabela-u").classList.toggle("sem-cong", !master);
     const convidaveis = master ? ["publicador", "dirigente", "admin"] : eu.tipo === "admin" ? ["publicador", "dirigente"] : ["publicador"];
@@ -2461,6 +2466,7 @@ function progMostrarLocal(c) {
   $("#prog-hora-manha").textContent = c.manha || "—";
   $("#prog-hora-tarde").textContent = c.tarde || "—";
 }
+const progNomeConta = n => n.convite === "pendente" ? n.nome+" (convite pendente)" : n.convite === "vencido" ? n.nome+" (sem convite válido)" : n.nome;
 function progRender(d) {
   const editor = progPodeEditar(), master = eu?.tipo === "master";
   const c = d.configuracao, lista = $("#prog-dias");
@@ -2470,7 +2476,7 @@ function progRender(d) {
   $("#prog-admin").hidden=!editor; $("#prog-cadastro").hidden=!master; $("#prog-salvar").hidden=!editor;
   $("#prog-status").textContent=editor && !d.publicada ? "Semana ainda não publicada." : "";
   lista.replaceChildren();
-  $("#prog-conta").replaceChildren(progOp("","Escolher conta"),...d.contas.map(n=>progOp(n.id,n.nome)));
+  $("#prog-conta").replaceChildren(progOp("","Escolher conta"),...d.contas.map(n=>progOp(n.id,progNomeConta(n))));
   if (!editor && !d.publicada) { lista.append(el("p","vazio","Ainda não há programação publicada para esta semana.")); return; }
   for (const [i,dia] of ["Segunda","Terça","Quarta","Quinta","Sexta","Sábado","Domingo"].entries()) {
     const card=el("article","prog-dia"), turnos=el("div","prog-turnos");
@@ -2492,7 +2498,7 @@ function progRender(d) {
       const s=el("select"); s.dataset.turno=k; s.id="prog-turno-"+i+"-"+t;
       label.htmlFor=s.id; s.setAttribute("aria-label",dia+" "+rotulo);
       s.append(progOp("","Sem saída"));
-      for (const n of d.dirigentes) s.append(progOp(n.id,n.nome));
+      for (const n of d.dirigentes) s.append(progOp(n.id,progNomeConta(n)));
       if (item?.pendente) s.append(progOp("revisar","Revisar nome"));
       s.value=item?.pendente ? "revisar" : item?.id || "";
       if(item?.pendente && !master) s.disabled=true;
@@ -2870,6 +2876,7 @@ function mostrarQr(sim) {
 }
 $("#qr-btn").addEventListener("click", () => mostrarQr($("#qr").hidden));
 function mostrarConvite(res) {
+  if ($(".page:not([hidden])").id === "usuarios") ir("admin", true);
   mostrarQr(false);
   $("#convite-para").textContent = `Link do convite de ${res.nome}`;
   $("#convite-link").value = res.link || `${location.origin}/#convite=${res.token}`; // sem ANOTAR_PUBLIC_URL (no PC), vale o endereço aberto
@@ -2952,6 +2959,7 @@ function desenharUsuarios() {
   if (!itens.length) { const tr = el("tr"), td = el("td", "", "Nenhum usuário encontrado."); td.colSpan = 6; tr.append(td); return lista.replaceChildren(tr); }
   lista.replaceChildren(...itens.map(linhaUsuario));
 }
+const autoriaCadastro = u => u.cadastrado_por ? "Cadastrado por: " + u.cadastrado_por : u.convite_registrado_por ? "Convite registrado por: " + u.convite_registrado_por : "Autor do cadastro não registrado";
 function linhaUsuario(u) {
   const tr = el("tr"), proprio = u.id === eu.id;
   const td = (rotulo, cls, ...filhos) => { const x = el("td", cls); if (rotulo) x.dataset.r = rotulo; x.append(...filhos); return x; };
@@ -2969,7 +2977,7 @@ function linhaUsuario(u) {
     acoes.append(botaoIcone("liga", u.situacao === "inativo" ? `Reativar ${u.nome}` : `Inativar ${u.nome}`, () => alternarAtivo(u)));
     acoes.append(botaoIcone("lixo", `Excluir ${u.nome}`, () => excluirUsuario(u), "perigo"));
   }
-  tr.append(td("", "u-nome", u.nome, ...(proprio ? [el("small", "", " (você)")] : [])), td("Congregação", "col-cong", u.congregacao ? u.congregacao.nome : "Todas (global)"), td("Perfil", "u-tipo", perfil), td("Vínculo", "u-vinculo", rotuloVinculo(u.vinculo, u.congregacao?.nome)), sit, td("", "u-rodape", login, acoes));
+  tr.append(td("", "u-nome", u.nome, ...(proprio ? [el("small", "", " (você)")] : []), el("small", "u-autoria", autoriaCadastro(u))), td("Congregação", "col-cong", u.congregacao ? u.congregacao.nome : "Todas (global)"), td("Perfil", "u-tipo", perfil), td("Vínculo", "u-vinculo", rotuloVinculo(u.vinculo, u.congregacao?.nome)), sit, td("", "u-rodape", login, acoes));
   return tr;
 }
 async function carregarUsuarios() {
@@ -2992,7 +3000,7 @@ function editarUsuario(u) {
   tipo.value = u.tipo; vinc.value = u.vinculo || ""; tipo.disabled = u.id === eu.id; // o próprio perfil não muda: sempre sobra um master
   vinc.disabled = eu.tipo !== "master"; // o vínculo é classificação do Master
   const enviar = (corpo) => chamar("PUT", `/api/usuarios/${u.id}`, corpo);
-  c.replaceChildren(t, campo("Nome", nome), campo("Perfil", tipo), ...(tipo.disabled ? [el("p", "data", "Você não pode mudar o seu próprio perfil.")] : []), campo("Vínculo", vinc), campo("WhatsApp (opcional)", tel), msg,
+  c.replaceChildren(t, el("p", "data", autoriaCadastro(u)), campo("Nome", nome), campo("Perfil", tipo), ...(tipo.disabled ? [el("p", "data", "Você não pode mudar o seu próprio perfil.")] : []), campo("Vínculo", vinc), campo("WhatsApp (opcional)", tel), msg,
     botao("Salvar", "send", async (b) => {
       const corpo = { nome: nome.value.trim(), tipo: tipo.value, vinculo: vinc.value, telefone: tel.value.trim() };
       if (corpo.nome.length < 2) { msg.textContent = "Digite o nome."; return; }

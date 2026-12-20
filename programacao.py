@@ -3,6 +3,7 @@ import json
 import re
 import subprocess
 import sys
+import time
 import unicodedata
 from contextlib import closing
 from datetime import date, datetime, timedelta
@@ -103,21 +104,65 @@ def preparar(c):
 
 
 def dirigentes_validos(c,cid):
-    # A conta nunca recebe permissões por estar associada a um nome na escala.
-    return list(c.execute("""SELECT d.id,d.nome,d.chave,u.id AS usuario
+    # Vínculo na escala não autoriza login. Convite pendente ou vencido não impede designação.
+    return [dict(r) for r in c.execute("""SELECT d.id,d.nome,d.chave,u.id AS usuario,
+          u.nome AS nome_conta, CASE WHEN u.senha<>'' THEN NULL WHEN EXISTS (
+              SELECT 1 FROM convites cv WHERE cv.usuario_id=u.id AND cv.usado=0 AND cv.expira>?
+          ) THEN 'pendente' ELSE 'vencido' END AS convite
           FROM programacao_dirigentes d
           JOIN programacao_vinculos v ON v.cong=d.cong AND v.dirigente=d.id
           JOIN usuarios u ON u.id=v.usuario AND u.ativo=1
           WHERE d.cong=? AND (u.tipo='master' OR (u.congregacao_id=d.cong AND u.tipo IN ('admin','dirigente')))
-          ORDER BY d.chave""",(cid,)))
+          ORDER BY d.chave""",(time.time(),cid))]
+
+
+def contas_dirigentes(c,cid,master=None):
+    return [dict(r) for r in c.execute("""SELECT u.id,u.nome,v.dirigente,
+          CASE WHEN u.senha<>'' THEN NULL WHEN EXISTS (
+              SELECT 1 FROM convites cv WHERE cv.usuario_id=u.id AND cv.usado=0 AND cv.expira>?
+          ) THEN 'pendente' ELSE 'vencido' END AS convite
+          FROM usuarios u LEFT JOIN programacao_vinculos v ON v.usuario=u.id AND v.cong=?
+          WHERE u.ativo=1 AND (u.id=? OR (u.congregacao_id=? AND u.tipo IN ('admin','dirigente')))
+          ORDER BY u.nome""",(time.time(),cid,master,cid))]
+
+
+def candidatos(c,cid,validos):
+    # IDs negativos são só opções virtuais; a gravação cria o vínculo real na mesma transação.
+    reservados={r[0] for r in c.execute("""SELECT d.chave FROM programacao_dirigentes d
+        JOIN programacao_vinculos v ON d.cong=v.cong AND d.id=v.dirigente WHERE d.cong=?""",(cid,))}
+    extras=[dict(id=-u["id"],usuario=u["id"],nome=u["nome"],nome_conta=u["nome"],chave=chave(u["nome"]),convite=u["convite"])
+            for u in contas_dirigentes(c,cid) if u["dirigente"] is None and chave(u["nome"]) not in reservados]
+    return sorted([*validos,*extras], key=lambda n:n["chave"])
+
+
+def correspondencias(opcoes):
+    grupos={}
+    for n in opcoes:
+        for k in {n["chave"],chave(n["nome_conta"])}:
+            grupos.setdefault(k,set()).add(n["id"])
+    return {k:next(iter(ids)) for k,ids in grupos.items() if len(ids)==1}
+
+
+def vincular_opcao(c,cid,n):
+    if n["id"]>0:
+        return n["id"]
+    c.execute("INSERT OR IGNORE INTO programacao_dirigentes(cong,nome,chave) VALUES(?,?,?)",(cid,n["nome"],n["chave"]))
+    did=c.execute("SELECT id FROM programacao_dirigentes WHERE cong=? AND chave=?",(cid,n["chave"])).fetchone()["id"]
+    c.execute("INSERT OR IGNORE INTO programacao_vinculos VALUES(?,?,?)",(cid,did,n["usuario"]))
+    if not c.execute("SELECT 1 FROM programacao_vinculos WHERE cong=? AND dirigente=? AND usuario=?",(cid,did,n["usuario"])).fetchone():
+        raise ValueError("Revise o vínculo desse dirigente.")
+    return did
 
 
 def importar(c, cid, semana, grade):
     preparar(c)
-    nomes = {r["chave"]: r["id"] for r in dirigentes_validos(c,cid)}
+    if c.execute("SELECT 1 FROM programacao_semanas WHERE cong=? AND semana=?",(cid,semana)).fetchone():
+        return False
+    opcoes={n["id"]:n for n in candidatos(c,cid,dirigentes_validos(c,cid))}
+    nomes=correspondencias(opcoes.values())
     for item in grade.values():
         achou = nomes.get(chave(item["origem"]))
-        item.update(id=achou, pendente=achou is None)
+        item.update(id=vincular_opcao(c,cid,opcoes[achou]) if achou else None, pendente=achou is None)
     return c.execute("INSERT OR IGNORE INTO programacao_semanas VALUES(?,?,1,?,NULL)",
                      (cid,semana,json.dumps(grade,ensure_ascii=False))).rowcount == 1
 
@@ -129,14 +174,11 @@ def montar(c,cid,semana,editor,conta):
     nomes = [dict(x) for x in c.execute("SELECT id,nome,chave FROM programacao_dirigentes WHERE cong=? ORDER BY chave", (cid,))]
     por_id = {n["id"]:n["nome"] for n in nomes}
     validos = dirigentes_validos(c,cid)
-    por_chave = {n["chave"]:n["id"] for n in validos}
+    opcoes = candidatos(c,cid,validos) if editor else validos
+    por_chave = correspondencias(opcoes)
+    por_id.update({n["id"]:n["nome"] for n in opcoes})
     ativos = {n["id"] for n in validos}
-    contas = []
-    if conta["tipo"]=="master":
-        contas=[dict(r) for r in c.execute("""SELECT u.id,u.nome,v.dirigente FROM usuarios u
-                 LEFT JOIN programacao_vinculos v ON v.usuario=u.id AND v.cong=?
-                 WHERE u.ativo=1 AND (u.id=? OR (u.congregacao_id=? AND u.tipo IN ('admin','dirigente')))
-                 ORDER BY u.nome""",(cid,conta["id"],cid))]
+    contas = contas_dirigentes(c,cid,conta["id"]) if conta["tipo"]=="master" else []
     grade = json.loads(linha["rascunho"] if editor else linha["publicada"] or "{}") if linha else {}
     for item in grade.values():
         if editor and item.get("id") and item["id"] not in ativos:
@@ -149,7 +191,7 @@ def montar(c,cid,semana,editor,conta):
     return dict(congregacao=cid, semana=semana, configuracao=dict(cfg) if cfg else dict(local="",manha="",tarde=""),
                 publicada=bool(linha and linha["publicada"] is not None),
                 revisao=(linha["revisao"] if linha else 0) if editor else None, grade=grade,
-                dirigentes=[dict(id=n["id"],nome=n["nome"]) for n in validos] if editor else [],
+                dirigentes=[dict(id=n["id"],nome=n["nome"],convite=n["convite"]) for n in opcoes] if editor else [],
                 contas=contas, meu_dirigente=next((n["id"] for n in validos if n["usuario"]==conta["id"]),None))
 
 
@@ -263,6 +305,7 @@ def registrar(app, db, exige, hoje_pt):
                 cong = c.execute("SELECT nome FROM congregacoes WHERE id=?",(g.cong,)).fetchone()
                 if not cong or chave_cong(nome) != chave_cong(cong["nome"]):
                     return erro("A congregação do PDF não corresponde à congregação selecionada.",409)
+                c.execute("BEGIN IMMEDIATE")
                 criada = importar(c,g.cong,semana,grade)
             return resposta(dict(criada=criada,semana=semana))
         except ValueError as e:
@@ -290,8 +333,9 @@ def registrar(app, db, exige, hoje_pt):
                     return erro("A escala mudou em outra tela. Reabra a semana antes de editar.",409)
                 anterior = json.loads(linha["rascunho"]) if linha else {}
                 validos=dirigentes_validos(c,g.cong)
-                permitidos={r["id"] for r in validos}
-                chaves_ativas={r["chave"] for r in validos}
+                opcoes={r["id"]:r for r in candidatos(c,g.cong,validos)}
+                permitidos=set(opcoes)
+                chaves_ativas=correspondencias(opcoes.values())
                 if g.eu["tipo"]!="master":
                     for k,item in anterior.items():
                         pendente=(item.get("pendente") and chave(item.get("origem","")) not in chaves_ativas
@@ -312,7 +356,7 @@ def registrar(app, db, exige, hoje_pt):
                             orig=antigo["nome"] if antigo else ""
                         grade[k] = dict(origem=orig,id=None,pendente=True)
                     elif type(v) is int and v in permitidos:
-                        grade[k] = dict(origem=orig,id=v,pendente=False)
+                        grade[k] = dict(origem=orig,id=vincular_opcao(c,g.cong,opcoes[v]),pendente=False)
                     elif v is not None:
                         raise ValueError("Escolha um dirigente desta congregação.")
                 if j["publicar"]:

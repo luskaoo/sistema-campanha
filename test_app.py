@@ -1849,4 +1849,41 @@ assert d_proprio["dirigentes"]==[]
 assert not be.get(f"/api/programacao?cong={beta_pr}&semana=2026-12-28").get_json()["grade"]
 assert ad.put(url_pr,json={**mudanca,"publicar":False}).status_code==409
 
+
+# A Programação encontra dirigentes convidados, sem abrir acesso ou atravessar congregações.
+pend=ad.post("/api/convites",json=dict(nome="Dirigente Pendente",tipo="dirigente")).get_json()
+venc=ms.post("/api/convites",json=dict(nome="Dirigente Vencido",tipo="dirigente")).get_json()
+beta=ms.post("/api/convites",json=dict(nome="Dirigente Externo",tipo="dirigente",congregacao=beta_pr)).get_json()
+assert pend.get("id") and venc.get("id") and beta.get("id")
+with app.closing(app.db()) as c, c:
+    c.execute("UPDATE convites SET expira=1 WHERE usuario_id=?", (venc["id"],))
+lista_pr={x["nome"]:x for x in ad.get(url_pr).get_json()["dirigentes"]}
+assert lista_pr["Dirigente Pendente"]["convite"]=="pendente"
+assert lista_pr["Dirigente Vencido"]["convite"]=="vencido"
+assert lista_pr["Dirigente Pendente"]["id"]==-pend["id"]
+assert "Dirigente Externo" not in lista_pr and "Pub Escala" not in lista_pr
+assert ms.get("/api/usuarios").get_json()
+def usuarios_por_id(cli):
+    return {x["id"]:x for x in cli.get("/api/usuarios").get_json()}
+assert usuarios_por_id(ms)[venc["id"]]["cadastrado_por"]=="Mas Escala"
+assert usuarios_por_id(ad)[pend["id"]]["cadastrado_por"]=="Adm Escala"
+assert beta["id"] not in usuarios_por_id(ad)
+assert dr.get("/api/usuarios").status_code==403
+assert ms.post(f"/api/usuarios/{pend['id']}/convite").status_code==201
+assert usuarios_por_id(ms)[pend["id"]]["cadastrado_por"]=="Adm Escala"
+assert usuarios_por_id(ms)[venc["id"]]["cadastrado_por"]=="Mas Escala"
+assert an.post("/api/convite/consultar",json=dict(token=venc["token"])).status_code==410
+assert logar("Dirigente Pendente","1234")[1]!=200
+assert enviar_pr(dict(congregacao=nome_pr,manha_1_dia="04/01/2027",manha_1_dirigente="DIRIGENTE VENCIDO")).get_json()["criada"]
+url_convite="/api/programacao?cong=1&semana=2027-01-04"
+d_convite=ad.get(url_convite).get_json()
+assert d_convite["grade"]["0:manha"]["nome"]=="Dirigente Vencido"
+assert not d_convite["grade"]["0:manha"]["pendente"]
+grade_convite={"0:manha":d_convite["grade"]["0:manha"]["id"],"1:manha":-pend["id"]}
+assert ad.put(url_convite,json=dict(semana="2027-01-04",revisao=1,publicar=True,grade=grade_convite)).status_code==200
+leitura_convite=dr.get(url_convite).get_json()
+assert leitura_convite["grade"]["1:manha"]["nome"]=="Dirigente Pendente"
+assert leitura_convite["dirigentes"]==[]
+assert logar("Dirigente Pendente","1234")[1]!=200
+
 print("OK")

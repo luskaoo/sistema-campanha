@@ -531,12 +531,19 @@ def usuarios():
         onde, args = "(congregacao_id=? AND (tipo IN ('dirigente','publicador') OR id=?))", (g.eu["congregacao_id"], g.eu["id"])
     with closing(db()) as c:
         convites = dict(c.execute("SELECT usuario_id, MAX(expira) FROM convites WHERE usado=0 AND expira>? AND usuario_id IS NOT NULL GROUP BY usuario_id", (agora,)).fetchall())
+        criadores = {int(r["uid"]): r["autor"] for r in c.execute(
+            """SELECT CAST(substr(detalhe,11) AS INTEGER) AS uid, autor FROM auditoria
+               WHERE acao='novo_usuario' AND detalhe LIKE 'Cadastro #%:%' ORDER BY id""")}
+        ultimos_convites = dict(c.execute(
+            """SELECT v.usuario_id, u.nome FROM convites v JOIN usuarios u ON u.id=v.criado_por
+               WHERE v.usuario_id IS NOT NULL ORDER BY v.expira"""))
         ativas = {r[0] for r in c.execute("SELECT DISTINCT usuario_id FROM sessoes WHERE expira>?", (agora,))}
         ultimo = dict(c.execute("SELECT usuario_id, MAX(entrou) FROM logins GROUP BY usuario_id").fetchall())
         congs = {r["id"]: r["nome"] for r in c.execute("SELECT id, nome FROM congregacoes")}
         return jsonify([
             {**{k: r[k] for k in ("id", "nome", "telefone", "tipo", "vinculo")},
              "situacao": "inativo" if not r["ativo"] else "pendente" if not r["senha"] else "ativo", "convite_ate": convites.get(r["id"]),
+             "cadastrado_por": criadores.get(r["id"]), "convite_registrado_por": ultimos_convites.get(r["id"]) if r["id"] not in criadores else None,
              "sessao_ativa": r["id"] in ativas, "ultimo_login": ultimo.get(r["id"]), "tem_whatsapp": bool(whatsapp(r["telefone"])),
              "congregacao": {"id": r["congregacao_id"], "nome": congs.get(r["congregacao_id"], "")} if r["tipo"] != "master" and r["congregacao_id"] else None}
             for r in c.execute(f"SELECT * FROM usuarios WHERE {onde} ORDER BY chave_nome", args)
@@ -602,7 +609,7 @@ def convidar():
     try:
         with closing(db()) as c, c:
             u = inserir_usuario(c, nome, telefone, "", tipo, vinculo, cid)
-            auditar(c, "novo_usuario", f"Cadastro preparado: {u['nome']} ({tipo.title()}, {VINCULOS[vinculo]}). Convite gerado.", cong=cid)
+            auditar(c, "novo_usuario", f"Cadastro #{u['id']}: {u['nome']} ({tipo.title()}, {VINCULOS[vinculo]}). Convite gerado.", cong=cid)
             return jsonify(novo_convite(c, u["id"], u["nome"])), 201
     except sqlite3.IntegrityError:
         return jsonify(erro="Já existe um usuário com esse nome."), 409
