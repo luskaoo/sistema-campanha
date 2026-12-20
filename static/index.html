@@ -2775,11 +2775,23 @@ async function abrirProgramacao(semana="",manter=false) {
   }
 }
 const progEscolhas = () => Object.fromEntries([...$("#prog-dias").querySelectorAll("select")].map(s=>[s.dataset.turno,s.value==="revisar" ? s.value : s.value ? +s.value : null]));
-function progMudanca(n) {
+function confirmarAnotar(titulo, texto, rotulo) {
+  const dlg = $("#excluir");
+  if (dlg.open) return Promise.resolve(false);
+  return new Promise(resolve => {
+    let aceito = false;
+    dlg.addEventListener("close", () => resolve(aceito), {once:true});
+    confirmar({titulo, texto, rotulo, acao: async () => { aceito = true; return true; }});
+    $("#excluir-voltar").focus();
+  });
+}
+async function progMudanca(n) {
   if (!programa.semana || programa.ocupado) return;
   const alvo=progSoma(programa.semana,n);
   if (!programa.dados || alvo < programa.dados.primeira_semana || alvo > programa.dados.ultima_semana) return;
-  if (programa.sujo && !confirm("Mudar de semana sem salvar estas alterações?")) return;
+  const atual=programa.semana, cid=programa.cid;
+  if (programa.sujo && !(await confirmarAnotar("Mudar de semana?", "As alterações desta semana não foram salvas.", "Mudar sem salvar"))) return;
+  if (programa.semana!==atual || programa.cid!==cid || programa.ocupado) return;
   abrirProgramacao(alvo);
 }
 $("#prog-antes").addEventListener("click",()=>progMudanca(-7));
@@ -2801,11 +2813,12 @@ for (const [id,publicar] of [["#prog-rascunho",false],["#prog-publicar",true]]) 
     });
   });
 }
-$("#prog-importar").addEventListener("submit",e=>{
+$("#prog-importar").addEventListener("submit",async e=>{
   e.preventDefault();
-  if(programa.sujo && !confirm("Importar sem salvar as alterações na tela atual?")) return;
-  const arquivo=$("#prog-pdf").files[0];
+  const arquivo=$("#prog-pdf").files[0], atual=programa.semana, cid=programa.cid;
   if (!arquivo || arquivo.size>1024*1024) return progMensagem("Escolha um PDF de até 1 MB.");
+  if (programa.sujo && !(await confirmarAnotar("Importar programação?", "As alterações na tela atual não foram salvas.", "Importar sem salvar"))) return;
+  if (programa.semana!==atual || programa.cid!==cid || $("#prog-pdf").files[0]!==arquivo) return;
   progOperar(e.submitter || e.target.querySelector("button"),async()=>{
     const d=await progApi("POST","/importar",arquivo,true);
     await abrirProgramacao(d.semana);
@@ -2913,19 +2926,22 @@ async function mapaValidarResposta(r) {
     throw Error(d.erro || "Não foi possível salvar.");
   }
 }
-mapaSituacao.addEventListener("click", () => {
+mapaSituacao.addEventListener("click", async () => {
   const cartao = mapaCartao;
-  if (!cartao || !confirm(cartao.inativo ? "Reativar este território?" : "Inativar este território? O número e a imagem serão preservados.")) return;
+  if (!cartao || !(await confirmarAnotar(cartao.inativo ? "Reativar território?" : "Inativar território?",
+    cartao.inativo ? "O cartão voltará a abrir para quem tem acesso." : "O número e a imagem serão preservados.", cartao.inativo ? "Reativar" : "Inativar"))) return;
+  if (mapaCartao!==cartao) return;
   mapaAlterar(cartao, async url => mapaValidarResposta(await fetch(url + "/situacao", {
     method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({ativo:cartao.inativo})
   })));
 });
 mapaTroca.addEventListener("click", () => { mapaNovaImagem.value = ""; mapaNovaImagem.click(); });
-mapaNovaImagem.addEventListener("change", () => {
+mapaNovaImagem.addEventListener("change", async () => {
   const cartao = mapaCartao, arquivo = mapaNovaImagem.files[0];
   if (!cartao?.inativo || !arquivo) return;
   if (arquivo.size > 900 * 1024) { mapaGerenciaStatus.textContent = "A imagem pode ter até 900 KB."; return; }
-  if (!confirm("Trocar a imagem mantendo o território inativo?")) return;
+  if (!(await confirmarAnotar("Trocar imagem?", "O território continuará inativo.", "Trocar imagem"))) return;
+  if (mapaCartao!==cartao || mapaNovaImagem.files[0]!==arquivo) return;
   mapaAlterar(cartao, async url => mapaValidarResposta(await fetch(url + "?substituir=1", {
     method:"POST", headers:{"X-Anotar-Mapa":"1"}, body:arquivo
   })));
@@ -3073,8 +3089,10 @@ $("#mapas-form").addEventListener("submit", async e => {
   if (!cid || !arquivos.length || arquivos.length !== numeros.length || botao.disabled) return;
   if (new Set(numeros).size !== numeros.length) { mensagem.textContent = "Use um número diferente para cada imagem."; return; }
   if (arquivos.some(f => f.size > 900 * 1024)) { mensagem.textContent = "Cada imagem pode ter até 900 KB."; return; }
-  if (substituir.checked && !confirm("Substituir os mapas existentes pelos arquivos selecionados?")) return;
-  const sufixo = substituir.checked ? "?substituir=1" : "";
+  const vaiSubstituir = substituir.checked;
+  if (vaiSubstituir && !(await confirmarAnotar("Substituir mapas?", "As imagens existentes serão trocadas pelos arquivos selecionados.", "Substituir mapas"))) return;
+  if (mapasCid()!==cid || botao.disabled || substituir.checked!==vaiSubstituir) return;
+  const sufixo = vaiSubstituir ? "?substituir=1" : "";
   const controles = [botao, mapasArquivos, substituir, ...campos];
   controles.forEach(x => x.disabled = true);
   const falhas = [];

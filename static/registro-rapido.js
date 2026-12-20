@@ -40,9 +40,14 @@ async function atualizarMaster(){
   if(!v.links.length)$("ativos").append(texto("p","Nenhum link ativo.","sub"));
   for(const l of v.links){
     const item=texto("div","","bloco"), fim=mostraData(l.expira*1000);
-    item.append(texto("p","Link "+l.id+(l.destinatario?" · "+l.destinatario:"")+" · "+(l.territorio?"Território "+l.territorio:"Sem território")+" · vence "+fim,"sub"),botao("Encerrar link",async()=>{
-      if(!confirm("Encerrar este link? Os envios salvos ficam disponíveis."))return;
-      try{await api("/master/"+l.id+"/encerrar",{encerrar:true});await atualizarMaster();msg("Link encerrado.")}catch(e){msg(e.message)}
+    item.append(texto("p","Link "+l.id+(l.destinatario?" · "+l.destinatario:"")+" · "+(l.territorio?"Território "+l.territorio:"Sem território")+" · vence "+fim,"sub"),botao("Encerrar link",()=>{
+      pedirConfirmacao("Encerrar link?","Ninguém poderá enviar novas anotações por este link. Os envios salvos ficam disponíveis.","Encerrar link",async(erro)=>{
+        try{await api("/master/"+l.id+"/encerrar",{encerrar:true})}
+        catch(e){(erro||msg)(e.message);return false}
+        try{await atualizarMaster();msg("Link encerrado.")}
+        catch{msg("Link encerrado. Toque em Atualizar envios para recarregar a lista.")}
+        return true;
+      });
     }));
     $("ativos").append(item);
   }
@@ -54,7 +59,7 @@ async function atualizarMaster(){
   filtro.onchange=()=>pintaEnvios(v.envios,filtro.value);pintaEnvios(v.envios,filtro.value);
 }
 const idEndereco=x=>JSON.stringify([x.rua_chave,x.numero,x.territorio]);
-function pedirExclusao(titulo,descricao,acao,fn){
+function pedirConfirmacao(titulo,descricao,acao,fn){
   if(window.parent!==window&&typeof window.parent.confirmar==="function"){
     window.parent.confirmar({titulo,texto:descricao,rotulo:acao,acao:(_motivo,d)=>fn(d.msg)});
     window.parent.document.getElementById("excluir-voltar").focus();
@@ -101,14 +106,14 @@ function pintaEnvios(envios,filtro){
       card=texto("div","","bloco rr-card"), det=texto("details",""),
       cab=texto("summary",endereco+" · "+total+(total===1?" tentativa":" tentativas"),"linha-info"),
       excluirCard=lixeira("Excluir todas as tentativas de "+endereco,b=>
-        pedirExclusao("Excluir endereço?",endereco+" · "+terr+". "+(total===1?"A única tentativa será removida.":"Todas as "+total+" tentativas deste card serão removidas.")+" Os outros cards não mudam.","Excluir endereço",erro=>excluirEnvio(primeiro,true,b,erro)));
+        pedirConfirmacao("Excluir endereço?",endereco+" · "+terr+". "+(total===1?"A única tentativa será removida.":"Todas as "+total+" tentativas deste card serão removidas.")+" Os outros cards não mudam.","Excluir endereço",erro=>excluirEnvio(primeiro,true,b,erro)));
     det.dataset.casa=idEndereco(primeiro);det.open=abertos.has(det.dataset.casa);
     det.append(cab,texto("p","Último resultado: "+rotulo(primeiro.resultado),"sub"));
     for(const x of [primeiro,...outros]){
       const linha=texto("p",(x.tentativa?x.tentativa+"ª tentativa · ":"")+rotulo(x.resultado),"linha-info");
       linha.append(texto("small",x.nome+" · "+mostraData(x.anotado),"sub rr-autor"));
       const excluir=lixeira("Excluir tentativa de "+x.nome,b=>
-        pedirExclusao("Excluir tentativa?",x.nome+" · "+endereco+". As outras tentativas ficam como estão.","Excluir tentativa",erro=>excluirEnvio(x,false,b,erro)));
+        pedirConfirmacao("Excluir tentativa?",x.nome+" · "+endereco+". As outras tentativas ficam como estão.","Excluir tentativa",erro=>excluirEnvio(x,false,b,erro)));
       const item=texto("div","","rr-envio");item.append(linha,excluir);det.append(item);
     }
     card.append(det,excluirCard,texto("p",terr,"sub rr-territorio-card"));
