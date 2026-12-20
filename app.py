@@ -15,6 +15,7 @@ from datetime import date, datetime, timedelta, timezone
 from functools import wraps
 from io import BytesIO
 
+from registro_rapido import DDL as RAPIDO_DDL, registrar as registrar_rapido
 from flask import Flask, g, has_app_context, jsonify, request, send_file
 from werkzeug.security import check_password_hash, generate_password_hash
 
@@ -188,7 +189,7 @@ def db():
     # sem congregação definida, cong() é vazio e nada aparece (bloqueado por padrão)
     c.create_function("cong", 0, lambda: g.get("cong") if has_app_context() else None)
     c.execute(SCHEMA)
-    for tabela in SCHEMA_CONTAS:
+    for tabela in (*SCHEMA_CONTAS, *RAPIDO_DDL):
         c.execute(tabela)
     if not c.execute("SELECT 1 FROM marcos WHERE chave='estudos_desde'").fetchone():  # primeira vez com a tabela de estudos
         c.execute("INSERT INTO marcos (chave, valor) VALUES ('estudos_desde', ?)", (hoje_pt(),))
@@ -2127,6 +2128,10 @@ def ruas_proximas(c, x, y, precisao):
 @app.post("/api/ruas/localizar")
 @exige()
 def localizar_ruas():
+    return buscar_ruas_por_gps()
+
+
+def buscar_ruas_por_gps():
     from math import isfinite
     from pathlib import Path
     j = corpo()
@@ -3101,6 +3106,7 @@ def dashboard():
 # Programação usa o mesmo escopo de conta e congregação do aplicativo.
 from programacao import registrar as registrar_programacao
 registrar_programacao(app, db, exige, hoje_pt)
+registrar_rapido(app, db, exige, corpo, resumo, buscar_ruas_por_gps)
 
 
 if __name__ == "__main__":

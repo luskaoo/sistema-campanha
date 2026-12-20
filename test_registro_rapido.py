@@ -1,0 +1,160 @@
+import os
+import sys
+import tempfile
+import threading
+import time
+import sqlite3
+from contextlib import closing
+from pathlib import Path
+from uuid import uuid4
+
+temp = tempfile.TemporaryDirectory()
+os.environ["DB_PATH"] = str(Path(temp.name) / "teste.db")
+import app
+
+api = "/api/registro-rapido"
+app.salvar_usuario("Master Piloto", "", "Abcd1234", "master")
+for role in ("admin", "dirigente", "publicador"):
+    app.salvar_usuario("Teste " + role, "", "1234", role)
+master, fora = app.app.test_client(), app.app.test_client()
+assert master.post("/api/entrar", json={"nome": "Master Piloto", "senha": "Abcd1234"}).status_code == 200
+assert fora.get(api + "/master").status_code == 401
+for role in ("admin", "dirigente", "publicador"):
+    cli = app.app.test_client()
+    assert cli.post("/api/entrar", json={"nome":"Teste "+role,"senha":"1234"}).status_code == 200
+    assert cli.get("/registro-rapido/master").status_code == 403
+    assert cli.get(api+"/master").status_code == 403
+    assert cli.post(api+"/master",json={"criar":True}).status_code == 403
+
+assert master.get("/registro-rapido/master").status_code == 200
+k = master.post(api+"/master",json={"criar":True}).json["chave"]
+h = {"Authorization":"Bearer "+k}
+assert fora.get("/registro-rapido").headers["Referrer-Policy"] == "no-referrer"
+assert fora.get(api+"/validar",headers=h).status_code == 200
+assert fora.get(api+"/master",headers=h).status_code == 401
+assert not master.get(api+"/master").json["envios"]
+
+with closing(app.db()) as c, c:
+    beta = c.execute("INSERT INTO congregacoes (nome,chave_nome,criado) VALUES ('Beta','beta',0)").lastrowid
+x,y = app.projetar_poa(-30.0,-51.139)
+with sqlite3.connect(app.base_ruas_poa()) as c:
+    c.executescript("""CREATE TABLE ruas(id INTEGER PRIMARY KEY,nome TEXT);
+        CREATE TABLE pontos(id INTEGER PRIMARY KEY,rua INTEGER, ax REAL,ay REAL,bx REAL,by REAL);
+        CREATE VIRTUAL TABLE trechos USING rtree(id,xmin,xmax,ymin,ymax);""")
+    c.execute("INSERT INTO ruas VALUES (1,'Rua Teste GPS')")
+    c.execute("INSERT INTO pontos VALUES (1,1,?,?,?,?)",(x-20,y,x+20,y))
+    c.execute("INSERT INTO trechos VALUES (1,?,?,?,?)",(x-20,x+20,y,y))
+gps = {"latitude":-30.0,"longitude":-51.139,"precisao":10}
+assert fora.post(api+"/localizar",json=gps).status_code == 410
+assert fora.post(api+"/localizar",json=gps,headers=h).json == {"ruas":["Rua Teste GPS"]}
+
+def visita(n,res="nc"):
+    return {"numero":n,"resultado":res,"quando":int(time.time()*1000)}
+def lote(rua, casas, turno, retorno=False):
+    return {"rua":rua,"nome":"Nome Fictício","lote":uuid4().hex,"turno":turno,"retorno":retorno,"linhas":casas}
+def enviar(j):
+    return fora.post(api+"/enviar",json=j,headers=h)
+turno=uuid4().hex
+j = lote("Rua Fictícia", [visita("10"),visita("12","atendeu")],turno)
+assert enviar(j).status_code == 201
+assert enviar(j).json["ja_enviado"]
+assert enviar(lote("Rua Ficticia",[visita("12")],turno,True)).status_code == 409
+assert enviar(lote("Rua Ficticia",[visita("10")],turno,False)).status_code == 409
+for _ in range(3):
+    assert enviar(lote("Rua Ficticia",[visita("10")],turno,True)).status_code == 201
+assert enviar(lote("Rua Fictícia",[visita("10")],turno,True)).status_code == 409
+assert enviar(lote("Rua Fictícia",[visita("10")],uuid4().hex,True)).status_code == 409
+assert enviar(lote("Outra rua",[visita("10"),visita("10")],turno)).status_code == 400
+assert not master.get("/api/visitas").json
+r=master.get(api+"/master").json
+assert sorted(x["tentativa"] for x in r["envios"] if x["numero"]=="10")==[1,2,3,4]
+assert all(x["nome"]=="Nome Fictício" and x["anotado"] and x["enviado"] for x in r["envios"])
+ident=r["links"][0]["id"]
+assert master.post("/api/congregacao/selecionar",json={"id":beta}).status_code==200
+assert master.get(api+"/master").json["envios"]==[]
+assert master.post(api+f"/master/{ident}/encerrar",json={"encerrar":True}).status_code==404
+assert master.post("/api/congregacao/selecionar",json={"id":1}).status_code==200
+assert master.post(api+f"/master/{ident}/encerrar",json={"encerrar":True}).status_code==200
+assert fora.get(api+"/validar",headers=h).status_code==410
+assert len(master.get(api+"/master").json["envios"])==5
+with closing(app.db()) as c, c:
+    k2 = master.post(api+"/master",json={"criar":True}).json["chave"]
+    c.execute("UPDATE rapido_links SET expira=0 WHERE chave=?",(app.resumo(k2),))
+assert fora.get(api+"/validar",headers={"Authorization":"Bearer "+k2}).status_code==410
+print("REGISTRO_RAPIDO_BACKEND_OK")
+
+if "--browser" in sys.argv:
+    from werkzeug.serving import make_server
+    from playwright.sync_api import sync_playwright, expect
+    server=make_server("127.0.0.1", 0, app.app, threaded=True)
+    servidor=threading.Thread(target=server.serve_forever,daemon=True)
+    servidor.start()
+    url=f"http://127.0.0.1:{server.server_port}"
+    try:
+        with sync_playwright() as p:
+            b=p.chromium.launch(channel="msedge",headless=True)
+            admin=b.new_context(viewport={"width":390,"height":844},reduced_motion="reduce")
+            adm=admin.new_page()
+            adm.goto(url)
+            adm.locator("#l-nome").fill("Master Piloto")
+            adm.locator("#l-senha").fill("Abcd1234")
+            adm.locator("#login button[type=submit]").click()
+            adm.locator("#tab-mais").click()
+            adm.get_by_role("button",name="Registro rápido").click()
+            adm.get_by_role("button",name="Gerar link").click()
+            expect(adm.locator("#link")).to_have_value(__import__("re").compile(r"registro-rapido#"))
+            link=adm.locator("#link").input_value()
+            voluntario=b.new_context(viewport={"width":320,"height":568},is_mobile=True,has_touch=True,
+                  reduced_motion="reduce",color_scheme="dark",permissions=["geolocation"],geolocation={"latitude":-30,"longitude":-51.139,"accuracy":10})
+            page=voluntario.new_page()
+            erros=[]
+            page.on("pageerror",lambda e:erros.append(str(e)))
+            page.goto(link)
+            expect(page.locator("#publico")).to_be_visible()
+            expect(page.locator(".duo img")).to_be_visible()
+            assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
+            assert page.evaluate("getComputedStyle(document.body).backgroundColor")=="rgb(255, 255, 255)"
+            page.get_by_label("Teu nome").fill("Voluntário Fictício")
+            page.get_by_role("button",name="Localizar minha rua").click()
+            page.get_by_role("button",name="Rua Teste GPS").click()
+            page.get_by_role("button",name="Confirmar rua").click()
+            page.get_by_label("Número da casa 1").fill("10")
+            page.locator("#linhas button").first.click()
+            page.get_by_label("Número da casa 2").fill("12")
+            page.locator("#linhas button").nth(3).click()
+            page.get_by_role("button",name="Nova rua").click()
+            expect(page.locator("#mensagem")).to_contain_text("Rua enviada")
+            expect(page.get_by_label("Teu nome")).to_have_value("Voluntário Fictício")
+            page.get_by_label("Rua",exact=True).fill("Rua Manual")
+            page.get_by_role("button",name="Confirmar rua").click()
+            page.get_by_label("Número da casa 1").fill("30")
+            page.locator("#linhas button").first.click()
+            page.get_by_role("button",name="Tentar de novo").click()
+            expect(page.locator("#volta")).to_have_text("2ª volta")
+            expect(page.locator("#lista-pendente strong")).to_have_text(["10","30"])
+            page.locator("#lista-pendente button").nth(1).click()
+            expect(page.locator("#lista-pendente strong")).to_have_text(["30"])
+            voluntario.route("**/api/registro-rapido/enviar",lambda r:r.abort())
+            page.locator("#lista-pendente button").first.click()
+            expect(page.get_by_role("button",name="Tentar enviar novamente")).to_be_visible()
+            expect(page.locator("#mensagem")).to_contain_text("Não consegui confirmar")
+            voluntario.unroute("**/api/registro-rapido/enviar")
+            page.reload()
+            page.get_by_role("button",name="Tentar enviar novamente").click()
+            for n in (3,4):
+                page.get_by_role("button",name="Tentar de novo").click()
+                expect(page.locator("#volta")).to_have_text(f"{n}ª volta")
+                page.locator("#lista-pendente button").first.click()
+                expect(page.locator("#lista-pendente strong")).to_have_count(0)
+            expect(page.get_by_role("button",name="Tentar de novo")).to_be_hidden()
+            page.get_by_role("button",name="Enviar e encerrar").click()
+            expect(page.locator("#mensagem")).to_contain_text("Enviado!")
+            expect(page.locator("#publico")).to_be_hidden()
+            assert page.evaluate("sessionStorage.getItem('anotar-rapido:'+location.hash.slice(1))")=='{"fim":true}'
+            assert not erros,erros
+            adm.get_by_role("button",name="Atualizar envios").click()
+            expect(adm.locator("#envios")).to_contain_text("4ª tentativa")
+            b.close()
+    finally:
+        server.shutdown()
+    print("REGISTRO_RAPIDO_BROWSER_320_OK")

@@ -1,0 +1,181 @@
+from pathlib import Path
+from flask import g, jsonify, request, send_file
+import re
+import secrets
+import sqlite3
+import time
+import unicodedata
+from contextlib import closing
+from datetime import datetime, timezone, timedelta
+
+DURACAO = 8 * 3600
+FUSO = timezone(timedelta(hours=-3))
+MODELO = Path(__file__).with_name("registro_rapido.html")
+TOKEN = re.compile(r"[A-Za-z0-9_-]{43}")
+LOTE = re.compile(r"[a-f0-9]{32}")
+NUMERO = re.compile(r"[0-9]{1,10}[A-Za-z]?")
+MAX_LINHAS = 80
+
+DDL = (
+    """CREATE TABLE IF NOT EXISTS rapido_links (
+        id INTEGER PRIMARY KEY, chave TEXT UNIQUE NOT NULL, congregacao_id INTEGER NOT NULL,
+        autor_id INTEGER NOT NULL, criado REAL NOT NULL, expira REAL NOT NULL, revogado INTEGER NOT NULL DEFAULT 0)""",
+    """CREATE TABLE IF NOT EXISTS rapido_lotes (
+        link_id INTEGER NOT NULL, lote TEXT NOT NULL, nome TEXT NOT NULL, rua TEXT NOT NULL, rua_chave TEXT NOT NULL, turno TEXT NOT NULL,
+        enviado REAL NOT NULL, PRIMARY KEY (link_id, lote))""",
+    """CREATE TABLE IF NOT EXISTS rapido_linhas (
+        link_id INTEGER NOT NULL, lote TEXT NOT NULL, ordem INTEGER NOT NULL, numero TEXT NOT NULL,
+        resultado TEXT NOT NULL CHECK (resultado IN ('nc', 'atendeu')), anotado REAL NOT NULL, tentativa INTEGER NOT NULL,
+        PRIMARY KEY (link_id, lote, ordem))""",
+    "CREATE INDEX IF NOT EXISTS rapido_links_cong ON rapido_links(congregacao_id, criado)",
+    "CREATE INDEX IF NOT EXISTS rapido_turno ON rapido_lotes(link_id, turno, rua_chave)",
+)
+
+def registrar(app, db, exige, corpo, resumo, localizar_ruas):
+    def resposta(body, status=200):
+        r = jsonify(body)
+        r.status_code = status
+        return privado(r)
+
+    def privado(r):
+        r.headers["Cache-Control"] = "private, no-store"
+        r.headers["Referrer-Policy"] = "no-referrer"
+        r.headers["X-Robots-Tag"] = "noindex, nofollow"
+        return r
+
+    def pagina():
+        return privado(send_file(MODELO, mimetype="text/html", conditional=False, etag=False))
+
+    def texto(v, maximo):
+        if not isinstance(v, str):
+            return ""
+        v = " ".join(v.split())
+        return v if 1 <= len(v) <= maximo and v.isprintable() else ""
+
+    def link(c, agora, aceitar_expirado=False):
+        auth = request.headers.get("Authorization", "")
+        chave = auth[7:] if auth.startswith("Bearer ") else ""
+        if not TOKEN.fullmatch(chave):
+            return None
+        return c.execute("""SELECT l.id, l.criado, l.expira FROM rapido_links l
+                JOIN congregacoes c ON c.id=l.congregacao_id JOIN usuarios u ON u.id=l.autor_id
+                WHERE chave=? AND revogado=0 AND (? OR l.expira>?) AND u.ativo=1 AND u.tipo='master'
+                AND NOT EXISTS (SELECT 1 FROM congregacoes_inativas x WHERE x.congregacao_id=c.id)""",
+                (resumo(chave), int(aceitar_expirado), agora)).fetchone()
+
+    def iso(v):
+        return datetime.fromtimestamp(v, tz=FUSO).isoformat(timespec="seconds")
+
+    def invalido():
+        return resposta({"erro": "Este link venceu ou foi encerrado. Peça outro ao responsável."}, 410)
+
+    @app.get("/registro-rapido")
+    def rapido_publico():
+        return pagina()
+
+    @app.get("/registro-rapido/master")
+    @exige("master")
+    def rapido_master():
+        return pagina()
+
+    @app.get("/api/registro-rapido/master")
+    @exige("master")
+    def rapido_lista():
+        with closing(db()) as c:
+            cong = c.execute("SELECT nome FROM congregacoes WHERE id=?", (g.cong,)).fetchone()["nome"]
+            links = [dict(r) for r in c.execute("""SELECT id, criado, expira FROM rapido_links
+                WHERE congregacao_id=? AND revogado=0 AND expira>? ORDER BY id DESC""", (g.cong,time.time()))]
+            envios = []
+            for r in c.execute("""SELECT l.nome, l.rua, l.enviado, v.numero, v.resultado, v.anotado, v.tentativa
+                FROM rapido_links t JOIN rapido_lotes l ON l.link_id=t.id
+                JOIN rapido_linhas v ON v.link_id=l.link_id AND v.lote=l.lote
+                WHERE t.congregacao_id=? ORDER BY l.enviado DESC, t.id DESC, v.ordem LIMIT 200""", (g.cong,)):
+                envios.append(dict(r, enviado=iso(r["enviado"]), anotado=iso(r["anotado"])))
+        return resposta({"congregacao": cong, "links": links, "envios": envios})
+
+    @app.post("/api/registro-rapido/master")
+    @exige("master")
+    def rapido_criar():
+        if corpo().get("criar") is not True:
+            return resposta({"erro": "Pedido inválido."}, 400)
+        agora = time.time()
+        chave = secrets.token_urlsafe(32)
+        with closing(db()) as c, c:
+            c.execute("BEGIN IMMEDIATE")
+            if c.execute("""SELECT COUNT(*) FROM rapido_links WHERE congregacao_id=?
+                    AND expira>? AND revogado=0""", (g.cong, agora)).fetchone()[0] >= 20:
+                return resposta({"erro": "Encerre um dos links ativos antes de criar outro."}, 429)
+            c.execute("INSERT INTO rapido_links(chave,congregacao_id,autor_id,criado,expira) VALUES (?,?,?,?,?)",
+                      (resumo(chave), g.cong, g.eu["id"], agora, agora+DURACAO))
+        return resposta({"chave": chave}, 201)
+
+    @app.post("/api/registro-rapido/master/<int:ident>/encerrar")
+    @exige("master")
+    def rapido_encerrar(ident):
+        if corpo().get("encerrar") is not True:
+            return resposta({"erro": "Pedido inválido."}, 400)
+        with closing(db()) as c, c:
+            achou = c.execute("UPDATE rapido_links SET revogado=1 WHERE id=? AND congregacao_id=?",
+                              (ident, g.cong)).rowcount
+        return resposta({"ok": True}) if achou else resposta({"erro": "Link não encontrado."}, 404)
+
+    @app.get("/api/registro-rapido/validar")
+    def rapido_validar():
+        with closing(db()) as c:
+            ativo = link(c,time.time())
+        return resposta({"ok": True}) if ativo else invalido()
+
+    @app.post("/api/registro-rapido/localizar")
+    def rapido_localizar():
+        with closing(db()) as c:
+            if not link(c,time.time()):
+                return invalido()
+        return privado(app.make_response(localizar_ruas()))
+
+    @app.post("/api/registro-rapido/enviar")
+    def rapido_enviar():
+        j = corpo()
+        nome, rua = texto(j.get("nome"), 80), texto(j.get("rua"), 150)
+        lote, linhas, turno = j.get("lote"), j.get("linhas"), j.get("turno")
+        if not nome or not rua or not isinstance(lote, str) or not LOTE.fullmatch(lote) or not isinstance(turno,str) or not LOTE.fullmatch(turno) or not isinstance(linhas,list) or not 1 <= len(linhas) <= MAX_LINHAS:
+            return resposta({"erro": "Confira o nome, a rua e as casas anotadas."}, 400)
+        com_resultado = []
+        numeros = set()
+        for v in linhas:
+            if not isinstance(v, dict):
+                return resposta({"erro": "Confira o número e o resultado de cada casa."}, 400)
+            n, res, quando = texto(v.get("numero"), 11).upper(), v.get("resultado"), v.get("quando")
+            if not NUMERO.fullmatch(n) or res not in ("nc", "atendeu") or type(quando) not in (int, float) or not 0 < quando < 1e13:
+                return resposta({"erro": "Confira o número e o resultado de cada casa."}, 400)
+            if n in numeros:
+                return resposta({"erro": "O número " + n + " aparece mais de uma vez. Corrija antes de enviar."}, 400)
+            numeros.add(n)
+            com_resultado.append((n,res,quando/1000))
+        agora = time.time()
+        with closing(db()) as c, c:
+            c.execute("BEGIN IMMEDIATE")
+            l = link(c, agora, aceitar_expirado=True)
+            if not l:
+                return invalido()
+            if c.execute("SELECT 1 FROM rapido_lotes WHERE link_id=? AND lote=?", (l["id"],lote)).fetchone():
+                return resposta({"ok": True, "ja_enviado": True})
+            if l["expira"] <= agora:
+                return invalido()
+            if c.execute("SELECT COUNT(*) FROM rapido_lotes WHERE link_id=?", (l["id"],)).fetchone()[0] >= 300:
+                return resposta({"erro": "Este link atingiu o limite. Peça outro ao responsável."}, 429)
+            rua_chave = "".join(x for x in unicodedata.normalize("NFD", rua) if not unicodedata.combining(x)).lower()
+            gravar = []
+            for i, (n, res, quando) in enumerate(com_resultado):
+                anterior = c.execute("""SELECT v.resultado, v.tentativa FROM rapido_lotes x
+                    JOIN rapido_linhas v ON v.link_id=x.link_id AND v.lote=x.lote
+                    WHERE x.link_id=? AND x.turno=? AND x.rua_chave=? AND v.numero=?
+                    ORDER BY v.tentativa DESC LIMIT 1""", (l["id"],turno,rua_chave,n)).fetchone()
+                if anterior and (anterior["resultado"] != "nc" or anterior["tentativa"] >= 4 or j.get("retorno") is not True):
+                    return resposta({"erro": "A casa " + n + " já foi anotada. Use Tentar de novo para uma nova tentativa."}, 409)
+                if anterior is None and j.get("retorno") is True:
+                    return resposta({"erro": "Esta casa não tem tentativa anterior."}, 409)
+                tentativa = anterior["tentativa"]+1 if anterior else 1
+                gravar.append((l["id"],lote,i,n,res,min(agora,max(l["criado"],quando)),tentativa))
+            c.execute("INSERT INTO rapido_lotes VALUES (?,?,?,?,?,?,?)", (l["id"],lote,nome,rua,rua_chave,turno,agora))
+            c.executemany("INSERT INTO rapido_linhas VALUES (?,?,?,?,?,?,?)", gravar)
+        return resposta({"ok": True}, 201)
