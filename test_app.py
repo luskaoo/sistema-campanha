@@ -1230,7 +1230,7 @@ assert sara.put(f"/api/usuarios/{todos['Paula Publicadora']}", json={"nome": "Pa
 assert mg.put(f"/api/usuarios/{todos['Paula Publicadora']}", json={"nome": "Paula Publicadora", "tipo": "publicador", "vinculo": "sarandi"}).status_code == 200
 assert sara.put(f"/api/usuarios/{todos['Diego Dirigente']}", json={"nome": "Diego Dirigente", "tipo": "dirigente", "vinculo": "", "telefone": "(51) 3333-4444"}).status_code == 200  # telefone, sem confirmar
 assert sara.put(f"/api/usuarios/{todos['Paula Publicadora']}", json={"nome": "Paula Publicadora", "tipo": "publicador", "vinculo": "sarandi", "telefone": "abc"}).status_code == 400
-assert set(ids_de(diego)) == {"Paula Publicadora", "Paulo Publicador", "Lia Nova", "Tati Nova"}
+assert set(ids_de(diego)) == {"Paula Publicadora", "Paulo Publicador", "Lia Nova"}
 assert set(ids_de(dora)) == {"Pedro Publicador"}
 assert paula.get("/api/usuarios").status_code == 403
 assert all(not {"telefone", "ultimo_login", "sessao_ativa", "senha"} & set(u) for u in diego.get("/api/usuarios").get_json())
