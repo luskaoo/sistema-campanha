@@ -3,6 +3,7 @@
 const $=id=>document.getElementById(id), base="/api/registro-rapido", master=location.pathname.endsWith("/master");
 const key=location.hash.slice(1), storage="anotar-rapido:"+key;
 const msg=t=>{$("mensagem").textContent=t||""};
+const avisoConvite=t=>{const link=$("voltar");$("mensagem").after(link);link.hidden=false;msg(t)};
 const texto=(tag,v,cls)=>{const e=document.createElement(tag);e.textContent=v;if(cls)e.className=cls;return e};
 const botao=(str,fn)=>{const b=texto("button",str);b.type="button";b.addEventListener("click",fn);return b};
 const novoId=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,"0")).join("");
@@ -75,7 +76,7 @@ if(master){
   atualizarMaster().catch(e=>msg(e.message));return;
 }
 addEventListener("hashchange",()=>location.reload());
-if(!/^[A-Za-z0-9_-]{43}$/.test(key)){msg("Abra o link completo que tu recebeu.");return}
+if(!/^[A-Za-z0-9_-]{43}$/.test(key)){avisoConvite("Link incompleto. Abra o convite que tu recebeu ou peça um novo ao responsável.");return}
 let s,ocupado=false,gpsId=0;
 try{s=JSON.parse(sessionStorage.getItem(storage))}catch{}
 s=s||{nome:"",rua:"",linhas:[],pendentes:[],volta:0,modo:"rua",turno:novoId(),enviando:null,teveEnvio:false};
@@ -167,7 +168,7 @@ async function enviar(){
     else if(destino==="voltas")$("volta").focus({preventScroll:true});
   }catch(e){
     if(e.status===400||e.status===409){s.enviando=null;salvar()}
-    msg(e.message);
+    if(e.status===410)avisoConvite(e.message);else msg(e.message);
   }finally {ocupado=false;pinta()}
 }
 function acao(destino){
@@ -210,7 +211,10 @@ $("gps").onclick=()=>{
       if(!r.ruas.length){fim("Não encontrei rua próxima. Digite o nome da rua.");return}
       fim("Toque no nome da tua rua.");
       for(const rua of r.ruas)$("gps-opcoes").append(botao(rua,()=>{limpaGps();$("rua").value=rua;$("confirma-rua").focus()}));
-    }catch(e){fim(e.status===410?e.message:"Não consegui localizar. Digite o nome da rua.")}
+    }catch(e){
+      if(e.status===410&&id===gpsId){fim("");avisoConvite(e.message)}
+      else fim("Não consegui localizar. Digite o nome da rua.");
+    }
   },()=>fim("Não consegui acessar a localização. Digite o nome da rua."),{enableHighAccuracy:true,timeout:8500,maximumAge:5000});
 };
 $("nova-rua").onclick=()=>acao("nova");$("tentar").onclick=()=>acao("voltas");$("encerrar").onclick=()=>acao("fim");$("repetir").onclick=enviar;
@@ -218,6 +222,7 @@ if(s.fim){pinta();return}
 api("/validar").then(v=>{if(v.nome){s.nome=v.nome;s.nomeConfirmado=true;salvar()}pinta();if(s.enviando)msg("Confira se o último envio foi concluído.");}).catch(e=>{
   if(e.status===410&&!s.enviando){try{sessionStorage.removeItem(storage)}catch{}}
   if((!e.status&&s.teveEnvio)||s.enviando)pinta();
-  msg(e.status?e.message:"Sem conexão. Abra o link com internet para começar.");
+  if(e.status===410)avisoConvite(e.message);
+  else msg(e.status?e.message:"Sem conexão. Abra o link com internet para começar.");
 });
 })();
