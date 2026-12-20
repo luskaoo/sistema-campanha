@@ -181,7 +181,7 @@ $("#novo-pub").addEventListener("click", async () => {
 });
 
 /* ---------- minha agenda ---------- */
-let agenda = null, fichaAberta = null, agendaVez = 0;
+let agenda = null, fichaAberta = null, agendaVez = 0, agendaGestaoAberta = false;
 
 function cartaoAgenda(f) {
   const it = el("article", "item pessoa"), quem = el("div");
@@ -238,10 +238,13 @@ function desenharAgenda() {
   grupo("Compartilhadas comigo", agenda.compartilhadas, true);
   if (eu && eu.tipo !== "publicador") {
     const painel = secao("Responsáveis e transferências");
+    painel.id = "agenda-gestao";
+    painel.open = agendaGestaoAberta;
     const itens = el("div", "dia-cards");
     painel.append(itens); lista.append(painel);
-    painel.addEventListener("toggle", async () => {
-      if (!painel.open) return;
+    painel.querySelector("summary").addEventListener("click", () => { agendaGestaoAberta = !painel.open; });
+    const carregarGestao = async () => {
+      if (!painel.open || !painel.isConnected) return;
       const r = await chamar("GET", "/api/agenda/responsaveis");
       if (!painel.isConnected) return;
       itens.replaceChildren();
@@ -255,7 +258,8 @@ function desenharAgenda() {
           botao(f.proximo ? "Gerenciar transferência" : "Indicar próximo responsável", "ghost", () => fichaTransferencia(f)));
         itens.append(card);
       }
-    });
+    };
+    painel.addEventListener("toggle", carregarGestao);
   }
 }
 
@@ -281,7 +285,7 @@ async function carregarAgenda() {
 }
 
 function limparAgenda() {
-  agendaVez++; agenda = null; fichaAberta = null; acompFicha = acompMeu = continua = null;
+  agendaVez++; agendaGestaoAberta = false; agenda = null; fichaAberta = null; acompFicha = acompMeu = continua = null;
   $("#agenda-lista").replaceChildren(); $("#agenda-rotulo").textContent = "Agenda";
   $("#ficha-corpo").replaceChildren(); $("#ficha").close();
 }
@@ -328,7 +332,7 @@ async function fichaTransferencia(f) {
   if (!dlg.open) dlg.showModal();
   const trocar = async (para, b) => {
     b.disabled = true;
-    const r = await chamar("POST", "/api/acompanhamentos/" + f.id + "/transferir", { para });
+    const r = await chamar("POST", "/api/acompanhamentos/" + f.id + "/transferir", { para, campanha: true });
     b.disabled = false;
     if (!r.ok) return aviso(r.rede ? SEM_REDE : r.erro);
     dlg.close(); aviso(para ? "Pedido enviado. A responsabilidade só muda quando a pessoa aceitar." : "Pedido cancelado.");

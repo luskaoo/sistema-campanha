@@ -2167,7 +2167,7 @@ for cli in (cd,cv,ce):
 assert ce.get("/api/agenda/responsaveis").status_code == 403
 assert cc.get("/api/agenda/responsaveis").status_code == 403
 assert cd.get("/api/agenda/responsaveis").get_json()["itens"][0]["responsavel"] == "Convidado Campanha"
-assert cd.post(aurl + "/transferir", json={"para":eid}).status_code == 400
+assert cd.post(aurl + "/transferir", json={"para":eid, "campanha":True}).status_code == 400
 assert cc.post(aurl + "/retorno-campanha", json={"resultado":"ausente","chave":"chave-retorno-nc-01","dia":"2027-01-17"}).status_code == 201
 assert cc.post(aurl + "/retorno-campanha", json={"resultado":"ausente","chave":"chave-retorno-nc-01","dia":"2027-01-17"}).status_code == 200
 assert cc.post(aurl + "/retorno-campanha", json={"resultado":"ocupada","chave":"chave-retorno-ocupada-01","dia":"2027-01-20"}).status_code == 201
@@ -2181,7 +2181,7 @@ with app.closing(app.db()) as banco:
 d = cm.get("/api/dashboard?de=2027-01-15&ate=2027-01-15&territorio=8").get_json()["resumo"]
 assert {k:d[k] for k in ("tentativas","visitas","revisitas","enderecos","contatadas","interesses","aceitos","estudos","convidados","voluntarios","nc")} == dict(tentativas=4,visitas=1,revisitas=3,enderecos=1,contatadas=1,interesses=1,aceitos=1,estudos=0,convidados=1,voluntarios=0,nc=1), d
 app.hoje_pt = lambda: "2027-02-01"
-assert cd.post(aurl + "/transferir", json={"para":rid}).status_code == 200
+assert cd.post(aurl + "/transferir", json={"para":rid, "campanha":True}).status_code == 200
 assert cc.get(aurl).get_json()["responsavel"] == "Convidado Campanha"
 pedido = cv.get("/api/agenda").get_json()["pedidos"][0]
 assert "aceito_dia" not in pedido and "contato" not in pedido

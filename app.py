@@ -2512,7 +2512,7 @@ def transferir(aid):
     with closing(db()) as c, c:
         c.execute("BEGIN IMMEDIATE")
         f = c.execute("SELECT * FROM fichas_vivas WHERE id=? AND estado IN ('ativo','aceito')", (aid,)).fetchone()
-        if not f or (f["responsavel_id"] != g.eu["id"] and g.eu["tipo"] not in LIDERANCA):
+        if not f or (f["responsavel_id"] != g.eu["id"] and not (j.get("campanha") is True and g.eu["tipo"] in LIDERANCA)):
             return jsonify(erro=NAO_ACHOU), 404
         if para is None:
             if c.execute("UPDATE transferencias SET estado='cancelada' WHERE acomp_id=? AND estado='pendente'", (aid,)).rowcount:
