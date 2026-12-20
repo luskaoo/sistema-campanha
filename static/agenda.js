@@ -297,24 +297,32 @@ function abrirRetornoCampanha(f) {
     ["ausente", "Não estava em casa"], ["ocupada", "Estava ocupada"], ["combinar", "Combinar outro retorno"],
     ["aceitou", "Aceitou estudar"], ["nao_agora", "Não quis estudar agora"], ["nao_visitar", "Pediu para não receber visitas"]
   ];
-  const lista = el("div", "dia-cards"), rodape = el("div"), dia = el("input"), msg = el("p", "erro");
+  const lista = el("div", "dia-cards retorno-opcoes"), rodape = el("div"), dia = el("input"), msg = el("p", "erro");
   dia.type = "date"; dia.id = "retorno-dia"; dia.min = hojePT(); dia.max = agenda?.campanha_fim || "2027-01-31";
   msg.setAttribute("role", "alert");
   let selecionado = "", chaveRetorno = novaChave();
   const campoDia = campo("Próxima visita (opcional)", dia);
   const salvar = botao("Salvar retorno", "send", async b => {
-    if (!selecionado) return;
+    if (!selecionado || b.disabled) return;
+    const resultado = selecionado;
     b.disabled = true;
-    const r = await chamar("POST", "/api/acompanhamentos/" + f.id + "/retorno-campanha", { resultado: selecionado, dia: campoDia.hidden ? "" : dia.value, chave: chaveRetorno });
+    lista.querySelectorAll("button").forEach(x => { x.disabled = true; });
+    const r = await chamar("POST", "/api/acompanhamentos/" + f.id + "/retorno-campanha", { resultado, dia: campoDia.hidden ? "" : dia.value, chave: chaveRetorno });
+    if (r.ok) carregarAgenda();
+    if (!dlg.open || !t.isConnected) return;
     b.disabled = false;
+    lista.querySelectorAll("button").forEach(x => { x.disabled = false; });
     if (!r.ok) { msg.textContent = r.rede ? SEM_REDE : r.erro; return; }
     dlg.close();
-    aviso(selecionado === "aceitou" ? "Estudo aceito. A ficha saiu das revisitas." : "Retorno registrado.");
-    carregarAgenda();
+    if (resultado === "aceitou") {
+      celebrarRegistro("Parabéns, tchê!", true);
+      aviso("Estudo aceito. Parabéns, tchê!");
+    } else aviso("Retorno registrado.");
   });
   campoDia.hidden = rodape.hidden = true;
+  salvar.classList.add("retorno-salvar");
   rodape.append(campoDia, msg, salvar);
-  for (const [id, texto] of opcoes) lista.append(botao(texto, "chip", b => {
+  for (const [id, texto] of opcoes) lista.append(botao(texto, id === "aceitou" ? "chip retorno-aceitou" : "chip", b => {
     if (selecionado !== id) chaveRetorno = novaChave();
     selecionado = id;
     lista.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", String(x === b)));

@@ -103,6 +103,19 @@ h1 .pa {
 .pop img { width: 5.5rem; height: auto; filter: drop-shadow(0 4px 5px rgba(60, 20, 0, .25)); }
 .pop p { margin-bottom: 2.25rem; padding: .45rem .9rem; border-radius: 99px; background: var(--ink); color: #fff; font: 800 1rem/1.2 var(--display); white-space: nowrap; box-shadow: var(--sombra-m); }
 .pop.on { animation: pop 2.4s var(--ease); }
+.pop.estudo { z-index: 12; width: max-content; max-width: calc(100% - 1.5rem); }
+.pop.estudo img { width: clamp(2.8rem, 19vw, 5.5rem); flex: 0 0 auto; }
+.pop.estudo p { white-space: normal; background: #14623b; }
+.pop.estudo.on img { animation: pulo-estudo .52s .37s ease-in-out 2; }
+@keyframes pulo-estudo { 50% { transform: translateY(-.65rem) rotate(-7deg); } }
+@keyframes pop-sem-movimento { 0%, 100% { opacity: 1; transform: translate(-50%,0); } }
+@media (prefers-reduced-motion: reduce) {
+  .pop.on { animation: pop-sem-movimento 2.4s linear; }
+  .pop.estudo.on img { animation: none; }
+}
+.retorno-opcoes .retorno-aceitou { background: #e5f5e9; color: #145436; border-color: #69a482; }
+.retorno-opcoes .retorno-aceitou[aria-pressed="true"] { background: #14623b; color: #fff; border-color: #14623b; }
+#ficha .retorno-salvar { display: block; width: fit-content; max-width: 100%; margin-inline: auto; }
 @keyframes pop { 0% { opacity: 1; transform: translate(-50%, 130%); } 18%, 78% { opacity: 1; transform: translate(-50%, 0); } 100% { opacity: 1; transform: translate(-50%, 130%); } }
 
 /* ---------- páginas ---------- */
@@ -1532,6 +1545,14 @@ if (!aparelho) { aparelho = crypto.randomUUID ? crypto.randomUUID() : Date.now()
 
 /* ---------- avisos (com botão opcional, ex.: Desfazer) ---------- */
 let avisoT;
+function celebrarRegistro(texto = "Tri bom!", estudo = false) {
+  const pop = $("#pop");
+  pop.classList.remove("on");
+  pop.classList.toggle("estudo", estudo);
+  pop.querySelector("p").textContent = texto;
+  void pop.offsetWidth;
+  pop.classList.add("on");
+}
 function aviso(txt, acao) {
   const a = $("#aviso"), b = a.querySelector("button");
   a.querySelector("span").textContent = txt;
@@ -1875,7 +1896,7 @@ $("#conf-ok").addEventListener("click", async () => {
   }
   tirarDaFila(corpo.chave); mostrarFila();
   chave = null; limparCampos();
-  const pop = $("#pop"); pop.classList.remove("on"); void pop.offsetWidth; pop.classList.add("on");
+  celebrarRegistro();
   btn.classList.add("ok");
   btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 13l4 4L19 7"/></svg>Registrado!';
   setTimeout(() => { btn.classList.remove("ok"); btn.textContent = "Revisar visita"; btn.disabled = false; }, 1800);
@@ -3441,6 +3462,6 @@ $("#excluir").addEventListener("cancel", (e) => { e.preventDefault(); fecharAnim
 
 </script>
 <script src="/qrcode.js"></script>
-<script src="/agenda.js?v=campanha-retornos"></script>
+<script src="/agenda.js?v=campanha-retornos-2"></script>
 </body>
 </html>
