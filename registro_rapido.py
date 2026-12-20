@@ -8,7 +8,7 @@ import unicodedata
 from contextlib import closing
 from datetime import datetime, timezone, timedelta
 
-DURACAO = 8 * 3600
+HORAS_PERMITIDAS = (1, 2, 4, 8, 12, 24)
 FUSO = timezone(timedelta(hours=-3))
 MODELO = Path(__file__).with_name("registro_rapido.html")
 TOKEN = re.compile(r"[A-Za-z0-9_-]{43}")
@@ -106,7 +106,11 @@ def registrar(app, db, exige, corpo, resumo, localizar_ruas):
         nome = texto(entrada, 80)
         if not isinstance(entrada, str) or (entrada.strip() and not nome):
             return resposta({"erro": "Confira o nome da pessoa."}, 400)
+        horas = j.get("horas", 8)
+        if type(horas) is not int or horas not in HORAS_PERMITIDAS:
+            return resposta({"erro": "Escolha um prazo de validade da lista."}, 400)
         agora = time.time()
+        expira = agora + horas * 3600
         chave = secrets.token_urlsafe(32)
         with closing(db()) as c, c:
             c.execute("BEGIN IMMEDIATE")
@@ -114,10 +118,10 @@ def registrar(app, db, exige, corpo, resumo, localizar_ruas):
                     AND expira>? AND revogado=0""", (g.cong, agora)).fetchone()[0] >= 20:
                 return resposta({"erro": "Encerre um dos links ativos antes de criar outro."}, 429)
             ident = c.execute("INSERT INTO rapido_links(chave,congregacao_id,autor_id,criado,expira) VALUES (?,?,?,?,?)",
-                              (resumo(chave), g.cong, g.eu["id"], agora, agora+DURACAO)).lastrowid
+                              (resumo(chave), g.cong, g.eu["id"], agora, expira)).lastrowid
             if nome:
                 c.execute("INSERT INTO rapido_destinatarios VALUES (?,?)", (ident,nome))
-        return resposta({"chave": chave}, 201)
+        return resposta({"chave": chave, "expira": expira}, 201)
 
     @app.post("/api/registro-rapido/master/<int:ident>/encerrar")
     @exige("master")
@@ -129,7 +133,7 @@ def registrar(app, db, exige, corpo, resumo, localizar_ruas):
                               (ident, g.cong)).rowcount
         return resposta({"ok": True}) if achou else resposta({"erro": "Link não encontrado."}, 404)
 
-    @app.get("/api/registro-rapido/validar")
+    @app.route("/api/registro-rapido/validar", methods=["GET", "POST"])
     def rapido_validar():
         with closing(db()) as c:
             ativo = link(c,time.time())

@@ -27,10 +27,14 @@ for role in ("admin", "dirigente", "publicador"):
     assert cli.post(api+"/master",json={"criar":True}).status_code == 403
 
 assert master.get("/registro-rapido/master").status_code == 200
-k = master.post(api+"/master",json={"criar":True}).json["chave"]
+padrao = master.post(api+"/master",json={"criar":True}).json
+assert 28795 < padrao["expira"]-time.time() <= 28800
+k = padrao["chave"]
 h = {"Authorization":"Bearer "+k}
 assert fora.get("/registro-rapido").headers["Referrer-Policy"] == "no-referrer"
 assert fora.get(api+"/validar",headers=h).status_code == 200
+assert fora.post(api+"/validar",headers=h,json={}).status_code == 200
+assert fora.post(api+"/validar",json={}).status_code == 410
 assert fora.get(api+"/master",headers=h).status_code == 401
 assert not master.get(api+"/master").json["envios"]
 
@@ -90,6 +94,10 @@ named["nome"] = "Ignorar substituicao"
 assert fora.post(api+"/enviar",json=named,headers=h3).status_code == 201
 assert any(v["nome"]==nome_qr and v["rua"]=="Rua QR" for v in master.get(api+"/master").json["envios"])
 assert master.post(api+"/master",json={"criar":True,"nome":"A"*81}).status_code==400
+for horas in (0, 25, 800, True, "8"):
+    assert master.post(api+"/master",json={"criar":True,"horas":horas}).status_code == 400
+curto=master.post(api+"/master",json={"criar":True,"horas":1}).json
+assert 3595 < curto["expira"]-time.time() <= 3600
 print("REGISTRO_RAPIDO_BACKEND_OK")
 
 if "--browser" in sys.argv:
@@ -110,14 +118,28 @@ if "--browser" in sys.argv:
             adm.locator("#login button[type=submit]").click()
             adm.locator("#tab-mais").click()
             adm.get_by_role("button",name="Registro rápido").click()
+            adm.get_by_label("Validade do convite").select_option("4")
             adm.get_by_role("button",name="Gerar link").click()
+            expect(adm.locator("#expira")).to_contain_text("Válido até")
             expect(adm.locator("#link")).to_have_value(__import__("re").compile(r"registro-rapido#"))
             link=adm.locator("#link").input_value()
+            admin.grant_permissions(["clipboard-read","clipboard-write"])
+            adm.get_by_role("button",name="Copiar link").click()
+            expect(adm.locator("#copia-status")).to_contain_text("Link copiado")
+            assert adm.evaluate("navigator.clipboard.readText()") == link
             voluntario=b.new_context(viewport={"width":320,"height":568},is_mobile=True,has_touch=True,
                   reduced_motion="reduce",color_scheme="dark",permissions=["geolocation"],geolocation={"latitude":-30,"longitude":-51.139,"accuracy":10})
             page=voluntario.new_page()
             erros=[]
             page.on("pageerror",lambda e:erros.append(str(e)))
+            page.goto(url+"/registro-rapido")
+            expect(page.locator("#mensagem")).to_contain_text("Link incompleto")
+            expect(page.get_by_role("link",name="Voltar ao Anotar")).to_be_visible()
+            page.goto(url+"/registro-rapido#"+"X"*43)
+            expect(page.locator("#mensagem")).to_contain_text("venceu ou foi encerrado")
+            expect(page.get_by_role("link",name="Voltar ao Anotar")).to_be_visible()
+            page.get_by_role("link",name="Voltar ao Anotar").click()
+            expect(page.locator("#login")).to_be_visible()
             page.goto(link)
             expect(page.locator("#publico")).to_be_visible()
             expect(page.locator(".duo img")).to_be_visible()

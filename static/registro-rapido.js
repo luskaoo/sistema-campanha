@@ -13,14 +13,14 @@ const norm=s=>limpa(s).normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCa
 const casaId=(rua,num)=>norm(rua)+"#"+num;
 const rotulo=res=>res==="nc"?"Não em casa":"Atendeu";
 const linhaVazia=()=>({numero:"",resultado:"",quando:0});
-async function api(sufixo,dados){
+async function api(sufixo,dados,token=master?null:key){
   const headers={};
-  if(!master)headers.Authorization="Bearer "+key;
+  if(token)headers.Authorization="Bearer "+token;
   if(dados)headers["Content-Type"]="application/json";
   const ctl=new AbortController(), timeout=setTimeout(()=>ctl.abort(),12000);
   try {
     const r=await fetch(base+sufixo,{method:dados?"POST":"GET",headers,body:dados?JSON.stringify(dados):undefined,
-      credentials:master?"same-origin":"omit",cache:"no-store",signal:ctl.signal});
+      credentials:token?"omit":"same-origin",cache:"no-store",signal:ctl.signal});
     const v=await r.json();
     if(!r.ok)throw Object.assign(new Error(v.erro||"Não deu pra completar. Tente de novo."),{status:r.status});
     return v;
@@ -67,12 +67,20 @@ if(master){
     }catch{msg("Não consegui gerar o QR Code. Use Copiar link.")}
   };
   $("gerar").onclick=async()=>{const b=$("gerar");b.disabled=true;try{
-    const v=await api("/master",{criar:true,nome:limpa($("nome-convidado").value)}), url=location.origin+"/registro-rapido#"+v.chave;
+    $("compartilhar").hidden=true;
+    const v=await api("/master",{criar:true,nome:limpa($("nome-convidado").value),horas:Number($("duracao").value)}), url=location.origin+"/registro-rapido#"+v.chave;
+    try{await api("/validar",{},v.chave)}catch{await atualizarMaster();throw new Error("O link foi gerado, mas não consegui confirmar a abertura. Não envie este convite e tente de novo.")}
+    $("expira").textContent="Válido até "+mostraData(v.expira*1000);
+    $("copiar").textContent="Copiar link";$("copia-status").textContent="";
     $("qr-rapido").hidden=true;$("qr-rapido").replaceChildren();$("mostrar-qr").setAttribute("aria-expanded","false");$("mostrar-qr").textContent="Mostrar QR Code";
     $("link").value=url;$("abrir").href=url;$("compartilhar").hidden=false;msg("Link gerado. Copie pra enviar pelo WhatsApp.");
     await atualizarMaster();
   }catch(e){msg(e.message)}finally{b.disabled=false}};
-  $("copiar").onclick=async()=>{try{await navigator.clipboard.writeText($("link").value);msg("Link copiado.")}catch{$("link").select();msg("Link selecionado. Use Copiar.")}};
+  $("copiar").onclick=async()=>{
+    const campo=$("link"), botao=$("copiar"), status=$("copia-status"), valor=campo.value;
+    try{await navigator.clipboard.writeText(valor);if(campo.value===valor){botao.textContent="✓ Copiado";status.textContent="Link copiado. Já podes colar no WhatsApp."}}
+    catch{if(campo.value===valor){campo.focus();campo.select();campo.setSelectionRange(0,valor.length);status.textContent="Não consegui copiar automaticamente. Toque e segure no link e escolha Copiar."}}
+  };
   atualizarMaster().catch(e=>msg(e.message));return;
 }
 addEventListener("hashchange",()=>location.reload());
@@ -219,7 +227,7 @@ $("gps").onclick=()=>{
 };
 $("nova-rua").onclick=()=>acao("nova");$("tentar").onclick=()=>acao("voltas");$("encerrar").onclick=()=>acao("fim");$("repetir").onclick=enviar;
 if(s.fim){pinta();return}
-api("/validar").then(v=>{if(v.nome){s.nome=v.nome;s.nomeConfirmado=true;salvar()}pinta();if(s.enviando)msg("Confira se o último envio foi concluído.");}).catch(e=>{
+api("/validar",{}).then(v=>{if(v.nome){s.nome=v.nome;s.nomeConfirmado=true;salvar()}pinta();if(s.enviando)msg("Confira se o último envio foi concluído.");}).catch(e=>{
   if(e.status===410&&!s.enviando){try{sessionStorage.removeItem(storage)}catch{}}
   if((!e.status&&s.teveEnvio)||s.enviando)pinta();
   if(e.status===410)avisoConvite(e.message);

@@ -97,7 +97,7 @@ h1 .pa {
 [hidden]{display:none!important} .rapido .top{padding-bottom:3.2rem}.rapido .duo{width:clamp(4.2rem,21vw,6.5rem);right:1rem;bottom:-3.5rem}
 main.wrap{padding-top:1.25rem;padding-bottom:calc(2rem + env(safe-area-inset-bottom))}
 main h2{font:800 1.65rem/1.2 var(--display);margin-bottom:.45rem} main h3{font:800 1.2rem/1.2 var(--display);overflow-wrap:anywhere}
-main label{display:block;font-weight:700;margin-bottom:.25rem} main input{font:inherit;color:inherit;border:1px solid #9c8b79;border-radius:.72rem;padding:.45rem .6rem;width:100%;min-width:0;min-height:48px;background:white}
+main label{display:block;font-weight:700;margin-bottom:.25rem} main input,main select{font:inherit;color:inherit;border:1px solid #9c8b79;border-radius:.72rem;padding:.45rem .6rem;width:100%;min-width:0;min-height:48px;background:white}
 main button,main a.acao{font-weight:700;min-height:48px;border:1px solid #957954;padding:.5rem .65rem;border-radius:.75rem;background:var(--soft);text-decoration:none;color:var(--ink);display:inline-grid;place-items:center;text-align:center;line-height:1.15}
 main button:disabled{opacity:.6;cursor:default} main button.primario{background:var(--orange);border-color:#ac5200}
 main .bloco{border:1px solid var(--line);border-radius:1rem;padding:.8rem;margin-top:.8rem;box-shadow:var(--sombra-s)}
@@ -137,10 +137,12 @@ main .tentativa{margin:.1rem 0 .45rem;color:var(--muted)}main .linha-info{overfl
   <section id="master" hidden>
     <p class="sub">Piloto. Os envios aparecem só aqui, sem misturar com os registros da campanha.</p>
     <label for="nome-convidado">Nome da pessoa (opcional)</label><input id="nome-convidado" maxlength="80" autocomplete="off" placeholder="Preencha se o link for para uma pessoa">
+    <label style="margin-top:.65rem" for="duracao">Validade do convite</label><select id="duracao"><option value="1">1 hora</option><option value="2">2 horas</option><option value="4">4 horas</option><option value="8" selected>8 horas</option><option value="12">12 horas</option><option value="24">24 horas</option></select>
     <div class="acoes"><button id="gerar" class="primario" type="button">Gerar link</button><button id="atualizar" type="button">Atualizar envios</button></div>
     <div id="compartilhar" class="bloco" hidden>
-      <label for="link">Link válido por 8 horas</label><input id="link" type="url" readonly>
+      <label for="link">Link do convite</label><p class="sub" id="expira"></p><input id="link" type="url" readonly>
       <div class="acoes"><button id="copiar" type="button">Copiar link</button><button id="mostrar-qr" type="button" aria-controls="qr-rapido" aria-expanded="false">Mostrar QR Code</button><a id="abrir" class="acao" target="_blank" rel="noopener noreferrer">Abrir para testar</a></div>
+      <p class="sub" id="copia-status" role="status" aria-live="polite"></p>
       <div id="qr-rapido" hidden></div>
     </div>
     <div class="bloco"><h3>Links ativos</h3><div id="ativos"></div></div>
@@ -175,5 +177,5 @@ main .tentativa{margin:.1rem 0 .45rem;color:var(--muted)}main .linha-info{overfl
   </section>
 </main>
 <script src="/qrcode.js" defer></script>
-<script src="/registro-rapido.js?v=3" defer></script>
+<script src="/registro-rapido.js?v=4" defer></script>
 </body></html>
