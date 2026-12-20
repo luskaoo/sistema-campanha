@@ -9,6 +9,7 @@ const texto=(tag,v,cls)=>{const e=document.createElement(tag);e.textContent=v;if
 const botao=(str,fn)=>{const b=texto("button",str);b.type="button";b.addEventListener("click",fn);return b};
 const novoId=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,"0")).join("");
 const mostraData=iso=>new Intl.DateTimeFormat("pt-BR",{dateStyle:"short",timeStyle:"short",timeZone:"America/Sao_Paulo"}).format(new Date(iso));
+const nomeCong=v=>{const el=$("cong-nome");el.textContent=v||"";el.hidden=!v};
 const limpa=s=>s.trim().replace(/\s+/gu," ");
 const norm=s=>limpa(s).normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
 const casaId=(rua,num)=>norm(rua)+"#"+num;
@@ -41,7 +42,7 @@ async function atualizarMaster(){
   const pessoa=$("rr-usuario"), escolhida=pessoa.value;
   pessoa.replaceChildren(...escolhasUsuario("Selecione o usuário"));
   if(usuarios.some(u=>String(u.id)===escolhida))pessoa.value=escolhida;
-  $("cong-nome").hidden=false;$("cong-nome").textContent=v.congregacao;
+  nomeCong(v.congregacao);
   const t=$("rr-territorio"), anterior=t.value;
   t.replaceChildren(new Option("Selecione",""),...v.territorios.map(n=>new Option("Território "+n,n)));
   if(v.territorios.includes(Number(anterior)))t.value=anterior;
@@ -344,7 +345,7 @@ try{
     }
   }
 }catch{}
-s=s||novo();
+s=s||novo();nomeCong(s.congregacao);
 s.fila=s.fila||[];s.casas=s.casas||[];
 function salvar(){
   try{
@@ -446,7 +447,7 @@ function pintaVolta(){
 }
 function prepararRecibo(){
   if(!s.encerrado||s.fila.length)return;
-  s={fim:true,validado:true,totalFinal:s.totalFinal,ncFinal:s.ncFinal,nomeFixo:s.nomeConfirmado?s.nome:"",fila:[]};salvar();
+  s={fim:true,validado:true,totalFinal:s.totalFinal,ncFinal:s.ncFinal,nomeFixo:s.nomeConfirmado?s.nome:"",congregacao:s.congregacao,fila:[]};salvar();
 }
 function aplicar({dados,destino,retorno}){
   s.teveEnvio=true;
@@ -577,14 +578,16 @@ $("confirmar-fim").onclick=()=>{$("revisar").close();acao("fim")};
 $("voltar-revisao").onclick=()=>$("revisar").close();
 $("repetir").onclick=enviar;
 $("novo-turno").onclick=()=>{
-  s={...novo(s.nomeFixo,!!s.nomeFixo),validado:true};salvar();msg("");pinta();
+  s={...novo(s.nomeFixo,!!s.nomeFixo),validado:true,congregacao:s.congregacao};salvar();msg("");pinta();
 };
 async function conferir(){
   try{
     const v=await api("/validar",{});
     const estavaBloqueado=expirado;expirado=false;s.validado=true;
     if(!s.fim&&v.nome){s.nome=v.nome;s.nomeConfirmado=true}
-    if(!raw||v.nome&&!s.fim)salvar();
+    const mudouCong=v.congregacao!==s.congregacao;
+    s.congregacao=v.congregacao;nomeCong(s.congregacao);
+    if(!raw||mudouCong||v.nome&&!s.fim)salvar();
     if($("publico").hidden||estavaBloqueado||s.fim)pinta();
     if("serviceWorker" in navigator)navigator.serviceWorker.register("/offline.js").catch(()=>{});
     enviar();

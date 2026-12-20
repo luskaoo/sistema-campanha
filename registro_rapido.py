@@ -111,7 +111,7 @@ def registrar(app, db, exige, corpo, resumo, localizar_ruas, sugerir_ruas, terri
                 chave = convite
         if not TOKEN.fullmatch(chave):
             return None
-        return c.execute("""SELECT l.id, l.criado, l.expira, d.nome AS destinatario, rt.numero AS territorio FROM rapido_links l
+        return c.execute("""SELECT l.id, l.criado, l.expira, d.nome AS destinatario, rt.numero AS territorio, c.nome AS congregacao FROM rapido_links l
                 LEFT JOIN rapido_territorios rt ON rt.link_id=l.id
                 LEFT JOIN rapido_destinatarios d ON d.link_id=l.id
                 JOIN congregacoes c ON c.id=l.congregacao_id JOIN usuarios u ON u.id=l.autor_id
@@ -399,7 +399,7 @@ def registrar(app, db, exige, corpo, resumo, localizar_ruas, sugerir_ruas, terri
     def rapido_validar():
         with closing(db()) as c:
             ativo = link(c,time.time())
-        return resposta({"ok": True, **({"nome": ativo["destinatario"]} if ativo["destinatario"] else {})}) if ativo else invalido()
+        return resposta({"ok": True, "congregacao": ativo["congregacao"], **({"nome": ativo["destinatario"]} if ativo["destinatario"] else {})}) if ativo else invalido()
 
     @app.post("/api/registro-rapido/localizar")
     def rapido_localizar():

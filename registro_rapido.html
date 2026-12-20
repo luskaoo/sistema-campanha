@@ -121,7 +121,8 @@ h1 .pa {
 .nc-qr{display:block;width:min(100%,15rem);height:auto;margin:.4rem auto;image-rendering:pixelated}
 </style>
 <style>
-[hidden]{display:none!important} .rapido .top{padding-bottom:3.2rem}.rapido .duo{width:clamp(4.2rem,21vw,6.5rem);right:1rem;bottom:-3.5rem}
+[hidden]{display:none!important}
+.rapido:not(.embutido) main.wrap{padding-top:3.9rem}
 main.wrap{padding-top:1.25rem;padding-bottom:calc(2rem + env(safe-area-inset-bottom))}
 main h2{font:800 1.65rem/1.2 var(--display);margin-bottom:.45rem} main h3{font:800 1.2rem/1.2 var(--display);overflow-wrap:anywhere}
 main label{display:block;font-weight:700;margin-bottom:.25rem} main input,main select{font:inherit;color:inherit;border:1px solid #9c8b79;border-radius:.72rem;padding:.45rem .6rem;width:100%;min-width:0;min-height:48px;background:white}
@@ -182,7 +183,7 @@ body:has(#nav-master:not([hidden])) main{padding-bottom:8rem}
 main .tentativa{margin:.1rem 0 .45rem;color:var(--muted)}main .linha-info{overflow-wrap:anywhere}
 #mensagem:empty,#gps-msg:empty{display:none} #mensagem{padding:.65rem;background:var(--soft);border-radius:.65rem;margin-top:.75rem}
 #qr-rapido img{width:min(100%,17rem);height:auto;display:block;margin:.65rem auto 0;image-rendering:pixelated}
-#cong-nome{padding-right:clamp(4.6rem,24vw,7rem)}main a.voltar{display:inline-block;color:var(--ink);padding:.65rem 0;margin-bottom:.4rem}
+main a.voltar{display:inline-block;color:var(--ink);padding:.65rem 0;margin-bottom:.4rem}
 @media(max-width:360px){main.wrap{padding-inline:.75rem}main .bloco{padding:.6rem}}
 @media(prefers-reduced-motion:reduce){h1 .w,h1 .pa,.duo,.duo img{animation:none;opacity:1;transform:none}}
 </style>
@@ -294,6 +295,6 @@ main .tentativa{margin:.1rem 0 .45rem;color:var(--muted)}main .linha-info{overfl
   <a href="/">‹ Voltar ao Anotar</a><a href="/#registros">Registros</a><a href="/#meus">Meus registros</a><a href="/#agenda">Agenda</a>
 </nav>
 <script src="/qrcode.js" defer></script>
-<script src="/registro-rapido.js?v=18" defer></script>
-<script src="/nao-em-casa.js?v=1" defer></script>
+<script src="/registro-rapido.js?v=19" defer></script>
+<script src="/nao-em-casa.js?v=2" defer></script>
 </body></html>

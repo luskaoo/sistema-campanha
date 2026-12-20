@@ -50,7 +50,7 @@ h = {"Authorization":"Bearer "+k}
 assert fora.get("/registro-rapido").headers["Referrer-Policy"] == "no-referrer"
 assert fora.get(api+"/validar",headers=h).status_code == 200
 assert fora.post(api+"/validar",headers=h,json={}).status_code == 200
-assert fora.post(api+"/validar",json={"convite":k}).status_code == 200
+assert fora.post(api+"/validar",json={"convite":k}).json["congregacao"]==app.SARANDI
 assert fora.post(api+"/validar",headers=h,json={"convite":"X"*43}).status_code == 410
 assert fora.post(api+"/validar",json={"convite":123}).status_code == 410
 assert fora.post(api+"/validar",json={}).status_code == 410
@@ -257,7 +257,7 @@ for perfil in ("admin","dirigente","publicador"):
     link_equipe=convite.json
     chave=link_equipe["chave"]
     validado=fora.post(api+"/validar",json={"convite":chave}).json
-    assert validado=={"ok":True,"nome":app.titulo_limpo("Publicador de "+perfil)}
+    assert validado=={"ok":True,"nome":app.titulo_limpo("Publicador de "+perfil),"congregacao":app.SARANDI}
     assert fora.post(api+"/enviar",json={**lote("Rua Equipe "+perfil,[visita("91","nc")],uuid4().hex),"convite":chave}).status_code==201
     v=next(x for x in cli.get(api+"/master").json["envios"] if x["link_id"]==link_equipe["id"])
     dados={"lote":v["lote"],"ordem":v["ordem"]}

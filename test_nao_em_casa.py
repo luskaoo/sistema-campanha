@@ -70,7 +70,9 @@ assert a.get(x+"/minhas").json=={"listas":[]}
 assert m.get(x+"/gestao").json["territorios"]=={"1":2,"3":1}
 link=post(m,f"/listas/{lb}",acao="link").json["link"].split("#nc-")[1]
 guest=app.app.test_client()
-externa=post(guest,"/externo",token=link).json["listas"][0]
+v=post(guest,"/externo",token=link).json
+assert v["congregacao"]==app.SARANDI
+externa=v["listas"][0]
 assert "usuario" not in externa and "local" not in externa["casas"][0]
 assert {v["numero"] for v in externa["casas"]}=={"14","16"}
 antes=int(time.time()*1000)

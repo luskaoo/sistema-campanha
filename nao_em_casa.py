@@ -239,7 +239,8 @@ def registrar(app, db, exige, corpo, resumo, candidatos, gravar):
         token=j.get("token")
         if not isinstance(token,str) or not re.fullmatch(r"[A-Za-z0-9_-]{43}",token):
             return None
-        l=c.execute("""SELECT l.*,k.criada AS link_criado FROM nc_links k JOIN nc_listas l ON l.id=k.lista
+        l=c.execute("""SELECT l.*,k.criada AS link_criado,c.nome AS congregacao FROM nc_links k JOIN nc_listas l ON l.id=k.lista
+          JOIN congregacoes c ON c.id=l.cong
           JOIN usuarios u ON u.id=l.usuario AND u.congregacao_id=l.cong AND u.ativo=1
           WHERE k.chave=? AND NOT EXISTS (SELECT 1 FROM congregacoes_inativas i WHERE i.congregacao_id=l.cong)""",(resumo(token),)).fetchone()
         if l:
@@ -258,7 +259,7 @@ def registrar(app, db, exige, corpo, resumo, candidatos, gravar):
             if "resultado" not in j:
                 if fim(lst)<=agora:
                     return erro("Esta lista foi encerrada.",410)
-                return resp({"listas":[resumo_lista(c,lst,agora,validas=candidatos(c))]})
+                return resp({"congregacao":lst["congregacao"],"listas":[resumo_lista(c,lst,agora,validas=candidatos(c))]})
             return tentar(c,lst,j,agora,True)
 
     @app.post("/api/nao-em-casa/minhas/<int:lid>")

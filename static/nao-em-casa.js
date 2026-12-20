@@ -43,6 +43,11 @@ function filaTela(container,usuario,chavePublica=null,digest=""){
   const s=E("p","","nc-status"), wrap=E("div");
   s.setAttribute("role","status");container.replaceChildren(s,wrap);
   let listas=[], mandando=false, repetir=false;
+  function nomeCong(nome){
+    if(!externo)return;
+    const el=document.getElementById("cong-nome");
+    if(el){el.textContent=nome||"";el.hidden=!nome}
+  }
   function render(){
     wrap.replaceChildren();
     const q=ler(fila,[]);
@@ -100,7 +105,8 @@ function filaTela(container,usuario,chavePublica=null,digest=""){
       try{
         const d=externo?await api("/externo",{token:chavePublica},true):await api("/minhas");
         listas=d.listas;
-        salvar(cache,{listas,guardado:Date.now()});
+        nomeCong(d.congregacao);
+        salvar(cache,{listas,congregacao:d.congregacao,guardado:Date.now()});
         s.textContent=falha||(enviados?"Anotações enviadas.":"");
       }catch(e){
         if(e.status){
@@ -108,6 +114,7 @@ function filaTela(container,usuario,chavePublica=null,digest=""){
           s.textContent=falha||(enviados?"Anotações enviadas. Esta lista foi encerrada.":e.message);
         }else{
           const antigo=ler(cache,{});
+          if(Date.now()-antigo.guardado<172800000)nomeCong(antigo.congregacao);
           listas=(Date.now()-antigo.guardado<172800000?antigo.listas:[])?.filter(l=>l.expira*1000>Date.now())||[];
           s.textContent="Sem internet. As anotações guardadas serão enviadas quando a conexão voltar.";
         }
