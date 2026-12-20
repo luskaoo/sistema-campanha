@@ -261,7 +261,7 @@ form[hidden] { display: none; }
   border: 1.5px solid var(--line); background: #fff; box-shadow: var(--sombra-s);
   transition: background .25s, border-color .25s, transform .25s var(--ease);
 }
-#meus-periodos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.24fr); gap: .3rem; }
+#meus-periodos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .3rem; }
 #meus-periodos .chip { min-width: 0; padding-inline: .2rem; font-size: clamp(.79rem, 3.6vw, .95rem); white-space: nowrap; }
 .meus-filtros { margin-top: .55rem; padding: .75rem; border: 1px solid var(--line); border-radius: 16px; }
 .meus-filtros .par { gap: .6rem; }
@@ -1023,8 +1023,7 @@ nav {
       <div class="chips" id="meus-periodos" role="group" aria-label="Período dos registros">
         <button class="chip" type="button" data-periodo="hoje" aria-pressed="true">Hoje</button>
         <button class="chip" type="button" data-periodo="ontem" aria-pressed="false">Ontem</button>
-        <button class="chip" type="button" data-periodo="semana" aria-pressed="false">Semana</button>
-        <button class="chip" type="button" data-periodo="campanha" aria-pressed="false">Campanha</button>
+        <button class="chip" type="button" data-periodo="campanha" aria-pressed="false">Todos</button>
       </div>
       <p class="resumo" id="meus-resumo" aria-live="polite"></p>
       <div id="meus-lista"></div>
