@@ -1262,6 +1262,10 @@ nav {
         <p id="mapas-envio" role="status"></p>
       </div>
     </section>
+    <section class="page" id="rapido" aria-label="Registro rápido" hidden>
+      <iframe id="rr-embutido" title="Registro rápido" style="display:block;width:100%;height:24rem;border:0"></iframe>
+      <a href="/registro-rapido/master" id="rr-fallback" hidden>Abrir Registro rápido em página separada</a>
+    </section>
     <section class="page" id="programacao" aria-labelledby="prog-t" hidden>
       <div class="card">
         <h2 id="prog-t">Programação</h2>
@@ -1516,7 +1520,7 @@ document.addEventListener("keydown", (e) => { if (e.key === "Escape") document.q
 
 let eu = null; // quem está logado; a cópia no aparelho deixa registrar mesmo sem sinal (quem manda nas permissões é o servidor)
 try { eu = JSON.parse(ler("eu")); } catch {}
-const PAGINAS = { master: ["registrar", "registros", "meus", "agenda", "dashboard", "admin", "usuarios", "territorios", "programacao"], admin: ["registrar", "registros", "meus", "agenda", "admin", "usuarios", "territorios", "programacao"], dirigente: ["registrar", "registros", "meus", "agenda", "admin", "usuarios", "territorios", "programacao"], publicador: ["registrar", "registros", "meus", "agenda"] }; // publicador só vê os próprios registros
+const PAGINAS = { master: ["registrar", "rapido", "registros", "meus", "agenda", "dashboard", "admin", "usuarios", "territorios", "programacao"], admin: ["registrar", "registros", "meus", "agenda", "admin", "usuarios", "territorios", "programacao"], dirigente: ["registrar", "registros", "meus", "agenda", "admin", "usuarios", "territorios", "programacao"], publicador: ["registrar", "registros", "meus", "agenda"] }; // publicador só vê os próprios registros
 // link de convite: "/#convite=TOKEN" (depois do # o token não vai para o log do servidor)
 const tokenDoLink = () => (location.hash.match(/^#convite=([\w-]+)/) || [])[1] || "";
 let convite = tokenDoLink(); // enquanto houver convite, a tela é a de aceitar, mesmo com alguém logado
@@ -1575,6 +1579,9 @@ function ir(p, empilhar = false) {
   if (p === "registros" || p === "meus") exibirRegistros(p);
   if (p === "registrar") verSinais("#sinais-form", fim.value, 0);
   if (p === "agenda") carregarAgenda();
+  const painelRapido=$("#rr-embutido");
+  if(p==="rapido"&&!painelRapido.hasAttribute("src"))painelRapido.src="/registro-rapido/master";
+  if(p!=="rapido"&&painelRapido.hasAttribute("src")){rrResize?.disconnect();painelRapido.removeAttribute("src");}
   if (p === "programacao") abrirProgramacao();
   if (p === "territorios") carregarMapas();
   if (p === "dashboard") { prepararDashboard(); carregarDashboard(); }
@@ -1585,12 +1592,23 @@ function ir(p, empilhar = false) {
 }
 document.querySelectorAll(".tab[data-p]").forEach((t) => t.addEventListener("click", () => ir(t.dataset.p, $(".page:not([hidden])").id !== t.dataset.p)));
 const abasDiretas = () => permitidas().filter(p => ["registrar", "registros", "meus"].includes(p));
-$("#rapido-abrir").addEventListener("click", () => location.assign("/registro-rapido/master"));
+let rrResize;
+$("#rapido-abrir").addEventListener("click", () => ir("rapido",true));
+$("#rr-embutido").addEventListener("load",e=>{
+  const f=e.currentTarget;rrResize?.disconnect();
+  if(!f.hasAttribute("src"))return;
+  const conteudo=f.contentDocument?.querySelector("main");
+  $("#rr-fallback").hidden=!!conteudo;
+  if(!conteudo)return;
+  const ajustar=()=>{f.style.height=Math.max(250,Math.ceil(conteudo.offsetTop+conteudo.getBoundingClientRect().height+16))+"px";};
+  ajustar();
+  if("ResizeObserver" in window){rrResize=new ResizeObserver(ajustar);rrResize.observe(conteudo);}
+});
 function fecharMais() { $("#mais-abas").hidden = true; $("#tab-mais").setAttribute("aria-expanded", "false"); }
 $("#tab-mais").addEventListener("click", () => { const abrir = $("#mais-abas").hidden; $("#mais-abas").hidden = !abrir; $("#tab-mais").setAttribute("aria-expanded", String(abrir)); if (abrir) $("#mais-abas button:not([hidden])").focus({ preventScroll: true }); });
 document.addEventListener("click", e => { if (!$("#mais-abas").contains(e.target) && !$("#tab-mais").contains(e.target)) fecharMais(); });
 document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("#mais-abas").hidden) { fecharMais(); $("#tab-mais").focus(); } });
-const paginaDoHash = () => { const p = location.hash.replace(/^#\/?/, ""); return ["registros", "meus", "agenda", "dashboard", "admin", "usuarios", "programacao", "territorios"].includes(p) ? p : "registrar"; };
+const paginaDoHash = () => { const p = location.hash.replace(/^#\/?/, ""); return ["registros", "meus", "agenda", "dashboard", "admin", "usuarios", "programacao", "territorios", "rapido"].includes(p) ? p : "registrar"; };
 window.addEventListener("popstate", () => (tokenDoLink() || tokenRedef() ? location.reload() : ir(paginaDoHash()))); // link de convite colado na aba já aberta
 
 // mesma regra do servidor: inicial maiúscula em cada palavra, exceto de/da/do/das/dos/e (o servidor ainda confere ao salvar)

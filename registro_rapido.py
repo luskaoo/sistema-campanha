@@ -29,10 +29,13 @@ DDL = (
         PRIMARY KEY (link_id, lote, ordem))""",
     "CREATE TABLE IF NOT EXISTS rapido_destinatarios (link_id INTEGER PRIMARY KEY, nome TEXT NOT NULL)",
     "CREATE INDEX IF NOT EXISTS rapido_links_cong ON rapido_links(congregacao_id, criado)",
+    """CREATE TABLE IF NOT EXISTS rapido_sem_visita (
+        link_id INTEGER NOT NULL, lote TEXT NOT NULL, ordem INTEGER NOT NULL,
+        PRIMARY KEY (link_id, lote, ordem))""",
     "CREATE INDEX IF NOT EXISTS rapido_turno ON rapido_lotes(link_id, turno, rua_chave)",
 )
 
-def registrar(app, db, exige, corpo, resumo, localizar_ruas):
+def registrar(app, db, exige, corpo, resumo, localizar_ruas, sugerir_ruas):
     def resposta(body, status=200):
         r = jsonify(body)
         r.status_code = status
@@ -96,9 +99,12 @@ def registrar(app, db, exige, corpo, resumo, localizar_ruas):
                 LEFT JOIN rapido_destinatarios d ON d.link_id=l.id
                 WHERE l.congregacao_id=? AND l.revogado=0 AND l.expira>? ORDER BY l.id DESC""", (g.cong,time.time()))]
             envios = []
-            for r in c.execute("""SELECT l.nome, l.rua, l.enviado, v.numero, v.resultado, v.anotado, v.tentativa
+            for r in c.execute("""SELECT l.nome, l.rua, l.enviado, v.numero,
+                    CASE WHEN sv.lote IS NULL THEN v.resultado ELSE 'nao_visitar' END AS resultado,
+                    v.anotado, v.tentativa
                 FROM rapido_links t JOIN rapido_lotes l ON l.link_id=t.id
                 JOIN rapido_linhas v ON v.link_id=l.link_id AND v.lote=l.lote
+                LEFT JOIN rapido_sem_visita sv ON sv.link_id=v.link_id AND sv.lote=v.lote AND sv.ordem=v.ordem
                 WHERE t.congregacao_id=? ORDER BY l.enviado DESC, t.id DESC, v.ordem LIMIT 200""", (g.cong,)):
                 envios.append(dict(r, enviado=iso(r["enviado"]), anotado=iso(r["anotado"])))
         return resposta({"congregacao": cong, "links": links, "envios": envios})
@@ -153,6 +159,14 @@ def registrar(app, db, exige, corpo, resumo, localizar_ruas):
                 return invalido()
         return privado(app.make_response(localizar_ruas()))
 
+    @app.post("/api/registro-rapido/ruas")
+    def rapido_sugerir():
+        with closing(db()) as c:
+            if not link(c,time.time()):
+                return invalido()
+        termo = texto(corpo().get("termo"), 80)
+        return resposta({"ruas": sugerir_ruas(termo) if len(termo) >= 3 else []})
+
     @app.post("/api/registro-rapido/enviar")
     def rapido_enviar():
         j = corpo()
@@ -166,7 +180,7 @@ def registrar(app, db, exige, corpo, resumo, localizar_ruas):
             if not isinstance(v, dict):
                 return resposta({"erro": "Confira o número e o resultado de cada casa."}, 400)
             n, res, quando = texto(v.get("numero"), 11).upper(), v.get("resultado"), v.get("quando")
-            if not NUMERO.fullmatch(n) or res not in ("nc", "atendeu") or type(quando) not in (int, float) or not 0 < quando < 1e13:
+            if not NUMERO.fullmatch(n) or res not in ("nc", "atendeu", "nao_visitar") or type(quando) not in (int, float) or not 0 < quando < 1e13:
                 return resposta({"erro": "Confira o número e o resultado de cada casa."}, 400)
             if n in numeros:
                 return resposta({"erro": "O número " + n + " aparece mais de uma vez. Corrija antes de enviar."}, 400)
@@ -189,6 +203,7 @@ def registrar(app, db, exige, corpo, resumo, localizar_ruas):
                 return resposta({"erro": "Este link atingiu o limite. Peça outro ao responsável."}, 429)
             rua_chave = "".join(x for x in unicodedata.normalize("NFD", rua) if not unicodedata.combining(x)).lower()
             gravar = []
+            pedidos = []
             for i, (n, res, quando) in enumerate(com_resultado):
                 anterior = c.execute("""SELECT v.resultado, v.tentativa FROM rapido_lotes x
                     JOIN rapido_linhas v ON v.link_id=x.link_id AND v.lote=x.lote
@@ -199,7 +214,10 @@ def registrar(app, db, exige, corpo, resumo, localizar_ruas):
                 if anterior is None and j.get("retorno") is True:
                     return resposta({"erro": "Esta casa não tem tentativa anterior."}, 409)
                 tentativa = anterior["tentativa"]+1 if anterior else 1
-                gravar.append((l["id"],lote,i,n,res,min(agora,max(l["criado"],quando)),tentativa))
+                if res == "nao_visitar":
+                    pedidos.append((l["id"],lote,i))
+                gravar.append((l["id"],lote,i,n,"atendeu" if res == "nao_visitar" else res,min(agora,max(l["criado"],quando)),tentativa))
             c.execute("INSERT INTO rapido_lotes VALUES (?,?,?,?,?,?,?)", (l["id"],lote,nome,rua,rua_chave,turno,agora))
             c.executemany("INSERT INTO rapido_linhas VALUES (?,?,?,?,?,?,?)", gravar)
+            c.executemany("INSERT INTO rapido_sem_visita VALUES (?,?,?)", pedidos)
         return resposta({"ok": True}, 201)

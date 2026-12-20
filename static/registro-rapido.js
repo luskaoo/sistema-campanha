@@ -1,7 +1,7 @@
-(() => {
+(async () => {
 "use strict";
 const $=id=>document.getElementById(id), base="/api/registro-rapido", master=location.pathname.endsWith("/master");
-const key=location.hash.slice(1), storage="anotar-rapido:"+key;
+const key=location.hash.slice(1);
 const msg=t=>{$("mensagem").textContent=t||""};
 const avisoConvite=t=>{const link=$("voltar");$("mensagem").after(link);link.hidden=false;msg(t)};
 const texto=(tag,v,cls)=>{const e=document.createElement(tag);e.textContent=v;if(cls)e.className=cls;return e};
@@ -11,7 +11,7 @@ const mostraData=iso=>new Intl.DateTimeFormat("pt-BR",{dateStyle:"short",timeSty
 const limpa=s=>s.trim().replace(/\s+/gu," ");
 const norm=s=>limpa(s).normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
 const casaId=(rua,num)=>norm(rua)+"#"+num;
-const rotulo=res=>res==="nc"?"Não em casa":"Atendeu";
+const rotulo=res=>res==="nc"?"Não em casa":res==="nao_visitar"?"Pediu para não receber visitas":"Atendeu";
 const linhaVazia=()=>({numero:"",resultado:"",quando:0});
 async function api(sufixo,dados,token=master?null:key){
   const headers={};
@@ -45,15 +45,27 @@ async function atualizarMaster(){
   }
   $("envios").replaceChildren();
   if(!v.envios.length)$("envios").append(texto("p","Nenhum envio por aqui ainda.","sub"));
+  const enderecos=new Map();
   for(const x of v.envios){
-    const item=texto("div","","bloco");
-    item.append(texto("strong",x.rua+", "+x.numero+" · "+rotulo(x.resultado),"linha-info"),
-      texto("p",x.nome+" · "+mostraData(x.anotado)+(x.tentativa?" · "+x.tentativa+"ª tentativa":""),"sub"));
-    $("envios").append(item);
+    const id=casaId(x.rua,x.numero);
+    if(!enderecos.has(id))enderecos.set(id,[]);
+    enderecos.get(id).push(x);
+  }
+  for(const [primeiro,...outros] of enderecos.values()){
+    const card=texto("details","","bloco"),
+      cab=texto("summary",primeiro.rua+", "+primeiro.numero+" · "+(outros.length+1)+(outros.length?" tentativas recentes":" tentativa recente"),"linha-info");
+    card.append(cab,texto("p","Último resultado: "+rotulo(primeiro.resultado),"sub"));
+    for(const x of [primeiro,...outros]){
+      const linha=texto("p",(x.tentativa?x.tentativa+"ª tentativa · ":"")+rotulo(x.resultado),"linha-info");
+      linha.append(texto("small",x.nome+" · "+mostraData(x.anotado),"sub rr-autor"));card.append(linha);
+    }
+    $("envios").append(card);
   }
 }
 if(master){
-  $("voltar").hidden=false;$("master").hidden=false;
+  const embutido=window.self!==window.top;
+  document.body.classList.toggle("embutido",embutido);
+  $("nav-master").hidden=embutido;$("master").hidden=false;
   $("atualizar").onclick=()=>atualizarMaster().then(()=>msg("Envios atualizados.")).catch(e=>msg(e.message));
   $("mostrar-qr").onclick=()=>{
     const box=$("qr-rapido"), mostrar=box.hidden;
@@ -93,37 +105,81 @@ if(master){
 }
 addEventListener("hashchange",()=>location.reload());
 if(!/^[A-Za-z0-9_-]{43}$/.test(key)){avisoConvite("Link incompleto. Abra o convite que tu recebeu ou peça um novo ao responsável.");return}
-let s,ocupado=false,gpsId=0;
-try{s=JSON.parse(sessionStorage.getItem(storage))}catch{}
-s=s||{nome:"",rua:"",linhas:[],pendentes:[],volta:0,modo:"rua",turno:novoId(),enviando:null,teveEnvio:false};
-function salvar(){try{if(s.fim)sessionStorage.setItem(storage,JSON.stringify({fim:true}));else sessionStorage.setItem(storage,JSON.stringify(s))}catch{}}
+const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(key));
+const prefix="anotar-rapido-v2:", storage=prefix+Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,"0")).join("");
+const ttl=48*60*60*1000;
+const novo=(nome="",fixo=false)=>({nome:nome||"",nomeConfirmado:fixo,rua:"",linhas:[],pendentes:[],volta:0,modo:"rua",turno:novoId(),fila:[],casas:{},teveEnvio:false});
+let s,raw=null,ocupado=false,gpsId=0,expirado=false,erro="",guardado=true;
+try{
+  for(const k of Object.keys(localStorage)){
+    if(k.startsWith(prefix)&&!(JSON.parse(localStorage.getItem(k))?.ate>Date.now()))localStorage.removeItem(k);
+  }
+  raw=localStorage.getItem(storage);s=JSON.parse(raw);
+  if(!s){
+    const anterior="anotar-rapido:"+key;
+    s=JSON.parse(sessionStorage.getItem(anterior));
+    if(s){
+      s.validado=true;s.casas={};s.fila=[];
+      if(s.enviando){s.fila.push(s.enviando.dados);aplicar(s.enviando);delete s.enviando}
+      if(salvar())sessionStorage.removeItem(anterior);
+    }
+  }
+}catch{}
+s=s||novo();
+s.fila=s.fila||[];s.casas=s.casas||[];
+function salvar(){
+  try{
+    if(localStorage.getItem(storage)!==raw){location.reload();return false}
+    s.ate=Date.now()+ttl;const atualizado=JSON.stringify(s);
+    localStorage.setItem(storage,atualizado);raw=atualizado;guardado=true;
+  }catch{guardado=false}
+  statusEnvio();return guardado;
+}
+addEventListener("storage",e=>{if(e.key===storage&&e.newValue!==raw)location.reload()});
+function statusEnvio(){
+  $("estado-envio").textContent=!guardado?"Não consegui guardar neste celular. Não feche esta tela."
+    :s.fila?.length?(expirado?"Convite indisponível. Os envios pendentes estão salvos neste celular."
+      :ocupado?"Enviando…":erro||"Salvo neste celular · aguardando internet"):"";
+  $("repetir").hidden=ocupado||expirado||!s.fila?.length||!navigator.onLine;
+}
+function contagem(incluirRua=false){
+  const casas={...s.casas};
+  if(incluirRua&&s.modo==="casas")for(const x of s.linhas)if(x.resultado)casas[casaId(s.rua,x.numero)]={...x,rua:s.rua};
+  const lista=Object.values(casas);
+  return {lista,total:lista.length,nc:lista.filter(x=>x.resultado==="nc").length};
+}
+function resumo(c){return c.total+" "+(c.total===1?"casa anotada":"casas anotadas")+" · "+c.nc+" Não em casa";}
 function pendentesVolta(){return s.pendentes.filter(v=>v.tentativa===s.volta-1)}
 function pinta(){
-  $("publico").hidden=!!s.fim;
-  if(s.fim){msg("Enviado! Pode fechar esta tela.");return}
-  const lock=!!s.enviando;
+  $("publico").hidden=!s.validado||!!s.fim||!!s.encerrado||expirado;
+  $("recibo").hidden=!(s.fim||s.encerrado);
+  $("recibo-titulo").textContent=s.fim?"Registro enviado":"Turno encerrado neste celular";
+  $("recibo-resumo").textContent=s.totalFinal?resumo({total:s.totalFinal,nc:s.ncFinal}):"";
+  $("novo-turno").hidden=!s.fim||!navigator.onLine||expirado;
+  statusEnvio();
+  if($("publico").hidden)return;
   $("inicio").hidden=s.modo!=="rua";$("casas").hidden=s.modo!=="casas";$("pendencias").hidden=s.modo!=="voltas";
   $("nome").value=s.nome;
-  $("nome").readOnly=!!s.nomeConfirmado||s.teveEnvio||lock;
-  $("nova-rua").hidden=s.modo!=="casas"||lock;
-  pintaTentar(lock);
-  $("encerrar").hidden=lock||(!s.teveEnvio&&s.modo!=="casas");
-  $("repetir").hidden=!lock;$("repetir").disabled=ocupado;
-  $("confirma-rua").disabled=lock;
-  if(s.modo==="casas"){ $("rua-atual").textContent=s.rua; pintaLinhas(); }
+  $("nome").readOnly=!!s.nomeConfirmado||s.teveEnvio;
+  $("nova-rua").hidden=s.modo!=="casas";
+  $("encerrar").hidden=!s.teveEnvio&&s.modo!=="casas";
+  if(s.modo==="casas"){$("rua-atual").textContent=s.rua;pintaLinhas()}
   if(s.modo==="voltas")pintaVolta();
+  pintaTentar();
 }
-function pintaTentar(lock=!!s.enviando){
-  $("tentar").hidden=lock||!(s.pendentes.length||s.linhas.some(l=>l.resultado==="nc"))||(s.modo==="voltas"&&pendentesVolta().length>0);
+function pintaTentar(){
+  const bt=$("tentar"), falta=s.modo==="voltas"&&pendentesVolta().length;
+  bt.hidden=!!falta||!(s.pendentes.length||s.linhas.some(l=>l.resultado==="nc"));
+  bt.textContent=s.modo==="voltas"?"Começar a "+(s.volta+1)+"ª volta · "+s.pendentes.length+(s.pendentes.length===1?" casa":" casas"):"Tentar de novo";
 }
 function pintaLinhas(){
   const caixa=$("linhas");caixa.replaceChildren();
   s.linhas.forEach((l,i)=>{
     const row=texto("div","","numero"), n=document.createElement("input");
-    n.inputMode="numeric";n.maxLength=11;n.placeholder="Nº";n.autocomplete="off";n.setAttribute("aria-label","Número da casa "+(i+1));n.value=l.numero;n.disabled=!!s.enviando;
+    n.inputMode="numeric";n.maxLength=11;n.placeholder="Nº";n.autocomplete="off";n.setAttribute("aria-label","Número da casa "+(i+1));n.value=l.numero;n.disabled=false;
     n.addEventListener("input",()=>{l.numero=n.value;l.resultado="";l.quando=0;for(const b of row.querySelectorAll("button"))b.setAttribute("aria-pressed","false");salvar();pintaTentar()});
     row.append(n);
-    for(const res of ["nc","atendeu"]){
+    for(const res of ["nc","atendeu","nao_visitar"]){
       const b=botao(rotulo(res),()=>{
         const num=limpa(n.value).toUpperCase();
         if(!/^[0-9]{1,10}[A-Z]?$/.test(num)){msg("Digite o número da casa primeiro.");n.focus();return}
@@ -134,7 +190,7 @@ function pintaLinhas(){
           $("linhas").children[i+1].querySelector("input").focus({preventScroll:true});
         }else{for(const k of row.querySelectorAll("button"))k.setAttribute("aria-pressed",String(k.dataset.res===res));salvar()}
       });
-      b.dataset.res=res;b.setAttribute("aria-pressed",String(l.resultado===res));b.disabled=!!s.enviando;row.append(b);
+      b.dataset.res=res;if(res==="nao_visitar")b.classList.add("discreto");b.setAttribute("aria-pressed",String(l.resultado===res));row.append(b);
     }
     caixa.append(row);
   });
@@ -142,79 +198,121 @@ function pintaLinhas(){
 function pintaVolta(){
   $("volta").textContent=s.volta+"ª volta";
   const at=pendentesVolta(), div=$("lista-pendente");div.replaceChildren();
-  $("pendencias-ajuda").textContent=at.length?"Marque o resultado de cada casa.":s.pendentes.length?"Terminou esta volta. Toque em Tentar de novo se quiser voltar.":"Não ficou nenhuma casa pra tentar neste turno.";
+  $("pendencias-ajuda").textContent=at.length?(at.length===1?"Falta 1 casa nesta volta.":"Faltam "+at.length+" casas nesta volta."):s.pendentes.length?"Terminou esta volta. Se quiser, comece a próxima.":"Não ficou nenhuma casa pra tentar neste turno.";
   const ruas=new Map();
   for(const v of at){
     let sec=ruas.get(v.rua);
     if(!sec){sec=texto("div","","bloco");sec.append(texto("h3",v.rua));div.append(sec);ruas.set(v.rua,sec)}
     const row=texto("div","","numero");row.append(texto("strong",v.numero));
-    for(const res of ["nc","atendeu"]){
-      const b=botao(rotulo(res),()=>prepara(v.rua,[{numero:v.numero,resultado:res,quando:Date.now()}],"retorno",v.id));b.disabled=!!s.enviando;row.append(b);
+    for(const res of ["nc","atendeu","nao_visitar"]){
+      const b=botao(rotulo(res),()=>prepara(v.rua,[{numero:v.numero,resultado:res,quando:Date.now()}],"retorno",v.id));b.dataset.res=res;if(res==="nao_visitar")b.classList.add("discreto");row.append(b);
     }
     sec.append(row);
   }
 }
+function prepararRecibo(){
+  if(!s.encerrado||s.fila.length)return;
+  s={fim:true,validado:true,totalFinal:s.totalFinal,ncFinal:s.ncFinal,nomeFixo:s.nomeConfirmado?s.nome:"",fila:[]};salvar();
+}
+function aplicar({dados,destino,retorno}){
+  s.teveEnvio=true;
+  for(const v of dados.linhas)s.casas[casaId(dados.rua,v.numero)]={rua:dados.rua,numero:v.numero,resultado:v.resultado};
+  if(retorno){
+    const v=s.pendentes.find(x=>x.id===retorno);
+    if(v){v.tentativa++;if(dados.linhas[0].resultado!=="nc"||v.tentativa>=4)s.pendentes=s.pendentes.filter(x=>x.id!==retorno)}
+  }else{
+    for(const v of dados.linhas){
+      const id=casaId(dados.rua,v.numero);s.pendentes=s.pendentes.filter(x=>x.id!==id);
+      if(v.resultado==="nc")s.pendentes.push({id,rua:dados.rua,numero:v.numero,tentativa:1});
+    }
+    s.rua="";s.ruaDigitada="";s.linhas=[];$("rua").value="";
+  }
+  if(destino==="fim")encerrarLocal();
+  if(destino==="voltas"){s.modo="voltas";s.volta=s.pendentes.length?Math.min(...s.pendentes.map(v=>v.tentativa))+1:2}
+  if(destino==="nova"){s.modo="rua";limpaGps()}
+}
+function encerrarLocal(){
+  const c=contagem();s.encerrado=true;s.totalFinal=c.total;s.ncFinal=c.nc;prepararRecibo();
+}
 function prepara(rua,linhas,destino,retorno=null){
-  if(ocupado||s.enviando)return;
-  s.enviando={dados:{nome:s.nome,rua,linhas,lote:novoId(),turno:s.turno,retorno:!!retorno},destino,retorno};
-  salvar();enviar();
+  if(expirado||s.encerrado||s.fim)return;
+  if(s.fila.length>=300){msg("Conecte à internet para enviar as anotações antes de continuar.");return}
+  const dados={nome:s.nome,rua,linhas,lote:novoId(),turno:s.turno,retorno:!!retorno};
+  s.fila.push(dados);aplicar({dados,destino,retorno});
+  salvar();msg(destino==="nova"?"Agora escolha a próxima rua.":"");pinta();enviar();
+  if(destino==="nova")$("gps").focus({preventScroll:true});
+  if(destino==="voltas")$("volta").focus({preventScroll:true});
 }
 async function enviar(){
-  if(ocupado||!s.enviando)return;
-  const {dados,destino,retorno}=s.enviando;
-  ocupado=true;pinta();msg("Enviando…");
+  if(ocupado||!s.fila.length||!navigator.onLine)return;
+  ocupado=true;erro="";statusEnvio();
   try{
-    await api("/enviar",dados);
-    s.enviando=null;s.teveEnvio=true;
-    if(retorno){
-      const v=s.pendentes.find(x=>x.id===retorno);
-      if(v){v.tentativa++;if(dados.linhas[0].resultado==="atendeu"||v.tentativa>=4)s.pendentes=s.pendentes.filter(x=>x.id!==retorno)}
-    }else{
-      for(const v of dados.linhas){
-        const id=casaId(dados.rua,v.numero);s.pendentes=s.pendentes.filter(x=>x.id!==id);
-        if(v.resultado==="nc")s.pendentes.push({id,rua:dados.rua,numero:v.numero,tentativa:1});
-      }
-      s.rua="";s.linhas=[];$("rua").value="";
+    while(s.fila.length){
+      await api("/enviar",s.fila[0]);
+      s.fila.shift();salvar();
     }
-    if(destino==="fim"){s={fim:true};salvar();pinta();return}
-    if(destino==="voltas"){s.modo="voltas";s.volta=s.pendentes.length?Math.min(...s.pendentes.map(v=>v.tentativa))+1:2}
-    if(destino==="nova"){s.modo="rua";limpaGps()}
-    salvar();pinta();msg(destino==="nova"?"Rua enviada. Agora escolha a próxima.":"");
-    if(destino==="nova")$("gps").focus({preventScroll:true});
-    else if(destino==="voltas")$("volta").focus({preventScroll:true});
+    prepararRecibo();
+    if(!s.fim&&!expirado)msg("Anotações enviadas.");
   }catch(e){
-    if(e.status===400||e.status===409){s.enviando=null;salvar()}
-    if(e.status===410)avisoConvite(e.message);else msg(e.message);
-  }finally {ocupado=false;pinta()}
+    if(e.status===410)expirado=true;
+    erro=e.status?"Não consegui enviar. As anotações continuam neste celular.":"Salvo neste celular · aguardando internet";
+  }finally{ocupado=false;if(s.fim||s.encerrado||expirado)pinta();else statusEnvio()}
 }
 function acao(destino){
-  if(ocupado||s.enviando)return;
+  if(expirado||s.encerrado||s.fim)return;
   if(s.modo==="casas"){
     const usadas=s.linhas.filter(x=>x.numero.trim()||x.resultado);
     if(usadas.some(x=>!x.resultado||!x.quando||!/^[0-9]{1,10}[A-Za-z]?$/.test(limpa(x.numero)))){
       msg("Confira o número e marque o resultado de cada casa.");return;
     }
+    if(destino==="revisar"&&(usadas.length||s.teveEnvio)){revisar();return}
     if(usadas.length){prepara(s.rua,usadas.map(x=>({...x,numero:limpa(x.numero).toUpperCase()})),destino);return}
     if(!s.teveEnvio){msg("Anote pelo menos uma casa antes de continuar.");return}
   }
-  if(destino==="fim"){s={fim:true};salvar();pinta();return}
-  if(destino==="nova"){s.rua="";s.linhas=[];s.modo="rua";limpaGps();$("rua").value=""}
+  if(destino==="revisar"){revisar();return}
+  if(destino==="fim"){encerrarLocal();salvar();pinta();enviar();return}
+  if(destino==="nova"){s.rua="";s.ruaDigitada="";s.linhas=[];s.modo="rua";limpaGps();$("rua").value=""}
   if(destino==="voltas"&&s.pendentes.length){s.modo="voltas";s.volta=Math.min(...s.pendentes.map(v=>v.tentativa))+1}
   salvar();pinta();msg("");
   if(destino==="voltas")$("volta").focus({preventScroll:true});
 }
+function revisar(){
+  const c=contagem(true);$("revisar-resumo").textContent=resumo(c);
+  $("revisar-detalhes").open=false;
+  $("revisar-lista").replaceChildren(...c.lista.map(v=>texto("li",v.rua+", "+v.numero+" · "+rotulo(v.resultado))));
+  $("revisar").showModal();
+}
 function limpaGps(){gpsId++;$("gps-msg").textContent="";$("gps-opcoes").replaceChildren();$("gps").disabled=false}
 $("nome").oninput=()=>{s.nome=$("nome").value;salvar()};
+let ruaTimer, ruaVez=0;
+function limparSugestoes(){
+  clearTimeout(ruaTimer);ruaVez++;$("rua-opcoes").replaceChildren();
+}
+$("rua").oninput=()=>{
+  s.ruaDigitada=$("rua").value;salvar();limparSugestoes();
+  const termo=limpa(s.ruaDigitada), vez=ruaVez;
+  if(termo.length<3||!navigator.onLine)return;
+  ruaTimer=setTimeout(async()=>{
+    try{
+      const r=await api("/ruas",{termo});
+      if(vez!==ruaVez||s.modo!=="rua"||limpa($("rua").value)!==termo)return;
+      for(const rua of r.ruas)$("rua-opcoes").append(botao(rua,()=>{
+        limparSugestoes();limpaGps();$("rua").value=rua;s.ruaDigitada=rua;salvar();$("confirma-rua").focus();
+      }));
+    }catch{}
+  },250);
+};
+$("rua").value=s.ruaDigitada||"";
 $("escolha-rua").onsubmit=e=>{
-  e.preventDefault();if(s.enviando)return;
+  e.preventDefault();if(expirado)return;
   const nome=limpa($("nome").value),rua=limpa($("rua").value);
   if(!nome){msg("Digite teu nome primeiro.");$("nome").focus();return}
   if(!rua){msg("Digite a rua ou use o pin.");$("rua").focus();return}
-  s.nome=nome;s.rua=rua;s.modo="casas";s.linhas=[linhaVazia()];limpaGps();salvar();pinta();msg("");
+  limparSugestoes();s.nome=nome;s.rua=rua;s.ruaDigitada="";s.modo="casas";s.linhas=[linhaVazia()];limpaGps();salvar();pinta();msg("");
   $("linhas").querySelector("input").focus({preventScroll:true});
 };
 $("gps").onclick=()=>{
-  if(s.enviando)return;
+  if(!navigator.onLine){$("gps-msg").textContent="Sem internet. Digite o nome da rua.";return}
   limpaGps();const id=gpsId;const m=$("gps-msg");m.textContent="Buscando a rua…";$("gps").disabled=true;
   const fim=t=>{if(id===gpsId){m.textContent=t;$("gps").disabled=false}};
   if(!navigator.geolocation){fim("Digite o nome da rua.");return}
@@ -226,19 +324,40 @@ $("gps").onclick=()=>{
       if(id!==gpsId)return;
       if(!r.ruas.length){fim("Não encontrei rua próxima. Digite o nome da rua.");return}
       fim("Toque no nome da tua rua.");
-      for(const rua of r.ruas)$("gps-opcoes").append(botao(rua,()=>{limpaGps();$("rua").value=rua;$("confirma-rua").focus()}));
+      for(const rua of r.ruas)$("gps-opcoes").append(botao(rua,()=>{limpaGps();$("rua").value=rua;s.ruaDigitada=rua;salvar();$("confirma-rua").focus()}));
     }catch(e){
       if(e.status===410&&id===gpsId){fim("");avisoConvite(e.message)}
       else fim("Não consegui localizar. Digite o nome da rua.");
     }
   },()=>fim("Não consegui acessar a localização. Digite o nome da rua."),{enableHighAccuracy:true,timeout:8500,maximumAge:5000});
 };
-$("nova-rua").onclick=()=>acao("nova");$("tentar").onclick=()=>acao("voltas");$("encerrar").onclick=()=>acao("fim");$("repetir").onclick=enviar;
-if(s.fim){pinta();return}
-api("/validar",{}).then(v=>{if(v.nome){s.nome=v.nome;s.nomeConfirmado=true;salvar()}pinta();if(s.enviando)msg("Confira se o último envio foi concluído.");}).catch(e=>{
-  if(e.status===410&&!s.enviando){try{sessionStorage.removeItem(storage)}catch{}}
-  if((!e.status&&s.teveEnvio)||s.enviando)pinta();
-  if(e.status===410)avisoConvite(e.message);
-  else msg(e.status?e.message:"Sem conexão. Abra o link com internet para começar.");
-});
+$("nova-rua").onclick=()=>acao("nova");
+$("tentar").onclick=()=>acao("voltas");
+$("encerrar").onclick=()=>acao("revisar");
+$("confirmar-fim").onclick=()=>{$("revisar").close();acao("fim")};
+$("voltar-revisao").onclick=()=>$("revisar").close();
+$("repetir").onclick=enviar;
+$("novo-turno").onclick=()=>{
+  s={...novo(s.nomeFixo,!!s.nomeFixo),validado:true};salvar();msg("");pinta();
+};
+async function conferir(){
+  try{
+    const v=await api("/validar",{});
+    const estavaBloqueado=expirado;expirado=false;s.validado=true;
+    if(!s.fim&&v.nome){s.nome=v.nome;s.nomeConfirmado=true}
+    if(!raw||v.nome&&!s.fim)salvar();
+    if($("publico").hidden||estavaBloqueado||s.fim)pinta();
+    if("serviceWorker" in navigator)navigator.serviceWorker.register("/offline.js").catch(()=>{});
+    enviar();
+  }catch(e){
+    if(e.status===410){expirado=true;avisoConvite(s.validado?"Convite indisponível. O que ainda não foi enviado continua salvo neste celular por um tempo.":"Este link venceu ou foi encerrado. Peça outro ao responsável.");if(s.fila.length)enviar()}
+    else if(!s.validado)msg("Sem conexão. Abra o link com internet para começar.");
+    pinta();
+  }
+}
+addEventListener("online",conferir);
+addEventListener("offline",statusEnvio);
+if(s.validado){pinta();if(!s.fim&&!s.encerrado&&s.nome)msg("Continuando teu turno neste celular.")}
+if(navigator.onLine)conferir();
+else if(!s.validado)msg("Sem conexão. Abra o link com internet para começar.");
 })();

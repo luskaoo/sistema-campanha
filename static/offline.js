@@ -1,8 +1,10 @@
 "use strict";
 // Armazena só os arquivos públicos necessários para reabrir o formulário.
-const NOME = "anotar-publico-v6";
+const NOME = "anotar-publico-v7";
 const PAGINA = "/";
+const RAPIDO = "/registro-rapido";
 const ARQUIVOS = [
+  ["/registro-rapido.js", "/registro-rapido.js?v=6"],
   ["/qrcode.js", "/qrcode.js"], ["/agenda.js", "/agenda.js?v=campanha-retornos-3"],
   ["/manifest.webmanifest", "/manifest.webmanifest"],
   ...["icone-192.png","icone-512.png","berguinha.webp","chiminha.webp","chiminha_e_berguinha.webp"].map(x => ["/img/"+x,"/img/"+x])
@@ -13,7 +15,7 @@ function porRede(url) {
 }
 self.addEventListener("install", e => e.waitUntil((async () => {
   const c = await caches.open(NOME);
-  for (const [k,url] of [[PAGINA,PAGINA],...ARQUIVOS]) {
+  for (const [k,url] of [[PAGINA,PAGINA],[RAPIDO,RAPIDO],...ARQUIVOS]) {
     const r = await porRede(url);
     if (!r.ok) throw Error("Arquivo offline indisponível");
     await c.put(k,r);
@@ -29,12 +31,12 @@ self.addEventListener("fetch", e => {
   const r = e.request, u = new URL(r.url);
   if (r.method !== "GET" || u.origin !== self.location.origin) return;
   // Convites, senhas, pesquisa, mídia privada e todas as APIs sempre vão à rede.
-  const nav = r.mode === "navigate" && (u.pathname === "/" || u.pathname === "/index.html") && !u.search;
+  const nav = r.mode === "navigate" && (u.pathname === "/" || u.pathname === "/index.html" || u.pathname === RAPIDO) && !u.search;
   if (!nav && !estaticos.has(u.pathname)) return;
   e.respondWith((async () => {
     try { return await fetch(r); }
     catch (err) {
-      const c = await caches.open(NOME), salvo = await c.match(nav ? PAGINA : u.pathname);
+      const c = await caches.open(NOME), salvo = await c.match(nav && u.pathname !== RAPIDO ? PAGINA : u.pathname);
       if (salvo) return salvo;
       throw err;
     }

@@ -3106,7 +3106,27 @@ def dashboard():
 # Programação usa o mesmo escopo de conta e congregação do aplicativo.
 from programacao import registrar as registrar_programacao
 registrar_programacao(app, db, exige, hoje_pt)
-registrar_rapido(app, db, exige, corpo, resumo, buscar_ruas_por_gps)
+def sugerir_ruas_rapido(termo):
+    from pathlib import Path
+    base = Path(base_ruas_poa())
+    if not base.is_file():
+        return []
+    chaves = plano(termo).split()
+    if not chaves:
+        return []
+    try:
+        with closing(sqlite3.connect(base.as_uri() + "?mode=ro&immutable=1", uri=True)) as c:
+            opcoes = []
+            for (nome,) in c.execute("SELECT DISTINCT nome FROM ruas"):
+                normal = plano(nome)
+                if all(chave in normal for chave in chaves):
+                    opcoes.append((not normal.startswith(" ".join(chaves)), normal, nome))
+            return [opcao[2] for opcao in sorted(opcoes)[:5]]
+    except sqlite3.Error:
+        return []
+
+
+registrar_rapido(app, db, exige, corpo, resumo, buscar_ruas_por_gps, sugerir_ruas_rapido)
 
 
 if __name__ == "__main__":

@@ -106,8 +106,19 @@ main .acoes{display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.75rem}main .acoes>
 main .rua{display:grid;grid-template-columns:minmax(0,1fr) 48px;gap:.4rem;align-items:end}
 main .numero{display:grid;grid-template-columns:minmax(3.3rem,.7fr) minmax(0,1.2fr) minmax(0,1fr);gap:.35rem;align-items:center;margin-top:.45rem}
 main .numero button{padding:.28rem .12rem;font-size:1rem}
-main .numero button[aria-pressed=true]{background:#15472d;border-color:#15472d;color:#fff}
-main .numero button[data-res=nc][aria-pressed=true]{background:#773700;border-color:#773700}
+main .numero button[data-res=nc]{background:var(--soft);color:#8a4500;border-color:#dbad80}
+main .numero button[data-res=atendeu]{background:var(--green-soft);color:#00700f;border-color:#97c59f}
+main .numero button[aria-pressed=true]{border-color:currentColor;box-shadow:inset 0 0 0 1px currentColor}
+main .numero button[aria-pressed=true]::after{content:"✓"}
+.embutido{min-height:0;background:none}.embutido .top{display:none}.embutido main{margin:0 auto;padding-block:0 .5rem}
+.rr-autor{display:block}
+main .numero button.discreto{grid-column:2/-1;justify-self:end;font-size:.82rem;padding:.3rem .15rem;color:#a2261a;border:none;background:transparent;min-height:44px;text-decoration:underline}
+#estado-envio:empty{display:none}
+#revisar{max-width:min(24rem,calc(100% - 1.5rem));width:100%;padding:1rem;border:1px solid #dbad80;border-radius:1rem;color:var(--ink);background:white;box-sizing:border-box;max-height:85dvh}
+#revisar::backdrop{background:#0008} #revisar-lista{padding-inline-start:1.2rem;overflow-wrap:anywhere}
+#nav-master{position:fixed;bottom:0;inset-inline:0;z-index:5;display:flex;justify-content:center;flex-wrap:wrap;gap:.2rem .65rem;padding:.4rem .6rem calc(.4rem + env(safe-area-inset-bottom));background:#fffaf3;border-top:1px solid #dbad80}
+#nav-master a{color:var(--ink);min-height:44px;display:inline-grid;place-items:center;padding:0 .2rem;font-size:.9rem;font-weight:700}
+body:has(#nav-master:not([hidden])) main{padding-bottom:8rem}
 main .tentativa{margin:.1rem 0 .45rem;color:var(--muted)}main .linha-info{overflow-wrap:anywhere}
 #mensagem:empty,#gps-msg:empty{display:none} #mensagem{padding:.65rem;background:var(--soft);border-radius:.65rem;margin-top:.75rem}
 #qr-rapido img{width:min(100%,17rem);height:auto;display:block;margin:.65rem auto 0;image-rendering:pixelated}
@@ -158,7 +169,7 @@ main .tentativa{margin:.1rem 0 .45rem;color:var(--muted)}main .linha-info{overfl
             <div><label for="rua">Rua</label><input id="rua" maxlength="150" autocomplete="off" placeholder="Digite ou use o pin"></div>
             <button id="gps" type="button" aria-label="Localizar minha rua"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 9c0 6-8 12-8 12S4 15 4 9a8 8 0 1 1 16 0Z"/><circle cx="12" cy="9" r="2.5"/></svg></button>
           </div>
-          <p class="sub" id="gps-msg" aria-live="polite"></p><div id="gps-opcoes" class="acoes"></div>
+          <p class="sub" id="gps-msg" aria-live="polite"></p><div id="gps-opcoes" class="acoes"></div><div id="rua-opcoes" class="acoes" aria-label="Sugestões de ruas"></div>
           <div class="acoes"><button id="confirma-rua" type="submit" class="primario">Confirmar rua</button></div>
         </form>
       </div>
@@ -173,10 +184,25 @@ main .tentativa{margin:.1rem 0 .45rem;color:var(--muted)}main .linha-info{overfl
       <button id="nova-rua" type="button" hidden>Nova rua</button>
       <button id="tentar" type="button" hidden>Tentar de novo</button>
       <button id="encerrar" type="button" class="primario" hidden>Enviar e encerrar</button>
-      <button id="repetir" type="button" class="primario" hidden>Tentar enviar novamente</button>
+
     </div>
   </section>
+  <section id="recibo" class="painel" hidden>
+    <h2 id="recibo-titulo"></h2><p id="recibo-resumo"></p>
+    <button type="button" id="novo-turno" hidden>Começar outro turno</button>
+  </section>
+  <p id="estado-envio" role="status" aria-live="polite"></p>
+  <button id="repetir" type="button" class="primario" hidden>Tentar enviar novamente</button>
+  <dialog id="revisar" aria-labelledby="revisar-titulo">
+    <h2 id="revisar-titulo">Encerrar o turno?</h2>
+    <p id="revisar-resumo"></p>
+    <details id="revisar-detalhes"><summary>Ver anotações</summary><ul id="revisar-lista"></ul></details>
+    <div class="acoes"><button type="button" id="voltar-revisao" autofocus>Voltar</button><button type="button" class="primario" id="confirmar-fim">Enviar e encerrar</button></div>
+  </dialog>
 </main>
+<nav id="nav-master" aria-label="Menu do Anotar" hidden>
+  <a href="/">‹ Voltar ao Anotar</a><a href="/#registros">Registros</a><a href="/#meus">Meus registros</a><a href="/#agenda">Agenda</a>
+</nav>
 <script src="/qrcode.js" defer></script>
-<script src="/registro-rapido.js?v=5" defer></script>
+<script src="/registro-rapido.js?v=6" defer></script>
 </body></html>
