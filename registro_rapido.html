@@ -116,16 +116,26 @@ main .numero button[aria-pressed=true]::after{content:"✓"}
 #envios .rr-lixeira{display:grid;place-items:center;width:44px;min-width:0;min-height:44px;padding:0;color:#a1222c;background:transparent;border:0}
 #envios .rr-lixeira:hover{background:#fce9ea}
 #envios .rr-card{position:relative}
-#envios .rr-card summary{padding-right:48px;min-height:44px;align-content:center;cursor:pointer}
-#envios .rr-card>.rr-lixeira{position:absolute;top:.55rem;right:.55rem;background:#fce9ea}
+#envios .rr-card summary{padding-right:138px;min-height:44px;align-content:center;cursor:pointer}
+#envios .rr-card-acoes{display:flex;position:absolute;top:.55rem;right:.4rem;gap:1px}
+#envios .rr-card-acoes .rr-lixeira{background:#fce9ea}
+#envios .rr-card-acoes .rr-enviar,#envios .rr-card-acoes .rr-alterar{background:var(--soft);color:var(--ink)}
+.rr-edicao label{display:block;margin-bottom:.45rem}
+.rr-edicao input,.rr-edicao select{display:block;width:100%;min-height:44px;padding:.35rem .6rem;font:inherit;color:inherit;border:1px solid #9c8b79;border-radius:.65rem;background:white;box-sizing:border-box}
+.rr-previa-lista{max-height:30vh;overflow:auto;overscroll-behavior:contain;padding-inline-start:1.25rem}
+.rr-previa-lista li{margin-block:.35rem;overflow-wrap:anywhere}
+@media(max-width:359px){
+  #envios .rr-card summary{padding-right:0}
+  #envios .rr-card-acoes{position:static;justify-content:flex-end;margin-top:.4rem}
+}
 #envios .rr-territorio-card{margin-top:0}
 #rr-confirmar .rr-perigo{color:#fff;background:#a1222c;border-color:#a1222c}
 #rr-confirmar p{overflow-wrap:anywhere}
 
-main .numero button.discreto{grid-column:1/-1;white-space:nowrap;justify-self:end;font-size:.82rem;padding:.3rem .15rem;color:#a2261a;border:none;background:transparent;min-height:44px;text-decoration:underline}
+main .numero button.discreto{grid-column:1/-1;width:100%;min-height:44px;border-radius:12px;border:1.5px dashed #b3261e;background:#fff;color:#b3261e;font-weight:700;font-size:.95rem;padding:.55rem .6rem;line-height:1.24}
 main .numero.resultado-marcado{grid-template-columns:minmax(3.3rem,.7fr) minmax(0,2.2fr)}
 main .numero.resultado-marcado button[aria-pressed=true]{grid-column:2/-1;justify-self:end;min-height:44px;border-radius:999px;padding-inline:.55rem;white-space:nowrap}
-main .numero button.discreto[aria-pressed=true]{color:#a2261a;background:#fce7e3;border-radius:999px;padding-inline:.45rem;text-decoration:none}
+main .numero button.discreto[aria-pressed=true]{width:auto;font-size:.82rem;color:#b3261e;background:#fdecea;border:1px solid #b3261e;border-radius:999px;padding-inline:.45rem;text-decoration:none}
 #estado-envio:empty{display:none}
 #revisar,#rr-confirmar{position:fixed;inset:50% auto auto 50%;transform:translate(-50%,-50%);margin:0;width:calc(100% - 1.5rem);max-width:24rem;max-height:85vh;overflow-y:auto;overscroll-behavior:contain;padding:1rem;border:1px solid #dbad80;border-radius:1rem;color:var(--ink);background:white;box-sizing:border-box;max-height:85dvh}
 #revisar::backdrop,#rr-confirmar::backdrop{background:#0008} #revisar-lista{padding-inline-start:1.2rem;overflow-wrap:anywhere}
@@ -176,7 +186,7 @@ main .tentativa{margin:.1rem 0 .45rem;color:var(--muted)}main .linha-info{overfl
     <p id="rr-exclusao-status" class="sub" role="status"></p><div id="envios"></div></div>
     <dialog id="rr-confirmar" aria-labelledby="rr-confirmar-titulo" aria-describedby="rr-confirmar-texto">
       <h2 id="rr-confirmar-titulo"></h2>
-      <p class="sub" id="rr-confirmar-texto"></p>
+      <p class="sub" id="rr-confirmar-texto"></p><div id="rr-confirmar-extra"></div><p class="sub" id="rr-confirmar-erro" role="alert"></p>
       <div class="acoes"><button type="button" id="rr-confirmar-nao" autofocus>Cancelar</button><button type="button" class="rr-perigo" id="rr-confirmar-sim">Excluir</button></div>
     </dialog>
   </section>
@@ -224,5 +234,5 @@ main .tentativa{margin:.1rem 0 .45rem;color:var(--muted)}main .linha-info{overfl
   <a href="/">‹ Voltar ao Anotar</a><a href="/#registros">Registros</a><a href="/#meus">Meus registros</a><a href="/#agenda">Agenda</a>
 </nav>
 <script src="/qrcode.js" defer></script>
-<script src="/registro-rapido.js?v=12" defer></script>
+<script src="/registro-rapido.js?v=13" defer></script>
 </body></html>

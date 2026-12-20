@@ -1,6 +1,6 @@
 /* Acompanhamentos (agenda e ficha), lançamento de visita em papel e início do app.
    Carregado depois do script do index.html: usa $, el, chamar, aviso, eu etc. */
-const RESULTADOS = { nc: "NC · Não em casa", conversa: "Conversou", re: "RE · Revisitar", eb: "EB · Interesse em estudo bíblico", sem_interesse: "Sem interesse no momento", nao_visitar: "Pediu para não receber visitas" };
+const RESULTADOS = { nc: "NC · Não em casa", conversa: "Atendeu", re: "RE · Revisitar", eb: "EB · Interesse em estudo bíblico", sem_interesse: "Sem interesse no momento", nao_visitar: "Pediu para não receber visitas" };
 const TIPOS_FICHA = { re: "RE · Revisitar", eb: "EB · Interesse em estudo", estudo: "Estudo em andamento" };
 const compromisso = (f) => (f.dia ? br(f.dia, f.hora) : "A combinar");
 const lugar = (f) => `${f.endereco}, ${f.numero}${f.unidade ? " · " + f.unidade : ""}`;

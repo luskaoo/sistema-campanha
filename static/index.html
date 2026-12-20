@@ -498,6 +498,10 @@ input:focus, textarea:focus, select:focus { scroll-margin: 6rem 0 10rem; }
 .vinc { margin: .4rem 0 .8rem; padding-left: 1.2rem; font-size: .9rem; display: grid; gap: .2rem; }
 #excluir-quem > p { margin: 0 0 .6rem; color: #3f3f40; font-size: .95rem; overflow-wrap: anywhere; }
 #excluir-quem .field { margin-bottom: .6rem; }
+#excluir-quem .rr-edicao label{display:block;margin-bottom:.45rem;font-weight:700}
+#excluir-quem .rr-edicao input,#excluir-quem .rr-edicao select{display:block;width:100%;min-height:44px;padding:.35rem .6rem;font:inherit;border:1px solid #9c8b79;border-radius:.65rem;background:white;box-sizing:border-box}
+#excluir-quem .rr-previa-lista{max-height:30vh;overflow:auto;overscroll-behavior:contain;padding-inline-start:1.25rem}
+#excluir-quem .rr-previa-lista li{margin-block:.35rem;overflow-wrap:anywhere}
 
 /* ---------- admin: usuários (tabela no computador, cards no celular) ---------- */
 .app:has(#usuarios:not([hidden])) { max-width: 64rem; }
@@ -946,7 +950,7 @@ nav {
             <span class="rotulo" id="res-rotulo">O que aconteceu?</span>
             <div class="resultados" role="group" aria-labelledby="res-rotulo" id="resultados">
               <button class="res-grande" type="button" data-r="nc">Não em casa</button>
-              <button class="res-grande" type="button" data-r="conversa">Conversou</button>
+              <button class="res-grande" type="button" data-r="conversa">Atendeu</button>
             </div>
             <details class="outros" id="outros">
               <summary><span class="outros-fechado">Ver outros resultados</span><span class="outros-aberto">Ocultar outros resultados</span></summary>
@@ -960,7 +964,7 @@ nav {
             <select id="resultado" hidden>
               <option value="">Escolha o resultado</option>
               <option value="nc">NC · Não em casa</option>
-              <option value="conversa">Conversou</option>
+              <option value="conversa">Atendeu</option>
               <option value="re">RE · Revisitar</option>
               <option value="eb">EB · Interesse em estudo bíblico</option>
               <option value="sem_interesse">Sem interesse no momento</option>
@@ -1721,7 +1725,7 @@ $("#passo-territorio").addEventListener("keydown", (e) => {
   if (e.key === "Escape" && !terrOpcoes.hidden) { e.preventDefault(); mostrarTerritorio(); terrTrocar.focus(); }
 });
 
-// Não em casa, Conversou e os outros: botões grandes; o select escondido continua valendo para a revisão
+// Não em casa, Atendeu e os outros: botões grandes; o select escondido continua valendo para a revisão
 function sincronizarResultado() {
   const r = $("#resultado").value;
   document.querySelectorAll("#form [data-r]").forEach((b) => { const on = b.dataset.r === r; b.setAttribute("aria-pressed", on); b.classList.toggle("on", on); });
@@ -2017,7 +2021,7 @@ const quando = (iso) => { const d = data(iso); return (d.getFullYear() === new D
 const norm = (s) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
 const abertos = new Set(); // cards com o histórico aberto continuam abertos quando a lista se redesenha
-const RESULTADO_CURTO = { nc: "Não em casa", conversa: "Conversou", re: "Revisitar", eb: "Interesse em estudo", sem_interesse: "Sem interesse", nao_visitar: "Não visitar" };
+const RESULTADO_CURTO = { nc: "Não em casa", conversa: "Atendeu", re: "Revisitar", eb: "Interesse em estudo", sem_interesse: "Sem interesse", nao_visitar: "Não visitar" };
 const rotuloResultado = (v) => RESULTADOS[v.resultado] || (v.falou ? "Atendido" : "NC · Não em casa");
 function cartao(v, n, novo) {
   const it = el("article", "item" + (novo ? " novo" : ""));
@@ -2025,6 +2029,7 @@ function cartao(v, n, novo) {
   const topo = el("div", "item-topo"), end = el("div", "fim"), lado = el("div", "lado");
   end.append(el("p", "endereco", `${v.endereco}, ${v.numero}`));
   if (v.unidade) end.append(el("p", "comp", v.unidade));
+  if (v.tentativas.some(t=>t.registro_rapido)) end.append(el("span", "tag", "Registro rápido"));
   const ntent = v.tentativas.length; // o cartão mostra quantas tentativas e o último resultado, sem abrir o histórico
   end.append(el("p", "data", [br(v.data, v.hora) + (v.hora ? "" : " · Hora não informada"), ntent > 1 ? `${ntent} tentativas` : "", RESULTADO_CURTO[v.resultado] || (v.falou ? "Atendido" : "Não em casa")].filter(Boolean).join(" · ")));
   if (v.pode_excluir) lado.append(menu("Mais ações deste endereço", [["Unir com outro card…", () => unirCard(v)], [`Excluir todas as tentativas deste endereço/unidade (${v.n_total})`, () => excluirCard(v), "perigo"]]));
@@ -2055,6 +2060,7 @@ function cartao(v, n, novo) {
     else if (t.autor_tipo) li.append(el("span", "t-autor", "Publicador não informado")); // registro antigo sem autoria; quem não pode ver nomes não vê este aviso
     if (t.unidade !== v.unidade || t.endereco !== v.endereco) li.append(el("small", "", `Anotado como: ${t.endereco}, ${t.numero}${t.unidade ? " · " + t.unidade : ""}`));
     if (t.digitado_por) li.append(el("small", "", `Digitado por ${t.digitado_por}`));
+    if (t.registro_rapido) li.append(el("small", "", "Registro rápido · nome informado no convite"));
     if (t.obs) li.append(el("p", "obs", t.obs));
     for (const c of t.correcoes) li.append(el("small", "", `Corrigido por ${c.autor} em ${new Date(c.quando * 1000).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}: ${c.texto}`));
     lista.append(li);
@@ -3484,6 +3490,6 @@ $("#excluir").addEventListener("cancel", (e) => { e.preventDefault(); fecharAnim
 
 </script>
 <script src="/qrcode.js"></script>
-<script src="/agenda.js?v=campanha-retornos-3"></script>
+<script src="/agenda.js?v=campanha-retornos-4"></script>
 </body>
 </html>

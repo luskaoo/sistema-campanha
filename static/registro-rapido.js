@@ -58,17 +58,22 @@ async function atualizarMaster(){
   if(Array.from(filtro.options).some(o=>o.value===escolhido))filtro.value=escolhido;
   filtro.onchange=()=>pintaEnvios(v.envios,filtro.value);pintaEnvios(v.envios,filtro.value);
 }
-const idEndereco=x=>JSON.stringify([x.rua_chave,x.numero,x.territorio]);
-function pedirConfirmacao(titulo,descricao,acao,fn){
+const idEndereco=x=>JSON.stringify([x.rua_chave,x.numero,x.territorio,x.complemento,x.bloco,x.apto]);
+function pedirConfirmacao(titulo,descricao,acao,fn,extra=null){
   if(window.parent!==window&&typeof window.parent.confirmar==="function"){
-    window.parent.confirmar({titulo,texto:descricao,rotulo:acao,acao:(_motivo,d)=>fn(d.msg)});
+    window.parent.confirmar({titulo,texto:descricao,rotulo:acao,extra,acao:(_motivo,d)=>fn(d.msg)});
     window.parent.document.getElementById("excluir-voltar").focus();
     return;
   }
   const d=$("rr-confirmar"), sim=$("rr-confirmar-sim"), nao=$("rr-confirmar-nao");
   $("rr-confirmar-titulo").textContent=titulo;$("rr-confirmar-texto").textContent=descricao;
   sim.textContent=acao;
-  sim.onclick=()=>{d.close();fn()};
+  $("rr-confirmar-extra").replaceChildren(...(extra?[extra]:[]));$("rr-confirmar-erro").textContent="";
+  sim.onclick=async()=>{
+    sim.disabled=true;
+    try{if(await fn(t=>{$("rr-confirmar-erro").textContent=t}))d.close()}
+    finally{sim.disabled=false}
+  };
   nao.onclick=()=>d.close();
   d.showModal();nao.focus();
 }
@@ -84,10 +89,58 @@ async function excluirEnvio(x,todo,controle,erro){
   }catch(e){(erro||((t)=>{status.textContent=t}))(e.message);return false}
   finally{controle.disabled=false}
 }
-function lixeira(rotulo,acao){
+function lixeira(rotulo,acao,icone="lixeira"){
   const b=botao("",()=>acao(b));b.className="rr-lixeira";b.title=rotulo;b.setAttribute("aria-label",rotulo);
-  b.innerHTML='<svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M9 6V4h6v2M5 6l1 14h12l1-14M10 10v6m4-6v6"/></svg>';
+  b.innerHTML='<svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+({lixeira:"M3 6h18M9 6V4h6v2M5 6l1 14h12l1-14M10 10v6m4-6v6",enviar:"M21 3 3 10l7 3 3 8 8-18ZM10 13 21 3",alterar:"m4 16-1 5 5-1L20 8l-4-4L4 16Zm10-10 4 4"})[icone]+'"/></svg>';
+  b.classList.add("rr-"+icone);
   return b;
+}
+const cardApi=(x,dados)=>api("/master/"+x.link_id+"/card",{lote:x.lote,ordem:x.ordem,...dados});
+const unidade=x=>[x.bloco&&"Bloco "+x.bloco,x.apto&&"Apto "+x.apto,x.complemento].filter(Boolean).join(" · ");
+const enderecoCompleto=x=>(x.rua||x.endereco)+", "+x.numero+(unidade(x)?" · "+unidade(x):"");
+function painelCampo(nome,controle){
+  const rot=texto("label",nome);rot.append(controle);return rot;
+}
+async function abrirEdicao(x,b){
+  const status=$("rr-exclusao-status");status.textContent="";b.disabled=true;
+  try{
+    const v=await cardApi(x,{acao:"revisar"}), box=texto("div","","rr-edicao"), campos={};
+    for(const [k,n,max] of [["rua","Rua",150],["numero","Número",11],["complemento","Complemento",60],["bloco","Bloco",30],["apto","Apartamento",30]]){
+      const campo=document.createElement("input");campo.type="text";campo.maxLength=max;campo.value=v.endereco[k]||"";
+      campos[k]=campo;box.append(painelCampo(n,campo));
+    }
+    const terr=document.createElement("select");campos.territorio=terr;
+    const opcoes=[...$("rr-territorio").options].slice(1).map(o=>o.value);
+    if(v.endereco.territorio&&!opcoes.includes(String(v.endereco.territorio)))opcoes.push(String(v.endereco.territorio));
+    terr.append(new Option("Sem território",""),...opcoes.map(n=>new Option("Território "+n,n)));
+    terr.value=v.endereco.territorio||"";box.append(painelCampo("Território",terr));
+    pedirConfirmacao("Alterar endereço?",v.total+" tentativa(s) serão ajustadas. Resultados e horários não mudam.","Salvar alterações",async erro=>{
+      const ajuste=Object.fromEntries(Object.entries(campos).map(([k,f])=>[k,k==="territorio"?(Number(f.value)||null):limpa(f.value)]));
+      try{await cardApi(x,{acao:"alterar",versao:v.versao,...ajuste})}catch(e){erro(e.message);return false}
+      await recarregarCard("Endereço atualizado.");return true;
+    },box);
+  }catch(e){status.textContent=e.message}
+  finally{b.disabled=false}
+}
+async function recarregarCard(aviso){
+  const status=$("rr-exclusao-status");status.textContent=aviso;
+  try{await atualizarMaster()}catch{status.textContent+=" Toque em Atualizar envios para recarregar a lista."}
+}
+async function abrirEnvio(x,b){
+  const status=$("rr-exclusao-status");status.textContent="";b.disabled=true;
+  try{
+    const v=await cardApi(x,{acao:"prever"}), d=v.destino, extra=texto("div","","rr-previa"),
+      lista=texto("ol","","rr-previa-lista");
+    for(const t of v.tentativas)lista.append(texto("li",mostraData(t.quando)+" · "+rotulo(t.resultado)+" · "+t.nome));
+    if(d.existentes)extra.append(texto("p","Já há "+d.existentes+" tentativa(s) neste card em Registros; as novas serão acrescentadas."));
+    if(d.nao_visitar)extra.append(texto("p","Este envio inclui um pedido para não receber visitas e bloqueará novas visitas neste endereço."));
+    extra.append(lista);
+    pedirConfirmacao("Enviar para Registros?",enderecoCompleto(d)+" · Território "+d.territorio+". "+v.tentativas.length+" tentativa(s) serão enviadas.","Enviar para Registros",async erro=>{
+      try{await cardApi(x,{acao:"enviar",confirmar:true,versao:v.versao})}catch(e){erro(e.message);return false}
+      await recarregarCard("Enviado para Registros.");return true;
+    },extra);
+  }catch(e){status.textContent=e.message}
+  finally{b.disabled=false}
 }
 function pintaEnvios(envios,filtro){
   const itens=envios.filter(x=>!filtro||(x.territorio?String(x.territorio):"sem")===filtro);
@@ -101,7 +154,7 @@ function pintaEnvios(envios,filtro){
     enderecos.get(id).push(x);
   }
   for(const [primeiro,...outros] of enderecos.values()){
-    const endereco=primeiro.rua+", "+primeiro.numero, total=primeiro.total_endereco,
+    const endereco=enderecoCompleto(primeiro), total=primeiro.total_endereco,
       terr=primeiro.territorio?"Território "+primeiro.territorio:"Sem território",
       card=texto("div","","bloco rr-card"), det=texto("details",""),
       cab=texto("summary",endereco+" · "+total+(total===1?" tentativa":" tentativas"),"linha-info"),
@@ -116,7 +169,10 @@ function pintaEnvios(envios,filtro){
         pedirConfirmacao("Excluir tentativa?",x.nome+" · "+endereco+". As outras tentativas ficam como estão.","Excluir tentativa",erro=>excluirEnvio(x,false,b,erro)));
       const item=texto("div","","rr-envio");item.append(linha,excluir);det.append(item);
     }
-    card.append(det,excluirCard,texto("p",terr,"sub rr-territorio-card"));
+    const acoes=texto("div","","rr-card-acoes");
+    acoes.append(lixeira("Enviar para Registros: "+endereco,b=>abrirEnvio(primeiro,b),"enviar"),
+      lixeira("Alterar endereço: "+endereco,b=>abrirEdicao(primeiro,b),"alterar"),excluirCard);
+    card.append(det,acoes,texto("p",terr,"sub rr-territorio-card"));
     $("envios").append(card);
   }
 }

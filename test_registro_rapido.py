@@ -140,6 +140,41 @@ assert not master.get("/api/visitas").json
 # Restaura apenas a amostra fictícia para testes opcionais de navegador.
 with closing(app.db()) as c, c:
     c.execute("DELETE FROM rapido_exclusoes WHERE link_id=?", (casa["link_id"],))
+assert master.post("/api/congregacao/selecionar",json={"id":beta}).status_code == 200
+conv_edit = master.post(api+"/master",json={"criar":True,"territorio":2}).json["chave"]
+turno_edit = uuid4().hex
+def envio_beta(rua, numero, resultado, retorno=False):
+    return fora.post(api+"/enviar",json={**lote(rua,[visita(numero,resultado)],turno_edit,retorno),"convite":conv_edit})
+assert envio_beta("Rua Beta", "123A", "nc").status_code == 201
+assert envio_beta("Rua Beta", "123A", "nao_visitar", True).status_code == 201
+alvo = master.get(api+"/master").json["envios"][0]
+url_card = api+f"/master/{alvo['link_id']}/card"
+def chama_card(acao,**dados):
+    return master.post(url_card,json={"acao":acao,"lote":alvo["lote"],"ordem":alvo["ordem"],**dados})
+assert fora.post(url_card,json={"acao":"revisar","lote":alvo["lote"],"ordem":alvo["ordem"]}).status_code == 401
+assert chama_card("prever").status_code == 409
+antes = chama_card("revisar").json
+assert antes["total"] == 2 and antes["endereco"]["numero"] == "123A"
+mudanca = dict(versao=antes["versao"],rua="Rua Beta",numero="123",territorio=2,apto="A")
+assert chama_card("alterar",**mudanca).status_code == 200
+assert chama_card("alterar",**mudanca).status_code == 409
+previa = chama_card("prever").json
+assert previa["destino"]["apto"] == "A" and previa["destino"]["nao_visitar"]
+assert len(previa["tentativas"]) == 2 and {t["resultado"] for t in previa["tentativas"]} == {"nc","nao_visitar"}
+assert chama_card("enviar",versao=previa["versao"]).status_code == 409
+assert master.post("/api/congregacao/selecionar",json={"id":1}).status_code == 200
+assert chama_card("enviar",confirmar=True,versao=previa["versao"]).status_code == 404
+assert master.post("/api/congregacao/selecionar",json={"id":beta}).status_code == 200
+assert chama_card("enviar",confirmar=True,versao=previa["versao"]).json["total"] == 2
+assert chama_card("enviar",confirmar=True,versao=previa["versao"]).json["ja_enviado"]
+assert not master.get(api+"/master").json["envios"]
+vis = master.get("/api/visitas").json
+assert len(vis) == 2 and all(x["registro_rapido"] and x["nao_visitar"] and x["nomes"] for x in vis)
+cards_beta = master.get("/api/visitas?agrupar=1").json
+assert len(cards_beta) == 1 and {x["resultado"] for x in cards_beta[0]["tentativas"]} == {"nc","nao_visitar"}
+assert not master.get("/api/visitas?aparelho=t").json
+assert master.post("/api/congregacao/selecionar",json={"id":1}).status_code == 200
+assert not master.get("/api/visitas").json
 print("REGISTRO_RAPIDO_BACKEND_OK")
 
 if "--browser" in sys.argv:

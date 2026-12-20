@@ -1287,6 +1287,9 @@ def listar():
         fichas = c.execute("SELECT id, local, estado FROM fichas_vivas WHERE estado<>'encerrado'").fetchall()
         libero = {r[0] for r in c.execute("SELECT acomp_id FROM acessos WHERE usuario_id=? UNION SELECT id FROM fichas_vivas WHERE responsavel_id=?", (g.eu["id"], g.eu["id"]))}
         tipo_autor = quem_e_quem(c)
+        do_rapido = {r[0] for r in c.execute(
+            "SELECT r.visita_id FROM rapido_transferencias r JOIN vivas v ON v.id=r.visita_id"
+        )} if g.eu["tipo"] == "master" else set()
     marcados = {e: ({f["id"] for f in fichas if f["estado"] == e}, {f["local"] for f in fichas if f["estado"] == e and f["local"]}) for e in ("ativo", "nao_visitar")}
 
     def item(r):
@@ -1318,6 +1321,8 @@ def listar():
             "nao_visitar": tem("nao_visitar"),
             "digitado_por": nomes.get(digitou, "conta excluída") if em_nome and (responsaveis or autor or digitou == g.eu["id"]) and not alheio else "",
         }
+        if r["id"] in do_rapido:
+            d["registro_rapido"] = True
         return d
 
     if request.args.get("agrupar"):
@@ -2168,7 +2173,7 @@ def ruas():
 
 RESULTADOS = {
     "nc": "NC · Não em casa",
-    "conversa": "Conversou",
+    "conversa": "Atendeu",
     "re": "RE · Revisitar",
     "eb": "EB · Interesse em estudo bíblico",
     "sem_interesse": "Sem interesse no momento",
@@ -3136,7 +3141,61 @@ def territorios_registro_rapido(cid):
     return sorted(n for n in (numeros or range(1,31)) if f"{n}.inativo" not in entradas)
 
 
-registrar_rapido(app, db, exige, corpo, resumo, buscar_ruas_por_gps, sugerir_ruas_rapido, territorios_registro_rapido)
+def preparar_registros_rapidos(c, linhas):
+    r = linhas[-1]
+    if not re.fullmatch(r"[0-9]{1,8}", r["numero"]) or not int(r["numero"]):
+        return None, "Registros aceita números de 1 a 8 algarismos. Revise o endereço em Alterar; não remova letra nem unidade sem conferir."
+    if r["territorio"] not in range(1,31):
+        return None, "Informe um território de 1 a 30 em Alterar antes de enviar."
+    v = dict(endereco=rua_limpa(r["rua"]),numero=r["numero"],bloco=r["bloco"],apto=r["apto"],
+             complemento=r["complemento"],territorio=str(r["territorio"]))
+    local = ident(v)
+    if not local:
+        return None, "Confira o endereço antes de enviar."
+    prefixo = local.rsplit("|",3)[0]
+    todas, chave = agrupador(c)
+    vizinhas = [x for x in todas if (ident(x) or "").rsplit("|",3)[0] == prefixo]
+    fichas = [x for x in c.execute("SELECT * FROM fichas_vivas WHERE estado<>'encerrado'")
+              if (x["local"] or "").rsplit("|",3)[0] == prefixo]
+    if local.endswith("|||") and (any(ident(x) != local for x in vizinhas) or any(x["local"] != local for x in fichas)):
+        return None, "Há unidades neste endereço. Confira o bloco, apartamento ou complemento em Alterar."
+    iguais = [x for x in vizinhas if ident(x) == local]
+    if any(x["numero"] != v["numero"] or (x["territorio"] and str(x["territorio"]).lstrip("0") != v["territorio"]) for x in iguais):
+        return None, "Registros já tem este local com número ou território diferente. Confira em Alterar antes de enviar."
+    destinos = {chave(x) for x in iguais}
+    destino = next(iter(destinos), chave({**v,"card":None,"grupo":None,"id":0}))
+    if len(destinos)>1 or any(ident(x)!=local for x in todas if chave(x)==destino):
+        return None, "O endereço tem mais de um card possível em Registros. Confira a unidade antes de enviar."
+    v["card"] = destino
+    v["existentes"] = len(iguais)
+    v["nao_visitar"] = any(x["resultado"]=="nao_visitar" for x in linhas)
+    v["estado"] = [[x["id"],x["visita"],x["resultado"]] for x in iguais] + [[x["id"],x["estado"],x["local"]] for x in fichas]
+    return v, None
+
+
+def gravar_registros_rapidos(c, linhas, destino):
+    _, chave = agrupador(c)
+    seq = max((x["visita"] or 0 for x in c.execute(f"SELECT {COLUNAS} FROM visitas WHERE congregacao_id=?",(g.cong,))
+               if chave(x)==destino["card"]),default=0)
+    ids = []
+    for i,r in enumerate(linhas,seq+1):
+        t = datetime.fromtimestamp(r["anotado"],timezone(timedelta(hours=-3)))
+        res = {"nc":"nc","atendeu":"conversa","nao_visitar":"nao_visitar"}[r["resultado"]]
+        v = {k:destino[k] for k in ("endereco","numero","bloco","apto","complemento","territorio","card")}
+        v.update(data=t.date().isoformat(),hora=t.strftime("%H:%M"),nome=r["nome"],falou=int(res!="nc"),
+                 resultado=res,visita=i,digitado_por=g.eu["id"],congregacao_id=g.cong)
+        if res == "nao_visitar":
+            fichas = c.execute("SELECT * FROM fichas_vivas WHERE local=? AND estado<>'encerrado'",(ident(v),)).fetchall()
+            if any(f["estado"] != "nao_visitar" for f in fichas) or not fichas:
+                v["acomp_id"],_ = acompanhar(c,{},v,None,g.eu["id"],fichas)
+            else:
+                v["acomp_id"] = fichas[0]["id"]
+        ids.append(c.execute(f"INSERT INTO visitas ({', '.join(v)}) VALUES ({','.join('?' * len(v))})",tuple(v.values())).lastrowid)
+    return ids
+
+
+registrar_rapido(app, db, exige, corpo, resumo, buscar_ruas_por_gps, sugerir_ruas_rapido, territorios_registro_rapido,
+                 preparar_registros_rapidos, gravar_registros_rapidos)
 
 
 if __name__ == "__main__":

@@ -1,6 +1,7 @@
 from pathlib import Path
 from flask import g, jsonify, request, send_file
 import re
+import json
 import secrets
 import sqlite3
 import time
@@ -38,10 +39,19 @@ DDL = (
     """CREATE TABLE IF NOT EXISTS rapido_exclusoes (
         link_id INTEGER NOT NULL, lote TEXT NOT NULL, ordem INTEGER NOT NULL, por INTEGER NOT NULL, quando REAL NOT NULL,
         PRIMARY KEY (link_id, lote, ordem))""",
+    """CREATE TABLE IF NOT EXISTS rapido_ajustes (
+        link_id INTEGER NOT NULL, lote TEXT NOT NULL, ordem INTEGER NOT NULL,
+        rua TEXT NOT NULL, rua_chave TEXT NOT NULL, numero TEXT NOT NULL, territorio INTEGER,
+        complemento TEXT NOT NULL, bloco TEXT NOT NULL, apto TEXT NOT NULL,
+        por INTEGER NOT NULL, quando REAL NOT NULL, PRIMARY KEY (link_id,lote,ordem))""",
+    """CREATE TABLE IF NOT EXISTS rapido_transferencias (
+        link_id INTEGER NOT NULL, lote TEXT NOT NULL, ordem INTEGER NOT NULL, visita_id INTEGER NOT NULL UNIQUE,
+        por INTEGER NOT NULL, quando REAL NOT NULL, confirmacao TEXT NOT NULL,
+        PRIMARY KEY (link_id,lote,ordem))""",
     "CREATE INDEX IF NOT EXISTS rapido_turno ON rapido_lotes(link_id, turno, rua_chave)",
 )
 
-def registrar(app, db, exige, corpo, resumo, localizar_ruas, sugerir_ruas, territorios_cong):
+def registrar(app, db, exige, corpo, resumo, localizar_ruas, sugerir_ruas, territorios_cong, preparar_registros, gravar_registros):
     def resposta(body, status=200):
         r = jsonify(body)
         r.status_code = status
@@ -97,6 +107,45 @@ def registrar(app, db, exige, corpo, resumo, localizar_ruas, sugerir_ruas, terri
     def rapido_master():
         return pagina()
 
+    # Correções são sobrepostas apenas na revisão; não renumeram voltas nem alteram lotes já enviados.
+    pendentes_sql = """
+      WITH pendentes AS (
+        SELECT v.link_id,v.lote,v.ordem,l.nome,l.enviado,v.anotado,v.tentativa,
+          COALESCE(a.rua,l.rua) AS rua,COALESCE(a.rua_chave,l.rua_chave) AS rua_chave,
+          COALESCE(a.numero,v.numero) AS numero,CASE WHEN a.lote IS NULL THEN rt.numero ELSE a.territorio END AS territorio,
+          COALESCE(a.complemento,'') AS complemento, COALESCE(a.bloco,'') AS bloco, COALESCE(a.apto,'') AS apto,
+          CASE WHEN sv.lote IS NULL THEN v.resultado ELSE 'nao_visitar' END AS resultado
+        FROM rapido_links t JOIN rapido_lotes l ON l.link_id=t.id
+        JOIN rapido_linhas v ON v.link_id=l.link_id AND v.lote=l.lote
+        LEFT JOIN rapido_territorios rt ON rt.link_id=t.id
+        LEFT JOIN rapido_sem_visita sv ON (sv.link_id,sv.lote,sv.ordem)=(v.link_id,v.lote,v.ordem)
+        LEFT JOIN rapido_ajustes a ON (a.link_id,a.lote,a.ordem)=(v.link_id,v.lote,v.ordem)
+        WHERE t.congregacao_id=?
+          AND NOT EXISTS (SELECT 1 FROM rapido_exclusoes e WHERE (e.link_id,e.lote,e.ordem)=(v.link_id,v.lote,v.ordem))
+          AND NOT EXISTS (SELECT 1 FROM rapido_transferencias e WHERE (e.link_id,e.lote,e.ordem)=(v.link_id,v.lote,v.ordem))
+      ) """
+    campos_card = ("rua_chave", "numero", "territorio", "complemento", "bloco", "apto")
+    particao = ",".join(campos_card)
+    igualdade = " AND ".join(k+" IS ?" for k in campos_card)
+
+    def ler_card(c, ident, lote, ordem):
+        alvo = c.execute(pendentes_sql+"SELECT * FROM pendentes WHERE link_id=? AND lote=? AND ordem=?",
+                         (g.cong,ident,lote,ordem)).fetchone()
+        if alvo is None:
+            return []
+        return [dict(r) for r in c.execute(pendentes_sql+"SELECT * FROM pendentes WHERE "+igualdade+
+                " ORDER BY anotado,link_id,lote,ordem", (g.cong,*(alvo[k] for k in campos_card)))]
+
+    def normal_rua(rua):
+        return "".join(x for x in unicodedata.normalize("NFD", rua) if not unicodedata.combining(x)).lower()
+
+    def versao(linhas, destino=None):
+        return resumo(json.dumps([g.cong,linhas,destino],sort_keys=True,ensure_ascii=False))
+
+    def entrada_card(j):
+        l, o = j.get("lote"), j.get("ordem")
+        return (l,o) if isinstance(l,str) and LOTE.fullmatch(l) and type(o) is int and 0 <= o < MAX_LINHAS else None
+
     @app.get("/api/registro-rapido/master")
     @exige("master")
     def rapido_lista():
@@ -107,17 +156,8 @@ def registrar(app, db, exige, corpo, resumo, localizar_ruas, sugerir_ruas, terri
                 LEFT JOIN rapido_destinatarios d ON d.link_id=l.id
                 WHERE l.congregacao_id=? AND l.revogado=0 AND l.expira>? ORDER BY l.id DESC""", (g.cong,time.time()))]
             envios = []
-            for r in c.execute("""SELECT l.nome, l.rua, l.rua_chave, l.enviado, v.numero, v.link_id, v.lote, v.ordem,
-                    COUNT(*) OVER (PARTITION BY l.rua_chave,v.numero,rt.numero) AS total_endereco,
-                    CASE WHEN sv.lote IS NULL THEN v.resultado ELSE 'nao_visitar' END AS resultado,
-                    v.anotado, v.tentativa, rt.numero AS territorio
-                FROM rapido_links t JOIN rapido_lotes l ON l.link_id=t.id
-                JOIN rapido_linhas v ON v.link_id=l.link_id AND v.lote=l.lote
-                LEFT JOIN rapido_territorios rt ON rt.link_id=t.id
-                LEFT JOIN rapido_sem_visita sv ON sv.link_id=v.link_id AND sv.lote=v.lote AND sv.ordem=v.ordem
-                WHERE t.congregacao_id=? AND NOT EXISTS (
-                    SELECT 1 FROM rapido_exclusoes e WHERE e.link_id=v.link_id AND e.lote=v.lote AND e.ordem=v.ordem)
-                ORDER BY l.enviado DESC, t.id DESC, v.ordem LIMIT 200""", (g.cong,)):
+            for r in c.execute(pendentes_sql+"SELECT *,COUNT(*) OVER (PARTITION BY "+particao+
+                    ") AS total_endereco FROM pendentes ORDER BY enviado DESC,link_id DESC,ordem LIMIT 200", (g.cong,)):
                 envios.append(dict(r, enviado=iso(r["enviado"]), anotado=iso(r["anotado"])))
         return resposta({"congregacao": cong, "links": links, "envios": envios, "territorios": territorios_cong(g.cong)})
 
@@ -186,20 +226,71 @@ def registrar(app, db, exige, corpo, resumo, localizar_ruas, sugerir_ruas, terri
                 return resposta({"erro": "Tentativa não encontrada."}, 404)
             linhas = [(ident, lote, ordem)]
             if todo:
-                linhas = c.execute("""SELECT v.link_id,v.lote,v.ordem FROM rapido_links l
-                    JOIN rapido_lotes b ON b.link_id=l.id
-                    JOIN rapido_linhas v ON v.link_id=b.link_id AND v.lote=b.lote
-                    LEFT JOIN rapido_territorios rt ON rt.link_id=l.id
-                    WHERE l.congregacao_id=? AND b.rua_chave=? AND v.numero=? AND rt.numero IS ?
-                    AND NOT EXISTS (SELECT 1 FROM rapido_exclusoes e WHERE
-                        e.link_id=v.link_id AND e.lote=v.lote AND e.ordem=v.ordem)""",
-                    (g.cong, alvo["rua_chave"], alvo["numero"], alvo["territorio"])).fetchall()
+                linhas = [(v["link_id"],v["lote"],v["ordem"]) for v in ler_card(c,ident,lote,ordem)]
                 if len(linhas) != total:
                     return resposta({"erro": "A lista mudou. Atualize os envios e confirme novamente."}, 409)
             agora = time.time()
             c.executemany("INSERT OR IGNORE INTO rapido_exclusoes VALUES (?,?,?,?,?)",
                           [(*linha,g.eu["id"],agora) for linha in linhas])
         return resposta({"ok": True, "excluidas": len(linhas)})
+
+    @app.post("/api/registro-rapido/master/<int:ident>/card")
+    @exige("master")
+    def rapido_card(ident):
+        j = corpo()
+        ancora = entrada_card(j)
+        acao = j.get("acao")
+        if ancora is None or acao not in ("revisar", "alterar", "prever", "enviar"):
+            return resposta({"erro":"Pedido inválido."},400)
+        with closing(db()) as c, c:
+            c.execute("BEGIN IMMEDIATE" if acao in ("alterar","enviar") else "BEGIN")
+            linhas = ler_card(c,ident,*ancora)
+            if not linhas:
+                if acao == "enviar" and isinstance(j.get("versao"),str) and c.execute(
+                    """SELECT 1 FROM rapido_transferencias r JOIN rapido_links t ON t.id=r.link_id
+                       WHERE r.link_id=? AND r.lote=? AND r.ordem=? AND r.confirmacao=? AND t.congregacao_id=?""",
+                    (ident,*ancora,j["versao"],g.cong)).fetchone():
+                    return resposta({"ok":True,"ja_enviado":True})
+                return resposta({"erro":"Card não encontrado. Atualize os envios."},404)
+            atual = linhas[-1]
+            if acao == "revisar":
+                return resposta({"versao":versao(linhas),"total":len(linhas),
+                    "endereco":{k:atual[k] for k in ("rua","numero","territorio","complemento","bloco","apto")}})
+            if acao == "alterar":
+                if j.get("versao") != versao(linhas):
+                    return resposta({"erro":"O card mudou. Feche e abra novamente."},409)
+                rua, num = texto(j.get("rua"),150), texto(j.get("numero"),11).upper()
+                terr = j.get("territorio")
+                if not rua or not NUMERO.fullmatch(num) or (terr is not None and
+                        (type(terr) is not int or (terr != atual["territorio"] and terr not in territorios_cong(g.cong)))):
+                    return resposta({"erro":"Confira a rua, o número e o território."},400)
+                campos = []
+                for k,maximo in (("complemento",60),("bloco",30),("apto",30)):
+                    original = j.get(k,"")
+                    if not isinstance(original,str) or (original.strip() and not texto(original,maximo)):
+                        return resposta({"erro":"Confira o complemento, bloco e apartamento."},400)
+                    campos.append(texto(original,maximo))
+                alvo = (normal_rua(rua),num,terr,*campos)
+                antes = tuple(atual[k] for k in campos_card)
+                if alvo != antes and c.execute(pendentes_sql+"SELECT 1 FROM pendentes WHERE "+igualdade+" LIMIT 1",
+                                              (g.cong,*alvo)).fetchone():
+                    return resposta({"erro":"Já existe outro card neste endereço e território. Nada foi unido."},409)
+                c.executemany("INSERT OR REPLACE INTO rapido_ajustes VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                    [(v["link_id"],v["lote"],v["ordem"],rua,*alvo,g.eu["id"],time.time()) for v in linhas])
+                return resposta({"ok":True})
+            destino, erro = preparar_registros(c,linhas)
+            if erro:
+                return resposta({"erro":erro},409)
+            revisao = versao(linhas,destino)
+            if acao == "prever":
+                envios = [{k:v[k] for k in ("nome","resultado","tentativa")} | {"quando":iso(v["anotado"])} for v in linhas]
+                return resposta({"versao":revisao,"destino":destino,"tentativas":envios})
+            if j.get("confirmar") is not True or j.get("versao") != revisao:
+                return resposta({"erro":"A lista ou o destino mudou. Confira a prévia novamente."},409)
+            ids = gravar_registros(c,linhas,destino)
+            c.executemany("INSERT INTO rapido_transferencias VALUES (?,?,?,?,?,?,?)",
+                [(v["link_id"],v["lote"],v["ordem"],vid,g.eu["id"],time.time(),revisao) for v,vid in zip(linhas,ids)])
+            return resposta({"ok":True,"total":len(ids)})
 
     @app.route("/api/registro-rapido/validar", methods=["GET", "POST"])
     def rapido_validar():
