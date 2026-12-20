@@ -712,7 +712,7 @@ nav {
 .prog-turno select option { color:var(--ink); }
 .prog-dia.prog-minha { border-color:#21694b; }
 .prog-turno.prog-minha { border:1px solid #21694b; background:#e3f5e9; }
-.prog-distintivo { display:block; margin:.15rem 0; color:#155339; font-weight:700; }
+.prog-distintivo { display:block; margin:.15rem 0; color:#155339; font-weight:700; white-space:nowrap; }
 .prog-dia h3 { margin:0 0 .42rem; font-size:1rem; }
 .prog-turnos { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.5rem; }
 .prog-turno { min-width:0; border-radius:8px; background:var(--soft); padding:.5rem; overflow-wrap:anywhere; }
@@ -737,7 +737,8 @@ nav {
 @media(max-width:560px) {
   .prog-turnos { grid-template-columns:1fr; gap:.4rem; }
   .prog-turno { display:grid; grid-template-columns:minmax(3.7rem,auto) minmax(0,1fr); gap:.15rem .5rem; align-items:center; }
-  .prog-turno > label,.prog-turno > strong { margin:0; }
+  .prog-turno > label,.prog-turno > strong { grid-area:1 / 1; margin:0; }
+  .prog-turno > select,.prog-turno > .prog-responsavel { grid-area:1 / 2; min-width:0; }
   .prog-turno > select { margin:0; font-size:.95rem; }
   .prog-turno > small,.prog-turno .prog-revisar { grid-column:2; }
   .prog-turno .prog-revisar { justify-self:start; }
@@ -2500,8 +2501,11 @@ function progRender(d) {
         if (!eMinha && selo) selo.remove();
         card.classList.toggle("prog-minha",!!turnos.querySelector(".prog-minha"));
       };
-      minha(item?.id, Boolean(item?.id || item?.pendente));
-      if (!editor) { bloco.append(el("div","",item?.nome || "Sem saída")); continue; }
+      if (!editor) {
+        bloco.append(el("div","prog-responsavel",item?.nome || "Sem saída"));
+        minha(item?.id, Boolean(item?.id || item?.pendente));
+        continue;
+      }
       const s=el("select"); s.dataset.turno=k; s.id="prog-turno-"+i+"-"+t;
       label.htmlFor=s.id; s.setAttribute("aria-label",dia+" "+rotulo);
       s.append(progOp("","Sem saída"));
@@ -2524,6 +2528,7 @@ function progRender(d) {
         bloco.append(revisar);
       }
       mostrarPendencia();
+      minha(s.value);
     }
     lista.append(card);
   }
