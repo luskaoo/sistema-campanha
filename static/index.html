@@ -289,6 +289,8 @@ form[hidden] { display: none; }
 .dia-itens .chips { margin-top: 0; flex-wrap: nowrap; }
 .dia-cards { display: grid; gap: .8rem; }
 .dash-filtros { display: grid; gap: .6rem; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); align-items: end; margin-bottom: .6rem; }
+.dash-tabela-wrap { max-width: 100%; overflow-x: auto; }
+.dash-cards > div:nth-child(-n+2) { background: var(--soft); border-color: #d99c5e; }
 .dash-atalhos { display: flex; flex-wrap: wrap; gap: .4rem; grid-column: 1 / -1; }
 .dash-cards { display: grid; gap: .6rem; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); margin: .6rem 0; }
 .dash-cards div { background: var(--card, #fff); border-radius: 12px; padding: .7rem .8rem; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
@@ -933,7 +935,7 @@ nav {
             <div class="par">
               <div class="field">
                 <label for="p-dia">Próximo retorno (opcional)</label>
-                <input id="p-dia" type="date">
+                <input id="p-dia" type="date" max="2027-01-31">
               </div>
               <div class="field">
                 <label for="p-hora">Hora (opcional)</label>
@@ -1041,16 +1043,7 @@ nav {
 
     <section id="agenda" class="page" aria-labelledby="t-agenda" hidden>
       <h2 id="t-agenda">Minha agenda</h2>
-      <div class="chips" role="group" aria-label="Filtrar agenda">
-        <button class="chip" type="button" data-a="todos" aria-pressed="true">Todos</button>
-        <button class="chip" type="button" data-a="re" aria-pressed="false">RE</button>
-        <button class="chip" type="button" data-a="eb" aria-pressed="false">EB</button>
-      </div>
-      <dl class="legenda" aria-label="Legenda das siglas">
-        <div><dt>RE</dt><dd>Revisitar: voltar para conversar de novo</dd></div>
-        <div><dt>EB</dt><dd>Estudo bíblico: a pessoa demonstrou interesse</dd></div>
-        <div><dt>NC</dt><dd>Não em casa: ninguém atendeu</dd></div>
-      </dl>
+      <p class="resumo">Revisitas para encontrar quem deseja estudar a Bíblia.</p>
       <div id="agenda-lista"></div>
     </section>
 
@@ -1064,7 +1057,7 @@ nav {
         <div class="dash-atalhos">
           <button type="button" class="ghost" id="d-hoje">Hoje</button>
           <button type="button" class="ghost" id="d-semana">Últimos 7 dias</button>
-          <button type="button" class="ghost" id="d-mes">Este mês</button>
+          <button type="button" class="ghost" id="d-campanha">Campanha</button>
         </div>
       </div>
       <p class="resumo" id="d-aviso" role="status"></p>
@@ -1072,20 +1065,24 @@ nav {
       <p class="resumo" id="d-desde"></p>
       <h3 class="grupo">Por dia</h3>
       <div class="dash-graficos">
-        <figure class="dash-graf"><figcaption>Visitas por dia</figcaption><div class="dash-barras" id="g-visitas"></div>
-          <p class="dash-legenda"><span class="sw sw-1"></span>Endereços únicos <span class="sw sw-2"></span>Tentativas</p></figure>
+        <figure class="dash-graf"><figcaption>Casas alcançadas por dia</figcaption><div class="dash-barras" id="g-visitas"></div>
+          <p class="dash-legenda"><span class="sw sw-1"></span>Casas visitadas <span class="sw sw-2"></span>Casas contatadas</p></figure>
         <figure class="dash-graf"><figcaption>Participação por dia</figcaption><div class="dash-barras" id="g-part"></div>
-          <p class="dash-legenda"><span class="sw sw-1"></span>Publicadores <span class="sw sw-2"></span>Dirigentes</p></figure>
-        <figure class="dash-graf dash-destaque"><figcaption>Estudos bíblicos por dia</figcaption><div class="dash-barras" id="g-estudos"></div>
-          <p class="dash-legenda"><span class="sw sw-1"></span>Interesses registrados <span class="sw sw-2"></span>Estudos realizados</p></figure>
+          <p class="dash-legenda"><span class="sw sw-1"></span>Voluntários <span class="sw sw-2"></span>Convidados</p></figure>
+        <figure class="dash-graf dash-destaque"><figcaption>Interesses e aceites por dia</figcaption><div class="dash-barras" id="g-estudos"></div>
+          <p class="dash-legenda"><span class="sw sw-1"></span>Pessoas interessadas <span class="sw sw-2"></span>Estudos aceitos</p></figure>
       </div>
       <h3 class="grupo">Territórios</h3>
       <div class="field"><label for="d-ordem">Ordenar por</label>
-        <select id="d-ordem"><option value="tentativas">Tentativas</option><option value="conversas">Conversas</option><option value="revisitas">Revisitas</option><option value="interesses">Interesses em estudo</option><option value="estudos">Estudos realizados</option></select></div>
+        <select id="d-ordem"><option value="tentativas">Tentativas</option><option value="conversas">Conversas</option><option value="revisitas">Revisitas</option><option value="interesses">Interesses em estudo</option><option value="aceitos">Estudos aceitos</option></select></div>
       <div class="dash-ranking" id="d-ranking"></div>
-      <h3 class="grupo">Tabela do período</h3>
-      <p class="resumo">Para conferir os números e preparar o resumo. Não é enviada a ninguém.</p>
-      <table class="dash-tabela" id="d-tabela"></table>
+      <details class="secao">
+        <summary>Tabela por dia</summary>
+        <p class="resumo">Totais de pessoas e casas são únicos no período. Para o resumo do turno, concilie também as anotações em papel.</p>
+        <div class="dash-tabela-wrap" tabindex="0" role="region" aria-label="Tabela de resultados da campanha">
+          <table class="dash-tabela" id="d-tabela"></table>
+        </div>
+      </details>
     </section>
     <section id="admin" class="page" aria-labelledby="t-admin" hidden>
       <h2 id="t-admin">Área administrativa</h2>
@@ -1104,6 +1101,10 @@ nav {
           <div class="field" id="u-vinculo-campo">
             <label for="u-vinculo">Vínculo</label>
             <select id="u-vinculo"></select>
+          </div>
+          <div class="field" id="u-origem-campo" hidden>
+            <label for="u-origem">Congregação de origem (opcional)</label>
+            <input id="u-origem" maxlength="100" autocomplete="organization">
           </div>
         </div>
         <div class="field" id="u-cong-campo" hidden>
@@ -2232,8 +2233,9 @@ function prepararDashboard() {
   for (const id of ["#d-de", "#d-ate", "#d-cong", "#d-terr", "#d-ordem"]) $(id).addEventListener("change", carregarDashboard);
   $("#d-hoje").onclick = () => { $("#d-de").value = $("#d-ate").value = hojePT(); carregarDashboard(); };
   $("#d-semana").onclick = () => { $("#d-de").value = somarDias(hojePT(), -6); $("#d-ate").value = hojePT(); carregarDashboard(); };
-  $("#d-mes").onclick = () => { $("#d-de").value = hojePT().slice(0, 8) + "01"; $("#d-ate").value = hojePT(); carregarDashboard(); };
-  $("#d-de").value = $("#d-ate").value = hojePT();
+  const campanha = () => { $("#d-de").value = "2026-12-07"; $("#d-ate").value = hojePT() > "2027-01-31" ? "2027-01-31" : hojePT(); };
+  $("#d-campanha").onclick = () => { campanha(); carregarDashboard(); };
+  campanha();
 }
 async function carregarDashboard() {
   const vez = ++dashVez, q = new URLSearchParams({ de: $("#d-de").value, ate: $("#d-ate").value, cong: $("#d-cong").value, territorio: $("#d-terr").value, ordem: $("#d-ordem").value });
@@ -2245,9 +2247,16 @@ async function carregarDashboard() {
   desenharDashboard(res);
 }
 function desenharDashboard(d) {
-  const r = d.resumo, cartoes = [["Endereços visitados", r.enderecos], ["Tentativas", r.tentativas], ["Participantes com atividade registrada", r.participantes], ["Interesses em estudo bíblico", r.interesses], ["Estudos bíblicos realizados", r.estudos]];
+  const r = d.resumo, cartoes = [
+    ["Estudos aceitos", r.aceitos], ["Pessoas interessadas", r.interesses],
+    ["Pessoas que trabalharam", r.participantes], ["Voluntários", r.voluntarios], ["Convidados", r.convidados],
+    ["Casas visitadas", r.enderecos], ["Casas contatadas", r.contatadas],
+    ["Tentativas", r.tentativas], ["Visitas iniciais", r.visitas], ["Revisitas", r.revisitas],
+    ["Não em casa", r.nc], ["Pediu para não receber visitas", r.nao_visitar]
+  ];
+  if (r.sem_vinculo) cartoes.splice(5, 0, ["Sem vínculo informado", r.sem_vinculo]);
   $("#d-cards").replaceChildren(...cartoes.map(([rotulo, n]) => { const x = el("div"); x.append(el("b", "", n), el("span", "", rotulo)); return x; }));
-  $("#d-desde").textContent = `Estudos realizados contados desde ${diaLongo(d.estudos_desde)}. Antes disso o app não guardava essa data.`;
+  $("#d-desde").textContent = "Casa contatada é a que foi atendida, com ou sem interesse. Cada aceite conta uma vez, na data registrada. Sessões antigas não são contadas como aceites.";
   const barras = (id, pares) => {
     const max = Math.max(1, ...d.dias.flatMap((x) => pares.map(([k]) => x[k])));
     $(id).replaceChildren(...d.dias.map((x) => {
@@ -2257,9 +2266,9 @@ function desenharDashboard(d) {
       return col;
     }));
   };
-  barras("#g-visitas", [["enderecos", "b1"], ["tentativas", "b2"]]);
-  barras("#g-part", [["publicadores", "b1"], ["dirigentes", "b2"]]);
-  barras("#g-estudos", [["interesses", "b1"], ["estudos", "b2"]]);
+  barras("#g-visitas", [["enderecos", "b1"], ["contatadas", "b2"]]);
+  barras("#g-part", [["voluntarios", "b1"], ["convidados", "b2"]]);
+  barras("#g-estudos", [["interesses", "b1"], ["aceitos", "b2"]]);
   const nomeOrdem = $("#d-ordem").selectedOptions[0].textContent;
   const maior = Math.max(1, ...d.territorios.map((t) => t[d.ordem]));
   $("#d-ranking").replaceChildren(...(d.territorios.length ? d.territorios.map((t) => {
@@ -2269,7 +2278,7 @@ function desenharDashboard(d) {
     return linha;
   }) : [el("p", "resumo", "Nenhum território com movimento neste período.")]));
   $("#d-ranking").prepend(el("p", "resumo", `Ordenado por ${nomeOrdem.toLowerCase()}.`));
-  const colunas = [["Dia", null], ["Endereços", "enderecos"], ["Tentativas", "tentativas"], ["Publicadores", "publicadores"], ["Dirigentes", "dirigentes"], ["NC", "nc"], ["Conversas", "conversa"], ["Revisitas", "re"], ["Sem interesse", "sem_interesse"], ["Não visitar", "nao_visitar"], ["Interesses (1ª vez)", "interesses"], ["Estudos realizados", "estudos"]];
+  const colunas = [["Dia", null], ["Visitadas", "enderecos"], ["Contatadas", "contatadas"], ["Tentativas", "tentativas"], ["Visitas iniciais", "visitas"], ["Revisitas", "revisitas"], ["Pessoas", "participantes"], ["Voluntários", "voluntarios"], ["Convidados", "convidados"], ["Sem vínculo", "sem_vinculo"], ["Não em casa", "nc"], ["Não visitar", "nao_visitar"], ["Interesses", "interesses"], ["Aceites", "aceitos"]];
   const cab = el("thead"), tr0 = el("tr");
   tr0.append(...colunas.map(([rot]) => el("th", "", rot)));
   cab.append(tr0);
@@ -2914,8 +2923,10 @@ const rotuloVinculo = (v, c) => v === "sarandi" && c ? `Voluntário (${c})` : (V
 function atualizarVinculoConvite() {
   const nome = (eu?.congregacoes || []).find(c => String(c.id) === $("#u-cong").value)?.nome || eu?.congregacao?.nome;
   const opt = $("#u-vinculo").querySelector('[value="sarandi"]'); if (opt) opt.textContent = rotuloVinculo("sarandi", nome);
+  $("#u-origem-campo").hidden = eu?.tipo !== "master" || $("#u-vinculo").value !== "fora";
 }
 $("#u-cong").addEventListener("change", atualizarVinculoConvite);
+$("#u-vinculo").addEventListener("change", atualizarVinculoConvite);
 const SITUACOES = { ativo: "Ativo", pendente: "Convite pendente", inativo: "Inativo" };
 // o QR é desenhado aqui no aparelho (qrcode.js): o link do convite não vai para nenhum serviço de fora
 function desenharQrLocal(q, link) {
@@ -2941,7 +2952,10 @@ function mostrarConvite(res) {
 $("#novo").addEventListener("submit", async (e) => {
   e.preventDefault();
   const corpo = { nome: $("#u-nome").value.trim(), tipo: $("#u-tipo").value, telefone: $("#u-tel").value.trim() }, m = $("#m-novo");
-  if (eu.tipo === "master") { corpo.vinculo = $("#u-vinculo").value; corpo.congregacao = +$("#u-cong").value; }
+  if (eu.tipo === "master") {
+    corpo.vinculo = $("#u-vinculo").value; corpo.congregacao = +$("#u-cong").value;
+    if (corpo.vinculo === "fora") corpo.congregacao_origem = $("#u-origem").value.trim();
+  }
   m.textContent = corpo.nome.length < 2 ? "Digite o nome." : "";
   if (m.textContent) return;
   $("#convite-pronto").hidden = true;
@@ -3077,7 +3091,7 @@ function linhaUsuario(u) {
     acoes.append(botaoIcone("liga", u.situacao === "inativo" ? `Reativar ${u.nome}` : `Inativar ${u.nome}`, () => alternarAtivo(u)));
     acoes.append(botaoIcone("lixo", `Excluir ${u.nome}`, () => excluirUsuario(u), "perigo"));
   }
-  tr.append(td("", "u-nome", u.nome, ...(proprio ? [el("small", "", " (você)")] : []), ...(gestor ? [el("small", "u-autoria", autoriaCadastro(u))] : [])), td("Congregação", "col-cong", u.congregacao ? u.congregacao.nome : "Todas (global)"), td("Perfil", "u-tipo", perfil), td("Vínculo", "u-vinculo", rotuloVinculo(u.vinculo, u.congregacao?.nome)), sit, td("", "u-rodape", ...(gestor || conviteInfo ? [login] : []), acoes));
+  tr.append(td("", "u-nome", u.nome, ...(proprio ? [el("small", "", " (você)")] : []), ...(gestor ? [el("small", "u-autoria", autoriaCadastro(u))] : [])), td("Congregação", "col-cong", u.congregacao ? u.congregacao.nome : "Todas (global)"), td("Perfil", "u-tipo", perfil), td("Vínculo", "u-vinculo", rotuloVinculo(u.vinculo, u.congregacao?.nome), ...(u.vinculo === "fora" && u.congregacao_origem ? [el("small", "u-autoria", "Origem: " + u.congregacao_origem)] : [])), sit, td("", "u-rodape", ...(gestor || conviteInfo ? [login] : []), acoes));
   return tr;
 }
 let pedidoUsuarios = 0;
@@ -3105,10 +3119,16 @@ function editarUsuario(u) {
   const tipo = escolha("eu-tipo", Object.entries(PERFIS).filter(([v]) => eu.tipo === "master" || v === "publicador" || v === "dirigente" || v === u.tipo)), vinc = escolha("eu-vinculo", Object.keys(VINCULOS).map(v => [v, rotuloVinculo(v, u.congregacao?.nome)]));
   tipo.value = u.tipo; vinc.value = u.vinculo || ""; tipo.disabled = u.id === eu.id; // o próprio perfil não muda: sempre sobra um master
   vinc.disabled = eu.tipo !== "master"; // o vínculo é classificação do Master
+  const origem = el("input"); origem.id = "eu-origem"; origem.maxLength = 100; origem.value = u.congregacao_origem || "";
+  origem.disabled = eu.tipo !== "master";
+  const origemCampo = campo("Congregação de origem (opcional)", origem);
+  const verOrigem = () => { origemCampo.hidden = vinc.value !== "fora"; };
+  vinc.addEventListener("change", verOrigem); verOrigem();
   const enviar = (corpo) => chamar("PUT", `/api/usuarios/${u.id}`, corpo);
-  c.replaceChildren(t, el("p", "data", autoriaCadastro(u)), campo("Nome", nome), campo("Perfil", tipo), ...(tipo.disabled ? [el("p", "data", "Você não pode mudar o seu próprio perfil.")] : []), campo("Vínculo", vinc), campo("WhatsApp (opcional)", tel), msg,
+  c.replaceChildren(t, el("p", "data", autoriaCadastro(u)), campo("Nome", nome), campo("Perfil", tipo), ...(tipo.disabled ? [el("p", "data", "Você não pode mudar o seu próprio perfil.")] : []), campo("Vínculo", vinc), origemCampo, campo("WhatsApp (opcional)", tel), msg,
     botao("Salvar", "send", async (b) => {
       const corpo = { nome: nome.value.trim(), tipo: tipo.value, vinculo: vinc.value, telefone: tel.value.trim() };
+      if (eu.tipo === "master" && vinc.value === "fora") corpo.congregacao_origem = origem.value.trim();
       if (corpo.nome.length < 2) { msg.textContent = "Digite o nome."; return; }
       if (corpo.tipo !== u.tipo) return confirmar({ // mudança de perfil sempre confirmada
         titulo: "Mudar o perfil?", rotulo: "Mudar perfil", texto: `${corpo.nome}: ${PERFIS[u.tipo]} → ${PERFIS[corpo.tipo]}. Vale na hora, sem novo login.`,
@@ -3268,6 +3288,6 @@ $("#excluir").addEventListener("cancel", (e) => { e.preventDefault(); fecharAnim
 
 </script>
 <script src="/qrcode.js"></script>
-<script src="/agenda.js?v=registros-separados"></script>
+<script src="/agenda.js?v=campanha-retornos"></script>
 </body>
 </html>

@@ -154,12 +154,12 @@ NOVAS = {
     "visitas": (("chave", "TEXT"), ("visita", "INTEGER"), ("aparelho", "TEXT"), ("usuario_id", "INTEGER"), ("hora", "TEXT NOT NULL DEFAULT ''"),
                 ("complemento", "TEXT NOT NULL DEFAULT ''"), ("publicador_id", "INTEGER"), ("digitado_por", "INTEGER"), ("resultado", "TEXT NOT NULL DEFAULT ''"),
                 ("acomp_id", "INTEGER"), ("grupo", "INTEGER"), ("bloco", "TEXT NOT NULL DEFAULT ''"), ("apto", "TEXT NOT NULL DEFAULT ''"),
-                ("card", "TEXT"), ("excluido", "REAL"), ("congregacao_id", "INTEGER"), ("territorio", "TEXT NOT NULL DEFAULT ''")),
+                ("card", "TEXT"), ("excluido", "REAL"), ("congregacao_id", "INTEGER"), ("territorio", "TEXT NOT NULL DEFAULT ''"), ("retorno_campanha", "INTEGER NOT NULL DEFAULT 0")),
     # lixeira: a ficha sai da agenda e das consultas, mas nada é apagado até o Master excluir de vez
     "acompanhamentos": (("bloco", "TEXT NOT NULL DEFAULT ''"), ("apto", "TEXT NOT NULL DEFAULT ''"), ("congregacao_id", "INTEGER"),
-                        ("lixeira", "REAL"), ("lixeira_por", "INTEGER"), ("lixeira_por_nome", "TEXT NOT NULL DEFAULT ''")),
+                        ("lixeira", "REAL"), ("lixeira_por", "INTEGER"), ("lixeira_por_nome", "TEXT NOT NULL DEFAULT ''"), ("aceito_dia", "TEXT NOT NULL DEFAULT ''")),
     # vinculo: '' (não informado), 'sarandi' ou 'fora'. Conta com senha '' é convite ainda não aceito. congregacao_id vazio: só o master (global)
-    "usuarios": (("vinculo", "TEXT NOT NULL DEFAULT ''"), ("ativo", "INTEGER NOT NULL DEFAULT 1"), ("congregacao_id", "INTEGER")),
+    "usuarios": (("vinculo", "TEXT NOT NULL DEFAULT ''"), ("ativo", "INTEGER NOT NULL DEFAULT 1"), ("congregacao_id", "INTEGER"), ("congregacao_origem", "TEXT NOT NULL DEFAULT ''")),
     "convites": (("usuario_id", "INTEGER"), ("congregacao_id", "INTEGER")),
     "publicadores": (("congregacao_id", "INTEGER"),),
     # congregacao_id da sessão: a que o master escolheu no seletor; login_id liga a sessão ao histórico de acesso
@@ -582,6 +582,18 @@ def excluir_congregacao(cid):
     return jsonify(ok=True)
 
 
+def origem_convidado(j, vinculo):
+    if "congregacao_origem" not in j:
+        return None
+    nome = j["congregacao_origem"]
+    if not isinstance(nome, str):
+        raise ValueError("Informe a congregação de origem como texto.")
+    nome = " ".join(nome.split())
+    if len(nome) > 100 or (nome and vinculo != "fora"):
+        raise ValueError("A congregação de origem vale apenas para convidados (até 100 caracteres).")
+    return nome
+
+
 VINCULOS = {"": "Não informado", "sarandi": "Voluntário (Sarandi)", "fora": "Convidado (Fora)"}  # classificação, não é perfil de acesso
 TEL = re.compile(r"[0-9 ()+-]{0,20}")
 
@@ -663,7 +675,7 @@ def usuarios():
         ultimo = dict(c.execute("SELECT usuario_id, MAX(entrou) FROM logins GROUP BY usuario_id").fetchall())
         congs = {r["id"]: r["nome"] for r in c.execute("SELECT id, nome FROM congregacoes")}
         return jsonify([
-            {**{k: r[k] for k in ("id", "nome", "telefone", "tipo", "vinculo")},
+            {**{k: r[k] for k in ("id", "nome", "telefone", "tipo", "vinculo", "congregacao_origem")},
              "situacao": "inativo" if not r["ativo"] else "pendente" if not r["senha"] else "ativo", "convite_ate": convites.get(r["id"]),
              "cadastrado_por": criadores.get(r["id"]), "convite_registrado_por": ultimos_convites.get(r["id"]) if r["id"] not in criadores else None,
              "sessao_ativa": r["id"] in ativas, "ultimo_login": ultimo.get(r["id"]), "tem_whatsapp": bool(whatsapp(r["telefone"])),
@@ -719,6 +731,12 @@ def convidar():
         return jsonify(erro="Sua conta não pode convidar esse perfil."), 403
     if vinculo not in VINCULOS or (vinculo and g.eu["tipo"] != "master"):
         return jsonify(erro="Escolha o vínculo."), 400
+    try:
+        origem = origem_convidado(j, vinculo)
+    except ValueError as e:
+        return jsonify(erro=str(e)), 400
+    if origem and g.eu["tipo"] != "master":
+        return jsonify(erro="Só o Master registra o vínculo e a origem."), 403
     cid = j.get("congregacao", g.cong) if g.eu["tipo"] == "master" else g.eu["congregacao_id"]
     if g.eu["tipo"] != "master" and j.get("congregacao") not in (None, cid):
         return jsonify(erro="Você só convida para a sua congregação."), 403
@@ -728,6 +746,8 @@ def convidar():
             if type(cid) is not int or not c.execute(f"SELECT 1 FROM congregacoes WHERE id=? AND {CONG_ATIVA}", (cid,)).fetchone():
                 return jsonify(erro="Escolha uma congregação ativa."), 400
             u = inserir_usuario(c, nome, telefone, "", tipo, vinculo, cid)
+            if origem:
+                c.execute("UPDATE usuarios SET congregacao_origem=? WHERE id=?", (origem, u["id"]))
             auditar(c, "novo_usuario", f"Cadastro #{u['id']}: {u['nome']} ({tipo.title()}, {VINCULOS[vinculo]}). Convite gerado.", cong=cid)
             return jsonify(novo_convite(c, u["id"], u["nome"])), 201
     except sqlite3.IntegrityError:
@@ -932,6 +952,10 @@ def editar_usuario(uid):
     j = corpo()
     nome, tipo, vinculo = " ".join(str(j.get("nome") or "").split()), j.get("tipo"), j.get("vinculo")
     telefone = " ".join(str(j["telefone"]).split()) if "telefone" in j else None
+    try:
+        origem = origem_convidado(j, vinculo)
+    except ValueError as e:
+        return jsonify(erro=str(e)), 400
     permitidos = TIPOS if g.eu["tipo"] == "master" else ("dirigente", "publicador")
     if not 2 <= len(nome) <= 80 or tipo not in permitidos or vinculo not in VINCULOS or (telefone is not None and not TEL.fullmatch(telefone)):
         return jsonify(erro="Confira nome, perfil, vínculo e telefone."), 400
@@ -941,7 +965,7 @@ def editar_usuario(uid):
             u = usuario_gerido(c, uid)
             if not u:
                 return jsonify(erro="Usuário não encontrado."), 404
-            if vinculo != u["vinculo"] and g.eu["tipo"] != "master":
+            if (vinculo != u["vinculo"] or origem not in (None, u["congregacao_origem"])) and g.eu["tipo"] != "master":
                 return jsonify(erro="Só o master muda o vínculo."), 403
             if tipo != u["tipo"]:
                 if uid == g.eu["id"]:  # assim sempre sobra pelo menos um master
@@ -957,11 +981,14 @@ def editar_usuario(uid):
             novo_tel = u["telefone"] if telefone is None else telefone
             mudou = [f"{rot}: {a or '—'} → {b or '—'}" for rot, a, b in (
                 ("Nome", u["nome"], titulo_limpo(nome)), ("Perfil", u["tipo"].title(), tipo.title()), ("Vínculo", VINCULOS[u["vinculo"]], VINCULOS[vinculo])) if a != b]
+            nova_origem = (u["congregacao_origem"] if origem is None else origem) if vinculo == "fora" else ""
+            if nova_origem != u["congregacao_origem"]:
+                mudou.append("Congregação de origem atualizada")
             if novo_tel != u["telefone"]:
                 mudou.append("Telefone atualizado")  # o número não vai para a auditoria
             if not mudou:
                 return jsonify(ok=True)
-            c.execute("UPDATE usuarios SET nome=?, chave_nome=?, tipo=?, vinculo=?, telefone=? WHERE id=?", (titulo_limpo(nome), chave_nome(nome), tipo, vinculo, novo_tel, uid))
+            c.execute("UPDATE usuarios SET nome=?, chave_nome=?, tipo=?, vinculo=?, telefone=?, congregacao_origem=? WHERE id=?", (titulo_limpo(nome), chave_nome(nome), tipo, vinculo, novo_tel, nova_origem, uid))
             c.execute("UPDATE convites SET nome=?, tipo=? WHERE usuario_id=? AND usado=0", (titulo_limpo(nome), tipo, uid))
             auditar(c, "editar_usuario", f"{u['nome']}: " + "; ".join(mudou), cong=u["congregacao_id"])
     except sqlite3.IntegrityError:
@@ -1948,6 +1975,15 @@ RESULTADOS = {
     "sem_interesse": "Sem interesse no momento",
     "nao_visitar": "Pediu para não receber visitas",
 }
+CAMPANHA_INICIO, CAMPANHA_FIM = "2026-12-07", "2027-01-31"
+RETORNOS_CAMPANHA = {
+    "ausente": ("nc", "Não estava em casa"),
+    "ocupada": ("conversa", "Pessoa estava ocupada"),
+    "combinar": ("conversa", "Combinar outro retorno"),
+    "aceitou": ("conversa", "Aceitou estudar"),
+    "nao_agora": ("sem_interesse", "Não quis estudar agora"),
+    "nao_visitar": ("nao_visitar", "Pediu para não receber visitas"),
+}
 TIPOS_FICHA = {"re": "RE", "eb": "EB (interesse)", "estudo": "Estudo em andamento"}
 AVISO_NAO_VISITAR = "O morador pediu para não receber visitas: nenhum retorno foi aberto."
 
@@ -2079,7 +2115,7 @@ def resumo_ficha(f, completo=True):
     d["unidade"] = rotulo_unidade(f)
     if completo:  # quem ainda não aceitou uma transferência não vê interesse nem contato
         visivel = f["estado"] != "nao_visitar"
-        d.update(tipo=f["tipo"], estado=f["estado"], contato=f["contato"] if visivel else "", telefone=f["telefone"] if visivel else "")
+        d.update(tipo=f["tipo"], estado=f["estado"], contato=f["contato"] if visivel else "", telefone=f["telefone"] if visivel else "", aceito_dia=f["aceito_dia"])
     return d
 
 
@@ -2105,6 +2141,7 @@ def agenda():
             (g.eu["id"],),
         ).fetchall()
     return jsonify(
+        campanha_fim=CAMPANHA_FIM, campanha_aberta=CAMPANHA_INICIO <= hoje_pt() <= CAMPANHA_FIM,
         minhas=[resumo_ficha(f) for f in minhas],
         compartilhadas=[resumo_ficha(f) for f in outras],
         pedidos=[{**resumo_ficha(p, completo=False), "pedido": p["pedido"], "de": p["de_nome"]} for p in pedidos],
@@ -2124,7 +2161,7 @@ def ver_ficha(aid):
         acessos = [dict(r) for r in c.execute("SELECT u.id, u.nome FROM acessos x JOIN usuarios u ON u.id=x.usuario_id WHERE x.acomp_id=?", (aid,))] if dono else []
         responsavel = c.execute("SELECT nome FROM usuarios WHERE id=?", (f["responsavel_id"],)).fetchone()
     return jsonify(
-        **resumo_ficha(f), dono=dono, historico=historico, acessos=acessos,
+        **resumo_ficha(f), dono=dono, historico=historico, acessos=acessos, campanha_aberta=CAMPANHA_INICIO <= hoje_pt() <= CAMPANHA_FIM,
         transferindo_para=pendente["nome"] if pendente else "", responsavel=responsavel["nome"] if responsavel else "",
     )
 
@@ -2147,10 +2184,87 @@ def mexer(aid, agir):
 def agendar(aid):
     def agir(c, f, j):
         try:
-            marcar(c, f, *ler_compromisso(j))
+            dia, hora = ler_compromisso(j)
+            if j.get("campanha") is True and dia and not CAMPANHA_INICIO <= dia <= CAMPANHA_FIM:
+                return "Escolha uma data dentro da campanha, até 31/01/2027."
+            marcar(c, f, dia, hora)
         except ValueError:
             return "Data ou hora inválida (a hora precisa de um dia)."
     return mexer(aid, agir)
+
+
+@app.post("/api/acompanhamentos/<int:aid>/retorno-campanha")
+@exige()
+def retorno_campanha(aid):
+    j = corpo()
+    opcao = j.get("resultado")
+    codigo = j.get("chave", "")
+    if not isinstance(opcao, str) or opcao not in RETORNOS_CAMPANHA or not isinstance(codigo, str) or not re.fullmatch(r"[a-zA-Z0-9-]{15,60}", codigo):
+        return jsonify(erro="Escolha o resultado do retorno."), 400
+    try:
+        hoje = hoje_pt()
+        dia, hora = ler_compromisso(j)
+        if dia and (opcao not in ("ausente", "ocupada", "combinar") or not hoje <= dia <= CAMPANHA_FIM):
+            raise ValueError()
+    except ValueError:
+        return jsonify(erro="Escolha uma próxima data dentro da campanha, até 31/01/2027."), 400
+    with closing(db()) as c, c:
+        c.execute("BEGIN IMMEDIATE")
+        f = ficha_visivel(c, aid, agir=True)
+        if not f:
+            return jsonify(erro=NAO_ACHOU), 404
+        cod = "rc:" + codigo
+        repetido = c.execute("SELECT id,visita FROM visitas WHERE chave=? AND acomp_id=? AND usuario_id=? AND congregacao_id=?", (cod, aid, g.eu["id"], g.cong)).fetchone()
+        if repetido:
+            return jsonify(ok=True, id=repetido["id"], visita=repetido["visita"])
+        if not CAMPANHA_INICIO <= hoje <= CAMPANHA_FIM:
+            return jsonify(erro="A campanha terminou. O histórico e a transferência continuam disponíveis."), 409
+        if f["estado"] != "ativo":
+            return jsonify(erro="Este acompanhamento já saiu das revisitas da campanha."), 409
+        todos, chave = agrupador(c)
+        ligados = [r for r in todos if r["acomp_id"] == aid or (f["local"] and ident(r) == f["local"])]
+        chave_card = chave(ligados[-1]) if ligados else None
+        resultado, rotulo = RETORNOS_CAMPANHA[opcao]
+        territorio = next((r["territorio"] for r in ligados if r["territorio"]), "")
+        anteriores = [r["visita"] or 0 for r in c.execute(f"SELECT {COLUNAS} FROM visitas WHERE congregacao_id=?", (g.cong,)) if chave_card and chave(r) == chave_card]
+        tentativa = 1 + max(anteriores, default=0)
+        hora_visita = datetime.now(timezone(timedelta(hours=-3))).strftime("%H:%M")
+        if opcao == "nao_visitar":
+            fichas = c.execute("SELECT * FROM fichas_vivas WHERE id=? OR (local<>'' AND local=?)", (aid, f["local"])).fetchall()
+            for outra in fichas:
+                if outra["estado"] != "nao_visitar":
+                    encerrar(c, outra["id"], "nao_visitar", "Pediu para não receber visitas. Retornos cancelados.")
+        elif opcao == "nao_agora":
+            encerrar(c, aid, "encerrado", rotulo)
+        elif opcao == "aceitou":
+            c.execute("UPDATE acompanhamentos SET estado='aceito', aceito_dia=?, dia='', hora='' WHERE id=?", (hoje, aid))
+            anotar(c, aid, f"Estudo aceito em {br(hoje)}")
+        else:
+            anotar(c, aid, f"Retorno em {br(hoje, hora_visita)}: {rotulo}")
+            # Preserva retorno futuro já combinado, se não foi trocado.
+            if dia or (f["dia"] and f["dia"] <= hoje):
+                marcar(c, f, dia, hora)
+        v = c.execute("""INSERT INTO visitas (data,hora,nome,endereco,numero,bloco,apto,complemento,falou,resultado,chave,visita,
+          usuario_id,digitado_por,acomp_id,congregacao_id,territorio,card,retorno_campanha)
+          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1)""",
+          (hoje,hora_visita,g.eu["nome"],f["endereco"],f["numero"],f["bloco"],f["apto"],f["complemento"],int(resultado!="nc"),resultado,cod,
+           tentativa,g.eu["id"],g.eu["id"],aid,g.cong,territorio,chave_card)).lastrowid
+    return jsonify(ok=True, id=v, visita=tentativa), 201
+
+
+@app.get("/api/agenda/responsaveis")
+@exige(*LIDERANCA)
+def responsaveis_agenda():
+    """Dirigentes acompanham somente o próprio contexto, sem ler contato ou histórico alheio."""
+    with closing(db()) as c:
+        return jsonify(itens=[dict(r) for r in c.execute("""
+            SELECT f.id, f.endereco, f.numero, f.estado, f.aceito_dia, u.nome AS responsavel, u.id AS responsavel_id,
+              u.vinculo, destino.nome AS proximo
+            FROM fichas_vivas f LEFT JOIN usuarios u ON u.id=f.responsavel_id
+              LEFT JOIN transferencias t ON t.acomp_id=f.id AND t.estado='pendente'
+              LEFT JOIN usuarios destino ON destino.id=t.para
+            WHERE f.estado IN ('ativo','aceito') ORDER BY f.estado,f.endereco,f.numero,f.id
+        """)])
 
 
 @app.post("/api/acompanhamentos/<int:aid>/estudo")
@@ -2199,20 +2313,25 @@ def encerrar_ficha(aid):
 @app.post("/api/acompanhamentos/<int:aid>/transferir")
 @exige()
 def transferir(aid):
-    def agir(c, f, j):
-        para = j.get("para")
-        if para is None:  # desistiu do pedido
+    j = corpo()
+    para = j.get("para")
+    with closing(db()) as c, c:
+        c.execute("BEGIN IMMEDIATE")
+        f = c.execute("SELECT * FROM fichas_vivas WHERE id=? AND estado IN ('ativo','aceito')", (aid,)).fetchone()
+        if not f or (f["responsavel_id"] != g.eu["id"] and g.eu["tipo"] not in LIDERANCA):
+            return jsonify(erro=NAO_ACHOU), 404
+        if para is None:
             if c.execute("UPDATE transferencias SET estado='cancelada' WHERE acomp_id=? AND estado='pendente'", (aid,)).rowcount:
                 anotar(c, aid, "Pedido de transferência cancelado")
-            return
-        u = c.execute("SELECT nome FROM usuarios WHERE id=? AND id<>? AND tipo IN ('publicador','dirigente','admin') AND congregacao_id=? AND ativo=1 AND senha<>''", (para, g.eu["id"], g.cong)).fetchone()
+            return jsonify(ok=True)
+        u = c.execute("SELECT nome FROM usuarios WHERE id=? AND id<>? AND tipo IN ('publicador','dirigente','admin') AND congregacao_id=? AND ativo=1 AND senha<>''", (para, f["responsavel_id"], g.cong)).fetchone()
         if not u:
-            return "Escolha um publicador ou dirigente."
+            return jsonify(erro="Escolha outra conta ativa da congregação."), 400
         if c.execute("SELECT 1 FROM transferencias WHERE acomp_id=? AND estado='pendente'", (aid,)).fetchone():
-            return "Já existe um pedido esperando resposta."
-        c.execute("INSERT INTO transferencias (acomp_id, de, para) VALUES (?,?,?)", (aid, g.eu["id"], para))
+            return jsonify(erro="Já existe um pedido esperando resposta."), 400
+        c.execute("INSERT INTO transferencias (acomp_id, de, para) VALUES (?,?,?)", (aid, f["responsavel_id"], para))
         anotar(c, aid, f"Transferência pedida para {u['nome']}")
-    return mexer(aid, agir)
+    return jsonify(ok=True)
 
 
 @app.post("/api/transferencias/<int:tid>/<decisao>")
@@ -2222,7 +2341,9 @@ def responder_transferencia(tid, decisao):
         return jsonify(erro="Resposta inválida."), 400
     with closing(db()) as c, c:
         c.execute("BEGIN IMMEDIATE")
-        t = c.execute("SELECT * FROM transferencias WHERE id=? AND para=? AND estado='pendente'", (tid, g.eu["id"])).fetchone()
+        t = c.execute("""SELECT t.* FROM transferencias t JOIN fichas_vivas f ON f.id=t.acomp_id
+            WHERE t.id=? AND t.para=? AND t.estado='pendente' AND f.estado IN ('ativo','aceito') AND f.responsavel_id=t.de""",
+            (tid, g.eu["id"])).fetchone()
         if not t:
             return jsonify(erro="Esse pedido não está mais disponível."), 404
         aceitou = decisao == "aceitar"
@@ -2588,7 +2709,7 @@ def criar():
 
 
 DASH_MAX_DIAS = 400
-DASH_ORDENS = ("tentativas", "conversas", "revisitas", "interesses", "estudos")
+DASH_ORDENS = ("tentativas", "conversas", "revisitas", "interesses", "estudos", "aceitos")
 
 
 @app.get("/api/dashboard")
@@ -2619,11 +2740,18 @@ def dashboard():
             args.append(cong)
         rows = c.execute(
             f"""SELECT v.id, v.data, v.hora, v.endereco, v.numero, v.complemento, v.bloco, v.apto, v.territorio, v.resultado, v.falou,
-                       v.usuario_id, v.publicador_id, v.acomp_id, v.congregacao_id, v.nome, a.lixeira AS lixeira
+                       v.usuario_id, v.publicador_id, v.acomp_id, v.congregacao_id, v.nome, v.retorno_campanha, a.lixeira AS lixeira
                 FROM visitas v LEFT JOIN acompanhamentos a ON a.id=v.acomp_id WHERE {onde} ORDER BY v.data, v.hora, v.id""",
             args,
         ).fetchall()
         tipos = {r[0]: r[1] for r in c.execute("SELECT id, tipo FROM usuarios")}
+        vincs = dict(c.execute("SELECT id,vinculo FROM usuarios"))
+        papel_conta = dict(c.execute("SELECT id,usuario_id FROM publicadores WHERE usuario_id IS NOT NULL"))
+        aceitos = c.execute(
+            "SELECT id AS acomp_id, aceito_dia AS dia, congregacao_id FROM acompanhamentos WHERE lixeira IS NULL AND aceito_dia BETWEEN ? AND ?"
+            + (" AND congregacao_id=?" if cong is not None else ""),
+            (de, ate, *([cong] if cong is not None else [])),
+        ).fetchall()
         nomes_cong = {r[0]: r[1] for r in c.execute("SELECT id, nome FROM congregacoes")}
         estudos = c.execute(
             "SELECT e.acomp_id, e.dia, e.congregacao_id FROM estudos e JOIN acompanhamentos a ON a.id=e.acomp_id WHERE a.lixeira IS NULL AND e.dia BETWEEN ? AND ?"
@@ -2636,8 +2764,9 @@ def dashboard():
     cong_de = lambda r: r["congregacao_id"]
     endereco = lambda r: (cong_de(r), ident(r) or ("visita", r["id"]))  # sem número, cada visita é uma casa: nunca junta casas diferentes
     def pessoa(r):  # (quem fez, papel) — quem digitou não conta
-        if r["usuario_id"]:
-            return (cong_de(r), "u", r["usuario_id"]), ("publicador" if tipos.get(r["usuario_id"]) == "publicador" else "dirigente")
+        uid = r["usuario_id"] or papel_conta.get(r["publicador_id"])
+        if uid:
+            return ("u", uid), ("publicador" if tipos.get(uid) == "publicador" else "dirigente")
         if r["publicador_id"]:
             return (cong_de(r), "p", r["publicador_id"]), "publicador"
         return (cong_de(r), "n", r["nome"]), "publicador"  # registro antigo sem conta: pelo nome, só para não contar a mesma pessoa duas vezes
@@ -2655,35 +2784,60 @@ def dashboard():
     for r in rows:
         if r["acomp_id"]:
             terr_do_acomp.setdefault(r["acomp_id"], r["territorio"] or "")
-    estudos = [e for e in estudos if not terr or (terr_do_acomp.get(e["acomp_id"], "").lstrip("0") == terr)]
+    do_territorio = lambda e: not terr or terr_do_acomp.get(e["acomp_id"], "").lstrip("0") == terr
+    estudos = [e for e in estudos if do_territorio(e)]
+    aceitos = [e for e in aceitos if do_territorio(e)]
+    primeira_visita = {}
+    for r in rows:
+        if r["acomp_id"] and not r["retorno_campanha"]:
+            primeira_visita.setdefault(r["acomp_id"], r["id"])
+    def e_revisita(r):
+        return bool(r["retorno_campanha"] or (r["acomp_id"] and primeira_visita[r["acomp_id"]] != r["id"]))
+    def vinculo_de(r):
+        uid = r["usuario_id"] or papel_conta.get(r["publicador_id"])
+        return {"sarandi": "voluntarios", "fora": "convidados"}.get(vincs.get(uid), "sem_vinculo")
 
     periodo = [r for r in rows if dentro(r["data"]) and no_terr(r)]
     dias = {}
     def dia(d):
-        return dias.setdefault(d, {"enderecos": set(), "pub": set(), "dir": set(), "res": Counter(), "tentativas": 0, "interesses": 0, "estudos": 0})
+        return dias.setdefault(d, {"enderecos": set(), "contatadas": set(), "pub": set(), "dir": set(),
+            "voluntarios": set(), "convidados": set(), "sem_vinculo": set(),
+            "res": Counter(), "tentativas": 0, "revisitas": 0, "interesses": 0, "estudos": 0, "aceitos": 0})
     for r in periodo:
         x = dia(r["data"])
         x["enderecos"].add(endereco(r))
         x["tentativas"] += 1
         chave, papel = pessoa(r)
         x["pub" if papel == "publicador" else "dir"].add(chave)
+        x[vinculo_de(r)].add(chave)
+        if r["falou"]:
+            x["contatadas"].add(endereco(r))
+        x["revisitas"] += e_revisita(r)
         x["res"][res_de(r)] += 1
     for r in interesses:
         dia(r["data"])["interesses"] += 1
     for e in estudos:
         dia(e["dia"])["estudos"] += 1
+    for e in aceitos:
+        dia(e["dia"])["aceitos"] += 1
 
     # totais: cada endereço e cada pessoa uma vez no período
     todos_enderecos = {endereco(r) for r in periodo}
     todas_pessoas = {pessoa(r)[0] for r in periodo}
+    contato = {endereco(r) for r in periodo if r["falou"]}
+    por_vinculo = {k: len({pessoa(r)[0] for r in periodo if vinculo_de(r) == k}) for k in ("voluntarios", "convidados", "sem_vinculo")}
+    revisitas = sum(e_revisita(r) for r in periodo)
+    resultados = Counter(res_de(r) for r in periodo)
     serie = []
     d0 = date.fromisoformat(de)
     for i in range((date.fromisoformat(ate) - d0).days + 1):
         k = (d0 + timedelta(days=i)).isoformat()
-        x = dias.get(k, {"enderecos": set(), "pub": set(), "dir": set(), "res": Counter(), "tentativas": 0, "interesses": 0, "estudos": 0})
+        x = dia(k)
         serie.append({
-            "dia": k, "enderecos": len(x["enderecos"]), "tentativas": x["tentativas"],
-            "publicadores": len(x["pub"]), "dirigentes": len(x["dir"]),
+            "dia": k, "enderecos": len(x["enderecos"]), "contatadas": len(x["contatadas"]), "tentativas": x["tentativas"],
+            "visitas": x["tentativas"]-x["revisitas"], "revisitas": x["revisitas"], "aceitos": x["aceitos"],
+            "voluntarios": len(x["voluntarios"]), "convidados": len(x["convidados"]), "sem_vinculo": len(x["sem_vinculo"]),
+            "participantes": len(x["pub"] | x["dir"]), "publicadores": len(x["pub"]), "dirigentes": len(x["dir"]),
             "nc": x["res"]["nc"], "conversa": x["res"]["conversa"], "re": x["res"]["re"], "sem_interesse": x["res"]["sem_interesse"],
             "nao_visitar": x["res"]["nao_visitar"], "interesses": x["interesses"], "estudos": x["estudos"],
         })
@@ -2691,17 +2845,20 @@ def dashboard():
     # ranking por território: conta por congregação + número, nunca por pessoa
     rank = {}
     def item(k, r):
-        return rank.setdefault(k, {"congregacao": nomes_cong.get(cong_de(r), ""), "territorio": r["territorio"] or "", "tentativas": 0, "conversas": 0, "revisitas": 0, "interesses": 0, "estudos": 0})
+        return rank.setdefault(k, {"congregacao": nomes_cong.get(cong_de(r), ""), "territorio": r["territorio"] or "", "tentativas": 0, "conversas": 0, "revisitas": 0, "interesses": 0, "estudos": 0, "aceitos": 0})
     for r in periodo:
         x = item((cong_de(r), r["territorio"] or ""), r)
         x["tentativas"] += 1
         x["conversas"] += res_de(r) == "conversa"
-        x["revisitas"] += res_de(r) == "re"
+        x["revisitas"] += e_revisita(r)
     for r in interesses:
         item((cong_de(r), r["territorio"] or ""), r)["interesses"] += 1
     for e in estudos:
         t = terr_do_acomp.get(e["acomp_id"], "")
         item((e["congregacao_id"], t), {"congregacao_id": e["congregacao_id"], "territorio": t})["estudos"] += 1
+    for e in aceitos:
+        t = terr_do_acomp.get(e["acomp_id"], "")
+        item((e["congregacao_id"], t), {"congregacao_id": e["congregacao_id"], "territorio": t})["aceitos"] += 1
     territorios = sorted(rank.values(), key=lambda x: (-x[ordem], x["congregacao"], int(x["territorio"] or 0)))
     territorios = [x for x in territorios if any(x[k] for k in DASH_ORDENS)]
 
@@ -2710,7 +2867,9 @@ def dashboard():
     return jsonify(
         hoje=hoje, de=de, ate=ate, cong=cong, territorio=terr, ordem=ordem, estudos_desde=desde,
         congregacoes=[{"id": k, "nome": v} for k, v in nomes_cong.items()],
-        resumo=dict(enderecos=len(todos_enderecos), tentativas=len(periodo), participantes=len(todas_pessoas), interesses=len(interesses), estudos=len(estudos)),
+        resumo=dict(enderecos=len(todos_enderecos), contatadas=len(contato), tentativas=len(periodo),
+                    visitas=len(periodo)-revisitas, revisitas=revisitas, nc=resultados["nc"], nao_visitar=resultados["nao_visitar"],
+                    participantes=len(todas_pessoas), **por_vinculo, interesses=len(interesses), aceitos=len(aceitos), estudos=len(estudos)),
         dias=serie, territorios=territorios,
     )
 

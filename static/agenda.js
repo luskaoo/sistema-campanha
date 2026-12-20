@@ -181,18 +181,21 @@ $("#novo-pub").addEventListener("click", async () => {
 });
 
 /* ---------- minha agenda ---------- */
-let agenda = null, filtroAgenda = "todos", fichaAberta = null;
+let agenda = null, fichaAberta = null, agendaVez = 0;
 
 function cartaoAgenda(f) {
-  const it = el("article", "item pessoa"), topo = el("div", "item-topo"), quem = el("div");
-  quem.append(el("p", "endereco", `${f.endereco}, ${f.numero}`));
-  if (f.complemento) quem.append(el("p", "comp", f.complemento));
-  quem.append(el("p", "data", f.estado === "encerrado" ? "Encerrado" : f.estado === "nao_visitar" ? "Não visitar" : compromisso(f)));
+  const it = el("article", "item pessoa"), quem = el("div");
+  quem.append(el("p", "endereco", lugar(f)));
+  const ativa = f.estado === "ativo" && agenda?.campanha_aberta;
+  const situacao = f.aceito_dia ? "Aceito em " + br(f.aceito_dia) : ativa ? compromisso(f)
+    : f.estado === "ativo" ? "Não concluído na campanha" : f.estado === "nao_visitar" ? "Pediu para não receber visitas" : "Encerrado";
+  quem.append(el("p", "data", situacao));
   if (f.contato) quem.append(el("p", "comp", f.contato));
-  topo.append(quem, el("span", "pill " + (f.tipo === "re" ? "nao" : "sim"), f.tipo === "re" ? "RE" : "EB"));
-  const b = el("button", "ghost", "Abrir ficha");
-  b.type = "button"; b.onclick = () => abrirFicha(f.id);
-  it.append(topo, b);
+  it.append(quem);
+  if (ativa && !agenda.compartilhadas.some(x => x.id === f.id)) it.append(
+    botao("Registrar retorno", "send", () => abrirRetornoCampanha(f)),
+    botao("Mais opções", "ghost", () => abrirFicha(f.id)));
+  else it.append(botao("Abrir ficha", "ghost", () => abrirFicha(f.id)));
   return it;
 }
 
@@ -217,56 +220,135 @@ function cartaoPedido(p) {
 function desenharAgenda() {
   const lista = $("#agenda-lista"); lista.replaceChildren();
   if (!agenda) return;
-  const passa = (f) => filtroAgenda === "todos" || (filtroAgenda === "re" ? f.tipo === "re" : f.tipo !== "re");
-  const grupo = (titulo, itens, cartaoDe = cartaoAgenda) => {
+  const grupo = (titulo, itens, recolhido = false, cartaoDe = cartaoAgenda) => {
     if (!itens.length) return;
     const caixa = el("div", "dia-cards");
     caixa.append(...itens.map(cartaoDe));
-    lista.append(el("h3", "grupo", `${titulo} (${itens.length})`), caixa);
+    if (recolhido) {
+      const d = el("details", "historico-fechado");
+      d.append(el("summary", "", titulo + " (" + itens.length + ")"), caixa); lista.append(d);
+    } else lista.append(el("h3", "grupo", titulo + " (" + itens.length + ")"), caixa);
   };
-  const ativas = agenda.minhas.filter((f) => f.estado === "ativo" && passa(f)), h = hoje();
-  grupo("Pedidos de transferência", agenda.pedidos, cartaoPedido);
-  grupo("Hoje", ativas.filter((f) => f.dia === h));
-  grupo("Atrasados", ativas.filter((f) => f.dia && f.dia < h));
-  grupo("Próximos", ativas.filter((f) => f.dia > h));
-  grupo("A combinar", ativas.filter((f) => !f.dia));
-  grupo("Compartilhados comigo", agenda.compartilhadas.filter(passa));
-  const fechadas = agenda.minhas.filter((f) => f.estado !== "ativo" && passa(f));
-  if (fechadas.length) {
-    const d = el("details", "historico-fechado"), caixa = el("div", "dia-cards");
-    caixa.append(...fechadas.map(cartaoAgenda));
-    d.append(el("summary", "", `Encerrados (${fechadas.length})`), caixa);
-    lista.append(d);
+  const ativas = agenda.campanha_aberta ? agenda.minhas.filter(f => f.estado === "ativo") : [];
+  grupo("Pedidos de transferência", agenda.pedidos, false, cartaoPedido);
+  if (ativas.length) grupo("A revisitar", [...ativas].sort((a,b) => (a.dia || "9999").localeCompare(b.dia || "9999")));
+  else lista.append(el("p", "vazio", agenda.campanha_aberta ? "Nenhuma revisita pendente." : "Campanha encerrada. As transferências continuam disponíveis."));
+  grupo("Estudos aceitos", agenda.minhas.filter(f => f.aceito_dia), true);
+  grupo("Histórico da campanha", agenda.minhas.filter(f => !f.aceito_dia && !ativas.includes(f)), true);
+  grupo("Compartilhadas comigo", agenda.compartilhadas, true);
+  if (eu && eu.tipo !== "publicador") {
+    const painel = secao("Responsáveis e transferências");
+    const itens = el("div", "dia-cards");
+    painel.append(itens); lista.append(painel);
+    painel.addEventListener("toggle", async () => {
+      if (!painel.open) return;
+      const r = await chamar("GET", "/api/agenda/responsaveis");
+      if (!painel.isConnected) return;
+      itens.replaceChildren();
+      if (!r.ok) { itens.append(el("p", "erro", r.rede ? SEM_REDE : r.erro)); return; }
+      if (!r.itens.length) itens.append(el("p", "resumo", "Nenhuma ficha para acompanhar."));
+      for (const f of r.itens) {
+        const card = el("article", "item pessoa");
+        card.append(el("strong", "", lugar(f)),
+          el("p", "data", (f.aceito_dia ? "Estudo aceito · " : "") + "Responsável: " + (f.responsavel || "Não informado")),
+          ...(f.proximo ? [el("p", "data", "Aguardando aceite de " + f.proximo)] : []),
+          botao(f.proximo ? "Gerenciar transferência" : "Indicar próximo responsável", "ghost", () => fichaTransferencia(f)));
+        itens.append(card);
+      }
+    });
   }
-  if (!lista.children.length) lista.append(el("div", "vazio", "Nenhum acompanhamento aqui. Marque RE ou EB ao registrar uma visita."));
 }
 
 async function carregarAgenda() {
+  const vez = ++agendaVez, conta = eu?.id, cong = eu?.congregacao?.id;
+  if (!conta) return;
+  const atual = () => vez === agendaVez && conta === eu?.id && cong === eu?.congregacao?.id;
   try {
     const r = await fetch("/api/agenda");
+    if (!atual()) return;
     if (r.status === 401) return deslogar();
-    if (!r.ok) throw 0;
-    agenda = await r.json();
+    if (!r.ok) throw Error();
+    const dados = await r.json();
+    if (!atual()) return;
+    agenda = dados;
   } catch {
-    if (!agenda) $("#agenda-lista").replaceChildren(el("div", "vazio", "Sem conexão: a agenda aparece quando o sinal voltar."));
+    if (atual() && !agenda) $("#agenda-lista").replaceChildren(el("div", "vazio", "Sem conexão: a agenda aparece quando o sinal voltar."));
     return;
   }
   const n = agenda.pedidos.length;
-  $("#agenda-rotulo").textContent = n ? `Agenda (${n})` : "Agenda";
+  $("#agenda-rotulo").textContent = n ? "Agenda (" + n + ")" : "Agenda";
   desenharAgenda();
 }
 
 function limparAgenda() {
-  agenda = null; fichaAberta = null; acompFicha = acompMeu = continua = null;
+  agendaVez++; agenda = null; fichaAberta = null; acompFicha = acompMeu = continua = null;
   $("#agenda-lista").replaceChildren(); $("#agenda-rotulo").textContent = "Agenda";
   $("#ficha-corpo").replaceChildren(); $("#ficha").close();
 }
 
-document.querySelectorAll("#agenda .chip").forEach((c) => c.addEventListener("click", () => {
-  filtroAgenda = c.dataset.a;
-  document.querySelectorAll("#agenda .chip").forEach((x) => x.setAttribute("aria-pressed", x === c));
-  desenharAgenda();
-}));
+function abrirRetornoCampanha(f) {
+  const dlg = $("#ficha"), c = $("#ficha-corpo"), t = el("h3", "", "Como foi o retorno?");
+  t.id = "ficha-t"; c.oninput = null;
+  const opcoes = [
+    ["ausente", "Não estava em casa"], ["ocupada", "Estava ocupada"], ["combinar", "Combinar outro retorno"],
+    ["aceitou", "Aceitou estudar"], ["nao_agora", "Não quis estudar agora"], ["nao_visitar", "Pediu para não receber visitas"]
+  ];
+  const lista = el("div", "dia-cards"), rodape = el("div"), dia = el("input"), msg = el("p", "erro");
+  dia.type = "date"; dia.id = "retorno-dia"; dia.min = hojePT(); dia.max = agenda?.campanha_fim || "2027-01-31";
+  msg.setAttribute("role", "alert");
+  let selecionado = "", chaveRetorno = novaChave();
+  const campoDia = campo("Próxima visita (opcional)", dia);
+  const salvar = botao("Salvar retorno", "send", async b => {
+    if (!selecionado) return;
+    b.disabled = true;
+    const r = await chamar("POST", "/api/acompanhamentos/" + f.id + "/retorno-campanha", { resultado: selecionado, dia: campoDia.hidden ? "" : dia.value, chave: chaveRetorno });
+    b.disabled = false;
+    if (!r.ok) { msg.textContent = r.rede ? SEM_REDE : r.erro; return; }
+    dlg.close();
+    aviso(selecionado === "aceitou" ? "Estudo aceito. A ficha saiu das revisitas." : "Retorno registrado.");
+    carregarAgenda();
+  });
+  campoDia.hidden = rodape.hidden = true;
+  rodape.append(campoDia, msg, salvar);
+  for (const [id, texto] of opcoes) lista.append(botao(texto, "chip", b => {
+    if (selecionado !== id) chaveRetorno = novaChave();
+    selecionado = id;
+    lista.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+    campoDia.hidden = !["ausente", "ocupada", "combinar"].includes(id);
+    rodape.hidden = false;
+    msg.textContent = id === "nao_visitar" ? "Isso cancela os retornos e sinaliza que o endereço não deve receber visitas." : "";
+  }));
+  c.replaceChildren(t, el("p", "data", lugar(f)), lista, rodape, botao("Fechar", "ghost", () => fecharAnimado(dlg)));
+  if (!dlg.open) dlg.showModal();
+}
+async function fichaTransferencia(f) {
+  const dlg = $("#ficha"), c = $("#ficha-corpo"), t = el("h3", "", "Transferir acompanhamento");
+  t.id = "ficha-t"; c.oninput = null;
+  c.replaceChildren(t, el("p", "data", lugar(f)));
+  if (!dlg.open) dlg.showModal();
+  const trocar = async (para, b) => {
+    b.disabled = true;
+    const r = await chamar("POST", "/api/acompanhamentos/" + f.id + "/transferir", { para });
+    b.disabled = false;
+    if (!r.ok) return aviso(r.rede ? SEM_REDE : r.erro);
+    dlg.close(); aviso(para ? "Pedido enviado. A responsabilidade só muda quando a pessoa aceitar." : "Pedido cancelado.");
+    carregarAgenda();
+  };
+  const proximo = f.proximo || f.transferindo_para;
+  if (proximo) {
+    c.append(el("p", "data", "Aguardando aceite de " + proximo), botao("Cancelar pedido", "ghost", b => trocar(null, b)));
+  } else {
+    await carregarEquipe();
+    if (!dlg.open || !t.isConnected) return;
+    const excluir = f.responsavel_id || eu?.id;
+    const para = escolha("camp-para", [["", "Escolha a pessoa"], ...equipe.contas.filter(u => u.tipo !== "master" && u.id !== excluir).map(u => [u.id, u.nome])]);
+    c.append(campo("Próximo responsável", para), botao("Pedir transferência", "send", b => {
+      if (!para.value) return aviso("Escolha a pessoa.");
+      trocar(+para.value, b);
+    }));
+  }
+  c.append(botao("Fechar", "ghost", () => fecharAnimado(dlg)));
+}
 
 /* ---------- ficha do acompanhamento ---------- */
 function botao(txt, classe, fn) {
@@ -465,44 +547,33 @@ async function abrirFicha(id) {
   const c = $("#ficha-corpo"), ativo = f.estado === "ativo";
   c.oninput = null;
   const titulo = el("h3", "", lugar(f)); titulo.id = "ficha-t";
-  const situacao = f.estado === "nao_visitar" ? "Pediu para não receber visitas" : f.estado === "encerrado" ? "Encerrado" : `${TIPOS_FICHA[f.tipo]} · ${compromisso(f)}`;
+  const situacao = f.aceito_dia ? "Estudo aceito em " + br(f.aceito_dia) : f.estado === "nao_visitar" ? "Pediu para não receber visitas" : f.estado === "encerrado" ? "Encerrado" : f.campanha_aberta ? "A revisitar · " + compromisso(f) : "Não concluído na campanha";
   c.replaceChildren(titulo, el("p", "", situacao), el("p", "data", `Responsável: ${f.responsavel}`));
   if (f.contato || f.telefone) c.append(el("p", "comp", [f.contato, f.telefone].filter(Boolean).join(" · ")));
-  if (f.dono && ativo) {
-    c.append(botao("Registrar tentativa", "send", () => registrarTentativa(f)));
-
-    const dia = el("input"), hora = el("input");
-    dia.type = "date"; dia.id = "fi-dia"; dia.value = f.dia; hora.type = "time"; hora.id = "fi-hora"; hora.value = f.hora;
-    const par = el("div", "par");
-    par.append(campo("Dia", dia), campo("Hora (opcional)", hora));
-    const reagendar = secao("Reagendar", par, botao("Salvar compromisso", "ghost", () => {
-      if (hora.value && !dia.value) return aviso("Para marcar hora, escolha o dia.");
-      acaoFicha("agendar", { dia: dia.value, hora: hora.value }, "Agenda atualizada.");
-    }));
-    if (f.dia) reagendar.append(botao("Cancelar só o compromisso", "ghost", () => acaoFicha("agendar", {}, "Compromisso cancelado. A ficha continua.")));
-    c.append(reagendar);
-
-    if (f.tipo !== "estudo") c.append(secao("Estudo começou", botao("Marcar estudo em andamento", "ghost", () => acaoFicha("estudo", {}, "Estudo em andamento."))));
-    const diaEstudo = el("input"), hojeIso = new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10); // hoje em Porto Alegre
-    diaEstudo.type = "date"; diaEstudo.id = "fi-estudo-dia"; diaEstudo.value = hojeIso; diaEstudo.max = hojeIso;
-    c.append(secao("Estudo realizado", campo("Dia do estudo", diaEstudo), botao("Marcar estudo como realizado", "ghost", () => (diaEstudo.value ? acaoFicha("estudo_realizado", { dia: diaEstudo.value }, "Estudo registrado.") : aviso("Escolha o dia.")))));
-
-    const motivo = escolha("fi-motivo", [["sem_interesse", "Sem interesse no momento"], ["outro", "Outro motivo"], ["nao_visitar", "Pediu para não receber visitas"]]);
-    c.append(secao("Encerrar", campo("Motivo", motivo), botao("Encerrar acompanhamento", "ghost perigo", () => acaoFicha("encerrar", { motivo: motivo.value }, "Acompanhamento encerrado."))));
-
-    await carregarEquipe();
-    const outros = equipe.contas.filter((u) => u.id !== eu.id);
-    if (f.transferindo_para) {
-      c.append(secao("Transferir", el("p", "data", `Esperando ${f.transferindo_para} responder. Até lá continua com você.`), botao("Cancelar pedido", "ghost", () => acaoFicha("transferir", { para: null }, "Pedido cancelado."))));
-    } else {
-      const para = escolha("fi-para", [["", "Escolha a pessoa"], ...outros.filter((u) => u.tipo !== "master").map((u) => [u.id, u.nome])]);
-      c.append(secao("Transferir", campo("Para quem", para), botao("Pedir transferência", "ghost", () => (para.value ? acaoFicha("transferir", { para: +para.value }, "Pedido enviado.") : aviso("Escolha a pessoa.")))));
+  if (f.dono && (ativo || f.aceito_dia)) {
+    if (ativo && f.campanha_aberta) {
+      c.append(botao("Registrar retorno", "send", () => abrirRetornoCampanha(f)));
+      const dia = el("input"), hora = el("input");
+      dia.type = "date"; dia.id = "fi-dia"; dia.value = f.dia; dia.max = "2027-01-31";
+      hora.type = "time"; hora.id = "fi-hora"; hora.value = f.hora;
+      c.append(secao("Reagendar", campo("Dia", dia), campo("Hora (opcional)", hora), botao("Salvar compromisso", "ghost", () => {
+        if (hora.value && !dia.value) return aviso("Para marcar hora, escolha o dia.");
+        acaoFicha("agendar", { dia: dia.value, hora: hora.value, campanha: true }, "Agenda atualizada.");
+      })));
     }
-
-    const quem = escolha("fi-acesso", [["", "Escolha a pessoa"], ...outros.map((u) => [u.id, u.nome])]);
-    const liberados = f.acessos.map((u) => botao(`Retirar acesso de ${u.nome}`, "ghost", () => acaoFicha("acesso", { usuario: u.id, pode: false }, "Acesso retirado.")));
-    c.append(secao("Quem pode ver", el("p", "data", "Só você. Libere quem precisar ler esta ficha."), campo("Liberar para", quem),
-      botao("Liberar acesso", "ghost", () => (quem.value ? acaoFicha("acesso", { usuario: +quem.value, pode: true }, "Acesso liberado.") : aviso("Escolha a pessoa."))), ...liberados));
+    c.append(botao("Transferir acompanhamento", "ghost", () => fichaTransferencia(f)));
+    if (ativo && f.campanha_aberta) {
+      const compartilhar = secao("Quem pode ver");
+      compartilhar.addEventListener("toggle", async () => {
+        if (!compartilhar.open || compartilhar.children.length > 1) return;
+        await carregarEquipe();
+        if (!compartilhar.isConnected) return;
+        const quem = escolha("fi-acesso", [["", "Escolha a pessoa"], ...equipe.contas.filter(u => u.id !== eu.id).map(u => [u.id, u.nome])]);
+        const liberados = f.acessos.map(u => botao("Retirar acesso de " + u.nome, "ghost", () => acaoFicha("acesso", { usuario: u.id, pode: false }, "Acesso retirado.")));
+        compartilhar.append(campo("Liberar para", quem), botao("Liberar acesso", "ghost", () => quem.value ? acaoFicha("acesso", { usuario: +quem.value, pode: true }, "Acesso liberado.") : aviso("Escolha a pessoa.")), ...liberados);
+      });
+      c.append(compartilhar);
+    }
   }
   if (f.dono) c.append(secao("Lixeira", el("p", "data", "Tira a ficha da agenda. O endereço e as outras visitas continuam. Só o Master restaura ou exclui de vez."),
     botao("Enviar para a lixeira", "ghost perigo", () => confirmar({

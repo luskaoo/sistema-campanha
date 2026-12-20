@@ -2099,4 +2099,71 @@ assert master_reg.post("/api/congregacao/selecionar", json={"id":cid_fora}).stat
 assert [r["id"] for r in master_reg.get(reg_url + "&periodo=hoje").get_json()]==[fora_id]
 assert master_reg.post("/api/congregacao/selecionar", json={"id":cid_reg}).status_code==200
 
+
+# Agenda da campanha: retorno compacto, aceite único, transferência inclusive depois do fim.
+app.DB = os.path.join(tempfile.mkdtemp(), "retornos-campanha.db")
+app.CADASTRO_CONGREGACOES = True
+dia_real, classe_data = app.hoje_pt, app.date
+class DataCampanhaTeste(date):
+    @classmethod
+    def today(cls):
+        return cls(2027, 1, 15)
+app.date = DataCampanhaTeste
+app.hoje_pt = lambda: "2027-01-15"
+app.salvar_usuario("Master Campanha", "", "1234", "master")
+cm = logar("Master Campanha", "1234")[0]
+cg = cm.get("/api/eu").get_json()["congregacao"]["id"]
+cf = cm.post("/api/congregacoes", json={"nome": "Congregação Externa"}).get_json()["id"]
+app.salvar_usuario("Dirigente Campanha", "", "1234", "dirigente", cg)
+app.salvar_usuario("Voluntario Campanha", "", "1234", "publicador", cg)
+app.salvar_usuario("Publicador Vizinho", "", "1234", "publicador", cf)
+cd = logar("Dirigente Campanha", "1234")[0]
+cv = logar("Voluntario Campanha", "1234")[0]
+ce = logar("Publicador Vizinho", "1234")[0]
+rid = cv.get("/api/eu").get_json()["id"]
+eid = ce.get("/api/eu").get_json()["id"]
+with app.closing(app.db()) as banco, banco:
+    banco.execute("UPDATE usuarios SET vinculo='sarandi' WHERE id=?", (rid,))
+origem = cm.post("/api/convites", json={"nome":"Convidado Campanha","tipo":"publicador","vinculo":"fora","congregacao":cg,"congregacao_origem":"Congregação Porto"})
+assert origem.status_code == 201, origem.get_json()
+uid = origem.get_json()["id"]
+assert any(u["id"] == uid and u["congregacao_origem"] == "Congregação Porto" for u in cm.get("/api/usuarios").get_json())
+assert all("congregacao_origem" not in u for u in cd.get("/api/usuarios").get_json())
+with app.closing(app.db()) as banco, banco:
+    banco.execute("UPDATE usuarios SET senha=(SELECT senha FROM usuarios WHERE id=?) WHERE id=?", (rid, uid))
+cc = logar("Convidado Campanha", "1234")[0]
+reg = {"endereco":"Rua Fictícia","numero":"1","territorio":"8","data":"2027-01-15","hora":"09:00","resultado":"eb"}
+assert cc.post("/api/visitas", json=reg).status_code == 201
+f = cc.get("/api/agenda").get_json()["minhas"][0]
+aid = f["id"]
+aurl = f"/api/acompanhamentos/{aid}"
+for cli in (cd,cv,ce):
+    assert cli.post(aurl + "/retorno-campanha", json={"resultado":"aceitou","chave":"chave-nega-acesso-01"}).status_code == 404
+assert ce.get("/api/agenda/responsaveis").status_code == 403
+assert cc.get("/api/agenda/responsaveis").status_code == 403
+assert cd.get("/api/agenda/responsaveis").get_json()["itens"][0]["responsavel"] == "Convidado Campanha"
+assert cd.post(aurl + "/transferir", json={"para":eid}).status_code == 400
+assert cc.post(aurl + "/retorno-campanha", json={"resultado":"ausente","chave":"chave-retorno-nc-01","dia":"2027-01-17"}).status_code == 201
+assert cc.post(aurl + "/retorno-campanha", json={"resultado":"ausente","chave":"chave-retorno-nc-01","dia":"2027-01-17"}).status_code == 200
+assert cc.post(aurl + "/retorno-campanha", json={"resultado":"ocupada","chave":"chave-retorno-ocupada-01","dia":"2027-01-20"}).status_code == 201
+assert cc.post(aurl + "/retorno-campanha", json={"resultado":"ocupada","chave":"chave-retorno-fora-01","dia":"2027-02-01"}).status_code == 400
+assert cc.post(aurl + "/retorno-campanha", json={"resultado":"aceitou","chave":"chave-retorno-aceitou-01"}).status_code == 201
+assert cc.post(aurl + "/retorno-campanha", json={"resultado":"aceitou","chave":"chave-retorno-aceitou-02"}).status_code == 409
+f = cc.get(aurl).get_json()
+assert f["aceito_dia"] == "2027-01-15" and f["estado"] == "aceito" and not f["dia"]
+with app.closing(app.db()) as banco:
+    assert {r[0] for r in banco.execute("SELECT territorio FROM visitas WHERE acomp_id=?", (aid,))} == {"8"}
+d = cm.get("/api/dashboard?de=2027-01-15&ate=2027-01-15&territorio=8").get_json()["resumo"]
+assert {k:d[k] for k in ("tentativas","visitas","revisitas","enderecos","contatadas","interesses","aceitos","estudos","convidados","voluntarios","nc")} == dict(tentativas=4,visitas=1,revisitas=3,enderecos=1,contatadas=1,interesses=1,aceitos=1,estudos=0,convidados=1,voluntarios=0,nc=1), d
+app.hoje_pt = lambda: "2027-02-01"
+assert cd.post(aurl + "/transferir", json={"para":rid}).status_code == 200
+assert cc.get(aurl).get_json()["responsavel"] == "Convidado Campanha"
+pedido = cv.get("/api/agenda").get_json()["pedidos"][0]
+assert "aceito_dia" not in pedido and "contato" not in pedido
+assert cv.post(f"/api/transferencias/{pedido['pedido']}/aceitar").status_code == 200
+assert cc.get(aurl).status_code == 404
+assert cv.get(aurl).get_json()["aceito_dia"] == "2027-01-15"
+assert cv.post(aurl + "/retorno-campanha", json={"resultado":"combinar","chave":"chave-pos-campanha-01"}).status_code == 409
+app.hoje_pt, app.date = dia_real, classe_data
+
 print("OK")
