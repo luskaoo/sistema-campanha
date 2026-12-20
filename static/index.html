@@ -916,6 +916,10 @@ nav {
             <p class="ultima alerta" id="aviso-nao" hidden>Os retornos marcados para este endereço serão cancelados.</p>
           </div>
         </div>
+        <div class="field">
+          <label for="obs">Observações</label>
+          <textarea id="obs" name="obs" maxlength="1000" placeholder="Algo importante sobre a visita (opcional)"></textarea>
+        </div>
         <div id="seguimento" hidden>
           <div class="field">
             <div class="par">
@@ -948,7 +952,7 @@ nav {
           </div>
         </div>
         <details class="mais rise" style="--i:6" id="mais">
-          <summary><span>Mais detalhes (data, hora, apto, observações)</span></summary>
+          <summary><span>Mais detalhes (data, hora, apto)</span></summary>
           <div class="par">
             <div class="field">
               <label for="data">Data da tentativa</label>
@@ -974,10 +978,6 @@ nav {
           <div class="field">
             <label for="complemento">Complemento</label>
             <input id="complemento" name="complemento" maxlength="60" autocomplete="off" placeholder="Fundos, casa 2…">
-          </div>
-          <div class="field">
-            <label for="obs">Observações</label>
-            <textarea id="obs" name="obs" maxlength="1000" placeholder="Algo importante sobre a visita (opcional)"></textarea>
           </div>
         </details>
         <p class="erro" id="erro" role="alert"></p>
