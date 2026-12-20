@@ -1886,4 +1886,15 @@ assert leitura_convite["grade"]["1:manha"]["nome"]=="Dirigente Pendente"
 assert leitura_convite["dirigentes"]==[]
 assert logar("Dirigente Pendente","1234")[1]!=200
 
+
+# O domingo 31/01 integra a última semana; fevereiro fica fora em todas as entradas.
+limite="/api/programacao?cong=1&semana=2027-01-25"
+passou="/api/programacao?cong=1&semana=2027-02-01"
+assert ad.get(limite).get_json()["ultima_semana"]=="2027-01-25"
+assert ad.get(passou).status_code==400
+assert enviar_pr(dict(congregacao=nome_pr,manha_1_dia="31/01/2027",manha_1_dirigente="Dirigente Pendente")).status_code==200
+assert ad.get(limite).get_json()["grade"]["6:manha"]["nome"]=="Dirigente Pendente"
+assert enviar_pr(dict(congregacao=nome_pr,manha_1_dia="01/02/2027",manha_1_dirigente="Dirigente Pendente")).status_code==400
+assert ad.put(passou,json=dict(semana="2027-02-01",revisao=0,publicar=False,grade={})).status_code==400
+
 print("OK")

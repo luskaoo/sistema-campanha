@@ -2473,6 +2473,7 @@ function progRender(d) {
   const editor = progPodeEditar(), master = eu?.tipo === "master";
   const c = d.configuracao, lista = $("#prog-dias");
   $("#prog-semana").textContent = progRotulo(d.semana)+" a "+progRotulo(progSoma(d.semana,6));
+  $("#prog-depois").disabled = d.semana >= d.ultima_semana;
   progMostrarLocal(c);
   $("#prog-local-fixo").value=c.local; $("#prog-manha").value=c.manha; $("#prog-tarde").value=c.tarde;
   $("#prog-admin").hidden=!editor; $("#prog-cadastro").hidden=!master; $("#prog-salvar").hidden=!editor;
@@ -2544,8 +2545,10 @@ async function abrirProgramacao(semana="",manter=false) {
 const progEscolhas = () => Object.fromEntries([...$("#prog-dias").querySelectorAll("select")].map(s=>[s.dataset.turno,s.value==="revisar" ? s.value : s.value ? +s.value : null]));
 function progMudanca(n) {
   if (!programa.semana || programa.ocupado) return;
+  const alvo=progSoma(programa.semana,n);
+  if (alvo > programa.dados?.ultima_semana) return;
   if (programa.sujo && !confirm("Mudar de semana sem salvar estas alterações?")) return;
-  abrirProgramacao(progSoma(programa.semana,n));
+  abrirProgramacao(alvo);
 }
 $("#prog-antes").addEventListener("click",()=>progMudanca(-7));
 $("#prog-depois").addEventListener("click",()=>progMudanca(7));
