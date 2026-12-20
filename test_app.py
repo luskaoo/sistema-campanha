@@ -1351,8 +1351,11 @@ assert dora.get("/api/agenda").get_json()["minhas"] == [] and dora.get(f"/api/ac
 assert dora.post(f"/api/acompanhamentos/{ft['id']}/lixeira").status_code == 404  # já está na lixeira
 assert len(teo.get("/api/visitas?limite=1000").get_json()) == n_tes and ("Rua Ficha", "5") in ends(teo)  # endereço e visitas ficam
 assert diego.get("/api/agenda").get_json()["minhas"][0]["id"] == fs["id"]  # a ficha da outra congregação não foi tocada
-for cli in (sara, paula, teo, mg):  # só o responsável manda para a lixeira
+for cli in (sara, paula, teo):  # responsáveis e Master podem mandar ficha à lixeira
     assert cli.post(f"/api/acompanhamentos/{fs['id']}/lixeira").status_code == 404
+assert mg.post("/api/congregacao/selecionar", json={"id": TES}).status_code == 200
+assert mg.post(f"/api/acompanhamentos/{fs['id']}/lixeira").status_code == 404
+assert mg.post("/api/congregacao/selecionar", json={"id": SAR}).status_code == 200
 for cli in (dora, teo, sara, diego, paula):  # lixeira da agenda é só do Master global
     assert cli.get("/api/lixeira").status_code == 403
     assert cli.post(f"/api/lixeira/{ft['id']}/restaurar").status_code == 403 and cli.post(f"/api/lixeira/{ft['id']}/excluir", json={"confirmar": True}).status_code == 403
@@ -2189,6 +2192,52 @@ assert cv.post(f"/api/transferencias/{pedido['pedido']}/aceitar").status_code ==
 assert cc.get(aurl).status_code == 404
 assert cv.get(aurl).get_json()["aceito_dia"] == "2027-01-15"
 assert cv.post(aurl + "/retorno-campanha", json={"resultado":"combinar","chave":"chave-pos-campanha-01"}).status_code == 409
+# Registros e Agenda: lixeira é opt-in, confirmação desatualizada não apaga dados.
+app.hoje_pt = lambda: "2027-01-15"
+reg_ag = {**reg, "endereco": "Rua Exclusão Fictícia", "resultado": "re", "proximo_dia": "2027-01-17"}
+def criar_para_agenda(num, resultado="re"):
+    r = cv.post("/api/visitas", json={**reg_ag, "numero": str(num), "resultado": resultado})
+    assert r.status_code == 201, r.get_json()
+    vid = r.get_json()["id"]
+    with app.closing(app.db()) as c:
+        return vid, c.execute("SELECT acomp_id FROM visitas WHERE id=?", (vid,)).fetchone()[0]
+
+def excluir_previa(num):
+    card = next(x for x in cards(cm, "Rua Exclusão Fictícia")[0] if x["numero"] == str(num))
+    p = cm.post("/api/cards/excluir", json={"chave": card["chave"], "previa": True}).get_json()
+    return {"chave": card["chave"], "n": p["n"], "motivo": "Correção fictícia"}, p["fichas_agenda"]
+
+_, nc = criar_para_agenda(30, "nc")
+assert nc is None
+_, manter = criar_para_agenda(31)
+args, opcoes = excluir_previa(31)
+assert [x["id"] for x in opcoes] == [manter]
+assert cm.post("/api/cards/excluir", json=args).get_json()["fichas_enviadas"] == 0
+rota = f"/api/acompanhamentos/{manter}"
+assert cv.get(rota).get_json()["dia"] == "2027-01-17"
+assert cv.post(rota+"/agendar", json={"campanha": True, "dia":"2027-01-14"}).status_code == 400
+assert cv.post(rota+"/agendar", json={"campanha": True, "dia":"2027-01-19"}).status_code == 200
+assert cv.post(rota+"/agendar", json={"campanha": True, "dia":""}).status_code == 200
+assert cv.get(rota).get_json()["dia"] == ""
+assert cd.post(rota+"/lixeira").status_code == 404
+assert cm.post(rota+"/lixeira").status_code == 200
+assert cm.post(f"/api/lixeira/{manter}/restaurar").status_code == 200
+vid, lixeira = criar_para_agenda(32)
+args, opcoes = excluir_previa(32)
+assert cm.post("/api/cards/excluir", json={**args,"fichas_lixeira":[manter]}).status_code == 409
+assert cv.get(f"/api/acompanhamentos/{lixeira}").status_code == 200
+with app.closing(app.db()) as c:
+    assert c.execute("SELECT excluido FROM visitas WHERE id=?", (vid,)).fetchone()[0] is None
+assert cm.post("/api/cards/excluir", json={**args,"fichas_lixeira":[lixeira]}).get_json()["fichas_enviadas"] == 1
+assert cv.get(f"/api/acompanhamentos/{lixeira}").status_code == 404
+assert cm.post(f"/api/lixeira/{lixeira}/restaurar").status_code == 200
+assert cv.get(f"/api/acompanhamentos/{lixeira}").status_code == 200
+_, bloqueio = criar_para_agenda(33, "nao_visitar")
+args, opcoes = excluir_previa(33)
+assert opcoes == []
+assert cm.post(f"/api/acompanhamentos/{bloqueio}/lixeira").status_code == 409
+assert cm.post("/api/cards/excluir", json=args).status_code == 200
+assert any(x["numero"] == "33" and x["situacao"] == "nao_visitar" for x in cv.post("/api/rua", json={"endereco":"Rua Exclusão Fictícia"}).get_json())
 app.hoje_pt, app.date = dia_real, classe_data
 
 print("OK")

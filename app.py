@@ -2295,7 +2295,7 @@ def acompanhar(c, j, v, autor_conta, responsavel, fichas):
     if nome or tel:
         c.execute("UPDATE acompanhamentos SET contato=?, telefone=? WHERE id=?", (nome or f["contato"], tel or f["telefone"], f["id"]))
         anotar(c, f["id"], "Contato atualizado")
-    dia, hora = ler_compromisso(j, "proximo_dia", "proximo_hora")
+    dia, hora = ("", "") if res == "nc" else ler_compromisso(j, "proximo_dia", "proximo_hora")
     if dia:
         marcar(c, f, dia, hora)
     elif f["dia"] and f["dia"] <= v["data"]:  # o compromisso que havia foi cumprido
@@ -2379,8 +2379,12 @@ def agendar(aid):
     def agir(c, f, j):
         try:
             dia, hora = ler_compromisso(j)
-            if j.get("campanha") is True and dia and not CAMPANHA_INICIO <= dia <= CAMPANHA_FIM:
-                return "Escolha uma data dentro da campanha, até 31/01/2027."
+            if j.get("campanha") is True:
+                hoje = hoje_pt()
+                if not CAMPANHA_INICIO <= hoje <= CAMPANHA_FIM:
+                    return "A campanha encerrou. A ficha e o histórico continuam disponíveis."
+                if dia and not hoje <= dia <= CAMPANHA_FIM:
+                    return "Escolha uma data de hoje até 31/01/2027."
             marcar(c, f, dia, hora)
         except ValueError:
             return "Data ou hora inválida (a hora precisa de um dia)."
@@ -2457,8 +2461,9 @@ def responsaveis_agenda():
             FROM fichas_vivas f LEFT JOIN usuarios u ON u.id=f.responsavel_id
               LEFT JOIN transferencias t ON t.acomp_id=f.id AND t.estado='pendente'
               LEFT JOIN usuarios destino ON destino.id=t.para
-            WHERE f.estado IN ('ativo','aceito') ORDER BY f.estado,f.endereco,f.numero,f.id
-        """)])
+            WHERE f.estado IN ('ativo','aceito') OR (? AND f.estado='encerrado')
+            ORDER BY f.estado,f.endereco,f.numero,f.id
+        """, (g.eu["tipo"] == "master",))])
 
 
 @app.post("/api/acompanhamentos/<int:aid>/estudo")
@@ -2648,7 +2653,13 @@ def excluir_card():
         rows = [x for x in todas if chave(x) == j.get("chave")]
         if not rows:
             return jsonify(erro="Esse card não existe mais. Atualize a lista."), 404
-        info = {"alvo": lugar_txt(rows[-1]), "n": len(rows), "vinculos": vinculos(c, rows)[0]}
+        avisos, fichas = vinculos(c, rows)
+        aptas = sorted((f for f in fichas if f["estado"] != "nao_visitar"), key=lambda f: f["id"])
+        info = {"alvo": lugar_txt(rows[-1]), "n": len(rows), "vinculos": avisos, "fichas_agenda": [
+            {"id": f["id"], "responsavel": f["resp"] or "Não informado", "compromisso": br(f["dia"], f["hora"]),
+             "situacao": "Estudo aceito" if f["aceito_dia"] else "Revisita" if f["estado"] == "ativo" else "Encerrada"}
+            for f in aptas
+        ]}
         if j.get("previa"):
             return jsonify(info)
         if j.get("n") != len(rows):
@@ -2656,10 +2667,18 @@ def excluir_card():
         motivo = motivo_de(j)
         if not motivo:
             return jsonify(erro="Escreva o motivo da exclusão."), 400
+        enviar = j.get("fichas_lixeira", [])
+        if not isinstance(enviar, list) or any(type(fid) is not int for fid in enviar):
+            return jsonify(erro="Escolha quais fichas mandar à lixeira."), 400
+        if enviar and sorted(enviar) != [f["id"] for f in aptas]:
+            return jsonify(erro="As fichas vinculadas mudaram. Confira e confirme novamente.", **info), 409
         agora = time.time()
         c.executemany("UPDATE visitas SET excluido=? WHERE id=?", [(agora, r["id"]) for r in rows])
+        if enviar:
+            for f in aptas:
+                mover_ficha_lixeira(c, f)
         auditar(c, "excluir_card", f"{info['alvo']}: {len(rows)} tentativa(s) — " + "; ".join(f"{tentativa_txt(r)} (registro {r['id']})" for r in rows) + f". Motivo: {motivo}")
-    return jsonify(ok=True)
+    return jsonify(ok=True, fichas_enviadas=len(enviar))
 
 
 def resumo_card(c, k, rows):
@@ -2714,19 +2733,27 @@ def unir_cards():
 RETENCAO_SUGERIDA = 90  # dias: só uma sugestão mostrada ao Master; nada é apagado sozinho (exclusão automática exigiria aprovação)
 
 
+def mover_ficha_lixeira(c, f):
+    aid = f["id"]
+    c.execute("UPDATE acompanhamentos SET lixeira=?, lixeira_por=?, lixeira_por_nome=? WHERE id=?", (time.time(), g.eu["id"], g.eu["nome"], aid))
+    c.execute("UPDATE transferencias SET estado='cancelada' WHERE acomp_id=? AND estado='pendente'", (aid,))
+    anotar(c, aid, "Ficha enviada para a lixeira")
+    auditar(c, "lixeira_enviar", f"Ficha {aid} ({f['tipo']}, {f['estado']}) enviada para a lixeira.")
+
+
 @app.post("/api/acompanhamentos/<int:aid>/lixeira")
 @exige()
 def mandar_para_lixeira(aid):
-    """Quem já gerencia a ficha a manda para a lixeira. Some da agenda e das consultas, mas nada é apagado: endereço, outras visitas e histórico ficam."""
+    """Responsável ou Master na congregação selecionada; visitas e histórico são preservados."""
     with closing(db()) as c, c:
         c.execute("BEGIN IMMEDIATE")
-        f = ficha_visivel(c, aid, agir=True)
+        f = (c.execute("SELECT * FROM fichas_vivas WHERE id=?", (aid,)).fetchone()
+             if g.eu["tipo"] == "master" else ficha_visivel(c, aid, agir=True))
         if not f:
             return jsonify(erro=NAO_ACHOU), 404
-        c.execute("UPDATE acompanhamentos SET lixeira=?, lixeira_por=?, lixeira_por_nome=? WHERE id=?", (time.time(), g.eu["id"], g.eu["nome"], aid))
-        c.execute("UPDATE transferencias SET estado='cancelada' WHERE acomp_id=? AND estado='pendente'", (aid,))
-        anotar(c, aid, "Ficha enviada para a lixeira")
-        auditar(c, "lixeira_enviar", f"Ficha {aid} ({f['tipo']}, {f['estado']}) enviada para a lixeira.")  # só metadados: sem endereço, nome ou contato
+        if f["estado"] == "nao_visitar":
+            return jsonify(erro="O pedido para não receber visitas deve ser preservado."), 409
+        mover_ficha_lixeira(c, f)
     return jsonify(ok=True)
 
 
@@ -2760,6 +2787,9 @@ def restaurar_ficha(aid):
         f = c.execute("SELECT * FROM acompanhamentos WHERE id=? AND lixeira IS NOT NULL", (aid,)).fetchone()
         if not f:
             return jsonify(erro="Ficha não encontrada na lixeira."), 404
+        if f["estado"] == "ativo" and f["local"] and c.execute(
+                "SELECT 1 FROM acompanhamentos WHERE congregacao_id=? AND local=? AND estado='nao_visitar' AND lixeira IS NULL", (f["congregacao_id"], f["local"])).fetchone():
+            return jsonify(erro="O morador pediu para não receber visitas. A ficha continua na lixeira."), 409
         if f["estado"] == "ativo" and f["local"] and c.execute(
                 "SELECT 1 FROM acompanhamentos WHERE congregacao_id=? AND local=? AND estado='ativo' AND lixeira IS NULL AND id<>?", (f["congregacao_id"], f["local"], aid)).fetchone():
             return jsonify(erro="Já existe uma ficha ativa nesse endereço. Resolva ela antes de restaurar esta (nada foi alterado)."), 409

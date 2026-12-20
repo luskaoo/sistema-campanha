@@ -14,7 +14,7 @@ try { equipe = JSON.parse(ler("equipe")) || equipe; } catch {}
 const emNome = () => !$("#em-nome-campo").hidden && $("#em-nome").checked;
 function segueFicha() { // mostra "próximo retorno" e contato?
   const r = $("#resultado").value;
-  return r === "re" || r === "eb" || (!!(acompFicha || acompMeu) && (r === "nc" || r === "conversa"));
+  return r === "re" || r === "eb" || (!!(acompFicha || acompMeu) && r === "conversa");
 }
 
 function ajustarForm() {
@@ -194,6 +194,7 @@ function cartaoAgenda(f) {
   it.append(quem);
   if (ativa && !agenda.compartilhadas.some(x => x.id === f.id)) it.append(
     botao("Registrar retorno", "send", () => abrirRetornoCampanha(f)),
+    botao("Remarcar", "ghost", () => abrirRemarcacao(f)),
     botao("Mais opções", "ghost", () => abrirFicha(f.id)));
   else it.append(botao("Abrir ficha", "ghost", () => abrirFicha(f.id)));
   return it;
@@ -255,7 +256,8 @@ function desenharAgenda() {
         card.append(el("strong", "", lugar(f)),
           el("p", "data", (f.aceito_dia ? "Estudo aceito · " : "") + "Responsável: " + (f.responsavel || "Não informado")),
           ...(f.proximo ? [el("p", "data", "Aguardando aceite de " + f.proximo)] : []),
-          botao(f.proximo ? "Gerenciar transferência" : "Indicar próximo responsável", "ghost", () => fichaTransferencia(f)));
+          ...(f.estado !== "encerrado" ? [botao(f.proximo ? "Gerenciar transferência" : "Indicar próximo responsável", "ghost", () => fichaTransferencia(f))] : []));
+        if (eu.tipo === "master") card.append(botao("Enviar para a lixeira", "ghost perigo", () => confirmarLixeiraAgenda(f)));
         itens.append(card);
       }
     };
@@ -463,15 +465,16 @@ function recarregar() {
 }
 
 /* confirmação genérica (exclusões, união, contas). acao(motivo, {pintar, msg}) devolve true para fechar */
-function confirmar({ titulo, texto, itens = [], rotulo, motivo = false, acao }) {
+function confirmar({ titulo, texto, itens = [], rotulo, motivo = false, extra = null, cabecalho, acao }) {
   const dlg = $("#excluir"), corpo = $("#excluir-quem"), info = el("div"), okb = $("#excluir-ok"), m = $("#m-excluir");
   const pintar = (txt, lista = [], cab = "Ficam como estão (revise à parte, se precisar):") => {
     info.replaceChildren(el("p", "", txt));
     if (lista.length) { const ul = el("ul", "vinc"); ul.append(...lista.map((x) => { const li = el("li"); li.append(x); return li; })); info.append(el("p", "", cab), ul); }
   };
-  pintar(texto, itens);
+  pintar(texto, itens, cabecalho);
   const campoMotivo = motivo ? el("textarea") : null;
   corpo.replaceChildren(info);
+  if (extra) corpo.append(extra);
   if (campoMotivo) { campoMotivo.id = "ex-motivo"; campoMotivo.maxLength = 300; campoMotivo.required = true; corpo.append(campo("Motivo (vai para a auditoria)", campoMotivo)); }
   $("#excluir-t").textContent = titulo; okb.textContent = rotulo; okb.hidden = false; m.textContent = "";
   okb.onclick = async () => {
@@ -502,15 +505,26 @@ async function excluirTentativa(t) {
 async function excluirCard(v) {
   const p = await chamar("POST", "/api/cards/excluir", { chave: v.chave, previa: true });
   if (!p.ok) return aviso(p.rede ? SEM_REDE : p.erro);
-  let n = p.n;
-  const texto = (k) => `${p.alvo}: ${nTentativas(k)} serão excluídas — o card inteiro, mesmo com filtro na lista.`;
+  let prev = p;
+  const texto = () => `${prev.alvo}: ${nTentativas(prev.n)} serão excluídas, incluindo as que não aparecem no filtro.`;
+  const extra = el("div", "field"), modo = escolha("ex-destino-agenda", [["manter", "Manter na Agenda"], ["lixeira", "Enviar fichas à lixeira"]]);
+  const lista = el("ul", "vinc");
+  extra.append(campo("O que fazer com as fichas vinculadas?", modo), lista);
+  const pintarAgenda = () => {
+    modo.value = "manter";
+    extra.hidden = !prev.fichas_agenda?.length;
+    lista.replaceChildren(...(prev.fichas_agenda || []).map(f => el("li", "", `${f.situacao} · ${f.responsavel}${f.situacao === "Revisita" ? " · " + f.compromisso : ""}`)));
+  };
+  pintarAgenda();
+  const cabecalho = "Vínculos atuais (pedidos para não receber visitas são preservados):";
   confirmar({
-    titulo: "Excluir todas as tentativas?", rotulo: "Excluir todas", motivo: true, itens: p.vinculos, texto: texto(n),
+    titulo: "Excluir o card de Registros?", rotulo: "Excluir card", motivo: true, itens: p.vinculos, texto: texto(), extra, cabecalho,
     acao: async (motivo, d) => {
-      const r = await chamar("POST", "/api/cards/excluir", { chave: v.chave, n, motivo });
-      if (r.status === 409 && typeof r.n === "number") { n = r.n; d.pintar(texto(n), r.vinculos); d.msg(r.erro); return false; } // o conjunto mudou: nova contagem, nova confirmação
+      const fichas_lixeira = modo.value === "lixeira" ? prev.fichas_agenda.map(f => f.id) : [];
+      const r = await chamar("POST", "/api/cards/excluir", { chave: v.chave, n: prev.n, motivo, fichas_lixeira });
+      if (r.status === 409 && typeof r.n === "number") { prev = r; pintarAgenda(); d.pintar(texto(), r.vinculos, cabecalho); d.msg(r.erro); return false; }
       if (!r.ok) { d.msg(r.rede ? SEM_REDE : r.erro); return false; }
-      aviso("Tentativas excluídas."); recarregar(); return true;
+      aviso(r.fichas_enviadas ? "Card excluído. Fichas enviadas à lixeira da Agenda." : "Card excluído. A Agenda não foi alterada."); recarregar(); return true;
     },
   });
 }
@@ -547,6 +561,42 @@ async function unirCard(v) { // Master: compara e une explicitamente
   if (!$("#ficha").open) $("#ficha").showModal();
 }
 
+function abrirRemarcacao(f) {
+  const dlg = $("#ficha"), c = $("#ficha-corpo"), titulo = el("h3", "", "Remarcar revisita");
+  titulo.id = "ficha-t"; c.oninput = null;
+  const dia = el("input"), hora = el("input"), msg = el("p", "erro");
+  dia.type = "date"; dia.id = "fi-dia"; dia.value = f.dia; dia.min = hojePT(); dia.max = agenda?.campanha_fim || "2027-01-31";
+  hora.type = "time"; hora.id = "fi-hora"; hora.value = f.hora;
+  msg.setAttribute("role", "alert");
+  let ocupada = false;
+  const salvar = async (semDia) => {
+    if (ocupada) return;
+    if (!semDia && (!dia.value || !dia.checkValidity())) { msg.textContent = "Escolha uma data da campanha ou deixe a combinar."; return dia.focus(); }
+    ocupada = true; botaoSalvar.disabled = combinar.disabled = true;
+    const r = await chamar("POST", `/api/acompanhamentos/${f.id}/agendar`, {dia: semDia ? "" : dia.value, hora: semDia ? "" : hora.value, campanha: true});
+    ocupada = false; botaoSalvar.disabled = combinar.disabled = false;
+    if (!r.ok) { msg.textContent = r.rede ? SEM_REDE : r.erro; return; }
+    if (dlg.open && titulo.isConnected) dlg.close();
+    aviso(semDia ? "Revisita ficou a combinar." : "Revisita remarcada."); carregarAgenda();
+  };
+  const botaoSalvar = botao("Salvar nova data", "send", () => salvar(false));
+  const combinar = botao("Deixar a combinar", "ghost", () => salvar(true));
+  c.replaceChildren(titulo, el("p", "data", lugar(f)), campo("Nova data", dia), campo("Hora (opcional)", hora), msg, botaoSalvar, combinar, botao("Fechar", "ghost", () => fecharAnimado(dlg)));
+  if (!dlg.open) dlg.showModal();
+}
+
+function confirmarLixeiraAgenda(f) {
+  confirmar({
+    titulo: "Enviar ficha para a lixeira?", rotulo: "Enviar para a lixeira",
+    texto: `${lugar(f)} sai da Agenda. As visitas registradas continuam, e o Master pode restaurar a ficha.`,
+    acao: async (_, d) => {
+      const r = await chamar("POST", `/api/acompanhamentos/${f.id}/lixeira`, {});
+      if (!r.ok) { d.msg(r.rede ? SEM_REDE : r.erro); return false; }
+      fecharAnimado($("#ficha")); aviso("Ficha enviada para a lixeira."); carregarAgenda(); return true;
+    },
+  });
+}
+
 async function abrirFicha(id) {
   let f;
   try {
@@ -565,13 +615,7 @@ async function abrirFicha(id) {
   if (f.dono && (ativo || f.aceito_dia)) {
     if (ativo && f.campanha_aberta) {
       c.append(botao("Registrar retorno", "send", () => abrirRetornoCampanha(f)));
-      const dia = el("input"), hora = el("input");
-      dia.type = "date"; dia.id = "fi-dia"; dia.value = f.dia; dia.max = "2027-01-31";
-      hora.type = "time"; hora.id = "fi-hora"; hora.value = f.hora;
-      c.append(secao("Reagendar", campo("Dia", dia), campo("Hora (opcional)", hora), botao("Salvar compromisso", "ghost", () => {
-        if (hora.value && !dia.value) return aviso("Para marcar hora, escolha o dia.");
-        acaoFicha("agendar", { dia: dia.value, hora: hora.value, campanha: true }, "Agenda atualizada.");
-      })));
+      c.append(botao("Remarcar", "ghost", () => abrirRemarcacao(f)));
     }
     c.append(botao("Transferir acompanhamento", "ghost", () => fichaTransferencia(f)));
     if (ativo && f.campanha_aberta) {
@@ -587,16 +631,8 @@ async function abrirFicha(id) {
       c.append(compartilhar);
     }
   }
-  if (f.dono) c.append(secao("Lixeira", el("p", "data", "Tira a ficha da agenda. O endereço e as outras visitas continuam. Só o Master restaura ou exclui de vez."),
-    botao("Enviar para a lixeira", "ghost perigo", () => confirmar({
-      titulo: "Enviar para a lixeira?", rotulo: "Enviar para a lixeira",
-      texto: `${lugar(f)} sai da sua agenda. O endereço, as outras visitas e o histórico não são apagados.`,
-      acao: async (_, d) => {
-        const r = await chamar("POST", `/api/acompanhamentos/${f.id}/lixeira`, {});
-        if (!r.ok) { d.msg(r.rede ? SEM_REDE : r.erro); return false; }
-        fecharAnimado($("#ficha")); aviso("Ficha enviada para a lixeira."); carregarAgenda(); return true;
-      },
-    }))));
+  if ((f.dono || eu.tipo === "master") && f.estado !== "nao_visitar") c.append(secao("Lixeira",
+    botao("Enviar para a lixeira", "ghost perigo", () => confirmarLixeiraAgenda(f))));
   const hist = el("ul", "historico");
   for (const h of f.historico) {
     const li = el("li");
