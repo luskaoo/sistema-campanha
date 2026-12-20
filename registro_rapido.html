@@ -114,7 +114,7 @@ main .numero button[aria-pressed=true]::after{content:"✓"}
 .rr-autor{display:block}
 main .numero button.discreto{grid-column:2/-1;justify-self:end;font-size:.82rem;padding:.3rem .15rem;color:#a2261a;border:none;background:transparent;min-height:44px;text-decoration:underline}
 #estado-envio:empty{display:none}
-#revisar{max-width:min(24rem,calc(100% - 1.5rem));width:100%;padding:1rem;border:1px solid #dbad80;border-radius:1rem;color:var(--ink);background:white;box-sizing:border-box;max-height:85dvh}
+#revisar{position:fixed;inset:50% auto auto 50%;transform:translate(-50%,-50%);margin:0;width:calc(100% - 1.5rem);max-width:24rem;max-height:85vh;overflow-y:auto;overscroll-behavior:contain;padding:1rem;border:1px solid #dbad80;border-radius:1rem;color:var(--ink);background:white;box-sizing:border-box;max-height:85dvh}
 #revisar::backdrop{background:#0008} #revisar-lista{padding-inline-start:1.2rem;overflow-wrap:anywhere}
 #nav-master{position:fixed;bottom:0;inset-inline:0;z-index:5;display:flex;justify-content:center;flex-wrap:wrap;gap:.2rem .65rem;padding:.4rem .6rem calc(.4rem + env(safe-area-inset-bottom));background:#fffaf3;border-top:1px solid #dbad80}
 #nav-master a{color:var(--ink);min-height:44px;display:inline-grid;place-items:center;padding:0 .2rem;font-size:.9rem;font-weight:700}
