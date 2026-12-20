@@ -1,0 +1,113 @@
+"""Exercises the new queue with independent congregations and fictitious addresses."""
+import os, tempfile, time
+from pathlib import Path
+from contextlib import closing
+from datetime import datetime,timezone,timedelta
+
+tmp=tempfile.TemporaryDirectory()
+os.environ["DB_PATH"]=str(Path(tmp.name)/"nc.sqlite")
+import app
+
+def login(nome,tipo="publicador",cong=None):
+    u=app.salvar_usuario(nome,"","senha123",tipo,cong)
+    cli=app.app.test_client()
+    assert cli.post("/api/entrar",json={"nome":nome,"senha":"senha123"}).status_code==200
+    return cli,u["id"]
+
+m,_=login("Master NC","master")
+a,alice=login("Ana Piloto")
+b,beto=login("Beto Piloto")
+with closing(app.db()) as c,c:
+    beta=c.execute("INSERT INTO congregacoes(nome,chave_nome,criado) VALUES('Beta','beta',0)").lastrowid
+d,outra=login("Pessoa Beta",cong=beta)
+
+def ins(u,n,res="nc",terr=1,cong=1,horas=3):
+    t=datetime.now(timezone(timedelta(hours=-3)))-timedelta(hours=horas)
+    with closing(app.db()) as c,c:
+        return c.execute("""INSERT INTO visitas(data,hora,nome,endereco,numero,resultado,falou,territorio,visita,usuario_id,congregacao_id)
+          VALUES(?,?,?,?,?,?,?,?,?,?,?)""",(t.date().isoformat(),t.strftime("%H:%M"),"Fictício","Rua Piloto",str(n),
+          res,int(res!="nc"),str(terr),1,u,cong)).lastrowid
+for uid,n,ter in [(alice,10,1),(alice,12,1),(beto,14,2),(beto,16,2),(alice,17,3)]:
+    ins(uid,n,terr=ter)
+ins(alice,18)
+ins(beto,18,"conversa",horas=2)
+ins(alice,20,"nao_visitar",horas=3)
+ins(alice,20,"nc",horas=1)
+ins(outra,999,cong=beta)
+
+x="/api/nao-em-casa"
+def post(cli,rota,**dados):
+    return cli.post(x+rota,json=dados)
+def gerar(users,lim=2,territorio=None):
+    req=dict(usuarios=users,limite=lim,territorio=territorio,horas=4)
+    p=post(m,"/gerar",**req)
+    assert p.status_code==200,p.json
+    return req,p.json["listas"]
+def confirmar(req,p):
+    return post(m,"/gerar",**req,listas={str(l["usuario"]):[{"local":a["local"],"origem":a["origem"]} for a in l["casas"]] for l in p})
+
+assert a.get(x+"/gestao").status_code==403
+assert post(m,"/gerar",usuarios=[outra],limite=2,horas=4).status_code==400
+assert m.get(x+"/gestao").json["territorios"]=={"1":2,"2":2,"3":1}
+req,p=gerar([alice,beto])
+assert [set(c["numero"] for c in z["casas"]) for z in p]==[{"10","12"},{"14","16"}]
+ret=confirmar(req,p)
+assert ret.status_code==201,ret.json
+assert confirmar(req,p).status_code==409
+la,lb=ret.json["listas"]
+assert a.get(x+"/minhas").json=={"listas":[]}
+assert post(m,f"/listas/{la}",acao="anotar").status_code==200
+assert len(a.get(x+"/minhas").json["listas"])==1
+assert d.get(x+"/minhas").json=={"listas":[]}
+cas=a.get(x+"/minhas").json["listas"][0]["casas"]
+q=dict(casa=cas[0]["id"],resultado="nc",quando=int(time.time()*1000))
+assert post(b,f"/minhas/{la}",**q).status_code==404
+assert post(a,f"/minhas/{la}",**q).json["estado"]=="enviado"
+assert post(a,f"/minhas/{la}",**q).status_code==200
+assert m.get(x+"/gestao").json["territorios"]=={"3":1}
+assert post(m,f"/listas/{la}",acao="encerrar").status_code==200
+assert a.get(x+"/minhas").json=={"listas":[]}
+assert m.get(x+"/gestao").json["territorios"]=={"1":2,"3":1}
+link=post(m,f"/listas/{lb}",acao="link").json["link"].split("#nc-")[1]
+guest=app.app.test_client()
+externa=post(guest,"/externo",token=link).json["listas"][0]
+assert "usuario" not in externa and "local" not in externa["casas"][0]
+assert {v["numero"] for v in externa["casas"]}=={"14","16"}
+antes=int(time.time()*1000)
+assert post(guest,"/externo",token=link,**q).status_code==404
+one,two=(v["id"] for v in externa["casas"])
+assert post(guest,"/externo",token=link,casa=one,resultado="atendeu",quando=antes).json["estado"]=="revisar"
+assert post(m,f"/listas/{lb}",acao="encerrar").status_code==200
+assert post(guest,"/externo",token=link).status_code==410
+assert post(guest,"/externo",token=link,casa=two,resultado="atendeu",quando=antes).json["estado"]=="revisar"
+assert post(m,f"/revisar/{one}",acao="confirmar").status_code==200
+assert post(m,f"/revisar/{two}",acao="confirmar").status_code==200
+assert m.get(x+"/gestao").json["territorios"]=={"1":2,"3":1}
+ins(beto,14,"nc",terr=2,horas=0)
+assert m.get(x+"/gestao").json["territorios"]=={"1":2,"2":1,"3":1}
+
+# A stale offline return stays in review and cannot overwrite a newer ordinary record.
+req,p=gerar([beto],1,2)
+ret=confirmar(req,p)
+lid=ret.json["listas"][0]
+link=post(m,f"/listas/{lid}",acao="link").json["link"].split("#nc-")[1]
+rid=post(guest,"/externo",token=link).json["listas"][0]["casas"][0]["id"]
+antes=int(time.time()*1000)
+assert post(m,f"/listas/{lid}",acao="encerrar").status_code==200
+ins(alice,14,"conversa",terr=2,horas=0)
+assert post(guest,"/externo",token=link,casa=rid,resultado="nc",quando=antes).json["estado"]=="revisar"
+assert post(m,f"/revisar/{rid}",acao="confirmar").status_code==409
+assert post(m,f"/revisar/{rid}",acao="arquivar").status_code==200
+
+assert m.post("/api/congregacao/selecionar",json={"id":beta}).status_code==200
+assert m.get(x+"/gestao").json["territorios"]=={"1":1}
+with closing(app.db()) as c,c:
+    pendente=app.inserir_usuario(c,"Pessoa Pendente","","","publicador","",beta)["id"]
+req,p=gerar([pendente],1)
+pl=confirmar(req,p).json["listas"][0]
+assert post(m,f"/listas/{pl}",acao="anotar").status_code==409
+assert post(m,f"/listas/{pl}",acao="link").status_code==201
+assert not next(l for l in m.get(x+"/gestao").json["listas"] if l["id"]==pl)["pode_anotar"]
+assert post(m,f"/listas/{lb}",acao="link").status_code==404
+assert post(m,f"/revisar/{one}",acao="arquivar").status_code==404
+print("NAO_EM_CASA_BACKEND_OK")

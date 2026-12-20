@@ -4,6 +4,7 @@ import tempfile
 import threading
 import time
 import sqlite3
+import secrets
 from contextlib import closing
 from pathlib import Path
 from uuid import uuid4
@@ -29,7 +30,19 @@ for role in ("admin", "dirigente", "publicador"):
 assert master.get("/registro-rapido/master").status_code == 200
 assert master.post(api+"/master",json={"criar":True}).status_code == 400
 assert master.post(api+"/master",json={"criar":True,"territorio":999}).status_code == 400
-padrao = master.post(api+"/master",json={"criar":True,"territorio":1}).json
+assert master.post(api+"/master",json={"criar":True,"territorio":1}).status_code==400
+def legado(territorio,congregacao=1):
+    # Reproduz links existentes antes da obrigatoriedade do vínculo.
+    agora=time.time()
+    chave=secrets.token_urlsafe(32)
+    with closing(app.db()) as c,c:
+        uid=c.execute("SELECT id FROM usuarios WHERE tipo='master'").fetchone()[0]
+        lid=c.execute("INSERT INTO rapido_links(chave,congregacao_id,autor_id,criado,expira) VALUES(?,?,?,?,?)",
+                      (app.resumo(chave),congregacao,uid,agora,agora+8*3600)).lastrowid
+        c.execute("INSERT INTO rapido_territorios VALUES (?,?)",(lid,territorio))
+    return dict(id=lid,chave=chave,territorio=territorio,expira=agora+8*3600)
+padrao = legado(1)
+assert master.post(api+f"/master/{padrao['id']}/reenviar",json={"reenviar":True}).status_code==404
 assert padrao["territorio"] == 1
 assert 28795 < padrao["expira"]-time.time() <= 28800
 k = padrao["chave"]
@@ -90,7 +103,7 @@ assert master.post(api+f"/master/{ident}/encerrar",json={"encerrar":True}).statu
 assert fora.get(api+"/validar",headers=h).status_code==410
 assert len(master.get(api+"/master").json["envios"])==5
 with closing(app.db()) as c, c:
-    k2 = master.post(api+"/master",json={"criar":True,"territorio":1}).json["chave"]
+    k2 = legado(1)["chave"]
     c.execute("UPDATE rapido_links SET expira=0 WHERE chave=?",(app.resumo(k2),))
 assert fora.get(api+"/validar",headers={"Authorization":"Bearer "+k2}).status_code==410
 nome_qr = "Pessoa do Qr"
@@ -109,8 +122,8 @@ assert fora.post(api+"/enviar",json=named,headers=h3).status_code == 201
 assert any(v["nome"]==nome_qr and v["usuario_id"]==uid_qr and v["rua"]=="Rua QR" for v in master.get(api+"/master").json["envios"])
 assert master.post(api+"/master",json={"criar":True,"territorio":1,"nome":"A"*81}).status_code==400
 for horas in (0, 25, 800, True, "8"):
-    assert master.post(api+"/master",json={"criar":True,"territorio":1,"horas":horas}).status_code == 400
-curto=master.post(api+"/master",json={"criar":True,"territorio":1,"horas":1}).json
+    assert master.post(api+"/master",json={"criar":True,"territorio":1,"usuario_id":uid_qr,"horas":horas}).status_code == 400
+curto=master.post(api+"/master",json={"criar":True,"territorio":1,"usuario_id":uid_qr,"horas":1}).json
 assert 3595 < curto["expira"]-time.time() <= 3600
 item = next(v for v in master.get(api+"/master").json["envios"] if v["rua"] == "Rua QR")
 excluir = api+f"/master/{item['link_id']}/excluir"
@@ -132,7 +145,7 @@ casa = next(v for v in itens if v["numero"] == "10")
 bulk_api = api+f"/master/{casa['link_id']}/excluir"
 bulk = {"confirmar":True,"escopo":"endereco","lote":casa["lote"],"ordem":casa["ordem"],"total":4}
 assert casa["total_endereco"] == 4
-k_outra = master.post(api+"/master",json={"criar":True,"territorio":2}).json["chave"]
+k_outra = legado(2)["chave"]
 assert fora.post(api+"/enviar",json={**lote("Rua Ficticia",[visita("10")],uuid4().hex),"convite":k_outra}).status_code == 201
 assert master.post("/api/congregacao/selecionar",json={"id":beta}).status_code == 200
 assert master.post(bulk_api,json=bulk).status_code == 404
@@ -147,7 +160,7 @@ assert not master.get("/api/visitas").json
 with closing(app.db()) as c, c:
     c.execute("DELETE FROM rapido_exclusoes WHERE link_id=?", (casa["link_id"],))
 assert master.post("/api/congregacao/selecionar",json={"id":beta}).status_code == 200
-conv_edit = master.post(api+"/master",json={"criar":True,"territorio":2}).json["chave"]
+conv_edit = legado(2,beta)["chave"]
 turno_edit = uuid4().hex
 def envio_beta(rua, numero, resultado, retorno=False):
     return fora.post(api+"/enviar",json={**lote(rua,[visita(numero,resultado)],turno_edit,retorno),"convite":conv_edit})

@@ -807,6 +807,33 @@ nav {
   .mais-abas .tab { min-inline-size: 0; overflow-wrap: anywhere; }
   #conf, #instalar, #senha, #excluir, #ficha, #tutorial { max-height: calc(100dvh - 1.1rem - env(safe-area-inset-top) - env(safe-area-inset-bottom)); overflow: auto; }
 }
+</style><style>
+#nc-app,#nc-publico{display:grid;gap:.7rem}
+.nc-card{background:#fff;border:1px solid var(--line);border-radius:1rem;padding:.8rem;margin:.55rem 0;color:var(--ink)}
+.nc-card h3,.nc-card h4{margin:.2rem 0 .4rem;overflow-wrap:anywhere}
+.nc-nota,.nc-status{font-size:.93rem;line-height:1.4;margin:.35rem 0;color:var(--muted)}
+.nc-status:not(:empty){background:var(--soft);border-radius:.65rem;padding:.55rem}
+.nc-acoes,.nc-icones,.nc-top{display:flex;gap:.45rem;align-items:center;flex-wrap:wrap}
+.nc-top{justify-content:space-between}
+.nc-acoes>label{flex:1 1 5.25rem;min-width:0}
+.nc-card button,.nc-modal button,#nc-publico button,#nc-app button{min-height:44px;border:1px solid #a89075;border-radius:.65rem;background:var(--soft);color:var(--ink);font:inherit;font-weight:700;padding:.38rem .62rem}
+.nc-card .nc-primario,.nc-modal .nc-primario,#nc-app .nc-primario{background:var(--orange);border-color:#a35400}
+#nc-app .nc-icone{width:44px;display:grid;place-items:center;padding:0}
+#nc-app select,#nc-app input:not([type=checkbox]),.nc-modal input{width:100%;min-width:0;min-height:44px;border:1px solid #a89075;border-radius:.6rem;background:#fff;font:inherit;color:var(--ink);padding:.35rem}
+.nc-presentes{min-width:0;border:1px solid var(--line);border-radius:.65rem;max-height:15rem;overflow:auto;margin:.65rem 0;padding:.35rem}
+.nc-presentes label{display:flex;gap:.45rem;align-items:center;min-height:44px;margin:0;padding:.2rem}
+.nc-presentes input{width:22px;height:22px;min-height:0;flex:none}
+.nc-linha,.nc-casa{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,auto);gap:.35rem;align-items:center;padding:.35rem 0;border-top:1px solid var(--line)}
+.nc-linha select{max-width:9rem}
+.nc-casa:has(button){grid-template-columns:minmax(0,1fr) minmax(0,1.15fr) minmax(0,.85fr)}
+.nc-casa>*{overflow-wrap:anywhere}
+#nc-publico .nc-atendeu,#nc-app .nc-atendeu{background:var(--green-soft);color:#176525;border-color:#88b891}
+.nc-selo{border-radius:.55rem;padding:.3rem .5rem;background:var(--soft)}
+.nc-card details{margin:.5rem 0}
+.nc-modal{color:var(--ink);background:#fff;border:1px solid var(--line);border-radius:1rem;width:min(27rem,calc(100% - 2rem));max-height:80dvh;padding:1rem}
+.nc-modal::backdrop{background:#25170688}
+.nc-modal .nc-acoes{margin-top:.8rem}
+.nc-qr{display:block;width:min(100%,15rem);height:auto;margin:.4rem auto;image-rendering:pixelated}
 </style>
 </head>
 <body>
@@ -1266,6 +1293,9 @@ nav {
         <p id="mapas-envio" role="status"></p>
       </div>
     </section>
+    <section class="page" id="nao-em-casa" aria-labelledby="nc-titulo" hidden>
+      <h2 id="nc-titulo">Não em Casa</h2><div id="nc-app"></div>
+    </section>
     <section class="page" id="rapido" aria-label="Registro rápido" hidden>
       <iframe id="rr-embutido" title="Registro rápido" style="display:block;width:100%;height:24rem;border:0"></iframe>
       <a href="/registro-rapido/master" id="rr-fallback" hidden>Abrir Registro rápido em página separada</a>
@@ -1387,6 +1417,7 @@ nav {
 
 <nav aria-label="Páginas">
   <div class="mais-abas" id="mais-abas" hidden>
+    <button class="tab" data-p="nao-em-casa" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10 12 3l9 7M5 9v11h14V9M9 14h6"/></svg><span>Não em Casa</span></button>
     <div class="mais-links">
       <button class="tab" type="button" data-p="agenda"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18M8 15h2m4 0h2"/></svg><span>Agenda</span></button>
       <button class="tab" type="button" data-p="dashboard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 4v16h16M8 16v-4m5 4V8m5 8v-6"/></svg><span>Dashboard</span></button>
@@ -1406,6 +1437,7 @@ nav {
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
       Registrar
     </button>
+    <button class="tab" data-p="nao-em-casa"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10 12 3l9 7M5 9v11h14V9M9 14h6"/></svg>Não em Casa</button>
     <button class="tab" data-p="registros">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10"/></svg>
       Registros
@@ -1524,13 +1556,13 @@ document.addEventListener("keydown", (e) => { if (e.key === "Escape") document.q
 
 let eu = null; // quem está logado; a cópia no aparelho deixa registrar mesmo sem sinal (quem manda nas permissões é o servidor)
 try { eu = JSON.parse(ler("eu")); } catch {}
-const PAGINAS = { master: ["registrar", "rapido", "registros", "meus", "agenda", "dashboard", "admin", "usuarios", "territorios", "programacao"], admin: ["registrar", "registros", "meus", "agenda", "admin", "usuarios", "territorios", "programacao"], dirigente: ["registrar", "registros", "meus", "agenda", "admin", "usuarios", "territorios", "programacao"], publicador: ["registrar", "registros", "meus", "agenda"] }; // publicador só vê os próprios registros
+const PAGINAS = { master: ["registrar", "rapido", "nao-em-casa", "registros", "meus", "agenda", "dashboard", "admin", "usuarios", "territorios", "programacao"], admin: ["registrar", "nao-em-casa", "registros", "meus", "agenda", "admin", "usuarios", "territorios", "programacao"], dirigente: ["registrar", "nao-em-casa", "registros", "meus", "agenda", "admin", "usuarios", "territorios", "programacao"], publicador: ["registrar", "nao-em-casa", "meus", "agenda"] }; // publicador só vê os próprios registros
 // link de convite: "/#convite=TOKEN" (depois do # o token não vai para o log do servidor)
 const tokenDoLink = () => (location.hash.match(/^#convite=([\w-]+)/) || [])[1] || "";
 let convite = tokenDoLink(); // enquanto houver convite, a tela é a de aceitar, mesmo com alguém logado
 const tokenRedef = () => (location.hash.match(/^#redefinir=([\w-]+)/) || [])[1] || ""; // link de redefinição de senha: "/#redefinir=TOKEN"
 let redefinicao = tokenRedef();
-const permitidas = () => (!convite && !redefinicao && eu && (navigator.onLine ? [...PAGINAS[eu.tipo], ...(eu.tipo!=="master" && eu.registro_rapido && ["admin","dirigente"].includes(eu.tipo) ? ["rapido"] : [])] : ["registrar"])) || ["entrar"];
+const permitidas = () => (!convite && !redefinicao && eu && (navigator.onLine ? [...PAGINAS[eu.tipo], ...(eu.tipo!=="master" && eu.registro_rapido && ["admin","dirigente"].includes(eu.tipo) ? ["rapido"] : [])] : (eu.tipo!=="master"?["registrar","nao-em-casa"]:["registrar"]))) || ["entrar"];
 // código anônimo deste aparelho: vai junto com cada registro enviado e alimenta "Meus registros"
 let aparelho = ler("aparelho");
 if (!aparelho) { aparelho = crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2); guardar("aparelho", aparelho); }
@@ -1581,6 +1613,7 @@ function ir(p, empilhar = false) {
   if (!convite && !redefinicao) history[empilhar ? "pushState" : "replaceState"](null, "", "#/" + p); // Voltar do celular volta de aba, não sai do site; "#/" não coincide com nenhum id, então o navegador não rola sozinho
   window.scrollTo(0, 0);
   if (p === "registros" || p === "meus") exibirRegistros(p);
+  if (p === "nao-em-casa") window.ncAbrir?.(eu);
   if (p === "registrar") verSinais("#sinais-form", fim.value, 0);
   if (p === "agenda") carregarAgenda();
   const painelRapido=$("#rr-embutido");
@@ -1595,7 +1628,9 @@ function ir(p, empilhar = false) {
   if (p === "admin" && eu.tipo === "master") { $("#auditoria-bloco").open = false; formCongregacao(false); carregarCongregacoes(); carregarSemAcesso(); carregarLixeira(); }
 }
 document.querySelectorAll(".tab[data-p]").forEach((t) => t.addEventListener("click", () => ir(t.dataset.p, $(".page:not([hidden])").id !== t.dataset.p)));
-const abasDiretas = () => permitidas().filter(p => ["registrar", "registros", "meus"].includes(p));
+const abasDiretas = () => permitidas().filter(p => (eu?.tipo==="publicador"
+  ? ["registrar","nao-em-casa","meus"] : ["registrar","registros","meus"]).includes(p));
+window.addEventListener("nc-pronto",()=>{if(!$("#nao-em-casa").hidden)window.ncAbrir?.(eu)});
 let rrResize;
 $("#rapido-abrir").addEventListener("click", () => ir("rapido",true));
 $("#rr-embutido").addEventListener("load",e=>{
@@ -1612,7 +1647,7 @@ function fecharMais() { $("#mais-abas").hidden = true; $("#tab-mais").setAttribu
 $("#tab-mais").addEventListener("click", () => { const abrir = $("#mais-abas").hidden; $("#mais-abas").hidden = !abrir; $("#tab-mais").setAttribute("aria-expanded", String(abrir)); if (abrir) $("#mais-abas button:not([hidden])").focus({ preventScroll: true }); });
 document.addEventListener("click", e => { if (!$("#mais-abas").contains(e.target) && !$("#tab-mais").contains(e.target)) fecharMais(); });
 document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("#mais-abas").hidden) { fecharMais(); $("#tab-mais").focus(); } });
-const paginaDoHash = () => { const p = location.hash.replace(/^#\/?/, ""); return ["registros", "meus", "agenda", "dashboard", "admin", "usuarios", "programacao", "territorios", "rapido"].includes(p) ? p : "registrar"; };
+const paginaDoHash = () => { const p = location.hash.replace(/^#\/?/, ""); return ["registros", "meus", "agenda", "dashboard", "admin", "usuarios", "programacao", "territorios", "rapido", "nao-em-casa"].includes(p) ? p : "registrar"; };
 window.addEventListener("popstate", () => (tokenDoLink() || tokenRedef() ? location.reload() : ir(paginaDoHash()))); // link de convite colado na aba já aberta
 
 // mesma regra do servidor: inicial maiúscula em cada palavra, exceto de/da/do/das/dos/e (o servidor ainda confere ao salvar)
@@ -3490,6 +3525,7 @@ $("#excluir").addEventListener("cancel", (e) => { e.preventDefault(); fecharAnim
 
 </script>
 <script src="/qrcode.js"></script>
+<script src="/nao-em-casa.js?v=1"></script>
 <script src="/agenda.js?v=campanha-retornos-4"></script>
 </body>
 </html>

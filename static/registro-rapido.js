@@ -2,6 +2,7 @@
 "use strict";
 const $=id=>document.getElementById(id), base="/api/registro-rapido", master=location.pathname.endsWith("/master");
 const key=location.hash.slice(1);
+if(key.startsWith("nc-"))return;
 const msg=t=>{$("mensagem").textContent=t||""};
 const avisoConvite=t=>{const link=$("voltar");$("mensagem").after(link);link.hidden=false;msg(t)};
 const texto=(tag,v,cls)=>{const e=document.createElement(tag);e.textContent=v;if(cls)e.className=cls;return e};
@@ -38,7 +39,7 @@ async function atualizarMaster(){
   const v=await api("/master");
   usuarios=v.usuarios;gestorMaster=v.master;
   const pessoa=$("rr-usuario"), escolhida=pessoa.value;
-  pessoa.replaceChildren(...escolhasUsuario("Link geral (para o grupo)"));
+  pessoa.replaceChildren(...escolhasUsuario("Selecione o usuário"));
   if(usuarios.some(u=>String(u.id)===escolhida))pessoa.value=escolhida;
   $("cong-nome").hidden=false;$("cong-nome").textContent=v.congregacao;
   const t=$("rr-territorio"), anterior=t.value;
@@ -51,7 +52,8 @@ async function atualizarMaster(){
     item.append(texto("p","Link "+l.id+(l.destinatario?" · "+l.destinatario:"")+" · "+(l.territorio?"Território "+l.territorio:"Sem território")+" · vence "+fim,"sub"));
     const acoes=texto("div","","acoes");
     const reenviar=botao("Reenviar",()=>reabrirConvite(l,reenviar));
-    acoes.append(reenviar);
+    if(l.pode_reenviar)acoes.append(reenviar);
+    else item.append(texto("p","Link antigo sem usuário vinculado. Não pode ser reenviado.","sub"));
     if(l.pode_encerrar)acoes.append(botao("Encerrar link",()=>{
       pedirConfirmacao("Encerrar link?","Ninguém poderá enviar novas anotações por este link. Os envios salvos ficam disponíveis.","Encerrar link",async(erro)=>{
         try{await api("/master/"+l.id+"/encerrar",{encerrar:true})}
@@ -132,7 +134,7 @@ function criarUsuario(destino){
         const u=await api("/master/usuarios",{nome:limpa(campo.value)});
         if(!usuarios.some(x=>x.id===u.id))usuarios.push({...u,pendente:true});
         const pessoa=$("rr-usuario"), anterior=pessoa.value;
-        pessoa.replaceChildren(...escolhasUsuario("Link geral (para o grupo)"));
+        pessoa.replaceChildren(...escolhasUsuario("Selecione o usuário"));
         pessoa.value=destino==="link"?String(u.id):anterior;
         if(typeof destino==="function") await destino(u);
         return true;
@@ -309,7 +311,8 @@ if(master){
   };
   $("gerar").onclick=async()=>{const b=$("gerar");b.disabled=true;try{
     $("compartilhar").hidden=true;
-    const v=await api("/master",{criar:true,usuario_id:Number($("rr-usuario").value)||null,horas:Number($("duracao").value),territorio:Number($("rr-territorio").value)});
+    if(!$("rr-usuario").value){msg("Selecione ou cadastre o usuário do convite.");$("rr-usuario").focus();return}
+    const v=await api("/master",{criar:true,usuario_id:Number($("rr-usuario").value),horas:Number($("duracao").value),territorio:Number($("rr-territorio").value)});
     guardarConvite(v);await mostrarConvite(v,false,false);await atualizarMaster();
   }catch(e){msg(e.message)}finally{b.disabled=false}};
   $("copiar").onclick=async()=>{

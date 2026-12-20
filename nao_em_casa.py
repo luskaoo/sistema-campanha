@@ -1,0 +1,330 @@
+"""Turn-based distribution of unanswered homes. All mutations are scoped by congregation."""
+from contextlib import closing
+from flask import g, request, jsonify
+import re
+import secrets
+import time
+
+DDL = (
+    """CREATE TABLE IF NOT EXISTS nc_listas (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, cong INTEGER NOT NULL, usuario INTEGER NOT NULL,
+        nome TEXT NOT NULL, criada REAL NOT NULL, expira REAL NOT NULL, fechada REAL,
+        no_app INTEGER NOT NULL DEFAULT 0, limite INTEGER NOT NULL)""",
+    """CREATE TABLE IF NOT EXISTS nc_casas (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, lista INTEGER NOT NULL, local TEXT NOT NULL, origem INTEGER NOT NULL,
+        rua TEXT NOT NULL, numero TEXT NOT NULL, unidade TEXT NOT NULL, territorio INTEGER NOT NULL,
+        designada REAL NOT NULL, retirada REAL, UNIQUE(lista,local))""",
+    """CREATE TABLE IF NOT EXISTS nc_links (
+        chave TEXT PRIMARY KEY, lista INTEGER NOT NULL, criada REAL NOT NULL)""",
+    """CREATE TABLE IF NOT EXISTS nc_retornos (
+        casa INTEGER PRIMARY KEY, resultado TEXT NOT NULL, quando REAL NOT NULL, recebido REAL NOT NULL,
+        por_link INTEGER NOT NULL, estado TEXT NOT NULL, visita INTEGER)""",
+    "CREATE INDEX IF NOT EXISTS nc_listas_cong ON nc_listas(cong,expira)",
+    "CREATE INDEX IF NOT EXISTS nc_casas_local ON nc_casas(local,lista)",
+    "CREATE INDEX IF NOT EXISTS nc_casas_lista ON nc_casas(lista)",
+    "CREATE INDEX IF NOT EXISTS nc_links_lista ON nc_links(lista)",
+)
+LIMITE = 80
+RETENCAO = 48*3600
+
+def registrar(app, db, exige, corpo, resumo, candidatos, gravar):
+    def resp(d, status=200):
+        r=jsonify(d)
+        r.status_code=status
+        r.headers["Cache-Control"]="private, no-store"
+        return r
+
+    def erro(t, status=400):
+        return resp({"erro":t},status)
+
+    def inteiro(x):
+        return type(x) is int and 0 < x < 2**63
+
+    def membros(c):
+        return {x["id"]:dict(x) for x in c.execute("""SELECT id,nome,senha<>'' AS entra
+            FROM usuarios WHERE congregacao_id=? AND ativo=1 AND tipo IN ('publicador','dirigente','admin')
+            ORDER BY chave_nome,id""",(g.cong,))}
+
+    def fim(lst):
+        return min(lst["expira"],lst["fechada"] or lst["expira"])
+
+    def resumo_lista(c,lst,agora,gestao=False,validas=None):
+        casas=[]
+        for csa in c.execute("""SELECT a.*,r.estado,r.resultado,r.quando FROM nc_casas a LEFT JOIN nc_retornos r ON r.casa=a.id
+            WHERE a.lista=? AND (a.retirada IS NULL OR r.estado='revisar') ORDER BY a.territorio,a.rua,CAST(a.numero AS INTEGER),a.unidade""",(lst["id"],)):
+            if not gestao and csa["retirada"] is not None:
+                continue
+            if not gestao and csa["estado"] is None and validas is not None and (
+                    csa["local"] not in validas or validas[csa["local"]]["origem"]!=csa["origem"]):
+                continue
+            item={k:csa[k] for k in ("id","rua","numero","unidade","territorio","estado","resultado")}
+            if gestao:
+                item["local"]=csa["local"]
+            casas.append(item)
+        d={k:lst[k] for k in ("id","nome","no_app","limite")}
+        if gestao:
+            d["usuario"]=lst["usuario"]
+        return dict(d,casas=casas,ativa=fim(lst)>agora,expira=fim(lst))
+
+    def disponiveis(c, todas, agora):
+        ocupadas={r[0] for r in c.execute("""SELECT a.local FROM nc_casas a JOIN nc_listas l ON l.id=a.lista
+          LEFT JOIN nc_retornos r ON r.casa=a.id WHERE l.cong=?
+          AND (r.estado='revisar' OR (a.retirada IS NULL AND l.fechada IS NULL AND l.expira>?))""",(g.cong,agora))}
+        return {k:v for k,v in todas.items() if k not in ocupadas}
+
+    def plano(fila, ids, limite, territorio):
+        alocadas={uid:[] for uid in ids}
+        possiveis=dict(fila)
+        def ordenar(x, centro):
+            k,r=x
+            return (abs(r["territorio"]-centro),r["territorio"],r["rua"],int(r["numero"]),r["unidade"],k)
+        # Cada pessoa tem preferência pelos endereços que já tentou, sem ultrapassar seu limite.
+        for uid in ids:
+            meus=[x for x in possiveis.items() if x[1]["usuario"]==uid]
+            centro=territorio or min((r["territorio"] for _,r in meus),default=1)
+            for k,r in sorted(meus,key=lambda x:ordenar(x,centro))[:limite]:
+                alocadas[uid].append(r)
+                del possiveis[k]
+        centros={u:(alocadas[u][-1]["territorio"] if alocadas[u] else None) for u in ids}
+        # Rodízio limita a concentração; novos grupos começam onde ainda há casas.
+        while possiveis:
+            falta=[u for u in ids if len(alocadas[u])<limite]
+            if not falta:
+                break
+            for uid in falta:
+                if not possiveis:
+                    break
+                centro=centros[uid] or territorio or min(r["territorio"] for r in possiveis.values())
+                k,r=min(possiveis.items(),key=lambda x:ordenar(x,centro))
+                centros[uid]=centros[uid] or r["territorio"]
+                alocadas[uid].append(r)
+                del possiveis[k]
+        return alocadas
+
+    def escopo_lista(c, ident):
+        return c.execute("SELECT * FROM nc_listas WHERE id=? AND cong=?",(ident,g.cong)).fetchone()
+
+    def gravar_casa(c,lid,r,agora):
+        c.execute("""INSERT INTO nc_casas(lista,local,origem,rua,numero,unidade,territorio,designada)
+          VALUES (?,?,?,?,?,?,?,?)""",(lid,r["local"],r["origem"],r["rua"],r["numero"],r["unidade"],r["territorio"],agora))
+
+    @app.get("/api/nao-em-casa/gestao")
+    @exige("master")
+    def nc_gestao():
+        agora=time.time()
+        with closing(db()) as c:
+            usuarios_atuais=membros(c)
+            todas=candidatos(c)
+            fila=disponiveis(c,todas,agora)
+            cont={}
+            for r in fila.values():
+                n=r["territorio"]
+                cont[n]=cont.get(n,0)+1
+            listas=[dict(resumo_lista(c,l,agora,True),pode_anotar=bool(usuarios_atuais.get(l["usuario"],{}).get("entra"))) for l in c.execute("""SELECT * FROM nc_listas WHERE cong=? AND
+              (COALESCE(fechada,expira)>? OR id IN (SELECT a.lista FROM nc_casas a JOIN nc_retornos r ON r.casa=a.id WHERE r.estado='revisar'))
+              ORDER BY (fechada IS NULL AND expira>?) DESC,id DESC LIMIT 160""",(g.cong,agora-14*86400,agora))]
+        return resp(dict(usuarios=list(usuarios_atuais.values()),territorios=cont,listas=listas))
+
+    @app.post("/api/nao-em-casa/gerar")
+    @exige("master")
+    def nc_gerar():
+        j=corpo()
+        ids,limite,terr,horas=(j.get(k) for k in ("usuarios","limite","territorio","horas"))
+        if (not isinstance(ids,list) or not 1<=len(ids)<=80 or not all(inteiro(x) for x in ids)
+            or len(set(ids))!=len(ids) or not inteiro(limite) or limite>LIMITE or
+            not (terr is None or inteiro(terr) and terr<=999) or type(horas) is not int or horas not in (2,4,8,12)):
+            return erro("Confira quem está presente, o limite de casas e a validade.")
+        agora=time.time()
+        with closing(db()) as c,c:
+            c.execute("BEGIN IMMEDIATE")
+            users=membros(c)
+            if any(u not in users for u in ids):
+                return erro("Escolha usuários ativos da congregação.")
+            fila=disponiveis(c,candidatos(c),agora)
+            if terr:
+                fila={k:v for k,v in fila.items() if v["territorio"]==terr}
+            sugeridas=plano(fila,ids,limite,terr)
+            confirmadas=j.get("listas")
+            if confirmadas is None:
+                return resp(dict(listas=[{"usuario":u,"nome":users[u]["nome"],"casas":sugeridas[u]} for u in ids],
+                                 restantes=len(fila)-sum(map(len,sugeridas.values()))))
+            if not isinstance(confirmadas,dict) or set(confirmadas)!=set(map(str,ids)):
+                return erro("Confira a distribuição.")
+            usadas=set()
+            for u in ids:
+                casas=confirmadas[str(u)]
+                if not isinstance(casas,list) or len(casas)>limite:
+                    return erro("A lista excedeu o limite de casas.")
+                for v in casas:
+                    if not isinstance(v,dict) or not isinstance(v.get("local"),str) or v["local"] in usadas:
+                        return erro("Cada endereço pode estar em apenas uma lista.")
+                    atual=fila.get(v["local"])
+                    if not atual or atual["origem"]!=v.get("origem"):
+                        return erro("Uma casa mudou de situação. Gere novamente a prévia.",409)
+                    usadas.add(v["local"])
+            if not usadas:
+                return erro("Não há endereços para distribuir.")
+            listas=[]
+            for u in ids:
+                casas=confirmadas[str(u)]
+                if casas:
+                    lid=c.execute("""INSERT INTO nc_listas(cong,usuario,nome,criada,expira,limite)
+                        VALUES(?,?,?,?,?,?)""",(g.cong,u,users[u]["nome"],agora,agora+3600*horas,limite)).lastrowid
+                    for v in casas:
+                        gravar_casa(c,lid,fila[v["local"]],agora)
+                    listas.append(lid)
+        return resp({"ok":True,"listas":listas},201)
+
+    @app.post("/api/nao-em-casa/listas/<int:lid>")
+    @exige("master")
+    def nc_operar(lid):
+        j=corpo()
+        acao=j.get("acao")
+        agora=time.time()
+        with closing(db()) as c,c:
+            c.execute("BEGIN IMMEDIATE")
+            lst=escopo_lista(c,lid)
+            if lst is None:
+                return erro("Lista não encontrada.",404)
+            if acao=="encerrar":
+                c.execute("UPDATE nc_listas SET fechada=COALESCE(fechada,?) WHERE id=?",(agora,lid))
+                return resp({"ok":True})
+            if fim(lst)<=agora:
+                return erro("Esta lista foi encerrada.",409)
+            if acao=="anotar":
+                if not membros(c).get(lst["usuario"],{}).get("entra"):
+                    return erro("Este publicador não tem acesso ativo ao Anotar. Use Link ou QR Code.",409)
+                c.execute("UPDATE nc_listas SET no_app=1 WHERE id=?",(lid,))
+                return resp({"ok":True})
+            if acao=="link":
+                c.execute("DELETE FROM nc_links WHERE criada<? AND lista IN (SELECT id FROM nc_listas WHERE COALESCE(fechada,expira)<?)",(agora-RETENCAO,agora-RETENCAO))
+                if c.execute("SELECT COUNT(*) FROM nc_links WHERE lista=?",(lid,)).fetchone()[0]>=20:
+                    return erro("A lista atingiu o limite de links. Reuse um link já copiado.",409)
+                token=secrets.token_urlsafe(32)
+                c.execute("INSERT INTO nc_links VALUES (?,?,?)",(resumo(token),lid,agora))
+                return resp({"link":"/registro-rapido#nc-"+token},201)
+            if acao not in ("retirar","mover") or not inteiro(j.get("casa")):
+                return erro("Confira a ação.")
+            csa=c.execute("""SELECT * FROM nc_casas a WHERE lista=? AND id=? AND retirada IS NULL
+                AND NOT EXISTS (SELECT 1 FROM nc_retornos r WHERE r.casa=a.id)""",(lid,j["casa"])).fetchone()
+            if csa is None:
+                return erro("Esta casa já foi anotada ou retirada.",409)
+            if acao=="mover":
+                alvo=j.get("destino")
+                dst=escopo_lista(c,alvo) if inteiro(alvo) else None
+                if dst is None or dst["id"]==lid or fim(dst)<=agora or dst["usuario"] not in membros(c):
+                    return erro("Escolha outra lista ativa da congregação.",409)
+                if c.execute("SELECT COUNT(*) FROM nc_casas WHERE lista=? AND retirada IS NULL",(alvo,)).fetchone()[0]>=dst["limite"]:
+                    return erro("A outra lista já atingiu seu limite.",409)
+                if c.execute("SELECT 1 FROM nc_casas WHERE lista=? AND local=?",(alvo,csa["local"])).fetchone():
+                    return erro("Este endereço já fez parte da outra lista.",409)
+                r=candidatos(c).get(csa["local"])
+                if not r or r["origem"]!=csa["origem"]:
+                    return erro("O endereço mudou de situação. Confira em Registros.",409)
+                gravar_casa(c,alvo,r,agora)
+            c.execute("UPDATE nc_casas SET retirada=? WHERE id=?",(agora,csa["id"]))
+        return resp({"ok":True})
+
+    @app.get("/api/nao-em-casa/minhas")
+    @exige()
+    def nc_minhas():
+        agora=time.time()
+        with closing(db()) as c:
+            validas=candidatos(c)
+            listas=[resumo_lista(c,l,agora,validas=validas) for l in c.execute("""SELECT * FROM nc_listas
+              WHERE cong=? AND usuario=? AND no_app=1 AND fechada IS NULL AND expira>? ORDER BY id DESC""",(g.cong,g.eu["id"],agora))]
+        return resp({"listas":listas})
+
+    def publico(c,j):
+        token=j.get("token")
+        if not isinstance(token,str) or not re.fullmatch(r"[A-Za-z0-9_-]{43}",token):
+            return None
+        l=c.execute("""SELECT l.*,k.criada AS link_criado FROM nc_links k JOIN nc_listas l ON l.id=k.lista
+          JOIN usuarios u ON u.id=l.usuario AND u.congregacao_id=l.cong AND u.ativo=1
+          WHERE k.chave=? AND NOT EXISTS (SELECT 1 FROM congregacoes_inativas i WHERE i.congregacao_id=l.cong)""",(resumo(token),)).fetchone()
+        if l:
+            g.cong=l["cong"]
+        return l
+
+    @app.post("/api/nao-em-casa/externo")
+    def nc_externo():
+        j=corpo()
+        agora=time.time()
+        with closing(db()) as c,c:
+            c.execute("BEGIN IMMEDIATE" if "resultado" in j else "BEGIN")
+            lst=publico(c,j)
+            if lst is None:
+                return erro("Este link não está mais disponível.",410)
+            if "resultado" not in j:
+                if fim(lst)<=agora:
+                    return erro("Esta lista foi encerrada.",410)
+                return resp({"listas":[resumo_lista(c,lst,agora,validas=candidatos(c))]})
+            return tentar(c,lst,j,agora,True)
+
+    @app.post("/api/nao-em-casa/minhas/<int:lid>")
+    @exige()
+    def nc_anotar(lid):
+        j=corpo()
+        with closing(db()) as c,c:
+            c.execute("BEGIN IMMEDIATE")
+            lst=escopo_lista(c,lid)
+            if not lst or lst["usuario"]!=g.eu["id"] or not lst["no_app"]:
+                return erro("Lista não encontrada.",404)
+            return tentar(c,lst,j,time.time(),False)
+
+    def tentar(c,lst,j,agora,por_link):
+        cid,resultado,quando=j.get("casa"),j.get("resultado"),j.get("quando")
+        if not inteiro(cid) or resultado not in ("nc","atendeu") or type(quando) not in (int,float) or not 0<quando<1e13:
+            return erro("Confira a casa e o resultado.")
+        casa=c.execute("SELECT * FROM nc_casas WHERE id=? AND lista=?",(cid,lst["id"])).fetchone()
+        if not casa:
+            return erro("Casa não encontrada nesta lista.",404)
+        anterior=c.execute("SELECT * FROM nc_retornos WHERE casa=?",(cid,)).fetchone()
+        if anterior:
+            if anterior["resultado"]!=resultado:
+                return erro("Já foi recebido outro resultado para esta casa. Confira com o Master.",409)
+            return resp({"ok":True,"estado":anterior["estado"]})
+        limite=min(fim(lst),casa["retirada"] or fim(lst))
+        quando=quando/1000
+        if agora>limite+RETENCAO or quando>limite or quando<max(casa["designada"],lst["link_criado"] if por_link else 0)-300:
+            return erro("A lista não aceita esta tentativa. Avise o Master para conferir.",410)
+        quando=min(agora,max(casa["designada"],quando))
+        atual=candidatos(c).get(casa["local"])
+        outra_pendente=c.execute("""SELECT 1 FROM nc_casas a JOIN nc_listas l ON l.id=a.lista
+          JOIN nc_retornos r ON r.casa=a.id WHERE l.cong=? AND a.local=? AND r.estado='revisar'""",
+          (g.cong,casa["local"])).fetchone()
+        pendente=por_link or agora>=limite or atual is None or atual["origem"]!=casa["origem"] or outra_pendente
+        visita=None if pendente else gravar(c,lst,casa,atual,resultado,quando,lst["usuario"])
+        estado="revisar" if visita is None else "enviado"
+        c.execute("INSERT INTO nc_retornos VALUES(?,?,?,?,?,?,?)",(cid,resultado,quando,agora,int(por_link),estado,visita))
+        return resp({"ok":True,"estado":estado},201)
+
+    @app.post("/api/nao-em-casa/revisar/<int:cid>")
+    @exige("master")
+    def nc_revisar(cid):
+        j=corpo()
+        with closing(db()) as c,c:
+            c.execute("BEGIN IMMEDIATE")
+            casa=c.execute("""SELECT a.*,r.estado,r.resultado,r.quando FROM nc_casas a JOIN nc_retornos r ON r.casa=a.id
+              JOIN nc_listas l ON l.id=a.lista AND l.cong=? WHERE a.id=?""",(g.cong,cid)).fetchone()
+            if casa is None or casa["estado"]!="revisar":
+                return erro("Retorno pendente não encontrado.",404)
+            if j.get("acao")=="arquivar":
+                c.execute("UPDATE nc_retornos SET estado='arquivado' WHERE casa=?",(cid,))
+                return resp({"ok":True})
+            if j.get("acao")!="confirmar":
+                return erro("Confira a ação.")
+            lst=escopo_lista(c,casa["lista"])
+            atual=candidatos(c).get(casa["local"])
+            if not atual or atual["origem"]!=casa["origem"] or lst["usuario"] not in membros(c):
+                return erro("Já existe outro resultado, o endereço está bloqueado ou o usuário mudou. Confira o histórico antes de arquivar este retorno.",409)
+            outra=c.execute("""SELECT 1 FROM nc_casas a JOIN nc_listas l ON l.id=a.lista
+              WHERE l.cong=? AND a.local=? AND a.id<>? AND l.fechada IS NULL AND l.expira>? AND a.retirada IS NULL""",
+              (g.cong,casa["local"],cid,time.time())).fetchone()
+            if outra:
+                return erro("Endereço em outra lista ativa. Retire de lá ou encerre a lista antes de confirmar.",409)
+            vid=gravar(c,lst,casa,atual,casa["resultado"],casa["quando"],g.eu["id"])
+            if not vid:
+                return erro("O horário não é posterior ao registro de origem. Confira antes de arquivar.",409)
+            c.execute("UPDATE nc_retornos SET estado='enviado',visita=? WHERE casa=?",(vid,cid))
+        return resp({"ok":True})

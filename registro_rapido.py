@@ -187,7 +187,7 @@ def registrar(app, db, exige, corpo, resumo, localizar_ruas, sugerir_ruas, terri
     def rapido_lista():
         with closing(db()) as c:
             cong = c.execute("SELECT nome FROM congregacoes WHERE id=?", (g.cong,)).fetchone()["nome"]
-            links = [dict(r, pode_encerrar=g.eu["tipo"]=="master" or r["autor_id"]==g.eu["id"]) for r in c.execute("""SELECT l.id, l.autor_id, l.criado, l.expira, d.nome AS destinatario, rt.numero AS territorio FROM rapido_links l
+            links = [dict(r, pode_encerrar=g.eu["tipo"]=="master" or r["autor_id"]==g.eu["id"]) for r in c.execute("""SELECT l.id, l.autor_id, l.criado, l.expira, d.nome AS destinatario, rt.numero AS territorio, ul.usuario_id IS NOT NULL AS pode_reenviar FROM rapido_links l
                 LEFT JOIN rapido_territorios rt ON rt.link_id=l.id
                 LEFT JOIN rapido_destinatarios d ON d.link_id=l.id
                 LEFT JOIN rapido_usuarios_link ul ON ul.link_id=l.id
@@ -219,8 +219,8 @@ def registrar(app, db, exige, corpo, resumo, localizar_ruas, sugerir_ruas, terri
         if type(territorio) is not int or territorio not in territorios_cong(g.cong):
             return resposta({"erro": "Escolha um território ativo desta congregação."}, 400)
         uid = j.get("usuario_id")
-        if "nome" in j:
-            return resposta({"erro": "Selecione um usuário ou use o link geral."},400)
+        if "nome" in j or type(uid) is not int or uid<=0:
+            return resposta({"erro": "Selecione o usuário do convite."},400)
         horas = j.get("horas", 8)
         if type(horas) is not int or horas not in HORAS_PERMITIDAS:
             return resposta({"erro": "Escolha um prazo de validade da lista."}, 400)
@@ -232,8 +232,8 @@ def registrar(app, db, exige, corpo, resumo, localizar_ruas, sugerir_ruas, terri
             if c.execute("""SELECT COUNT(*) FROM rapido_links WHERE congregacao_id=?
                     AND expira>? AND revogado=0""", (g.cong, agora)).fetchone()[0] >= 20:
                 return resposta({"erro": "Encerre um dos links ativos antes de criar outro."}, 429)
-            alvo = usuario(c,uid) if uid is not None else None
-            if uid is not None and not alvo:
+            alvo = usuario(c,uid)
+            if not alvo:
                 return resposta({"erro": "Selecione um usuário ativo desta congregação."},400)
             ident = c.execute("INSERT INTO rapido_links(chave,congregacao_id,autor_id,criado,expira) VALUES (?,?,?,?,?)",
                               (resumo(chave), g.cong, g.eu["id"], agora, expira)).lastrowid
@@ -272,7 +272,7 @@ def registrar(app, db, exige, corpo, resumo, localizar_ruas, sugerir_ruas, terri
                 LEFT JOIN usuarios alvo ON alvo.id=ul.usuario_id AND alvo.ativo=1 AND alvo.congregacao_id=l.congregacao_id
                 LEFT JOIN rapido_destinatarios d ON d.link_id=l.id
                 LEFT JOIN rapido_territorios rt ON rt.link_id=l.id
-                WHERE l.id=? AND l.congregacao_id=? AND l.revogado=0 AND l.expira>? AND (ul.usuario_id IS NULL OR alvo.id IS NOT NULL)""", (int(equipe_liberada()),ident,g.cong,time.time())).fetchone()
+                WHERE l.id=? AND l.congregacao_id=? AND l.revogado=0 AND l.expira>? AND alvo.id IS NOT NULL""", (int(equipe_liberada()),ident,g.cong,time.time())).fetchone()
             if not convite:
                 return resposta({"erro":"Este convite não está mais disponível."},404)
             if c.execute("SELECT COUNT(*) FROM rapido_reenvios WHERE link_id=?",(ident,)).fetchone()[0] >= 12:

@@ -1,0 +1,294 @@
+(async()=>{
+"use strict";
+const root=document.getElementById("nc-app"), ext=document.getElementById("nc-publico");
+const token=location.hash.match(/^#nc-([A-Za-z0-9_-]{43})$/)?.[1];
+const E=(tag,text="",cls="")=>{const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;return e};
+const B=(label,fn,cls="")=>{const b=E("button",label,cls);b.type="button";b.onclick=fn;return b};
+const opt=(label,value)=>new Option(label,value);
+const prefix="/api/nao-em-casa";
+const dia=t=>new Date(t*1000).toLocaleString("pt-BR",{timeZone:"America/Sao_Paulo",dateStyle:"short",timeStyle:"short"});
+const casaTexto=a=>a.rua+", "+a.numero+(a.unidade?" · "+a.unidade:"");
+async function api(url,j,pub=false){
+  const c=new AbortController(),timer=setTimeout(()=>c.abort(),12000);
+  try{
+    const r=await fetch(prefix+url,{method:j?"POST":"GET",credentials:pub?"omit":"same-origin",cache:"no-store",
+      signal:c.signal,headers:j?{"Content-Type":"application/json"}:{},body:j?JSON.stringify(j):undefined});
+    const v=await r.json();
+    if(!r.ok)throw Object.assign(new Error(v.erro||"Não foi possível completar."),{status:r.status});
+    return v;
+  }catch(e){if(e.status)throw e;throw new Error("Sem conexão. Confira a internet e tente novamente.");}
+  finally{clearTimeout(timer)}
+}
+function modal(t,content,actions){
+  const d=E("dialog","","nc-modal"), a=E("div","","nc-acoes");
+  const close=B("Voltar",()=>d.close());
+  a.append(close,...actions);d.append(E("h3",t),content,a);document.body.append(d);
+  d.addEventListener("close",()=>d.remove(),{once:true});d.showModal();
+  return d;
+}
+function icone(tipo,rotulo,fn){
+  const b=B("",fn,"nc-icone");
+  const paths={app:"M3 5h18v14H3z M3 5l9 8 9-8",link:"M10 13a3.5 3.5 0 0 0 5 0l4-4a3.5 3.5 0 0 0-5-5l-2 2m2 5a3.5 3.5 0 0 0-5 0l-4 4a3.5 3.5 0 0 0 5 5l2-2",qr:"M3 3h6v6H3zm12 0h6v6h-6zM3 15h6v6H3zm12 0h2m4 0v6h-6v-2"};
+  b.title=rotulo;b.setAttribute("aria-label",rotulo);
+  b.innerHTML='<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="'+paths[tipo]+'"/></svg>';
+  return b;
+}
+const campo=(label,el)=>{const l=E("label",label);l.append(el);return l};
+function ler(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}}
+function salvar(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch{return false}}
+function filaTela(container,usuario,chavePublica=null,digest=""){
+  const externo=!!chavePublica;
+  const key=externo?"anotar-nc:publico:"+digest:"anotar-nc:conta:"+usuario.congregacao?.id+":"+usuario.id;
+  const cache=key+":listas", fila=key+":fila";
+  const s=E("p","","nc-status"), wrap=E("div");
+  s.setAttribute("role","status");container.replaceChildren(s,wrap);
+  let listas=[], mandando=false, repetir=false;
+  function render(){
+    wrap.replaceChildren();
+    const q=ler(fila,[]);
+    if(!listas.length)wrap.append(E("p","Nenhuma lista ativa.","nc-nota"));
+    for(const l of listas){
+      const card=E("article","","nc-card");
+      card.append(E("h3",externo?l.nome:"Minha lista"),E("p","Válida até "+dia(l.expira),"nc-nota"));
+      let rua="";
+      for(const a of l.casas){
+        const titulo=a.rua+" · Território "+a.territorio;
+        if(titulo!==rua){rua=titulo;card.append(E("h4",rua))}
+        const row=E("div","","nc-casa"), n=E("span",a.numero+(a.unidade?" · "+a.unidade:""));
+        const p=q.find(x=>x.casa===a.id);
+        row.append(n);
+        if(a.estado||p){
+          const marcado=p?.resultado||a.resultado;
+          row.append(E("span",(marcado==="nc"?"Não em casa":"Atendeu")+(p?" · aguardando":a.estado==="revisar"?" · em conferência":""),"nc-selo"));
+        }else{
+          const b1=B("Não em casa",()=>marcar(l,a,"nc"),"nc-ausente");
+          const b2=B("Atendeu",()=>marcar(l,a,"atendeu"),"nc-atendeu");
+          b1.disabled=b2.disabled=Date.now()>=l.expira*1000;
+          row.append(b1,b2);
+        }
+        card.append(row);
+      }
+      if(!l.casas.length)card.append(E("p","Não há endereços disponíveis nesta lista.","nc-nota"));
+      wrap.append(card);
+    }
+    if(q.length)wrap.append(B("Sincronizar anotações",()=>carregar(true)));
+  }
+  async function marcar(l,a,resultado){
+    const q=ler(fila,[]);
+    if(q.some(x=>x.casa===a.id))return;
+    if(Date.now()>=l.expira*1000){s.textContent="Esta lista já terminou.";return}
+    q.push({lista:l.id,casa:a.id,resultado,quando:Date.now()});
+    if(!salvar(fila,q)){s.textContent="Não consegui guardar no aparelho. Não feche a tela e tente novamente.";return}
+    s.textContent="Anotado neste aparelho.";render();
+    await carregar(true);
+  }
+  async function carregar(sincronizar=false){
+    if(!container.isConnected)return;
+    if(mandando){repetir ||= sincronizar;return}
+    mandando=true;
+    let falha="", enviados=0;
+    try{
+      if(sincronizar){
+        for(const x of ler(fila,[])){
+          try{
+            await (externo?api("/externo",{token:chavePublica,...x},true):api("/minhas/"+x.lista,x));
+            if(!salvar(fila,ler(fila,[]).filter(a=>a.casa!==x.casa)))throw new Error("Não consegui atualizar a fila deste aparelho.");
+            enviados++;
+          }catch(e){falha=e.message;if(!e.status)break}
+        }
+      }
+      try{
+        const d=externo?await api("/externo",{token:chavePublica},true):await api("/minhas");
+        listas=d.listas;
+        salvar(cache,{listas,guardado:Date.now()});
+        s.textContent=falha||(enviados?"Anotações enviadas.":"");
+      }catch(e){
+        if(e.status){
+          listas=[];salvar(cache,{listas,guardado:Date.now()});
+          s.textContent=falha||(enviados?"Anotações enviadas. Esta lista foi encerrada.":e.message);
+        }else{
+          const antigo=ler(cache,{});
+          listas=(Date.now()-antigo.guardado<172800000?antigo.listas:[])?.filter(l=>l.expira*1000>Date.now())||[];
+          s.textContent="Sem internet. As anotações guardadas serão enviadas quando a conexão voltar.";
+        }
+      }
+    }finally{
+      mandando=false;
+      if(container.isConnected){render();if(repetir){repetir=false;carregar(true)}}
+    }
+  }
+  return carregar;
+}
+function painel(container){
+  const status=E("p","","nc-status"), form=E("div","","nc-card"), listas=E("div"), previa=E("div"), presentes=E("fieldset","","nc-presentes");
+  status.setAttribute("role","status");
+  const limite=E("input");limite.type="number";limite.min=1;limite.max=80;limite.value=20;
+  const territorio=E("select"), horas=E("select");
+  horas.append(...[2,4,8,12].map(h=>opt(h+" horas",h)));horas.value="8";
+  const configs=E("div","","nc-acoes");
+  configs.append(campo("Casas por pessoa",limite),campo("Território",territorio),campo("Validade",horas));
+  const total=E("p","","nc-nota");
+  const gerar=B("Gerar prévia",()=>acao(gerar,async()=>{
+    const req={usuarios:[...presentes.querySelectorAll("input:checked")].map(x=>Number(x.value)),
+      limite:Number(limite.value),territorio:Number(territorio.value)||null,horas:Number(horas.value)};
+    const d=await api("/gerar",req);mostrarPrevia(d,req);
+  }),"nc-primario");
+  const atualiza=B("Atualizar",()=>acao(atualiza,carregar));
+  const fs=E("div","","nc-acoes");fs.append(gerar,atualiza);
+  form.append(E("h3","Montar listas do turno"),E("p","Selecione quem está presente. O sistema prioriza as casas que a pessoa já visitou.","nc-nota"),total,configs,presentes,fs);
+  container.replaceChildren(status,form,previa,listas);
+  let estado={}, links=new Map();
+  async function acao(b,fn){
+    b.disabled=true;status.textContent="";
+    try{await fn()}catch(e){status.textContent=e.message}
+    finally{b.disabled=false}
+  }
+  function mostrarPrevia(d,req){
+    previa.replaceChildren();
+    const card=E("article","","nc-card"), area=E("div");
+    const originais=d.listas.flatMap(l=>l.casas);
+    const get=l=>d.listas.find(x=>x.usuario===l);
+    const editar=()=>{
+      area.replaceChildren();
+      for(const l of d.listas){
+        const det=E("details"), aberto=l.aberto??true;det.open=aberto;
+        det.ontoggle=()=>{l.aberto=det.open};
+        det.append(E("summary",l.nome+" · "+l.casas.length+" casa(s)"));
+        for(const a of l.casas){
+          const linha=E("div","","nc-linha"), sel=E("select");
+          sel.setAttribute("aria-label","Mover "+casaTexto(a));
+          sel.append(opt("Mover ou retirar",""),opt("Retirar da lista","retirar"),...d.listas.filter(x=>x!==l).map(x=>opt(x.nome,x.usuario)));
+          sel.onchange=()=>{
+            if(!sel.value)return;
+            const novo=get(Number(sel.value));
+            if(novo&&novo.casas.length>=req.limite){status.textContent="A outra lista já chegou ao limite.";sel.value="";return}
+            l.casas=l.casas.filter(x=>x!==a);if(novo)novo.casas.push(a);editar();
+          };
+          linha.append(E("span",casaTexto(a)+" · T"+a.territorio),sel);det.append(linha);
+        }
+        area.append(det);
+      }
+      const usados=new Set(d.listas.flatMap(l=>l.casas));
+      const retirados=originais.filter(a=>!usados.has(a));
+      for(const a of retirados){
+        const linha=E("div","","nc-linha"), sel=E("select");
+        sel.append(opt("Devolver para…",""),...d.listas.map(x=>opt(x.nome,x.usuario)));
+        sel.setAttribute("aria-label","Devolver "+casaTexto(a));
+        sel.onchange=()=>{const l=get(Number(sel.value));if(l&&l.casas.length<req.limite){l.casas.push(a);editar()}
+          else if(l){status.textContent="A outra lista já chegou ao limite.";sel.value=""}};
+        linha.append(E("span",casaTexto(a)),sel);area.append(linha);
+      }
+    };
+    const confirmar=B("Salvar listas",()=>acao(confirmar,async()=>{
+      const dados=Object.fromEntries(d.listas.map(l=>[l.usuario,l.casas.map(a=>({local:a.local,origem:a.origem}))]));
+      await api("/gerar",{...req,listas:dados});
+      previa.replaceChildren();await carregar();status.textContent="Listas salvas. Agora envia pelo Anotar, link ou QR Code.";
+    }),"nc-primario");
+    card.append(E("h3","Confira antes de distribuir"),E("p",d.restantes+" casa(s) fora da distribuição sugerida.","nc-nota"),area,confirmar);
+    previa.append(card);editar();
+  }
+  async function compartilhar(l,qr){
+    let link=links.get(l.id);
+    if(!link){const v=await api("/listas/"+l.id,{acao:"link"});link=location.origin+v.link;links.set(l.id,link)}
+    const box=E("div"), input=E("input");input.readOnly=true;input.value=link;input.setAttribute("aria-label","Link da lista");
+    const feedback=E("p","","nc-nota");
+    if(qr){
+      const q=qrcode(0,"M");q.addData(link);q.make();
+      const img=E("img","","nc-qr");img.src=q.createDataURL(6,24);img.alt="QR Code da lista";box.append(img);
+    }
+    box.append(input,feedback);
+    modal(l.nome,box,[B("Copiar link",async()=>{
+      try{await navigator.clipboard.writeText(link);feedback.textContent="Link copiado."}
+      catch{input.focus();input.select();feedback.textContent="Selecione e copie o link."}
+    })]);
+  }
+  function confirmar(t,txt,rotulo,fn){
+    const aviso=E("p",txt),msg=E("p","","nc-status"),box=E("div");box.append(aviso,msg);
+    const b=B(rotulo,async()=>{b.disabled=true;try{await fn();d.close()}catch(e){msg.textContent=e.message}finally{b.disabled=false}},"nc-primario");
+    const d=modal(t,box,[b]);
+  }
+  function render(){
+    listas.replaceChildren();
+    const ativas=estado.listas.filter(l=>l.ativa), antigas=estado.listas.filter(l=>!l.ativa);
+    const ativos=E("div"), arq=E("details");arq.append(E("summary","Listas encerradas · "+antigas.length));
+    listas.append(E("h3","Listas ativas"),ativos,arq);
+    if(!ativas.length)ativos.append(E("p","Nenhuma lista ativa.","nc-nota"));
+    function operar(l,j){return api("/listas/"+l.id,j).then(carregar)}
+    for(const l of estado.listas){
+      const card=E("article","","nc-card"), top=E("div","","nc-top"), botoes=E("div","","nc-icones");
+      top.append(E("h4",l.nome+" · "+l.casas.length+" casa(s)"),botoes);
+      if(l.ativa){
+        const app=icone("app","Enviar pelo Anotar",()=>acao(app,async()=>{await operar(l,{acao:"anotar"});status.textContent="Lista disponível no Anotar de "+l.nome+"."}));
+        const link=icone("link","Link da lista",()=>acao(link,()=>compartilhar(l,false)));
+        const qr=icone("qr","QR Code da lista",()=>acao(qr,()=>compartilhar(l,true)));
+        if(l.pode_anotar)botoes.append(app);
+        botoes.append(link,qr);
+      }
+      const det=E("details");det.open=l.casas.some(a=>a.estado==="revisar");det.append(E("summary","Ver endereços"));
+      for(const a of l.casas){
+        const linha=E("div","","nc-linha");linha.append(E("span",casaTexto(a)+" · T"+a.territorio));
+        if(a.estado==="revisar"){
+          const btn=B((a.resultado==="nc"?"Não em casa":"Atendeu")+" · conferir",()=>{
+            const box=E("div");box.append(E("p",casaTexto(a)),E("p",l.nome+" marcou "+(a.resultado==="nc"?"Não em casa":"Atendeu")+"."));
+            const mensagem=E("p","","nc-status");box.append(mensagem);
+            const revisar=async ac=>{try{await api("/revisar/"+a.id,{acao:ac});d.close();await carregar()}catch(e){mensagem.textContent=e.message}};
+            const d=modal("Conferir retorno",box,[B("Arquivar sem publicar",()=>confirmar("Arquivar retorno?","O retorno fica no histórico, sem criar uma tentativa em Registros.","Arquivar",()=>revisar("arquivar"))),B("Enviar para Registros",()=>revisar("confirmar"),"nc-primario")]);
+          });
+          linha.append(btn);
+        }else if(a.estado){
+          linha.append(E("span",a.estado==="arquivado"?"Arquivado":a.resultado==="nc"?"Não em casa":"Atendeu","nc-selo"));
+        }else if(l.ativa){
+          const sel=E("select");sel.setAttribute("aria-label","Alterar "+casaTexto(a));
+          sel.append(opt("Alterar",""),opt("Retirar","retirar"),...ativas.filter(x=>x.id!==l.id).map(x=>opt("Mover para "+x.nome,x.id)));
+          sel.onchange=()=>{const valor=sel.value;sel.value="";if(!valor)return;
+            confirmar("Alterar lista?",casaTexto(a),valor==="retirar"?"Retirar":"Mover",()=>operar(l,{acao:valor==="retirar"?"retirar":"mover",casa:a.id,destino:Number(valor)||null}));
+          };linha.append(sel);
+        }
+        det.append(linha);
+      }
+      card.append(top,E("p",(l.ativa?"Até ":"Encerrada em ")+dia(l.expira)+(l.no_app?" · No Anotar":!l.pode_anotar&&l.ativa?" · Convite pendente: usar link ou QR Code":""),"nc-nota"),det);
+      if(l.ativa)card.append(B("Encerrar lista",()=>confirmar("Encerrar lista?","Ela some do menu do publicador. Casas sem atendimento voltam à fila quando não houver envio para conferir.","Encerrar",()=>operar(l,{acao:"encerrar"}))));
+      if(!l.ativa&&l.casas.some(x=>x.estado==="revisar"))ativos.append(card);else(l.ativa?ativos:arq).append(card);
+    }
+  }
+  async function carregar(){
+    const selecionados=new Set([...presentes.querySelectorAll("input:checked")].map(x=>Number(x.value)));
+    const terr=territorio.value;
+    estado=await api("/gestao");
+    const quantidade=Object.values(estado.territorios).reduce((a,b)=>a+b,0);
+    total.textContent=quantidade+" "+(quantidade===1?"casa disponível para distribuir":"casas disponíveis para distribuir");
+    territorio.replaceChildren(opt("Todos",""),...Object.entries(estado.territorios).map(([n,q])=>opt("Território "+n+" ("+q+")",n)));
+    if(Object.hasOwn(estado.territorios,terr))territorio.value=terr;
+    presentes.replaceChildren(E("legend","Quem está presente?"));
+    for(const p of estado.usuarios){
+      const chk=E("input");chk.type="checkbox";chk.value=p.id;chk.checked=selecionados.has(p.id);
+      const lab=E("label");lab.append(chk,E("span",p.nome+(!p.entra?" · sem acesso ao Anotar":"")));presentes.append(lab);
+    }
+    render();
+  }
+  return carregar;
+}
+let atual, participante=false;
+if(root){
+  window.ncAbrir=usuario=>{
+    if(!usuario)return;
+    const mount=E("div");root.replaceChildren(mount);
+    participante=usuario.tipo!=="master";
+    atual=participante?filaTela(mount,usuario):painel(mount);
+    atual(true).catch(e=>{mount.prepend(E("p",e.message,"nc-status"))});
+  };
+}
+if(token&&ext){
+  ext.hidden=false;
+  const h=document.querySelector("main h2");if(h)h.textContent="Não em Casa";
+  const bytes=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(token));
+  const digest=Array.from(new Uint8Array(bytes),x=>x.toString(16).padStart(2,"0")).join("");
+  participante=true;atual=filaTela(ext,null,token,digest);atual(true);
+}
+window.dispatchEvent(new Event("nc-pronto"));
+window.addEventListener("online",()=>atual?.(true).catch(()=>{}));
+if(root||ext)setInterval(()=>{
+  if(participante&&navigator.onLine&&document.visibilityState==="visible"&&
+    (ext&&!ext.hidden||root&&!root.closest(".page").hidden))atual?.(true).catch(()=>{});
+},30000);
+})();

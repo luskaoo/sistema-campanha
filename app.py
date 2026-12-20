@@ -16,6 +16,7 @@ from functools import wraps
 from io import BytesIO
 
 from registro_rapido import DDL as RAPIDO_DDL, registrar as registrar_rapido
+from nao_em_casa import DDL as NC_DDL, registrar as registrar_nc
 from flask import Flask, g, has_app_context, jsonify, request, send_file
 from werkzeug.security import check_password_hash, generate_password_hash
 
@@ -189,7 +190,7 @@ def db():
     # sem congregação definida, cong() é vazio e nada aparece (bloqueado por padrão)
     c.create_function("cong", 0, lambda: g.get("cong") if has_app_context() else None)
     c.execute(SCHEMA)
-    for tabela in (*SCHEMA_CONTAS, *RAPIDO_DDL):
+    for tabela in (*SCHEMA_CONTAS, *RAPIDO_DDL, *NC_DDL):
         c.execute(tabela)
     if not c.execute("SELECT 1 FROM marcos WHERE chave='estudos_desde'").fetchone():  # primeira vez com a tabela de estudos
         c.execute("INSERT INTO marcos (chave, valor) VALUES ('estudos_desde', ?)", (hoje_pt(),))
@@ -1299,7 +1300,8 @@ def listar():
         libero = {r[0] for r in c.execute("SELECT acomp_id FROM acessos WHERE usuario_id=? UNION SELECT id FROM fichas_vivas WHERE responsavel_id=?", (g.eu["id"], g.eu["id"]))}
         tipo_autor = quem_e_quem(c)
         do_rapido = {r[0] for r in c.execute(
-            "SELECT r.visita_id FROM rapido_transferencias r JOIN vivas v ON v.id=r.visita_id"
+            """SELECT r.visita_id FROM rapido_transferencias r JOIN vivas v ON v.id=r.visita_id
+                UNION SELECT n.visita FROM nc_retornos n JOIN vivas v ON v.id=n.visita WHERE n.por_link=1"""
         )} if g.eu["tipo"] == "master" else set()
     marcados = {e: ({f["id"] for f in fichas if f["estado"] == e}, {f["local"] for f in fichas if f["estado"] == e and f["local"]}) for e in ("ativo", "nao_visitar")}
 
@@ -3208,6 +3210,80 @@ def gravar_registros_rapidos(c, linhas, destino):
 registrar_rapido(app, db, exige, corpo, resumo, buscar_ruas_por_gps, sugerir_ruas_rapido, territorios_registro_rapido,
                  preparar_registros_rapidos, gravar_registros_rapidos, equipe_registro_rapido, cadastrar_publicador_rapido)
 
+
+def casas_nao_em_casa(c):
+    """Os cards e as restrições têm a mesma identidade da tela Registros."""
+    todas, chave = agrupador(c)
+    ativos = set(territorios_registro_rapido(g.cong))
+    grupos = {}
+    for r in todas:
+        grupos.setdefault(chave(r), []).append(r)
+    fichas = c.execute("""SELECT id,local FROM fichas_vivas
+        WHERE estado IN ('nao_visitar','ativo','aceito')""").fetchall()
+    locais_bloqueados = {f["local"] for f in fichas if f["local"]}
+    ids_bloqueados = {f["id"] for f in fichas}
+    papel = dict(c.execute("SELECT id,usuario_id FROM publicadores WHERE congregacao_id=?", (g.cong,)))
+    locais_por_unidade = {}
+    for r in todas:
+        local = ident(r)
+        if local:
+            locais_por_unidade.setdefault(local.rsplit("|",3)[0],set()).add(local)
+    # Não reutiliza um endereço enquanto outra anotação rápida deste local está na revisão.
+    for r in c.execute("""SELECT COALESCE(a.rua,b.rua) AS endereco,COALESCE(a.numero,v.numero) AS numero,
+        COALESCE(a.bloco,'') AS bloco,COALESCE(a.apto,'') AS apto,COALESCE(a.complemento,'') AS complemento
+        FROM rapido_links t JOIN rapido_lotes b ON b.link_id=t.id
+        JOIN rapido_linhas v ON v.link_id=b.link_id AND v.lote=b.lote
+        LEFT JOIN rapido_ajustes a ON (a.link_id,a.lote,a.ordem)=(v.link_id,v.lote,v.ordem)
+        WHERE t.congregacao_id=?
+        AND NOT EXISTS(SELECT 1 FROM rapido_exclusoes e WHERE (e.link_id,e.lote,e.ordem)=(v.link_id,v.lote,v.ordem))
+        AND NOT EXISTS(SELECT 1 FROM rapido_transferencias e WHERE (e.link_id,e.lote,e.ordem)=(v.link_id,v.lote,v.ordem))""",(g.cong,)):
+        if ident(r):
+            locais_bloqueados.add(ident(r))
+    vistos, fila = set(), {}
+    for card, rows in grupos.items():
+        r = rows[-1]
+        locais = {ident(t) for t in rows}
+        local = ident(r)
+        if not local or not int(r["numero"]):
+            continue
+        # Um endereço que aparece em mais de um card não é distribuído automaticamente.
+        if local in vistos:
+            fila.pop(local,None)
+            continue
+        vistos.add(local)
+        if (locais != {local} or locais & locais_bloqueados or
+                any(t["acomp_id"] in ids_bloqueados or resultado_de(t)=="nao_visitar" for t in rows)):
+            continue
+        if local.endswith("|||") and len(locais_por_unidade.get(local[:-3],()))>1:
+            continue
+        terr = str(r["territorio"] or "").strip()
+        if resultado_de(r)!="nc" or not re.fullmatch(r"[0-9]{1,3}",terr) or int(terr) not in ativos:
+            continue
+        fila[local] = dict(local=local,origem=r["id"],card=card,rua=r["endereco"],numero=r["numero"],
+                          unidade=rotulo_unidade(r),territorio=int(terr),
+                          usuario=r["usuario_id"] or papel.get(r["publicador_id"]))
+    return fila
+
+
+def registrar_tentativa_nc(c, lista, casa, atual, res, quando, digitador):
+    origem=c.execute(f"SELECT {COLUNAS} FROM vivas WHERE id=?",(atual["origem"],)).fetchone()
+    if not origem or ident(origem)!=casa["local"]:
+        return None
+    t=datetime.fromtimestamp(quando,timezone(timedelta(hours=-3)))
+    data,hora=t.date().isoformat(),t.strftime("%H:%M")
+    if (data,hora)<(origem["data"],origem["hora"] or ""):
+        return None
+    _, chave=agrupador(c)
+    seq=max((x["visita"] or 0 for x in c.execute(f"SELECT {COLUNAS} FROM visitas WHERE congregacao_id=?",(g.cong,))
+             if chave(x)==atual["card"]),default=0)
+    v={k:origem[k] for k in ("endereco","numero","bloco","apto","complemento")}
+    v.update(data=data,hora=hora,nome=lista["nome"],territorio=str(casa["territorio"]),visita=seq+1,
+             card=atual["card"],resultado="nc" if res=="nc" else "conversa",falou=int(res!="nc"),
+             usuario_id=lista["usuario"],digitado_por=digitador,congregacao_id=g.cong)
+    return c.execute(f"INSERT INTO visitas ({', '.join(v)}) VALUES ({','.join('?'*len(v))})",tuple(v.values())).lastrowid
+
+
+registrar_nc(app,db,exige,corpo,resumo,casas_nao_em_casa,registrar_tentativa_nc)
 
 if __name__ == "__main__":
     if sys.argv[1:] == ["master"]:
