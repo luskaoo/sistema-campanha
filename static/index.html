@@ -2472,6 +2472,7 @@ function progRender(d) {
   const editor = progPodeEditar(), master = eu?.tipo === "master";
   const c = d.configuracao, lista = $("#prog-dias");
   $("#prog-semana").textContent = progRotulo(d.semana)+" a "+progRotulo(progSoma(d.semana,6));
+  $("#prog-antes").disabled = d.semana <= d.primeira_semana;
   $("#prog-depois").disabled = d.semana >= d.ultima_semana;
   progMostrarLocal(c);
   $("#prog-local-fixo").value=c.local; $("#prog-manha").value=c.manha; $("#prog-tarde").value=c.tarde;
@@ -2545,7 +2546,7 @@ const progEscolhas = () => Object.fromEntries([...$("#prog-dias").querySelectorA
 function progMudanca(n) {
   if (!programa.semana || programa.ocupado) return;
   const alvo=progSoma(programa.semana,n);
-  if (alvo > programa.dados?.ultima_semana) return;
+  if (!programa.dados || alvo < programa.dados.primeira_semana || alvo > programa.dados.ultima_semana) return;
   if (programa.sujo && !confirm("Mudar de semana sem salvar estas alterações?")) return;
   abrirProgramacao(alvo);
 }

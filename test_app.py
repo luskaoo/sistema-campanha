@@ -1897,4 +1897,15 @@ assert ad.get(limite).get_json()["grade"]["6:manha"]["nome"]=="Dirigente Pendent
 assert enviar_pr(dict(congregacao=nome_pr,manha_1_dia="01/02/2027",manha_1_dirigente="Dirigente Pendente")).status_code==400
 assert ad.put(passou,json=dict(semana="2027-02-01",revisao=0,publicar=False,grade={})).status_code==400
 
+
+# A segunda 07/12 é o primeiro dia permitido; a semana anterior fica fora.
+primeira="/api/programacao?cong=1&semana=2026-12-07"
+antes="/api/programacao?cong=1&semana=2026-11-30"
+assert ad.get(primeira).get_json()["primeira_semana"]=="2026-12-07"
+assert ad.get(antes).status_code==400
+assert enviar_pr(dict(congregacao=nome_pr,manha_1_dia="06/12/2026",manha_1_dirigente="Dirigente Pendente")).status_code==400
+assert ad.put(antes,json=dict(semana="2026-11-30",revisao=0,publicar=False,grade={})).status_code==400
+assert enviar_pr(dict(congregacao=nome_pr,manha_1_dia="07/12/2026",manha_1_dirigente="Dirigente Pendente")).status_code==200
+assert ad.get(primeira).get_json()["grade"]["0:manha"]["nome"]=="Dirigente Pendente"
+
 print("OK")

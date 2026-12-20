@@ -12,6 +12,7 @@ from pathlib import Path
 from flask import g, jsonify, request
 
 MAX_PDF = 1024 * 1024
+INICIO_CAMPANHA = date(2026, 12, 7)
 FIM_CAMPANHA = date(2027, 1, 31)
 TURNOS = ("manha", "tarde")
 DDL = (
@@ -51,6 +52,8 @@ def inicio(v):
     d = date.fromisoformat(v)
     if d.isoformat() != v or d.weekday() != 0 or not 2000 <= d.year <= 2099:
         raise ValueError("Selecione a segunda-feira da semana.")
+    if d < segunda(INICIO_CAMPANHA):
+        raise ValueError("A campanha começa em 07/12/2026.")
     if d > segunda(FIM_CAMPANHA):
         raise ValueError("A campanha termina em 31/01/2027.")
     return d
@@ -191,7 +194,7 @@ def montar(c,cid,semana,editor,conta):
             if id_:
                 item.update(id=id_,pendente=False)
         item["nome"] = por_id.get(item["id"], "")
-    return dict(congregacao=cid, semana=semana, ultima_semana=segunda(FIM_CAMPANHA).isoformat(), configuracao=dict(cfg) if cfg else dict(local="",manha="",tarde=""),
+    return dict(congregacao=cid, semana=semana, primeira_semana=segunda(INICIO_CAMPANHA).isoformat(), ultima_semana=segunda(FIM_CAMPANHA).isoformat(), configuracao=dict(cfg) if cfg else dict(local="",manha="",tarde=""),
                 publicada=bool(linha and linha["publicada"] is not None),
                 revisao=(linha["revisao"] if linha else 0) if editor else None, grade=grade,
                 dirigentes=[dict(id=n["id"],nome=n["nome"],convite=n["convite"]) for n in opcoes] if editor else [],
@@ -226,7 +229,7 @@ def registrar(app, db, exige, hoje_pt):
                 if escolha:
                     semana = inicio(escolha).isoformat()
                 else:
-                    atual = segunda(min(date.fromisoformat(hoje_pt()), FIM_CAMPANHA)).isoformat()
+                    atual = segunda(max(INICIO_CAMPANHA, min(date.fromisoformat(hoje_pt()), FIM_CAMPANHA))).isoformat()
                     filtro = "" if editor else " AND publicada IS NOT NULL"
                     prox = c.execute("SELECT semana FROM programacao_semanas WHERE cong=? AND semana BETWEEN ? AND ?"
                                      + filtro + " ORDER BY semana LIMIT 1",(g.cong,atual,segunda(FIM_CAMPANHA).isoformat())).fetchone()
