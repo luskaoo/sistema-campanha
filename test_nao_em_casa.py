@@ -117,3 +117,36 @@ assert not next(l for l in m.get(x+"/gestao").json["listas"] if l["id"]==pl)["po
 assert post(m,f"/listas/{lb}",acao="link").status_code==404
 assert post(m,f"/revisar/{one}",acao="arquivar").status_code==404
 print("NAO_EM_CASA_BACKEND_OK")
+
+# Liberação de gestão para as duas lideranças, sem atravessar congregações.
+for perfil in ("admin", "dirigente"):
+    local, local_id=login("Liderança "+perfil, perfil, 1)
+    remota, remota_id=login("Beta "+perfil, perfil, beta)
+    for cli, outro in ((local, remota_id),(remota, local_id)):
+        assert cli.get(x+"/gestao").status_code==200
+        assert outro not in {u["id"] for u in cli.get(x+"/gestao").json["usuarios"]}
+        assert post(cli,"/gerar",usuarios=[outro],limite=1,horas=2).status_code==400
+        assert cli.post("/api/congregacao/selecionar",json={"id":beta}).status_code==403
+    with closing(app.db()) as c,c:
+        agora=time.time()
+        for cong, membro in ((1,local_id),(beta,remota_id)):
+            lid=c.execute("INSERT INTO nc_listas(cong,usuario,nome,criada,expira,limite) VALUES(?,?,?,?,?,?)",
+                          (cong,membro,"Fictício",agora,agora+7200,2)).lastrowid
+            cid=c.execute("INSERT INTO nc_casas(lista,local,origem,rua,numero,unidade,territorio,designada) VALUES(?,?,?,?,?,?,?,?)",
+                          (lid,"teste|12|||",1,"Fictícia","12","",1,agora)).lastrowid
+            c.execute("INSERT INTO nc_retornos VALUES(?,?,?,?,?,?,?)",(cid,"atendeu",agora,agora,1,"revisar",None))
+            if cong==1:
+                local_lid,local_cid=lid,cid
+            else:
+                remoto_lid,remoto_cid=lid,cid
+    assert local_lid in {v["id"] for v in local.get(x+"/gestao").json["listas"]}
+    assert remoto_lid not in {v["id"] for v in local.get(x+"/gestao").json["listas"]}
+    assert post(local,f"/listas/{remoto_lid}",acao="link").status_code==404
+    assert post(local,f"/listas/{remoto_lid}",acao="encerrar").status_code==404
+    assert post(local,f"/revisar/{remoto_cid}",acao="arquivar").status_code==404
+    assert post(local,f"/listas/{local_lid}",acao="link").status_code==201
+    assert post(local,f"/revisar/{local_cid}",acao="arquivar").status_code==200
+    assert post(local,f"/listas/{local_lid}",acao="encerrar").status_code==200
+    assert post(a,f"/listas/{local_lid}",acao="link").status_code==403
+    assert post(a,f"/revisar/{local_cid}",acao="arquivar").status_code==403
+print("NAO_EM_CASA_GESTAO_CONGREGACOES_OK")

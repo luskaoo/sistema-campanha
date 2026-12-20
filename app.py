@@ -358,7 +358,7 @@ def contexto(c, u, escolhida=None):
 
 
 def equipe_registro_rapido():
-    return os.environ.get("ANOTAR_RAPIDO_EQUIPE") == "1"
+    return os.environ.get("ANOTAR_RAPIDO_EQUIPE", "1") == "1"
 
 
 def cadastrar_publicador_rapido(c,nome):
@@ -1269,6 +1269,8 @@ def quem_e_quem(c):
 @exige()
 def listar():
     meu = "aparelho" in request.args
+    if not meu and g.eu["tipo"] not in LIDERANCA:
+        return jsonify(erro="Registros da congregação disponíveis só para a liderança."), 403
     mais = False
     with closing(db()) as c:
         c.create_function("plano", 1, plano, deterministic=True)

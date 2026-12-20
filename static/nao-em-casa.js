@@ -323,9 +323,31 @@ if(root){
   window.ncAbrir=usuario=>{
     if(!usuario)return;
     const mount=E("div");root.replaceChildren(mount);
-    participante=usuario.tipo!=="master";
-    atual=participante?filaTela(mount,usuario):painel(mount);
-    atual(true).catch(e=>{mount.prepend(E("p",e.message,"nc-status"))});
+    const podeGerenciar=["master","admin","dirigente"].includes(usuario.tipo);
+    let pessoal=!podeGerenciar||!navigator.onLine;
+    const acoes=E("div","","nc-acoes"), conteudo=E("div");
+    const gestao=B("Gerenciar listas",()=>abrir(false));
+    const minhas=B("Minhas listas",()=>abrir(true));
+    const resposta=B("Tentar novamente",()=>abrir(pessoal));
+    function erro(e){
+      const aviso=E("p",e.message,"nc-status");aviso.setAttribute("role","alert");
+      conteudo.replaceChildren(aviso,resposta);
+    }
+    if(podeGerenciar&&usuario.tipo!=="master"){acoes.append(gestao,minhas);mount.append(acoes)}
+    mount.append(conteudo);
+    function abrir(verMinhas){
+      pessoal=verMinhas;
+      participante=pessoal;
+      for(const [btn,selecionado] of [[gestao,!pessoal],[minhas,pessoal]]){
+        btn.classList.toggle("nc-primario",selecionado);btn.setAttribute("aria-pressed",String(selecionado));
+      }
+      // Um carregamento anterior não deve redesenhar a vista depois de trocar de aba.
+      const alvo=E("div");conteudo.replaceChildren(alvo);
+      const carregar=pessoal?filaTela(alvo,usuario):painel(alvo);
+      atual=carregar;
+      carregar(true).catch(e=>{if(alvo.isConnected)erro(e)});
+    }
+    abrir(pessoal);
   };
 }
 if(treino&&ext){

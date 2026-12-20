@@ -109,7 +109,7 @@ def registrar(app, db, exige, corpo, resumo, candidatos, gravar):
           VALUES (?,?,?,?,?,?,?,?)""",(lid,r["local"],r["origem"],r["rua"],r["numero"],r["unidade"],r["territorio"],agora))
 
     @app.get("/api/nao-em-casa/gestao")
-    @exige("master")
+    @exige("master", "admin", "dirigente")
     def nc_gestao():
         agora=time.time()
         with closing(db()) as c:
@@ -126,7 +126,7 @@ def registrar(app, db, exige, corpo, resumo, candidatos, gravar):
         return resp(dict(usuarios=list(usuarios_atuais.values()),territorios=cont,total=len(todas),disponiveis=len(fila),listas=listas))
 
     @app.post("/api/nao-em-casa/gerar")
-    @exige("master")
+    @exige("master", "admin", "dirigente")
     def nc_gerar():
         j=corpo()
         ids,limite,terr,horas=(j.get(k) for k in ("usuarios","limite","territorio","horas"))
@@ -176,7 +176,7 @@ def registrar(app, db, exige, corpo, resumo, candidatos, gravar):
         return resp({"ok":True,"listas":listas},201)
 
     @app.post("/api/nao-em-casa/listas/<int:lid>")
-    @exige("master")
+    @exige("master", "admin", "dirigente")
     def nc_operar(lid):
         j=corpo()
         acao=j.get("acao")
@@ -197,7 +197,7 @@ def registrar(app, db, exige, corpo, resumo, candidatos, gravar):
                 c.execute("UPDATE nc_listas SET no_app=1 WHERE id=?",(lid,))
                 return resp({"ok":True})
             if acao=="link":
-                c.execute("DELETE FROM nc_links WHERE criada<? AND lista IN (SELECT id FROM nc_listas WHERE COALESCE(fechada,expira)<?)",(agora-RETENCAO,agora-RETENCAO))
+                c.execute("DELETE FROM nc_links WHERE criada<? AND lista IN (SELECT id FROM nc_listas WHERE cong=? AND COALESCE(fechada,expira)<?)",(agora-RETENCAO,g.cong,agora-RETENCAO))
                 if c.execute("SELECT COUNT(*) FROM nc_links WHERE lista=?",(lid,)).fetchone()[0]>=20:
                     return erro("A lista atingiu o limite de links. Reuse um link já copiado.",409)
                 token=secrets.token_urlsafe(32)
@@ -301,7 +301,7 @@ def registrar(app, db, exige, corpo, resumo, candidatos, gravar):
         return resp({"ok":True,"estado":estado},201)
 
     @app.post("/api/nao-em-casa/revisar/<int:cid>")
-    @exige("master")
+    @exige("master", "admin", "dirigente")
     def nc_revisar(cid):
         j=corpo()
         with closing(db()) as c,c:

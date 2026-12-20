@@ -11,6 +11,7 @@ from uuid import uuid4
 
 temp = tempfile.TemporaryDirectory()
 os.environ["DB_PATH"] = str(Path(temp.name) / "teste.db")
+os.environ["ANOTAR_RAPIDO_EQUIPE"] = "0"
 import app
 
 api = "/api/registro-rapido"
@@ -238,8 +239,8 @@ assert master.post(reabrir,json={"reenviar":True}).status_code == 404
 assert all(fora.post(api+"/validar",json={"convite":x["chave"]}).status_code==410 for x in (copia.json,reenvio_piloto))
 print("REGISTRO_RAPIDO_BACKEND_OK")
 
-# O acesso da equipe é testado com a configuração ligada só neste processo.
-os.environ["ANOTAR_RAPIDO_EQUIPE"]="1"
+# O acesso da equipe vem ligado por padrão; as negativas acima usam a trava de emergência.
+del os.environ["ANOTAR_RAPIDO_EQUIPE"]
 for perfil in ("admin","dirigente","publicador"):
     cli=app.app.test_client()
     sess=cli.post("/api/entrar",json={"nome":"Teste "+perfil,"senha":"1234"})
@@ -267,8 +268,17 @@ for perfil in ("admin","dirigente","publicador"):
     assert prev.status_code==200,prev.json
     assert cli.post(url,json={**dados,"acao":"enviar","versao":prev.json["versao"],"confirmar":True}).status_code==200
     assert cli.post(api+f"/master/{v['link_id']}/reenviar",json={"reenviar":True}).status_code==201
-del os.environ["ANOTAR_RAPIDO_EQUIPE"]
+    titulo="Equipe remota "+perfil
+    app.salvar_usuario(titulo,"","1234",perfil,beta)
+    remota=app.app.test_client()
+    assert remota.post("/api/entrar",json={"nome":titulo,"senha":"1234"}).status_code==200
+    assert link_equipe["id"] not in {l["id"] for l in remota.get(api+"/master").json["links"]}
+    assert remota.post(url,json={**dados,"acao":"prever"}).status_code==404
+    assert remota.post(api+f"/master/{v['link_id']}/reenviar",json={"reenviar":True}).status_code==404
+    assert remota.post(api+f"/master/{v['link_id']}/encerrar",json={"encerrar":True}).status_code==404
+os.environ["ANOTAR_RAPIDO_EQUIPE"]="0"
 assert fora.post(api+"/validar",json={"convite":chave}).status_code==410
+del os.environ["ANOTAR_RAPIDO_EQUIPE"]
 
 # Rascunho da rua aparece ao Master antes do envio final e nunca é publicado sem revisão.
 pr = master.post(api+"/master",json={"criar":True,"territorio":1,"usuario_id":uid_qr}).json

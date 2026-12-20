@@ -185,7 +185,7 @@ pedro, s = logar("pedro publicador", "3333")
 rui, s2 = logar("rui publicador", "4444")
 assert s == s2 == 200
 assert pedro.get("/api/eu").get_json()["tipo"] == "publicador"
-assert pedro.get("/api/visitas").status_code == 200 and pedro.get("/api/ruas").status_code == 200
+assert pedro.get("/api/visitas").status_code == 403 and pedro.get("/api/ruas").status_code == 200
 assert convidar(pedro, "Alguem", "publicador")[0] == 403
 assert all("senha" not in u for u in c.get("/api/usuarios").get_json())
 # meus registros: só os da conta, dia mais novo primeiro, e dentro do dia pela hora
@@ -345,23 +345,15 @@ alvo = grava(ana, endereco="rua sigilo", obs="só da ana")
 for cli in (d, m):
     v = lista(cli, q="sigilo")[0][0]
     assert v["obs"] == "só da ana" and v["nomes"] == ["Ana Pub"] and v["id"] == alvo
-assert [v["obs"] for v in lista(ana)[0] if v["id"] == alvo] == ["só da ana"]
+assert [v["obs"] for v in lista(ana, aparelho="")[0] if v["id"] == alvo] == ["só da ana"]
 assert lista(d, q="velha")[0][0]["obs"] == "obs antiga"
-# publicador vê os registros da congregação (sem revisita nem estudo), mas nunca nomes, observações ou autor de outro
-def tentativas(cli, **q):
-    return [t for x in lista(cli, **q)[0] for t in (x["tentativas"] if "tentativas" in x else [x])]
-for q_ in ({}, {"agrupar": 1}):
-    vb = tentativas(beto, **q_)
-    assert any(v["id"] == alvo for v in vb), q_
-    assert all(v["nomes"] == [] and v["obs"] == "" and v["digitado_por"] == "" and v["autor_tipo"] == "" for v in vb if v["id"] == alvo), q_
-    assert all(v["nomes"] in ([], ["Beto Pub"]) and v["obs"] in ("", "x") for v in vb), q_
+# Registros da congregação só para a liderança; o publicador continua vendo os próprios.
+for q_ in ({}, {"agrupar": 1}, {"q":"sigilo","publicador":f"id:{ids['ana']}"}):
+    assert beto.get("/api/visitas", query_string=q_).status_code==403
 grava(ana, resultado="re", endereco="rua vista de revisita")
 grava(ana, resultado="eb", endereco="rua vista de estudo")
-for q_ in ({}, {"agrupar": 1}):
-    assert not any(v["endereco"] in ("Rua Vista De Revisita", "Rua Vista De Estudo") for v in tentativas(beto, **q_)), q_
-    assert not any(v.get("resultado") in ("re", "eb") for v in tentativas(beto, **q_)), q_
-assert lista(beto, q="sigilo")[1] == 1 and lista(beto, publicador=f"id:{ids['ana']}")[1] == lista(beto)[1]  # filtro por autor não vale para publicador
-assert all(t["nomes"] in ([], ["Ana Pub"]) for t in tentativas(ana, agrupar=1)) and any(t["nomes"] == ["Ana Pub"] for t in tentativas(ana, agrupar=1))
+assert all(v["id"]!=alvo for v in lista(beto, aparelho="")[0])
+assert any(v["id"]==alvo for v in lista(ana, aparelho="")[0])
 assert lista(m, q="só da ana")[1] == 0  # a busca não lê as observações
 
 
@@ -492,18 +484,19 @@ evolui = fichas[0]["id"]
 # privacidade: outra conta não vê nada além de "Já tem acompanhamento"
 reg(ana, resultado="re", endereco="Rua Segredo", contato="Dona Rosa", consentiu=True, obs="doente")
 seg = next(x for x in agenda(ana)["minhas"] if x["endereco"] == "Rua Segredo")["id"]
-assert da_lista(beto, "segredo") == []  # publicador não vê o registro de outro
+assert beto.get("/api/visitas?q=segredo").status_code == 403
 for cli in (beto, d, m):
-    for v in da_lista(cli, "segredo"):
+    for v in (da_lista(cli, "segredo") if cli is not beto else []):
         assert v["acompanhado"] and v["obs"] == "" and not v["nao_visitar"]
         assert not {"tipo", "resultado", "contato", "telefone", "acomp_id"} & set(v), v
     assert cli.get(f"/api/acompanhamentos/{seg}").status_code == 404
     for nome, corpo_ in (("agendar", {}), ("encerrar", {"motivo": "outro"}), ("transferir", {"para": bid}), ("acesso", {"usuario": bid, "pode": True}), ("estudo", {})):
         assert cli.post(f"/api/acompanhamentos/{seg}/{nome}", json=corpo_).status_code == 404, nome
     assert not any(x["id"] == seg for x in agenda(cli)["minhas"])
-    assert da_lista(cli, "Dona Rosa") == [] and da_lista(cli, "doente") == []
+    if cli is not beto:
+        assert da_lista(cli, "Dona Rosa") == [] and da_lista(cli, "doente") == []
 assert fora.get("/api/agenda").status_code == 401 and fora.get(f"/api/acompanhamentos/{seg}").status_code == 401
-assert da_lista(ana, "segredo") == []  # revisita sai de Registros, até para quem fez
+assert ana.get("/api/visitas?q=segredo").status_code == 403
 assert [v for v in ana.get("/api/visitas", query_string={"aparelho": "meu-cel"}).get_json() if v["endereco"] == "Rua Segredo"][0]["obs"] == "doente"  # Meus registros: continua
 u = beto.post("/api/ultima", json={"endereco": "Rua Segredo", "numero": "1"}).get_json()
 assert u["acompanhado"] and "meu" not in u and ana.post("/api/ultima", json={"endereco": "Rua Segredo", "numero": "1"}).get_json()["meu"] == seg
@@ -545,7 +538,7 @@ reg(d, resultado="nao_visitar", endereco="Rua Nao", obs="ficou brabo")  # quem o
 f = ficha(ana, nao)
 assert (f["estado"], f["dia"], f["contato"]) == ("nao_visitar", "", "") and not agenda(beto)["pedidos"]
 [v] = [x for x in da_lista(m, "rua nao") if x["nomes"] == ["Ana Pub"]]
-assert v["nao_visitar"] and not v["acompanhado"] and v["obs"] == "" and [(x["nomes"], x["obs"], x["nao_visitar"]) for x in da_lista(beto, "rua nao")] == [([], "", True)]
+assert v["nao_visitar"] and not v["acompanhado"] and v["obs"] == ""
 assert beto.post("/api/ultima", json={"endereco": "Rua Nao", "numero": "1"}).get_json()["nao_visitar"]
 r = reg(beto, ok=403, resultado="re", endereco="Rua Nao")
 assert "não receber visitas" in r["erro"] and not any(x["endereco"] == "Rua Nao" for x in agenda(beto)["minhas"])
@@ -570,7 +563,7 @@ reg(d, ok=400, hora="")  # sem ser ficha de papel, a hora continua obrigatória
 ontem = (date.today() - timedelta(days=1)).isoformat()
 reg(d, em_nome=f"pub:{pid}", data=ontem, hora="", resultado="re", endereco="Rua Papel", aparelho="cel-do-dirigente", responsavel=did)
 [v] = da_lista(m, "papel")
-assert v["nomes"] == ["Vó Lurdes"] and v["hora"] == "" and v["data"] == ontem and da_lista(beto, "papel") == []
+assert v["nomes"] == ["Vó Lurdes"] and v["hora"] == "" and v["data"] == ontem and beto.get("/api/visitas?q=papel").status_code == 403
 assert da_lista(m, "papel")[0]["digitado_por"] == "Diri Gente"
 assert not any(x["endereco"] == "Rua Papel" for x in d.get("/api/visitas?aparelho=cel-do-dirigente").get_json())  # não vira "meu registro" de quem digitou
 assert [x["id"] for x in da_lista(m, "", publicador=f"pub:{pid}")] == [v["id"]]
@@ -651,7 +644,10 @@ def env(cli, ok=201, **x):
 def cards(cli, q="", **p):
     r = cli.get("/api/visitas", query_string={"agrupar": 1, "q": q, "hoje": hj, **p})
     assert r.status_code == 200, r.get_json()
-    return r.get_json(), r.headers
+    resultado = r.get_json()
+    if "aparelho" in p and q:
+        resultado = [c for c in resultado if q.casefold() in c["endereco"].casefold()]
+    return resultado, r.headers
 
 
 def meus(cli):
@@ -662,14 +658,14 @@ def minhas_rua(nome):  # os cards do próprio publicador (Meus registros), por e
     return [c for c in meus(ana) if c["endereco"] == nome]
 
 
-def um(cli, q):
-    [c] = cards(cli, q)[0]
+def um(cli, q, **p):
+    [c] = cards(cli, q, **p)[0]
     return c
 
 
 # NC de manhã → nova tentativa à tarde → RE, no mesmo card
 v1 = env(ana, hora="00:01")["id"]
-c = um(ana, "rua card")
+c = um(ana, "rua card", aparelho="")
 assert (c["falou"], c["visita"], c["pode_tentar"], len(c["tentativas"])) == (False, 1, True, 1)
 assert meus(ana)[0]["nc_hoje"]
 env(ana, hora="00:02", visita=2, resultado="re", continua=v1, chave="tarde", contato="Seu Rui", consentiu=True, proximo_dia="2027-01-05")
@@ -680,8 +676,8 @@ assert not meus(ana)[0]["nc_hoje"] and len(agenda(ana)["minhas"]) == 1
 env(ana, hora="00:03", visita=3, resultado="eb", continua=v1)  # mesmo caso: a mesma ficha
 assert [(f["tipo"], f["dia"]) for f in agenda(ana)["minhas"]] == [("eb", "2027-01-05")]
 # outro perfil: só atendido/não atendido e "já tem acompanhamento", nunca RE/EB (publicador nem vê o card de outro)
-[c] = cards(beto, "rua card")[0]  # publicador vê o NC de outro, sem a revisita nem quem registrou
-assert [t["resultado"] for t in c["tentativas"]] == ["nc"] and not any(t["nomes"] or t["obs"] or t["correcoes"] or t["pode_corrigir"] for t in c["tentativas"])
+assert cards(beto, "rua card", aparelho="")[0] == []
+assert beto.get("/api/visitas?agrupar=1&q=rua+card").status_code == 403
 c = um(d, "rua card")
 assert c["acompanhado"] and not c["pode_tentar"] and c["acomp"] is None
 assert all(t["resultado"] for t in c["tentativas"]) and all(t["pode_corrigir"] for t in c["tentativas"])  # dirigente: todos os registros da congregação
@@ -711,7 +707,7 @@ assert sum(f["endereco"] == "Rua Sn" for f in agenda(ana)["minhas"]) == 1  # a f
 nc = env(ana, endereco="Rua Colega")["id"]
 assert um(d, "rua colega")["pode_tentar"]
 env(beto, endereco="Rua Colega", visita=2, hora="00:07", resultado="conversa", continua=nc)
-assert [t["nomes"] for t in um(beto, "rua colega")["tentativas"]] == [[], ["Beto Pub"]]  # a de Ana sem o nome dela; a dele com o nome
+assert [t["nomes"] for t in um(beto, "rua colega", aparelho="")["tentativas"]] == [["Beto Pub"]]  # só a tentativa dele
 c = um(m, "rua colega")
 assert len(c["tentativas"]) == 2 and c["nomes"] == ["Beto Pub"]
 [meu] = [c for c in meus(ana) if c["endereco"] == "Rua Colega"]
@@ -721,7 +717,7 @@ env(d, ok=403, endereco="Rua Colega", visita=3, hora="00:08", continua=nc)  # j�
 # bloqueio por pedido para não visitar, inclusive com card velho
 nv = env(ana, endereco="Rua Parar")["id"]
 env(ana, endereco="Rua Parar", hora="00:09", resultado="nao_visitar", continua=nv)
-assert not um(d, "rua parar")["pode_tentar"] and not um(ana, "rua parar")["pode_tentar"]
+assert not um(d, "rua parar")["pode_tentar"] and not um(ana, "rua parar", aparelho="")["pode_tentar"]
 env(beto, ok=403, endereco="Rua Parar", continua=nv)
 env(ana, ok=403, endereco="Rua Parar", continua=nv)
 assert not any(c["nc_hoje"] for c in meus(ana) if c["endereco"] == "Rua Parar")
@@ -763,13 +759,12 @@ e = env(ana, endereco="Rua Erro", hora="00:10", obs="antes")["id"]
 n = contar()
 corrigir(beto, e, ok=404, endereco="Rua Erro", hora="00:11")
 corrigir(ana, e, endereco="Rua Erro", hora="00:11", obs="depois")
-[t] = um(ana, "rua erro")["tentativas"]
+[t] = um(ana, "rua erro", aparelho="")["tentativas"]
 assert (t["hora"], t["obs"], t["pode_corrigir"]) == ("00:11", "depois", True) and contar() == n
 x = t["correcoes"][0]
 assert x["autor"] == "Ana Pub" and "Hora: 00:10 → 00:11" in x["texto"] and "antes" not in x["texto"] and x["quando"] > 0
 corrigir(d, e, endereco="Rua Erro", hora="00:11", obs="dirigente corrige")  # dirigente corrige qualquer registro da congregação
-[tb] = cards(beto, "rua erro")[0]  # publicador vê o registro de outro, mas sem corrigir, sem nomes e sem o que foi corrigido
-assert all(not t["pode_corrigir"] and t["obs"] == "" and t["nomes"] == [] and t["correcoes"] == [] for t in tb["tentativas"])
+assert cards(beto, "rua erro", aparelho="")[0] == []
 r = corrigir(ana, e, ok=409, endereco="Rua Erro", hora="00:11", resultado="re", obs="depois")
 assert "aberto" in r["erro"] and contar() == n  # sem confirmar, nada muda
 corrigir(ana, e, endereco="Rua Erro", hora="00:11", resultado="re", obs="depois", confirmar=True)
@@ -794,7 +789,7 @@ corrigir(d, e, endereco="Rua Certa", hora="00:12", obs="depois")
 assert ficha(ana, fid)["dono"] and minhas_rua("Rua Certa")[0]["tentativas"][0]["correcoes"][-1]["autor"] == "Diri Gente"
 papel = env(d, endereco="Rua Papelzinho", hora="", em_nome=f"id:{beto_id}")["id"]
 corrigir(d, papel, endereco="Rua Papelzinho", hora="", obs="ok")
-assert um(beto, "rua papelzinho")["tentativas"][0]["pode_corrigir"]
+assert um(beto, "rua papelzinho", aparelho="")["tentativas"][0]["pode_corrigir"]
 assert fora.put(f"/api/visitas/{e}", json=base).status_code == 401
 # tema claro travado e cor da campanha no navegador e no app instalado
 pagina = fora.get("/").get_data(as_text=True)
@@ -814,10 +809,10 @@ assert env(ana, ok=200, chave="a")["visita"] == 1  # reenvio offline: mesmo regi
 assert [env(ana, data=hj, hora="00:01")["visita"] for _ in range(4)] == [3, 4, 5, 6]  # sem limite de cinco
 papel = env(d, data="2026-01-02", hora="", em_nome=f"id:{ana.get('/api/eu').get_json()['id']}")
 assert papel["visita"] == 7  # ficha de papel antiga não renumera as outras
-linha = um(ana, "rua num")["tentativas"]
-assert [t["visita"] for t in linha] == [7, 1, 2, 3, 4, 5, 6] and linha[0]["data"] == "2026-01-02" and um(ana, "rua num")["visita"] == 6
+linha = um(ana, "rua num", aparelho="")["tentativas"]
+assert [t["visita"] for t in linha] == [7, 1, 2, 3, 4, 5, 6] and linha[0]["data"] == "2026-01-02" and um(ana, "rua num", aparelho="")["visita"] == 6
 corrigir(ana, um_dia["id"], data=ontem, hora="10:30", endereco="Rua Num", numero="3", resultado="nc", visita=50)
-assert next(t for t in um(ana, "rua num")["tentativas"] if t["id"] == um_dia["id"])["visita"] == 1
+assert next(t for t in um(ana, "rua num", aparelho="")["tentativas"] if t["id"] == um_dia["id"])["visita"] == 1
 # apartamentos não se misturam
 assert [env(ana, endereco="Rua Ap", complemento=x)["visita"] for x in ("Apto 1", "Apto 2", "apartamento 1")] == [1, 1, 2]
 # Sem número: sozinho começa do 1; pelo card ou pela ficha da agenda continua a sequência
@@ -919,7 +914,7 @@ f = ficha(ana, ficha_eb["id"])
 assert (f["estado"], f["tipo"], f["dia"]) == ("ativo", "eb", "2027-03-03")
 # quem não tem acesso à agenda: só "Já tem acompanhamento", inclusive pela outra grafia
 env(beto, ok=403, complemento="Ap 12", hora="00:06")
-c_ = um(beto, "rua une")
+c_ = um(beto, "rua une", aparelho="")
 assert c_["acompanhado"] and not c_["pode_tentar"] and c_["acomp"] is None and "eb" not in [t["resultado"] for t in c_["tentativas"]]
 assert beto.post("/api/ultima", json={**base, "complemento": "Ap 12"}).get_json().get("meu") is None
 # dois cards com acompanhamento ativo: o Master resolve antes de unir
@@ -939,7 +934,7 @@ corrigir(m, primeira["id"], hora="00:09", obs="hora corrigida")
 t = next(c_ for c_ in cards(m, "rua torre")[0] if c_["chave"] == card["chave"])["tentativas"]
 t1 = next(x for x in t if x["id"] == primeira["id"])
 assert (t1["visita"], t1["hora"], t1["nomes"]) == (1, "00:09", ["Ana Pub"]) and "Hora: 00:01 → 00:09" in t1["correcoes"][0]["texto"]
-outra = next(c_ for c_ in cards(ana, "rua torre")[0] if c_["unidade"] == "Torre 1 Apto 1002")
+outra = next(c_ for c_ in cards(ana, "rua torre", aparelho="")[0] if c_["unidade"] == "Torre 1 Apto 1002")
 r = corrigir(ana, outra["id"], ok=409, complemento="Torre 1 Apto 1001")  # mudar a unidade não une sem confirmar
 assert "já está cadastrado" in r["erro"] and len(cards(m, "rua torre")[0]) == 5
 corrigir(ana, outra["id"], complemento="Torre 1 Apto 1001", confirmar=True)
@@ -1137,8 +1132,10 @@ visita(dora, endereco="Rua Alfa", numero="1", obs="so da Teste")
 visita(pedro, endereco="Rua Beta", numero="9")
 assert ends(sara) == ends(diego) == [("Rua Alfa", "1"), ("Rua Alfa", "2")]
 assert ends(teo) == ends(dora) == [("Rua Alfa", "1"), ("Rua Beta", "9")]
-assert ends(paula) == ends(sara) and ends(pedro) == ends(teo)  # publicador vê a congregação inteira (sem revisita); a outra congregação fica de fora
-assert ends(paulo) == ends(sara)  # mesma congregação de sara: vê o mesmo
+for pub in (paula,pedro,paulo):
+    assert pub.get("/api/visitas").status_code == 403
+assert ends(paula, aparelho="") == [("Rua Alfa", "2")] and ends(pedro, aparelho="") == [("Rua Beta", "9")]
+assert ends(paulo, aparelho="") == []
 assert "Rua Beta" not in sara.get("/api/ruas").get_json() and "Rua Beta" in teo.get("/api/ruas").get_json()
 assert sara.get("/api/visitas?agrupar=1&limite=1000").status_code == 200
 assert ends(sara, q="beta") == [] and ends(teo, q="beta") == [("Rua Beta", "9")]
@@ -1440,7 +1437,6 @@ def contagens(caminho):
 
 antes = contagens(app.DB)
 with app.closing(app.sqlite3.connect(app.DB)) as con:
-    visiveis_pub = sorted(r[0] for r in con.execute("SELECT id FROM visitas WHERE excluido IS NULL AND COALESCE(NULLIF(resultado,''), CASE WHEN falou THEN 'conversa' ELSE 'nc' END) NOT IN ('re','eb')"))
     vinculos_antes = {
         "visitas": sorted(map(tuple, con.execute("SELECT id, usuario_id, publicador_id, acomp_id, chave FROM visitas"))),
         "fichas": sorted(map(tuple, con.execute("SELECT id, responsavel_id, local, estado FROM acompanhamentos"))),
@@ -1475,7 +1471,8 @@ assert contagens(app.DB) == antes
 cli = app.app.test_client()
 cli.set_cookie("sessao", "sessao-antiga")
 assert cli.get("/api/eu").get_json()["congregacao"]["nome"] == "Congregação Sarandi"
-assert sorted(x["id"] for x in cli.get("/api/visitas?limite=1000").get_json()) == visiveis_pub
+assert cli.get("/api/visitas?limite=1000").status_code == 403
+assert cli.get("/api/visitas?aparelho=").status_code == 200
 d2 = logar("Diri Antiga", "1234")[0]
 assert len(d2.get("/api/visitas?limite=1000").get_json()) == 7 and d2.get("/api/agenda").status_code == 200  # a dirigente vê os 7 vivos da congregação (o excluído continua excluído)
 assert logar("Pub Dois", "1234")[1] == 200 and logar("Chefe Antigo", "1234")[1] == 200
@@ -1523,9 +1520,8 @@ ultima = lambda n: bia.post("/api/ultima", json={"endereco": "Rua das Acácias",
 assert ultima("20")["existe"] and not {"data", "hora", "falou"} & set(ultima("20"))
 assert ultima("10")["data"] == "2026-12-10" and ultima("40")["nao_visitar"] is True and "data" not in ultima("40")
 # compartilhar o aviso não abre o registro, a ficha nem deixa editar ou excluir
-vistos = bia.get("/api/visitas?limite=100").get_json()
-assert vistos and all(x["nomes"] == [] and x["obs"] == "" and x["digitado_por"] == "" for x in vistos)
-idnc = ana.get("/api/visitas?limite=100").get_json()[-1]["id"]
+assert bia.get("/api/visitas?limite=100").status_code == 403
+idnc = ana.get("/api/visitas?aparelho=").get_json()[-1]["id"]
 assert bia.put(f"/api/visitas/{idnc}", json={"data": "2026-12-10", "hora": "10:00", "endereco": "Rua X", "numero": "1", "resultado": "nc"}).status_code == 404
 assert bia.post(f"/api/visitas/{idnc}/excluir", json={"previa": True}).status_code in (403, 404)
 ficha = ana.get("/api/agenda").get_json()["minhas"][0]["id"]
@@ -1706,7 +1702,7 @@ def nums(cli, q):
 assert nums(mb, "rua das acacias 12") == ["12"] and nums(mb, "rua das acacias 120") == ["120"]
 assert nums(mb, "rua das acacias 99") == [] and nums(mb, "rua das acacias") == ["1", "12", "120"]
 assert nums(mb, "24 de outubro") == ["5"] and nums(mb, "avenida 24 de outubro 5") == ["5"]
-assert nums(pb, "rua das acacias 12") == ["12"]
+assert pb.get("/api/visitas?q=rua+das+acacias+12").status_code == 403
 
 # histórico: quem fez cada tentativa (duas pessoas diferentes e um registro em nome de outra)
 app.DB = os.path.join(tempfile.mkdtemp(), "autoria.db")
@@ -2103,17 +2099,18 @@ for papel, cli in perfil_unificado.items():
     meus_cards = cli.get(reg_url + "&periodo=hoje&aparelho=teste").get_json()
     ids_meus = {r["id"] for r in meus_cards}
     assert ids_meus == ({hoje_id, re_minha} if papel == "publicador" else set())
-    cards = cli.get(reg_url + "&periodo=hoje").get_json()
+    reg = cli.get(reg_url + "&periodo=hoje")
+    if papel=="publicador":
+        assert reg.status_code==403
+        continue
+    cards = reg.get_json()
     ids_reg = {r["id"] for r in cards}
-    assert ids_reg == ({hoje_id, outro_id} if papel == "publicador" else {hoje_id, re_minha, eb_outro, outro_id})
+    assert ids_reg == {hoje_id, re_minha, eb_outro, outro_id}
     assert fora_id not in ids_reg and ontem_id not in ids_reg
     assert all(t["data"] == data_reg.isoformat() for r in cards for t in r["tentativas"])
     outro_card = next(r for r in cards if r["id"] == outro_id)
     assert outro_card["pode_excluir"] == (papel == "master")
-    if papel == "publicador":
-        assert outro_card["nomes"] == [] and outro_card["tentativas"][0]["obs"] == ""
-    else:
-        assert outro_card["nomes"] == ["Outro Publicador Local"]
+    assert outro_card["nomes"] == ["Outro Publicador Local"]
     assert [r["id"] for r in cli.get(reg_url + "&periodo=ontem").get_json()] == [ontem_id]
     data_url = reg_url + "&periodo=personalizado&de=" + ontem_reg + "&ate=" + ontem_reg
     assert [r["id"] for r in cli.get(data_url).get_json()] == [ontem_id]
