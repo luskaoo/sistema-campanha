@@ -123,7 +123,7 @@ def registrar(app, db, exige, corpo, resumo, candidatos, gravar):
             listas=[dict(resumo_lista(c,l,agora,True),pode_anotar=bool(usuarios_atuais.get(l["usuario"],{}).get("entra"))) for l in c.execute("""SELECT * FROM nc_listas WHERE cong=? AND
               (COALESCE(fechada,expira)>? OR id IN (SELECT a.lista FROM nc_casas a JOIN nc_retornos r ON r.casa=a.id WHERE r.estado='revisar'))
               ORDER BY (fechada IS NULL AND expira>?) DESC,id DESC LIMIT 160""",(g.cong,agora-14*86400,agora))]
-        return resp(dict(usuarios=list(usuarios_atuais.values()),territorios=cont,listas=listas))
+        return resp(dict(usuarios=list(usuarios_atuais.values()),territorios=cont,total=len(todas),disponiveis=len(fila),listas=listas))
 
     @app.post("/api/nao-em-casa/gerar")
     @exige("master")
@@ -147,7 +147,7 @@ def registrar(app, db, exige, corpo, resumo, candidatos, gravar):
             confirmadas=j.get("listas")
             if confirmadas is None:
                 return resp(dict(listas=[{"usuario":u,"nome":users[u]["nome"],"casas":sugeridas[u]} for u in ids],
-                                 restantes=len(fila)-sum(map(len,sugeridas.values()))))
+                                 total=len(fila),restantes=len(fila)-sum(map(len,sugeridas.values()))))
             if not isinstance(confirmadas,dict) or set(confirmadas)!=set(map(str,ids)):
                 return erro("Confira a distribuição.")
             usadas=set()

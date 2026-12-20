@@ -48,7 +48,9 @@ def confirmar(req,p):
 
 assert a.get(x+"/gestao").status_code==403
 assert post(m,"/gerar",usuarios=[outra],limite=2,horas=4).status_code==400
-assert m.get(x+"/gestao").json["territorios"]=={"1":2,"2":2,"3":1}
+g=m.get(x+"/gestao").json
+assert g["territorios"]=={"1":2,"2":2,"3":1}
+assert g["total"]==5 and g["disponiveis"]==5
 req,p=gerar([alice,beto])
 assert [set(c["numero"] for c in z["casas"]) for z in p]==[{"10","12"},{"14","16"}]
 ret=confirmar(req,p)
@@ -64,7 +66,9 @@ q=dict(casa=cas[0]["id"],resultado="nc",quando=int(time.time()*1000))
 assert post(b,f"/minhas/{la}",**q).status_code==404
 assert post(a,f"/minhas/{la}",**q).json["estado"]=="enviado"
 assert post(a,f"/minhas/{la}",**q).status_code==200
-assert m.get(x+"/gestao").json["territorios"]=={"3":1}
+g=m.get(x+"/gestao").json
+assert g["territorios"]=={"3":1}
+assert g["total"]==5 and g["disponiveis"]==1
 assert post(m,f"/listas/{la}",acao="encerrar").status_code==200
 assert a.get(x+"/minhas").json=={"listas":[]}
 assert m.get(x+"/gestao").json["territorios"]=={"1":2,"3":1}

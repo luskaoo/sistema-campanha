@@ -126,23 +126,26 @@ function filaTela(container,usuario,chavePublica=null,digest=""){
   }
   return carregar;
 }
+function metrica(rotulo,n){
+  const el=E("div","","nc-metrica");el.append(E("strong",String(n)),E("span",rotulo));return el;
+}
 function painel(container){
   const status=E("p","","nc-status"), form=E("div","","nc-card"), listas=E("div"), previa=E("div"), presentes=E("fieldset","","nc-presentes");
   status.setAttribute("role","status");
   const limite=E("input");limite.type="number";limite.min=1;limite.max=80;limite.value=20;
   const territorio=E("select"), horas=E("select");
   horas.append(...[2,4,8,12].map(h=>opt(h+" horas",h)));horas.value="8";
-  const configs=E("div","","nc-acoes");
-  configs.append(campo("Casas por pessoa",limite),campo("Território",territorio),campo("Validade",horas));
-  const total=E("p","","nc-nota");
+  const configs=E("div","","nc-config");
+  configs.append(campo("Limite",limite),campo("Território",territorio),campo("Validade",horas));
+  const total=E("div","","nc-totais");
   const gerar=B("Gerar prévia",()=>acao(gerar,async()=>{
     const req={usuarios:[...presentes.querySelectorAll("input:checked")].map(x=>Number(x.value)),
       limite:Number(limite.value),territorio:Number(territorio.value)||null,horas:Number(horas.value)};
     const d=await api("/gerar",req);mostrarPrevia(d,req);
   }),"nc-primario");
   const atualiza=B("Atualizar",()=>acao(atualiza,carregar));
-  const fs=E("div","","nc-acoes");fs.append(gerar,atualiza);
-  form.append(E("h3","Montar listas do turno"),E("p","Selecione quem está presente. O sistema prioriza as casas que a pessoa já visitou.","nc-nota"),total,configs,presentes,fs);
+  const fs=E("div","","nc-acoes nc-painel-botoes");fs.append(gerar,atualiza);
+  form.append(E("h3","Listas do turno"),total,configs,presentes,fs);
   container.replaceChildren(status,form,previa,listas);
   let estado={}, links=new Map();
   async function acao(b,fn){
@@ -152,7 +155,7 @@ function painel(container){
   }
   function mostrarPrevia(d,req){
     previa.replaceChildren();
-    const card=E("article","","nc-card"), area=E("div");
+    const card=E("article","","nc-card"), area=E("div"), totais=E("div","","nc-totais previa");
     const originais=d.listas.flatMap(l=>l.casas);
     const get=l=>d.listas.find(x=>x.usuario===l);
     const editar=()=>{
@@ -176,6 +179,7 @@ function painel(container){
         area.append(det);
       }
       const usados=new Set(d.listas.flatMap(l=>l.casas));
+      totais.replaceChildren(metrica("Total disponível",d.total),metrica("Na prévia",usados.size),metrica("Sem lista",d.total-usados.size));
       const retirados=originais.filter(a=>!usados.has(a));
       for(const a of retirados){
         const linha=E("div","","nc-linha"), sel=E("select");
@@ -191,7 +195,7 @@ function painel(container){
       await api("/gerar",{...req,listas:dados});
       previa.replaceChildren();await carregar();status.textContent="Listas salvas. Agora envia pelo Anotar, link ou QR Code.";
     }),"nc-primario");
-    card.append(E("h3","Confira antes de distribuir"),E("p",d.restantes+" casa(s) fora da distribuição sugerida.","nc-nota"),area,confirmar);
+    card.append(E("h3","Prévia das listas"),totais,area,confirmar);
     previa.append(card);editar();
   }
   async function compartilhar(l,qr){
@@ -262,14 +266,13 @@ function painel(container){
     const selecionados=new Set([...presentes.querySelectorAll("input:checked")].map(x=>Number(x.value)));
     const terr=territorio.value;
     estado=await api("/gestao");
-    const quantidade=Object.values(estado.territorios).reduce((a,b)=>a+b,0);
-    total.textContent=quantidade+" "+(quantidade===1?"casa disponível para distribuir":"casas disponíveis para distribuir");
+    total.replaceChildren(metrica("Não em casa · total",estado.total),metrica("Disponíveis",estado.disponiveis));
     territorio.replaceChildren(opt("Todos",""),...Object.entries(estado.territorios).map(([n,q])=>opt("Território "+n+" ("+q+")",n)));
     if(Object.hasOwn(estado.territorios,terr))territorio.value=terr;
     presentes.replaceChildren(E("legend","Quem está presente?"));
     for(const p of estado.usuarios){
       const chk=E("input");chk.type="checkbox";chk.value=p.id;chk.checked=selecionados.has(p.id);
-      const lab=E("label");lab.append(chk,E("span",p.nome+(!p.entra?" · sem acesso ao Anotar":"")));presentes.append(lab);
+      const lab=E("label");lab.append(chk,E("span",p.nome+(!p.entra?" · Pendente":"")));presentes.append(lab);
     }
     render();
   }
