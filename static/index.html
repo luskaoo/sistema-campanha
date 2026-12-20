@@ -235,7 +235,8 @@ form[hidden] { display: none; }
 #convite-nome, #redefinir-nome { font: 800 1.4rem/1.2 var(--display); text-align: center; overflow-wrap: anywhere; }
 #convite-pronto { display: grid; gap: .6rem; margin-top: 1.1rem; }
 #convite-pronto[hidden] { display: none; }
-#qr svg { display: block; width: 100%; max-width: 18rem; height: auto; margin: 0 auto; }
+#qr svg, #rd-qr svg { display: block; width: 100%; max-width: 18rem; height: auto; margin: 0 auto; }
+#rd-qr[hidden] { display: none; }
 .send.ok { background: var(--green); color: #fff; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .25), 0 12px 20px -10px rgba(0, 110, 18, .8); }
 .send svg { width: 1.4rem; height: 1.4rem; vertical-align: -.3rem; margin-right: .4rem; }
 .send path { stroke-dasharray: 24; stroke-dashoffset: 24; animation: draw .5s .1s var(--ease) forwards; }
@@ -2908,12 +2909,15 @@ function atualizarVinculoConvite() {
 $("#u-cong").addEventListener("change", atualizarVinculoConvite);
 const SITUACOES = { ativo: "Ativo", pendente: "Convite pendente", inativo: "Inativo" };
 // o QR é desenhado aqui no aparelho (qrcode.js): o link do convite não vai para nenhum serviço de fora
+function desenharQrLocal(q, link) {
+  const c = qrcode(0, "M"); c.addData(link); c.make();
+  q.innerHTML = c.createSvgTag({ cellSize: 4, margin: 16, scalable: true });
+}
 function mostrarQr(sim) {
   const q = $("#qr"); q.hidden = !sim; q.innerHTML = "";
   $("#qr-btn").setAttribute("aria-expanded", sim); $("#qr-btn").textContent = sim ? "Esconder QR Code" : "Gerar QR Code";
   if (!sim) return;
-  const c = qrcode(0, "M"); c.addData($("#convite-link").value); c.make();
-  q.innerHTML = c.createSvgTag({ cellSize: 4, margin: 16, scalable: true });
+  desenharQrLocal(q, $("#convite-link").value);
   q.scrollIntoView({ block: "nearest", behavior: "smooth" });
 }
 $("#qr-btn").addEventListener("click", () => mostrarQr($("#qr").hidden));
@@ -3134,7 +3138,19 @@ function mostrarRedefinicao(u, r) {
   const link = r.link || `${location.origin}/#redefinir=${r.token}`;
   const c = $("#ficha-corpo"), t = el("h3", "", `Link de ${u.nome}`), caixa = el("input");
   t.id = "ficha-t"; c.oninput = null; caixa.id = "rd-link"; caixa.readOnly = true; caixa.value = link;
-  const acoes = [botao("Copiar link", "send", () => copiarTexto(link, "Link copiado."))];
+  const q = el("div"); q.id = "rd-qr"; q.hidden = true;
+  q.setAttribute("role", "img"); q.setAttribute("aria-label", "QR Code para redefinir a senha");
+  const verQr = botao("Gerar QR Code", "ghost", () => {
+    const abrir = q.hidden;
+    if (abrir) desenharQrLocal(q, link); else q.replaceChildren();
+    q.hidden = !abrir;
+    verQr.textContent = abrir ? "Esconder QR Code" : "Gerar QR Code";
+    verQr.setAttribute("aria-expanded", String(abrir));
+    if (abrir) q.scrollIntoView({ block: "nearest" });
+  });
+  verQr.setAttribute("aria-controls", q.id); verQr.setAttribute("aria-expanded", "false");
+  const acoes = [botao("Copiar link", "send", () => copiarTexto(link, "Link copiado.")), verQr, q];
+  $("#ficha").addEventListener("close", () => { q.replaceChildren(); q.hidden = true; caixa.value = ""; }, { once: true });
   if (r.whatsapp) { // só para o número cadastrado da própria pessoa; nada é enviado daqui
     const a = el("a", "ghost", "Abrir no WhatsApp");
     a.href = `https://wa.me/${r.whatsapp}?text=${encodeURIComponent(`Olá, ${u.nome.split(" ")[0]}! Segue o link para você criar uma nova senha no Anotar. Vale por 30 minutos e só funciona uma vez: ${link}`)}`;
