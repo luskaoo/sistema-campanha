@@ -102,7 +102,7 @@ h1 .pa {
 .nc-top{justify-content:space-between}
 .nc-acoes>label{flex:1 1 5.25rem;min-width:0}
 .nc-card button,.nc-modal button,#nc-publico button,#nc-app button{min-height:44px;border:1px solid #a89075;border-radius:.65rem;background:var(--soft);color:var(--ink);font:inherit;font-weight:700;padding:.38rem .62rem}
-.nc-card .nc-primario,.nc-modal .nc-primario,#nc-app .nc-primario{background:var(--orange);border-color:#a35400}
+.nc-card .nc-primario,.nc-modal .nc-primario,#nc-app .nc-primario,#nc-publico .nc-primario{background:var(--orange);border-color:#a35400}
 #nc-app .nc-icone{width:44px;display:grid;place-items:center;padding:0}
 #nc-app select,#nc-app input:not([type=checkbox]),.nc-modal input{width:100%;min-width:0;min-height:44px;border:1px solid #a89075;border-radius:.6rem;background:#fff;font:inherit;color:var(--ink);padding:.35rem}
 .nc-presentes{min-width:0;border:1px solid var(--line);border-radius:.65rem;max-height:15rem;overflow:auto;margin:.65rem 0;padding:.35rem}
@@ -186,6 +186,15 @@ main .tentativa{margin:.1rem 0 .45rem;color:var(--muted)}main .linha-info{overfl
 main a.voltar{display:inline-block;color:var(--ink);padding:.65rem 0;margin-bottom:.4rem}
 @media(max-width:360px){main.wrap{padding-inline:.75rem}main .bloco{padding:.6rem}}
 @media(prefers-reduced-motion:reduce){h1 .w,h1 .pa,.duo,.duo img{animation:none;opacity:1;transform:none}}
+.treino-aviso{border:1px solid #dbad80;background:#fff2dc;color:var(--ink);border-radius:.7rem;padding:.65rem .8rem}
+.rr-pop{position:fixed;left:50%;bottom:calc(3rem + env(safe-area-inset-bottom));z-index:8;
+  display:flex;align-items:flex-end;gap:.5rem;pointer-events:none;transform:translate(-50%,130%);opacity:0}
+.rr-pop img{width:clamp(3.5rem,20vw,5.5rem);height:auto;filter:drop-shadow(0 4px 5px #3c140040)}
+.rr-pop p{margin-bottom:1.6rem;padding:.45rem .9rem;border-radius:99px;background:var(--ink);color:white;font-weight:800;white-space:nowrap}
+.rr-pop.on{animation:rr-pop 2.4s ease}
+@keyframes rr-pop{0%,100%{opacity:1;transform:translate(-50%,130%)}18%,78%{opacity:1;transform:translate(-50%,0)}}
+@media(prefers-reduced-motion:reduce){.rr-pop.on{animation:rr-pop-calmo 2.4s linear}}
+@keyframes rr-pop-calmo{0%,100%{opacity:1;transform:translate(-50%,0)}}
 </style>
 </head>
 <body class="rapido">
@@ -205,6 +214,7 @@ main a.voltar{display:inline-block;color:var(--ink);padding:.65rem 0;margin-bott
 <main class="wrap">
   <a class="voltar" id="voltar" href="/" hidden>‹ Voltar ao Anotar</a>
   <h2>Registro rápido</h2>
+  <p id="treino-aviso" class="treino-aviso" hidden><strong>Treinamento</strong><br>Use números de exemplo. Nada será salvo em Registros.</p>
   <p id="mensagem" role="status" aria-live="polite"></p>
   <section id="nc-publico" hidden></section>
   <section id="master" hidden>
@@ -291,10 +301,12 @@ main a.voltar{display:inline-block;color:var(--ink);padding:.65rem 0;margin-bott
     <div class="acoes"><button type="button" id="voltar-revisao" autofocus>Voltar</button><button type="button" class="primario" id="confirmar-fim">Enviar e encerrar</button></div>
   </dialog>
 </main>
+<div class="rr-pop" id="rr-pop" aria-hidden="true"><img src="/img/chiminha.webp" alt="" width="371" height="640"><p>Tri bom!</p></div>
 <nav id="nav-master" aria-label="Menu do Anotar" hidden>
   <a href="/">‹ Voltar ao Anotar</a><a href="/#registros">Registros</a><a href="/#meus">Meus registros</a><a href="/#agenda">Agenda</a>
 </nav>
 <script src="/qrcode.js" defer></script>
-<script src="/registro-rapido.js?v=20" defer></script>
-<script src="/nao-em-casa.js?v=4" defer></script>
+<script src="/treinamento.js?v=1" defer></script>
+<script src="/registro-rapido.js?v=21" defer></script>
+<script src="/nao-em-casa.js?v=5" defer></script>
 </body></html>

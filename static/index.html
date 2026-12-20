@@ -815,6 +815,9 @@ nav {
 .nc-status:not(:empty){background:var(--soft);border-radius:.65rem;padding:.55rem}
 .nc-acoes,.nc-icones,.nc-top{display:flex;gap:.45rem;align-items:center;flex-wrap:wrap}
 .nc-top{justify-content:space-between}
+#treino-gestao>.nc-acoes{margin:.6rem 0 1rem}
+#treino-gestao>.nc-acoes button{min-height:44px;border:1px solid #a35400;border-radius:.65rem;background:var(--orange);color:var(--ink);font:inherit;font-weight:700;padding:.38rem .62rem}
+#treino-gestao .nc-icone{width:44px;display:grid;place-items:center;padding:0}
 .nc-config{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.45rem;align-items:end}
 .nc-config label{min-width:0;display:grid;gap:.25rem;font-size:.9rem;font-weight:700}
 .nc-acoes>label{flex:1 1 5.25rem;min-width:0}
@@ -1302,6 +1305,10 @@ nav {
         <p id="mapas-envio" role="status"></p>
       </div>
     </section>
+    <section class="page" id="treinamento" aria-labelledby="treino-titulo" hidden>
+      <h2 id="treino-titulo">Treinamento</h2>
+      <div id="treino-gestao"></div>
+    </section>
     <section class="page" id="nao-em-casa" aria-labelledby="nc-titulo" hidden>
       <h2 id="nc-titulo">Não em Casa</h2><div id="nc-app"></div>
     </section>
@@ -1436,6 +1443,7 @@ nav {
       <button class="tab" data-p="territorios" type="button" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3V6zm6-3v15m6-12v15"/></svg><span>Territórios</span></button>
       <button id="rapido-abrir" class="tab" type="button" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m13 2-9 12h7l-1 8 10-12h-8l1-8Z"/></svg><span>Registro rápido</span></button>
       <button id="tut-abrir" class="tab atalho-tutorial" type="button" aria-haspopup="dialog" hidden><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M2 9 12 4l10 5-10 5L2 9Z"/><path d="M6 11v5c3 3 9 3 12 0v-5m4-2v7"/></svg><span>Tutorial</span></button>
+      <button class="tab" data-p="treinamento" type="button" hidden><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3 2 8l10 5 10-5-10-5Zm-6 7v5c4 4 8 4 12 0v-5m4-2v7"/></svg><span>Treinamento</span></button>
     </div>
     <div class="mais-rodape">
       <button id="sair" class="tab mais-sair" type="button"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M10 17v3H4V4h6v3m-1 5h12m-4-4 4 4-4 4"/></svg><span>Sair</span></button>
@@ -1565,7 +1573,7 @@ document.addEventListener("keydown", (e) => { if (e.key === "Escape") document.q
 
 let eu = null; // quem está logado; a cópia no aparelho deixa registrar mesmo sem sinal (quem manda nas permissões é o servidor)
 try { eu = JSON.parse(ler("eu")); } catch {}
-const PAGINAS = { master: ["registrar", "rapido", "nao-em-casa", "registros", "meus", "agenda", "dashboard", "admin", "usuarios", "territorios", "programacao"], admin: ["registrar", "nao-em-casa", "registros", "meus", "agenda", "admin", "usuarios", "territorios", "programacao"], dirigente: ["registrar", "nao-em-casa", "registros", "meus", "agenda", "admin", "usuarios", "territorios", "programacao"], publicador: ["registrar", "nao-em-casa", "meus", "agenda"] }; // publicador só vê os próprios registros
+const PAGINAS = { master: ["registrar", "treinamento", "rapido", "nao-em-casa", "registros", "meus", "agenda", "dashboard", "admin", "usuarios", "territorios", "programacao"], admin: ["registrar", "nao-em-casa", "registros", "meus", "agenda", "admin", "usuarios", "territorios", "programacao"], dirigente: ["registrar", "nao-em-casa", "registros", "meus", "agenda", "admin", "usuarios", "territorios", "programacao"], publicador: ["registrar", "nao-em-casa", "meus", "agenda"] }; // publicador só vê os próprios registros
 // link de convite: "/#convite=TOKEN" (depois do # o token não vai para o log do servidor)
 const tokenDoLink = () => (location.hash.match(/^#convite=([\w-]+)/) || [])[1] || "";
 let convite = tokenDoLink(); // enquanto houver convite, a tela é a de aceitar, mesmo com alguém logado
@@ -1622,6 +1630,7 @@ function ir(p, empilhar = false) {
   if (!convite && !redefinicao) history[empilhar ? "pushState" : "replaceState"](null, "", "#/" + p); // Voltar do celular volta de aba, não sai do site; "#/" não coincide com nenhum id, então o navegador não rola sozinho
   window.scrollTo(0, 0);
   if (p === "registros" || p === "meus") exibirRegistros(p);
+  if (p === "treinamento") window.abrirTreinamento?.();
   if (p === "nao-em-casa") window.ncAbrir?.(eu);
   if (p === "registrar") verSinais("#sinais-form", fim.value, 0);
   if (p === "agenda") carregarAgenda();
@@ -1656,7 +1665,7 @@ function fecharMais() { $("#mais-abas").hidden = true; $("#tab-mais").setAttribu
 $("#tab-mais").addEventListener("click", () => { const abrir = $("#mais-abas").hidden; $("#mais-abas").hidden = !abrir; $("#tab-mais").setAttribute("aria-expanded", String(abrir)); if (abrir) $("#mais-abas button:not([hidden])").focus({ preventScroll: true }); });
 document.addEventListener("click", e => { if (!$("#mais-abas").contains(e.target) && !$("#tab-mais").contains(e.target)) fecharMais(); });
 document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("#mais-abas").hidden) { fecharMais(); $("#tab-mais").focus(); } });
-const paginaDoHash = () => { const p = location.hash.replace(/^#\/?/, ""); return ["registros", "meus", "agenda", "dashboard", "admin", "usuarios", "programacao", "territorios", "rapido", "nao-em-casa"].includes(p) ? p : "registrar"; };
+const paginaDoHash = () => { const p = location.hash.replace(/^#\/?/, ""); return ["registros", "meus", "agenda", "dashboard", "admin", "usuarios", "programacao", "territorios", "rapido", "nao-em-casa", "treinamento"].includes(p) ? p : "registrar"; };
 window.addEventListener("popstate", () => (tokenDoLink() || tokenRedef() ? location.reload() : ir(paginaDoHash()))); // link de convite colado na aba já aberta
 
 // mesma regra do servidor: inicial maiúscula em cada palavra, exceto de/da/do/das/dos/e (o servidor ainda confere ao salvar)
@@ -3534,7 +3543,8 @@ $("#excluir").addEventListener("cancel", (e) => { e.preventDefault(); fecharAnim
 
 </script>
 <script src="/qrcode.js"></script>
-<script src="/nao-em-casa.js?v=4"></script>
+<script src="/treinamento.js?v=1"></script>
+<script src="/nao-em-casa.js?v=5"></script>
 <script src="/agenda.js?v=campanha-retornos-4"></script>
 </body>
 </html>

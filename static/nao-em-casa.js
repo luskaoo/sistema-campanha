@@ -1,6 +1,7 @@
 (async()=>{
 "use strict";
 const root=document.getElementById("nc-app"), ext=document.getElementById("nc-publico");
+const treino=window.treinoAnotar?.tipo==="nc"?window.treinoAnotar:null;
 const token=location.hash.match(/^#nc-([A-Za-z0-9_-]{43})$/)?.[1];
 const E=(tag,text="",cls="")=>{const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;return e};
 const B=(label,fn,cls="")=>{const b=E("button",label,cls);b.type="button";b.onclick=fn;return b};
@@ -39,13 +40,21 @@ function icone(tipo,rotulo,fn){
 const campo=(label,el)=>{const l=E("label",label);l.append(el);return l};
 function ler(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}}
 function salvar(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch{return false}}
-function filaTela(container,usuario,chavePublica=null,digest=""){
-  const externo=!!chavePublica;
+function filaTela(container,usuario,chavePublica=null,digest="",demo=null){
+  const externo=!!chavePublica||!!demo;
   const key=externo?"anotar-nc:publico:"+digest:"anotar-nc:conta:"+usuario.congregacao?.id+":"+usuario.id;
   const cache=key+":listas", fila=key+":fila";
   const s=E("p","","nc-status"), wrap=E("div");
   s.setAttribute("role","status");container.replaceChildren(s,wrap);
-  let listas=[], mandando=false, repetir=false;
+  let listas=[], mandando=false, repetir=false, final=!!demo?.feito(), enviandoTreino=false;
+  const resultados=new Map();
+  async function concluirTreino(){
+    if(enviandoTreino||!resultados.size)return;
+    enviandoTreino=true;render();
+    try{await demo.concluir();final=true;resultados.clear();s.textContent="";window.celebrarEnvioRapido?.()}
+    catch(e){s.textContent=e.status?e.message:"Conecte à internet para concluir o treino.";if(e.status===410){listas=[];resultados.clear()}}
+    finally{enviandoTreino=false;render()}
+  }
   function nomeCong(nome){
     if(!externo)return;
     const el=document.getElementById("cong-nome");
@@ -53,7 +62,11 @@ function filaTela(container,usuario,chavePublica=null,digest=""){
   }
   function render(){
     wrap.replaceChildren();
-    const q=ler(fila,[]);
+    if(final){
+      const card=E("div","","nc-card");
+      card.append(E("h3","Treinamento concluído"),E("p","Nenhum registro foi enviado."));wrap.append(card);return;
+    }
+    const q=demo?[]:ler(fila,[]);
     if(!listas.length)wrap.append(E("p","Nenhuma lista ativa.","nc-nota"));
     for(const l of listas){
       const card=E("article","","nc-card");
@@ -65,8 +78,8 @@ function filaTela(container,usuario,chavePublica=null,digest=""){
         const row=E("div","","nc-casa"), n=E("span",a.numero+(a.unidade?" · "+a.unidade:""));
         const p=q.find(x=>x.casa===a.id);
         row.append(n);
-        if(a.estado||p){
-          const marcado=p?.resultado||a.resultado;
+        if(a.estado||p||resultados.has(a.id)){
+          const marcado=resultados.get(a.id)||p?.resultado||a.resultado;
           row.append(E("span",(marcado==="nc"?"Não em casa":"Atendeu")+(p?" · aguardando":a.estado==="revisar"?" · em conferência":""),"nc-selo"));
         }else{
           const b1=B("Não em casa",()=>marcar(l,a,"nc"),"nc-ausente");
@@ -80,8 +93,16 @@ function filaTela(container,usuario,chavePublica=null,digest=""){
       wrap.append(card);
     }
     if(q.length)wrap.append(B("Sincronizar anotações",()=>carregar(true)));
+    if(demo&&listas.length){
+      const enviar=B("Enviar e encerrar",concluirTreino,"nc-primario");
+      enviar.disabled=enviandoTreino||!resultados.size;wrap.append(enviar);
+    }
   }
   async function marcar(l,a,resultado){
+    if(demo){
+      if(!final&&!enviandoTreino&&Date.now()<l.expira*1000){resultados.set(a.id,resultado);render()}
+      return;
+    }
     const q=ler(fila,[]);
     if(q.some(x=>x.casa===a.id))return;
     if(Date.now()>=l.expira*1000){s.textContent="Esta lista já terminou.";return}
@@ -92,6 +113,16 @@ function filaTela(container,usuario,chavePublica=null,digest=""){
   }
   async function carregar(sincronizar=false){
     if(!container.isConnected)return;
+    if(demo){
+      if(final||enviandoTreino){render();return}
+      try{
+        const d=await demo.api("validar");listas=d.listas;nomeCong(d.congregacao);s.textContent="";
+      }catch(e){
+        if(e.status===410){listas=[];resultados.clear()}
+        s.textContent=e.status?e.message:"Conecte à internet para abrir o treinamento.";
+      }
+      render();return;
+    }
     if(mandando){repetir ||= sincronizar;return}
     mandando=true;
     let falha="", enviados=0;
@@ -291,7 +322,11 @@ if(root){
     atual(true).catch(e=>{mount.prepend(E("p",e.message,"nc-status"))});
   };
 }
-if(token&&ext){
+if(treino&&ext){
+  ext.hidden=false;document.querySelector("main h2").textContent="Não em Casa";
+  participante=true;atual=filaTela(ext,null,null,"",treino);atual(true);
+  addEventListener("hashchange",()=>location.reload());
+}else if(token&&ext){
   ext.hidden=false;
   const h=document.querySelector("main h2");if(h)h.textContent="Não em Casa";
   const bytes=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(token));

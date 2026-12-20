@@ -2,7 +2,9 @@
 "use strict";
 const $=id=>document.getElementById(id), base="/api/registro-rapido", master=location.pathname.endsWith("/master");
 const key=location.hash.slice(1);
-if(key.startsWith("nc-"))return;
+if(key.startsWith("nc-")||key.startsWith("treino-nc-"))return;
+const treino=window.treinoAnotar?.tipo==="rapido"?window.treinoAnotar:null;
+if(key.startsWith("treino-")&&!treino)return;
 const msg=t=>{$("mensagem").textContent=t||""};
 const avisoConvite=t=>{const link=$("voltar");$("mensagem").after(link);link.hidden=false;msg(t)};
 const texto=(tag,v,cls)=>{const e=document.createElement(tag);e.textContent=v;if(cls)e.className=cls;return e};
@@ -16,6 +18,10 @@ const casaId=(rua,num)=>norm(rua)+"#"+num;
 const rotulo=res=>res==="nc"?"Não em casa":res==="nao_visitar"?"Pediu para não receber visitas":"Atendeu";
 const linhaVazia=()=>({numero:"",resultado:"",quando:0});
 async function api(sufixo,dados,token=master?null:key){
+  if(treino){
+    if(!["/validar","/localizar","/ruas"].includes(sufixo))throw new Error("O treino não envia anotações.");
+    return treino.api(sufixo.slice(1),dados);
+  }
   const headers={};
   if(token)dados={...dados,convite:token};
   if(dados)headers["Content-Type"]="application/json";
@@ -364,7 +370,7 @@ if(master){
   atualizarMaster().catch(e=>msg(e.message));return;
 }
 addEventListener("hashchange",()=>location.reload());
-if(!/^[A-Za-z0-9_-]{43}$/.test(key)){avisoConvite("Link incompleto. Abra o convite que tu recebeu ou peça um novo ao responsável.");return}
+if(!treino&&!/^[A-Za-z0-9_-]{43}$/.test(key)){avisoConvite("Link incompleto. Abra o convite que tu recebeu ou peça um novo ao responsável.");return}
 const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(key));
 const prefix="anotar-rapido-v2:", storage=prefix+Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,"0")).join("");
 const ttl=48*60*60*1000;
@@ -372,11 +378,11 @@ const novo=(nome="",fixo=false)=>({nome:nome||"",nomeConfirmado:fixo,rua:"",linh
 let s,raw=null,ocupado=false,gpsId=0,expirado=false,erro="",guardado=true,rascunhoTimer=0;
 let rascunhoEnviado="";
 try{
-  for(const k of Object.keys(localStorage)){
+  if(!treino)for(const k of Object.keys(localStorage)){
     if(k.startsWith(prefix)&&!(JSON.parse(localStorage.getItem(k))?.ate>Date.now()))localStorage.removeItem(k);
   }
-  raw=localStorage.getItem(storage);s=JSON.parse(raw);
-  if(!s){
+  if(!treino){raw=localStorage.getItem(storage);s=JSON.parse(raw)}
+  if(!treino&&!s){
     const anterior="anotar-rapido:"+key;
     s=JSON.parse(sessionStorage.getItem(anterior));
     if(s){
@@ -386,9 +392,10 @@ try{
     }
   }
 }catch{}
-s=s||novo();nomeCong(s.congregacao);
+s=s||novo();if(treino?.feito())s.fim=true;nomeCong(s.congregacao);
 s.fila=s.fila||[];s.casas=s.casas||[];
 function salvar(){
+  if(treino)return true;
   try{
     if(localStorage.getItem(storage)!==raw){location.reload();return false}
     s.ate=Date.now()+ttl;
@@ -400,8 +407,9 @@ function salvar(){
   }catch{guardado=false}
   statusEnvio();if(guardado)programarRascunho();return guardado;
 }
-addEventListener("storage",e=>{if(e.key===storage&&e.newValue!==raw)location.reload()});
+addEventListener("storage",e=>{if(!treino&&e.key===storage&&e.newValue!==raw)location.reload()});
 function programarRascunho(){
+  if(treino)return;
   clearTimeout(rascunhoTimer);
   if(s.validado&&s.modo==="casas"&&s.rua&&s.loteRua&&!s.encerrado&&!s.fim&&!expirado&&navigator.onLine){
     rascunhoTimer=setTimeout(sincronizarRascunho,300);
@@ -431,9 +439,9 @@ function pendentesVolta(){return s.pendentes.filter(v=>v.tentativa===s.volta-1)}
 function pinta(){
   $("publico").hidden=!s.validado||!!s.fim||!!s.encerrado||expirado;
   $("recibo").hidden=!(s.fim||s.encerrado);
-  $("recibo-titulo").textContent=s.fim?"Registro enviado":"Turno encerrado neste celular";
-  $("recibo-resumo").textContent=s.totalFinal?resumo({total:s.totalFinal,nc:s.ncFinal}):"";
-  $("novo-turno").hidden=!s.fim||!navigator.onLine||expirado;
+  $("recibo-titulo").textContent=s.fim?(treino?"Treinamento concluído":"Registro enviado"):"Turno encerrado neste celular";
+  $("recibo-resumo").textContent=treino&&s.fim?"Nenhum registro foi enviado.":s.totalFinal?resumo({total:s.totalFinal,nc:s.ncFinal}):"";
+  $("novo-turno").hidden=!!treino||!s.fim||!navigator.onLine||expirado;
   statusEnvio();
   if($("publico").hidden)return;
   $("inicio").hidden=s.modo!=="rua";$("casas").hidden=s.modo!=="casas";$("pendencias").hidden=s.modo!=="voltas";
@@ -506,6 +514,7 @@ function pintaVolta(){
 function prepararRecibo(){
   if(!s.encerrado||s.fila.length)return;
   s={fim:true,validado:true,totalFinal:s.totalFinal,ncFinal:s.ncFinal,nomeFixo:s.nomeConfirmado?s.nome:"",congregacao:s.congregacao,fila:[]};salvar();
+  window.celebrarEnvioRapido?.();
 }
 function aplicar({dados,destino,retorno}){
   s.teveEnvio=true;
@@ -526,20 +535,20 @@ function aplicar({dados,destino,retorno}){
 }
 function encerrarLocal(){
   const c=contagem(), obs=(s.observacao||"").trim();
-  if(obs)s.fila.push({tipo:"relatorio",turno:s.turno,observacao:obs});
+  if(obs&&!treino)s.fila.push({tipo:"relatorio",turno:s.turno,observacao:obs});
   s.encerrado=true;s.totalFinal=c.total;s.ncFinal=c.nc;prepararRecibo();
 }
 function prepara(rua,linhas,destino,retorno=null){
   if(expirado||s.encerrado||s.fim)return;
   if(s.fila.length>=300){msg("Conecte à internet para enviar as anotações antes de continuar.");return}
   const dados={nome:s.nome,rua,linhas,lote:retorno?novoId():s.loteRua||novoId(),turno:s.turno,retorno:!!retorno};
-  s.fila.push(dados);aplicar({dados,destino,retorno});
+  if(!treino)s.fila.push(dados);aplicar({dados,destino,retorno});
   salvar();msg(destino==="nova"?"Agora escolha a próxima rua.":"");pinta();enviar();
   if(destino==="nova")$("gps").focus({preventScroll:true});
   if(destino==="voltas")$("volta").focus({preventScroll:true});
 }
 async function enviar(){
-  if(ocupado||!s.fila.length||!navigator.onLine)return;
+  if(treino||ocupado||!s.fila.length||!navigator.onLine)return;
   ocupado=true;erro="";statusEnvio();
   try{
     while(s.fila.length){
@@ -632,22 +641,30 @@ $("nova-rua").onclick=()=>acao("nova");
 $("tentar").onclick=()=>acao("voltas");
 $("encerrar").onclick=()=>acao("revisar");
 $("rr-observacao").oninput=()=>{s.observacao=$("rr-observacao").value;salvar()};
-$("confirmar-fim").onclick=()=>{$("revisar").close();acao("fim")};
+$("confirmar-fim").onclick=async()=>{
+  if(!treino){$("revisar").close();acao("fim");return}
+  const b=$("confirmar-fim");b.disabled=true;
+  try{await treino.concluir();$("revisar").close();acao("fim")}
+  catch(e){$("revisar").close();if(e.status===410){expirado=true;pinta()}msg(e.status?e.message:"Conecte à internet para concluir o treino.")}
+  finally{b.disabled=false}
+};
 $("voltar-revisao").onclick=()=>$("revisar").close();
 $("repetir").onclick=enviar;
 $("novo-turno").onclick=()=>{
+  if(treino)return;
   s={...novo(s.nomeFixo,!!s.nomeFixo),validado:true,congregacao:s.congregacao};salvar();msg("");pinta();
 };
 async function conferir(){
   try{
     const v=await api("/validar",{});
+    if(treino&&!s.fim)$("treino-aviso").lastChild.textContent="Use números de exemplo. Nada será salvo em Registros. · "+v.territorio;
     const estavaBloqueado=expirado;expirado=false;s.validado=true;
     if(!s.fim&&v.nome){s.nome=v.nome;s.nomeConfirmado=true}
     const mudouCong=v.congregacao!==s.congregacao;
     s.congregacao=v.congregacao;nomeCong(s.congregacao);
     if(!raw||mudouCong||v.nome&&!s.fim)salvar();
     if($("publico").hidden||estavaBloqueado||s.fim)pinta();
-    if("serviceWorker" in navigator)navigator.serviceWorker.register("/offline.js").catch(()=>{});
+    if(!treino&&"serviceWorker" in navigator)navigator.serviceWorker.register("/offline.js").catch(()=>{});
     enviar();programarRascunho();
   }catch(e){
     if(e.status===410){expirado=true;avisoConvite(s.validado?"Convite indisponível. O que ainda não foi enviado continua salvo neste celular por um tempo.":"Este link venceu ou foi encerrado. Peça outro ao responsável.");if(s.fila.length)enviar()}
@@ -657,7 +674,8 @@ async function conferir(){
 }
 addEventListener("online",conferir);
 addEventListener("offline",statusEnvio);
-if(s.validado){pinta();if(!s.fim&&!s.encerrado&&s.nome)msg("Continuando teu turno neste celular.")}
-if(navigator.onLine)conferir();
+if(s.validado||s.fim){pinta();if(!s.fim&&!s.encerrado&&s.nome)msg("Continuando teu turno neste celular.")}
+if(treino&&s.fim)pinta();
+else if(navigator.onLine)conferir();
 else if(!s.validado)msg("Sem conexão. Abra o link com internet para começar.");
 })();
