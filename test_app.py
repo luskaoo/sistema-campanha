@@ -2203,7 +2203,9 @@ def criar_para_agenda(num, resultado="re"):
         return vid, c.execute("SELECT acomp_id FROM visitas WHERE id=?", (vid,)).fetchone()[0]
 
 def excluir_previa(num):
-    card = next(x for x in cards(cm, "Rua Exclusão Fictícia")[0] if x["numero"] == str(num))
+    r = cm.get("/api/visitas", query_string={"agrupar": 1, "q": "Rua Exclusão Fictícia", "hoje": "2027-01-15"})
+    assert r.status_code == 200
+    card = next(x for x in r.get_json() if x["numero"] == str(num))
     p = cm.post("/api/cards/excluir", json={"chave": card["chave"], "previa": True}).get_json()
     return {"chave": card["chave"], "n": p["n"], "motivo": "Correção fictícia"}, p["fichas_agenda"]
 
