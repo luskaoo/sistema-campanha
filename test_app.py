@@ -1532,6 +1532,9 @@ video = os.path.join(tempfile.mkdtemp(), "v.mp4")
 with open(video, "wb") as f:
     f.write(b"0123456789")
 antigo_video, app.TUTORIAL = app.TUTORIAL, video
+assert not bia.get("/api/tutorial/status").get_json()["ativo"]
+assert bia.get("/api/tutorial").status_code == 404
+assert mr.post("/api/admin/tutorial/ativo", json={"ativo": True}).status_code == 200
 assert app.app.test_client().get("/api/tutorial", headers={"Range": "bytes=2-4"}).status_code == 401
 r = bia.get("/api/tutorial")
 assert r.status_code == 200 and r.data == b"0123456789" and r.headers["Cache-Control"] == "private, no-store"
@@ -1548,6 +1551,28 @@ assert mr.post(f"/api/usuarios/{idbia}/ativo", json={"ativo": False, "confirmar"
 assert bia.get("/api/tutorial").status_code == 401  # conta inativada perde o vídeo na hora
 app.TUTORIAL = os.path.join(tempfile.mkdtemp(), "nao-existe.mp4")
 assert caio.get("/api/tutorial").status_code == 404
+assert caio.post("/api/admin/tutorial/ativo", json={"ativo": True}).status_code == 403
+assert caio.post("/api/admin/tutorial/envio", json={"tamanho": 500}).status_code == 403
+app.TUTORIAL = video
+def mp4_caixa(tipo, conteudo):
+    return (8 + len(conteudo)).to_bytes(4, "big") + tipo + conteudo
+mp4 = mp4_caixa(b"ftyp", b"isom" + bytes(4) + b"isom") + mp4_caixa(b"mdat", bytes(app.TUTORIAL_PARTE)) + mp4_caixa(b"moov", b"teste")
+token = mr.post("/api/admin/tutorial/envio", json={"tamanho": len(mp4)}).get_json()["token"]
+rota = "/api/admin/tutorial/envio/" + token
+tipo = "application/octet-stream"
+parte = app.TUTORIAL_PARTE
+assert caio.put(rota + "/0", data=mp4[:parte], content_type=tipo).status_code == 403
+assert mr.put(rota + "/1", data=mp4[:parte], content_type=tipo).status_code in (400, 409)
+assert mr.put(rota + "/0", data=mp4[:parte], content_type=tipo).get_json()["proxima"] == parte
+assert mr.put(rota + "/0", data=mp4[:parte], content_type=tipo).get_json()["proxima"] == parte
+assert mr.post(rota + "/finalizar", json={}).status_code == 409
+assert caio.get("/api/tutorial").data == b"0123456789"
+assert mr.put(rota + "/" + str(parte), data=mp4[parte:], content_type=tipo).get_json()["proxima"] == len(mp4)
+assert not mr.post(rota + "/finalizar", json={}).get_json()["ativo"]
+assert caio.get("/api/tutorial").status_code == 404
+assert mr.post("/api/admin/tutorial/ativo", json={"ativo": True}).get_json()["ativo"]
+resp = caio.get("/api/tutorial", headers={"Range": "bytes=4-7"})
+assert resp.status_code == 206 and resp.data == b"ftyp"
 app.TUTORIAL, app.DB = antigo_video, antigo_db
 
 # ---------- painel da campanha: só o master, contagens por dia e estudos ----------

@@ -1721,14 +1721,208 @@ def ultima():
     return jsonify(conferir_local(todas, chave, fichas, meus_pubs, nova))
 
 
+# Controle global do tutorial para o Master; o arquivo continua fora de static e do Git.
+TUTORIAL_LIMITE = 180 * 1024 * 1024
+TUTORIAL_PARTE = 768 * 1024
+
+
+def pasta_tutorial():
+    return os.path.join(os.path.dirname(os.path.abspath(DB)), "tutorial-privado")
+
+
+def tutorial_marco(c, chave):
+    r = c.execute("SELECT valor FROM marcos WHERE chave=?", (chave,)).fetchone()
+    return r["valor"] if r else ""
+
+
+def tutorial_gravar(c, chave, valor):
+    c.execute("INSERT INTO marcos(chave,valor) VALUES (?,?) ON CONFLICT(chave) DO UPDATE SET valor=excluded.valor",
+              (chave, valor))
+
+
+def tutorial_publicado(token):
+    if not re.fullmatch(r"[A-Za-z0-9_-]{24}", token):
+        return None
+    return os.path.join(pasta_tutorial(), f"publicado-{token}.mp4")
+
+
+def tutorial_estado(c):
+    atual = tutorial_publicado(tutorial_marco(c, "tutorial_video"))
+    caminho = atual if atual and os.path.isfile(atual) else TUTORIAL
+    tem_video = os.path.isfile(caminho)
+    ativo = tem_video and tutorial_marco(c, "tutorial_ativo") == "1"
+    return caminho, {"ativo": ativo, "tem_video": tem_video}
+
+
+def tutorial_privado(resp):
+    resp.headers["Cache-Control"] = "private, no-store"
+    resp.headers["X-Content-Type-Options"] = "nosniff"
+    return resp
+
+
+@app.get("/api/tutorial/status")
+@exige()
+def tutorial_status():
+    with closing(db()) as c:
+        _, estado = tutorial_estado(c)
+    return tutorial_privado(jsonify(**estado))
+
+
 @app.get("/api/tutorial")
 @exige()
 def tutorial():
-    if not os.path.isfile(TUTORIAL):
-        return jsonify(erro="O vídeo do tutorial não está disponível."), 404
-    resp = send_file(TUTORIAL, mimetype="video/mp4", conditional=True, max_age=0)  # conditional: atende os trechos (Range)
-    resp.headers["Cache-Control"] = "private, no-store"
-    return resp
+    with closing(db()) as c:
+        caminho, estado = tutorial_estado(c)
+    if not estado["ativo"]:
+        return tutorial_privado(jsonify(erro="O tutorial não está disponível.")), 404
+    try:
+        # conditional: atende também os trechos (Range).
+        return tutorial_privado(send_file(caminho, mimetype="video/mp4", conditional=True, max_age=0))
+    except FileNotFoundError:
+        return tutorial_privado(jsonify(erro="O tutorial não está disponível.")), 404
+
+
+@app.post("/api/admin/tutorial/ativo")
+@exige("master")
+def tutorial_ativar():
+    ativo = corpo().get("ativo")
+    if type(ativo) is not bool:
+        return jsonify(erro="Escolha ativar ou desativar."), 400
+    with closing(db()) as c, c:
+        c.execute("BEGIN IMMEDIATE")
+        _, estado = tutorial_estado(c)
+        if ativo and not estado["tem_video"]:
+            return jsonify(erro="Envie um vídeo antes de ativar."), 409
+        tutorial_gravar(c, "tutorial_ativo", "1" if ativo else "0")
+        auditar(c, "tutorial", "Tutorial ativado." if ativo else "Tutorial desativado.")
+        _, estado = tutorial_estado(c)
+    return tutorial_privado(jsonify(**estado))
+
+
+def tutorial_temporario():
+    # Um único envio em andamento por Master. Começar outro descarta só o parcial dele.
+    return os.path.join(pasta_tutorial(), f"envio-{g.eu['id']}.parcial")
+
+
+def tutorial_chave_envio():
+    return f"tutorial_envio_{g.eu['id']}"
+
+
+def tutorial_total_envio(c, token):
+    salva = tutorial_marco(c, tutorial_chave_envio())
+    identificador, _, resto = salva.partition(":")
+    total, _, vence = resto.partition(":")
+    if re.fullmatch(r"[A-Za-z0-9_-]{24}", token) and token == identificador and float(vence) > time.time():
+        return int(total)
+    return 0
+
+
+@app.post("/api/admin/tutorial/envio")
+@exige("master")
+def tutorial_iniciar_envio():
+    tamanho = corpo().get("tamanho")
+    if type(tamanho) is not int or not 24 <= tamanho <= TUTORIAL_LIMITE:
+        return jsonify(erro="Escolha um vídeo MP4 de até 180 MB."), 400
+    token = secrets.token_urlsafe(18)
+    try:
+        with closing(db()) as c, c:
+            c.execute("BEGIN IMMEDIATE")
+            os.makedirs(pasta_tutorial(), mode=0o700, exist_ok=True)
+            os.close(os.open(tutorial_temporario(), os.O_CREAT | os.O_WRONLY | os.O_TRUNC, 0o600))
+            tutorial_gravar(c, tutorial_chave_envio(), f"{token}:{tamanho}:{time.time() + 3600}")
+    except OSError:
+        return jsonify(erro="Não consegui preparar o armazenamento privado do vídeo."), 503
+    return tutorial_privado(jsonify(token=token, parte=TUTORIAL_PARTE))
+
+
+@app.put("/api/admin/tutorial/envio/<token>/<int:posicao>")
+@exige("master")
+def tutorial_enviar_parte(token, posicao):
+    request.max_content_length = TUTORIAL_PARTE
+    if request.mimetype != "application/octet-stream" or not request.content_length or request.content_length > TUTORIAL_PARTE:
+        return jsonify(erro="Trecho do vídeo inválido."), 400
+    parte = request.get_data(cache=False)
+    try:
+        with closing(db()) as c, c:
+            c.execute("BEGIN IMMEDIATE")
+            total = tutorial_total_envio(c, token)
+            if not total:
+                return jsonify(erro="O envio venceu ou foi substituído. Inicie novamente."), 409
+            if posicao >= total or posicao % TUTORIAL_PARTE or len(parte) != min(TUTORIAL_PARTE, total - posicao):
+                return jsonify(erro="Trecho do vídeo inválido."), 400
+            with open(tutorial_temporario(), "r+b") as f:
+                f.seek(0, os.SEEK_END)
+                tamanho = f.tell()
+                if tamanho == posicao:
+                    f.write(parte)
+                elif tamanho == posicao + len(parte):
+                    # Se a resposta anterior se perdeu, a mesma parte pode ser reenviada.
+                    f.seek(posicao)
+                    if f.read(len(parte)) != parte:
+                        return jsonify(erro="O trecho reenviado não confere."), 409
+                else:
+                    return jsonify(erro="O trecho está fora de ordem. Inicie novamente."), 409
+    except OSError:
+        return jsonify(erro="Não consegui guardar este trecho do vídeo."), 503
+    return tutorial_privado(jsonify(proxima=posicao + len(parte)))
+
+
+def tutorial_mp4_valido(caminho, total):
+    """Confere contêiner MP4 completo (tipo, metadados e mídia), sem carregar o vídeo em memória."""
+    caixas = set()
+    with open(caminho, "rb") as f:
+        pos = 0
+        for _ in range(20000):
+            if pos == total:
+                return {b"ftyp", b"moov", b"mdat"}.issubset(caixas)
+            if pos > total - 8:
+                break
+            f.seek(pos)
+            cab = f.read(8)
+            tam, tipo = int.from_bytes(cab[:4], "big"), cab[4:]
+            cabecalho = 8
+            if tam == 1:
+                tam = int.from_bytes(f.read(8), "big")
+                cabecalho = 16
+            elif tam == 0:
+                tam = total - pos
+            if tam < cabecalho or pos + tam > total or (not pos and (tipo != b"ftyp" or tam < cabecalho + 8)):
+                break
+            if tipo in (b"ftyp", b"moov", b"mdat") and tam > cabecalho:
+                caixas.add(tipo)
+            pos += tam
+    return False
+
+
+@app.post("/api/admin/tutorial/envio/<token>/finalizar")
+@exige("master")
+def tutorial_finalizar_envio(token):
+    try:
+        with closing(db()) as c, c:
+            c.execute("BEGIN IMMEDIATE")
+            total = tutorial_total_envio(c, token)
+            if not total:
+                return jsonify(erro="O envio venceu ou foi substituído. Inicie novamente."), 409
+            temp = tutorial_temporario()
+            if os.path.getsize(temp) != total:
+                return jsonify(erro="O vídeo ainda não foi enviado por inteiro."), 409
+            if not tutorial_mp4_valido(temp, total):
+                return jsonify(erro="O arquivo não é um vídeo MP4 completo."), 400
+            antigo = tutorial_publicado(tutorial_marco(c, "tutorial_video"))
+            os.replace(temp, tutorial_publicado(token))
+            tutorial_gravar(c, "tutorial_video", token)
+            tutorial_gravar(c, "tutorial_ativo", "0")
+            c.execute("DELETE FROM marcos WHERE chave=?", (tutorial_chave_envio(),))
+            auditar(c, "tutorial", "Novo vídeo enviado. Tutorial desativado até a publicação pelo Master.")
+            _, estado = tutorial_estado(c)
+    except OSError:
+        return jsonify(erro="Não consegui concluir o armazenamento privado do vídeo."), 503
+    if antigo:
+        try:
+            os.unlink(antigo)
+        except OSError:
+            pass
+    return tutorial_privado(jsonify(**estado))
 
 
 # Mapas privados, fora do diretório público e independentes das versões do código.

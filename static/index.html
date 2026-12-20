@@ -1143,6 +1143,20 @@ nav {
           <button class="send" type="submit">Salvar congregação</button>
         </form>
       </div>
+      <details class="secao" id="tut-admin" hidden>
+        <summary>Tutorial</summary>
+        <p id="tut-admin-estado" class="resumo" aria-live="polite">Carregando…</p>
+        <button class="ghost" id="tut-admin-alternar" type="button" disabled>Ativar tutorial</button>
+        <form id="tut-admin-form">
+          <div class="field">
+            <label for="tut-arquivo">Novo vídeo (MP4 de até 180 MB)</label>
+            <input id="tut-arquivo" type="file" accept=".mp4,video/mp4" required>
+          </div>
+          <button class="ghost" id="tut-enviar" type="submit">Enviar vídeo</button>
+          <p class="resumo">Ao enviar um novo vídeo, o atalho fica desativado até você ativar.</p>
+          <p id="tut-admin-msg" class="resumo" aria-live="polite"></p>
+        </form>
+      </details>
         <details class="secao" id="auditoria-bloco">
           <summary>Auditoria (só Master)</summary>
           <ul class="historico" id="auditoria-lista"></ul>
@@ -1328,7 +1342,7 @@ nav {
       <button class="tab" type="button" data-p="usuarios"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="9" cy="7" r="3"/><path d="M3 20v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2M16 4a3 3 0 0 1 0 6m5 10v-2a4 4 0 0 0-3-4"/></svg><span>Usuários</span></button>
       <button class="tab" data-p="programacao" type="button" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18m-13 5 2 2 4-4"/></svg><span>Programação</span></button>
       <button class="tab" data-p="territorios" type="button" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3V6zm6-3v15m6-12v15"/></svg><span>Territórios</span></button>
-      <button id="tut-abrir" class="tab atalho-tutorial" type="button" aria-haspopup="dialog"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M2 9 12 4l10 5-10 5L2 9Z"/><path d="M6 11v5c3 3 9 3 12 0v-5m4-2v7"/></svg><span>Tutorial</span></button>
+      <button id="tut-abrir" class="tab atalho-tutorial" type="button" aria-haspopup="dialog" hidden><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M2 9 12 4l10 5-10 5L2 9Z"/><path d="M6 11v5c3 3 9 3 12 0v-5m4-2v7"/></svg><span>Tutorial</span></button>
     </div>
     <div class="mais-rodape">
       <button id="sair" class="tab mais-sair" type="button"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M10 17v3H4V4h6v3m-1 5h12m-4-4 4 4-4 4"/></svg><span>Sair</span></button>
@@ -1513,6 +1527,7 @@ function ir(p, empilhar = false) {
   if (p === "dashboard") { prepararDashboard(); carregarDashboard(); }
   if (p === "registrar" && eu && eu.tipo !== "publicador") carregarEquipe();
   if (p === "usuarios") carregarUsuarios();
+  if (p === "admin") prepararTutorialAdmin();
   if (p === "admin" && eu.tipo === "master") { $("#auditoria-bloco").open = false; formCongregacao(false); carregarCongregacoes(); carregarSemAcesso(); carregarLixeira(); }
 }
 document.querySelectorAll(".tab[data-p]").forEach((t) => t.addEventListener("click", () => ir(t.dataset.p, $(".page:not([hidden])").id !== t.dataset.p)));
@@ -2348,9 +2363,99 @@ function entrou(u) {
   aplicarConta(paginaDoHash()); enviarFila();
 }
 /* ---------- tutorial em vídeo (só logado; o servidor confere a cada trecho) ---------- */
-const tut = $("#tutorial"), tutVideo = $("#tut-video");
+const tut = $("#tutorial"), tutVideo = $("#tut-video"), tutAbrir = $("#tut-abrir");
+const tutAdmin = $("#tut-admin"), tutAlternar = $("#tut-admin-alternar"), tutArquivo = $("#tut-arquivo"), tutEnviar = $("#tut-enviar");
+let tutEstado = null, tutPedido = 0, tutOcupado = false;
+function pintarTutorial(r) {
+  tutEstado = r;
+  tutAbrir.hidden = !r.ativo;
+  if (!r.ativo && tut.open) tut.close();
+  $("#tut-admin-estado").textContent = r.tem_video ? (r.ativo ? "Visível no menu Mais." : "Oculto no menu Mais.") : "Nenhum vídeo disponível. Envie um MP4.";
+  tutAlternar.textContent = r.ativo ? "Desativar tutorial" : "Ativar tutorial";
+  tutAlternar.disabled = tutOcupado || !r.tem_video;
+}
+async function carregarEstadoTutorial() {
+  if (!eu || convite || redefinicao || tutOcupado) return;
+  const conta = eu, pedido = ++tutPedido;
+  const r = await chamar("GET", "/api/tutorial/status");
+  if (conta !== eu || pedido !== tutPedido) return;
+  if (r.ok) pintarTutorial(r);
+  else {
+    tutAbrir.hidden = true;
+    tutAlternar.disabled = true;
+    $("#tut-admin-estado").textContent = r.rede ? SEM_REDE : r.erro || "Não consegui consultar o tutorial.";
+  }
+}
+function prepararTutorialAdmin() {
+  tutAdmin.hidden = eu?.tipo !== "master";
+  if (!tutAdmin.hidden) {
+    tutAlternar.disabled = true;
+    carregarEstadoTutorial();
+  }
+}
+$("#tab-mais").addEventListener("click", () => {
+  if ($("#mais-abas").hidden) return;
+  tutAbrir.hidden = true; // só exibe depois de saber se o Master deixou ativo
+  carregarEstadoTutorial();
+});
+tutAlternar.addEventListener("click", async () => {
+  if (eu?.tipo !== "master" || !tutEstado?.tem_video || tutOcupado) return;
+  const conta = eu;
+  tutOcupado = tutAlternar.disabled = tutEnviar.disabled = true; tutPedido++;
+  const msg = $("#tut-admin-msg"); msg.textContent = "";
+  try {
+    const r = await chamar("POST", "/api/admin/tutorial/ativo", {ativo: !tutEstado.ativo});
+    if (conta !== eu) return;
+    if (!r.ok) { msg.textContent = r.rede ? SEM_REDE : r.erro; return; }
+    pintarTutorial(r);
+  } finally {
+    tutOcupado = tutEnviar.disabled = false; tutAlternar.disabled = !tutEstado?.tem_video;
+  }
+});
+async function publicarParteTutorial(url, blob) {
+  for (let vez = 0; vez < 2; vez++) {
+    try {
+      const r = await fetch(url, {method: "PUT", headers: {"Content-Type": "application/octet-stream"}, body: blob, cache: "no-store"});
+      if (r.status === 401) { deslogar(); return {erro: "Entre novamente."}; }
+      if (r.status < 500 || vez) return await r.json().catch(() => ({erro: "Não consegui enviar o vídeo."}));
+    } catch { if (vez) return {erro: SEM_REDE}; }
+  }
+}
+$("#tut-admin-form").addEventListener("submit", async e => {
+  e.preventDefault();
+  const arquivo = tutArquivo.files[0], msg = $("#tut-admin-msg");
+  if (eu?.tipo !== "master" || tutOcupado || !arquivo) return;
+  if (!arquivo.name.toLowerCase().endsWith(".mp4") || arquivo.size > 180 * 1024 * 1024) {
+    msg.textContent = "Escolha um vídeo MP4 de até 180 MB."; return;
+  }
+  const conta = eu;
+  tutOcupado = tutAlternar.disabled = tutEnviar.disabled = tutArquivo.disabled = true; tutPedido++;
+  msg.textContent = "Preparando o envio…";
+  try {
+    const inicio = await chamar("POST", "/api/admin/tutorial/envio", {tamanho: arquivo.size});
+    if (conta !== eu) return;
+    if (!inicio.ok || !inicio.token || !inicio.parte) { msg.textContent = inicio.rede ? SEM_REDE : inicio.erro || "Não consegui iniciar o envio."; return; }
+    const rota = "/api/admin/tutorial/envio/" + encodeURIComponent(inicio.token);
+    for (let posicao = 0; posicao < arquivo.size;) {
+      const fim = Math.min(posicao + inicio.parte, arquivo.size);
+      const r = await publicarParteTutorial(rota + "/" + posicao, arquivo.slice(posicao, fim));
+      if (conta !== eu) return;
+      if (r?.proxima !== fim) { msg.textContent = r?.erro || "O envio não foi concluído. Tente novamente."; return; }
+      posicao = fim;
+      msg.textContent = "Enviando: " + Math.floor(100 * posicao / arquivo.size) + "%";
+    }
+    const fim = await chamar("POST", rota + "/finalizar", {});
+    if (conta !== eu) return;
+    if (!fim.ok) { msg.textContent = fim.rede ? SEM_REDE : fim.erro; return; }
+    pintarTutorial(fim);
+    tutArquivo.value = "";
+    msg.textContent = "Vídeo enviado. Toque em Ativar tutorial quando quiser liberar no menu Mais.";
+  } finally {
+    tutOcupado = tutEnviar.disabled = tutArquivo.disabled = false; tutAlternar.disabled = !tutEstado?.tem_video;
+  }
+});
 $("#tut-abrir").addEventListener("click", () => {
-  if (!eu || convite || redefinicao) return;
+  if (!eu || convite || redefinicao || tutAbrir.hidden) return;
   fecharMais(); $("#m-tut").textContent = ""; tutVideo.src = "/api/tutorial"; tut.showModal();
 });
 $("#tut-fechar").addEventListener("click", () => tut.close());
