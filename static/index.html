@@ -710,6 +710,8 @@ nav {
 .prog-nav button { min-height:44px; font-size:1.25rem; }
 .prog-dias { display:grid; gap:.6rem; }
 .prog-dia { border:1px solid var(--line); border-radius:12px; padding:.65rem; }
+.prog-dia.prog-sem-saida { background:#f4f5f6; }
+.prog-dia.prog-sem-saida .prog-turno { background:#eaecef; }
 .prog-dia.prog-minha { border-color:#21694b; }
 .prog-turno.prog-minha { border:1px solid #21694b; background:#e3f5e9; }
 .prog-distintivo { display:block; margin:.15rem 0; color:#155339; font-weight:700; }
@@ -2485,7 +2487,9 @@ function progRender(d) {
       const k=i+":"+t, item=d.grade[k], bloco=el("div","prog-turno");
       const label=el(editor ? "label" : "strong","",rotulo);
       bloco.append(label); turnos.append(bloco);
-      const minha = id => {
+      const minha = (id, temSaida = Boolean(id)) => {
+        bloco.classList.toggle("prog-tem-saida",temSaida);
+        card.classList.toggle("prog-sem-saida",!turnos.querySelector(".prog-tem-saida"));
         const eMinha=!!d.meu_dirigente && Number(id)===d.meu_dirigente;
         bloco.classList.toggle("prog-minha",eMinha);
         let selo=bloco.querySelector(".prog-distintivo");
@@ -2493,7 +2497,7 @@ function progRender(d) {
         if (!eMinha && selo) selo.remove();
         card.classList.toggle("prog-minha",!!turnos.querySelector(".prog-minha"));
       };
-      minha(item?.id);
+      minha(item?.id, Boolean(item?.id || item?.pendente));
       if (!editor) { bloco.append(el("div","",item?.nome || "Sem saída")); continue; }
       const s=el("select"); s.dataset.turno=k; s.id="prog-turno-"+i+"-"+t;
       label.htmlFor=s.id; s.setAttribute("aria-label",dia+" "+rotulo);
