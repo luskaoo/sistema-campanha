@@ -1,4 +1,5 @@
 from pathlib import Path
+from functools import wraps
 from flask import g, jsonify, request, send_file
 import re
 import json
@@ -54,14 +55,34 @@ DDL = (
     """CREATE TABLE IF NOT EXISTS rapido_reenvios (
         chave TEXT PRIMARY KEY, link_id INTEGER NOT NULL REFERENCES rapido_links(id) ON DELETE CASCADE)""",
     "CREATE INDEX IF NOT EXISTS rapido_reenvios_link ON rapido_reenvios(link_id)",
+    """CREATE TABLE IF NOT EXISTS rapido_usuarios_link (
+        link_id INTEGER PRIMARY KEY, usuario_id INTEGER NOT NULL)""",
+    """CREATE TABLE IF NOT EXISTS rapido_usuarios_turno (
+        link_id INTEGER NOT NULL, turno TEXT NOT NULL, usuario_id INTEGER NOT NULL, por INTEGER NOT NULL, quando REAL NOT NULL,
+        PRIMARY KEY(link_id,turno))""",
     "CREATE INDEX IF NOT EXISTS rapido_turno ON rapido_lotes(link_id, turno, rua_chave)",
 )
 
-def registrar(app, db, exige, corpo, resumo, localizar_ruas, sugerir_ruas, territorios_cong, preparar_registros, gravar_registros):
+def registrar(app, db, exige, corpo, resumo, localizar_ruas, sugerir_ruas, territorios_cong, preparar_registros, gravar_registros, equipe_liberada, novo_usuario):
     def resposta(body, status=200):
         r = jsonify(body)
         r.status_code = status
         return privado(r)
+
+    def painel(f):
+        @exige("master", "admin", "dirigente")
+        @wraps(f)
+        def rota(*args, **kwargs):
+            if g.eu["tipo"] != "master" and not equipe_liberada():
+                return resposta({"erro": "O Registro rápido ainda está em teste com o Master."}, 403)
+            return f(*args, **kwargs)
+        return rota
+
+    def usuario(c, ident):
+        if type(ident) is not int or not 0 < ident < 2**63:
+            return None
+        return c.execute("""SELECT id,nome FROM usuarios WHERE id=? AND congregacao_id=? AND ativo=1
+                            AND tipo IN ('publicador','dirigente','admin')""", (ident,g.cong)).fetchone()
 
     def privado(r):
         r.headers["Cache-Control"] = "private, no-store"
@@ -94,9 +115,13 @@ def registrar(app, db, exige, corpo, resumo, localizar_ruas, sugerir_ruas, terri
                 LEFT JOIN rapido_territorios rt ON rt.link_id=l.id
                 LEFT JOIN rapido_destinatarios d ON d.link_id=l.id
                 JOIN congregacoes c ON c.id=l.congregacao_id JOIN usuarios u ON u.id=l.autor_id
-                WHERE (l.chave=? OR l.id=(SELECT link_id FROM rapido_reenvios WHERE chave=?)) AND revogado=0 AND (? OR l.expira>?) AND u.ativo=1 AND u.tipo='master'
+                LEFT JOIN rapido_usuarios_link ul ON ul.link_id=l.id
+                LEFT JOIN usuarios alvo ON alvo.id=ul.usuario_id AND alvo.ativo=1 AND alvo.congregacao_id=l.congregacao_id
+                WHERE (l.chave=? OR l.id=(SELECT link_id FROM rapido_reenvios WHERE chave=?)) AND revogado=0 AND (? OR l.expira>?) AND u.ativo=1
+                AND (u.tipo='master' OR (? AND u.tipo IN ('admin','dirigente') AND u.congregacao_id=l.congregacao_id))
+                AND (ul.usuario_id IS NULL OR alvo.id IS NOT NULL)
                 AND NOT EXISTS (SELECT 1 FROM congregacoes_inativas x WHERE x.congregacao_id=c.id)""",
-                (resumo(chave), resumo(chave), int(aceitar_expirado), agora)).fetchone()
+                (resumo(chave), resumo(chave), int(aceitar_expirado), agora, int(equipe_liberada()))).fetchone()
 
     def iso(v):
         return datetime.fromtimestamp(v, tz=FUSO).isoformat(timespec="seconds")
@@ -109,14 +134,15 @@ def registrar(app, db, exige, corpo, resumo, localizar_ruas, sugerir_ruas, terri
         return pagina()
 
     @app.get("/registro-rapido/master")
-    @exige("master")
+    @painel
     def rapido_master():
         return pagina()
 
     # Correções são sobrepostas apenas na revisão; não renumeram voltas nem alteram lotes já enviados.
     pendentes_sql = """
       WITH pendentes AS (
-        SELECT v.link_id,v.lote,v.ordem,l.nome,l.enviado,v.anotado,v.tentativa,
+        SELECT v.link_id,v.lote,v.ordem,l.turno,l.nome,l.enviado,v.anotado,v.tentativa,
+          u.id AS usuario_id,u.nome AS usuario_nome,
           COALESCE(a.rua,l.rua) AS rua,COALESCE(a.rua_chave,l.rua_chave) AS rua_chave,
           COALESCE(a.numero,v.numero) AS numero,CASE WHEN a.lote IS NULL THEN rt.numero ELSE a.territorio END AS territorio,
           COALESCE(a.complemento,'') AS complemento, COALESCE(a.bloco,'') AS bloco, COALESCE(a.apto,'') AS apto,
@@ -124,6 +150,10 @@ def registrar(app, db, exige, corpo, resumo, localizar_ruas, sugerir_ruas, terri
         FROM rapido_links t JOIN rapido_lotes l ON l.link_id=t.id
         JOIN rapido_linhas v ON v.link_id=l.link_id AND v.lote=l.lote
         LEFT JOIN rapido_territorios rt ON rt.link_id=t.id
+        LEFT JOIN rapido_usuarios_link ul ON ul.link_id=t.id
+        LEFT JOIN rapido_usuarios_turno ut ON ut.link_id=t.id AND ut.turno=l.turno
+        LEFT JOIN usuarios u ON u.id=COALESCE(ut.usuario_id,ul.usuario_id) AND u.congregacao_id=t.congregacao_id
+          AND u.ativo=1 AND u.tipo IN ('publicador','dirigente','admin')
         LEFT JOIN rapido_sem_visita sv ON (sv.link_id,sv.lote,sv.ordem)=(v.link_id,v.lote,v.ordem)
         LEFT JOIN rapido_ajustes a ON (a.link_id,a.lote,a.ordem)=(v.link_id,v.lote,v.ordem)
         WHERE t.congregacao_id=?
@@ -153,14 +183,17 @@ def registrar(app, db, exige, corpo, resumo, localizar_ruas, sugerir_ruas, terri
         return (l,o) if isinstance(l,str) and LOTE.fullmatch(l) and type(o) is int and 0 <= o < MAX_LINHAS else None
 
     @app.get("/api/registro-rapido/master")
-    @exige("master")
+    @painel
     def rapido_lista():
         with closing(db()) as c:
             cong = c.execute("SELECT nome FROM congregacoes WHERE id=?", (g.cong,)).fetchone()["nome"]
-            links = [dict(r) for r in c.execute("""SELECT l.id, l.criado, l.expira, d.nome AS destinatario, rt.numero AS territorio FROM rapido_links l
+            links = [dict(r, pode_encerrar=g.eu["tipo"]=="master" or r["autor_id"]==g.eu["id"]) for r in c.execute("""SELECT l.id, l.autor_id, l.criado, l.expira, d.nome AS destinatario, rt.numero AS territorio FROM rapido_links l
                 LEFT JOIN rapido_territorios rt ON rt.link_id=l.id
                 LEFT JOIN rapido_destinatarios d ON d.link_id=l.id
-                WHERE l.congregacao_id=? AND l.revogado=0 AND l.expira>? ORDER BY l.id DESC""", (g.cong,time.time()))]
+                LEFT JOIN rapido_usuarios_link ul ON ul.link_id=l.id
+                LEFT JOIN usuarios alvo ON alvo.id=ul.usuario_id AND alvo.ativo=1 AND alvo.congregacao_id=l.congregacao_id
+                WHERE l.congregacao_id=? AND l.revogado=0 AND l.expira>? AND (ul.usuario_id IS NULL OR alvo.id IS NOT NULL)
+                ORDER BY l.id DESC""", (g.cong,time.time()))]
             envios = []
             for r in c.execute(pendentes_sql+"SELECT *,COUNT(*) OVER (PARTITION BY "+particao+
                     ") AS total_endereco FROM pendentes ORDER BY enviado DESC,link_id DESC,ordem LIMIT 200", (g.cong,)):
@@ -170,11 +203,14 @@ def registrar(app, db, exige, corpo, resumo, localizar_ruas, sugerir_ruas, terri
                 FROM rapido_relatorios r JOIN rapido_links t ON t.id=r.link_id
                 LEFT JOIN rapido_territorios rt ON rt.link_id=t.id
                 WHERE t.congregacao_id=? ORDER BY r.enviado DESC LIMIT 100""",(g.cong,))]
-        return resposta({"congregacao": cong, "links": links, "envios": envios, "relatorios": relatorios,
+            usuarios = [dict(r) for r in c.execute("""SELECT id,nome,tipo,senha='' AS pendente
+                FROM usuarios WHERE congregacao_id=? AND ativo=1 AND tipo IN ('publicador','dirigente','admin')
+                ORDER BY chave_nome""", (g.cong,))]
+        return resposta({"usuarios": usuarios, "master":g.eu["tipo"]=="master", "congregacao": cong, "links": links, "envios": envios, "relatorios": relatorios,
                          "territorios": territorios_cong(g.cong)})
 
     @app.post("/api/registro-rapido/master")
-    @exige("master")
+    @painel
     def rapido_criar():
         j = corpo()
         if j.get("criar") is not True:
@@ -182,10 +218,9 @@ def registrar(app, db, exige, corpo, resumo, localizar_ruas, sugerir_ruas, terri
         territorio = j.get("territorio")
         if type(territorio) is not int or territorio not in territorios_cong(g.cong):
             return resposta({"erro": "Escolha um território ativo desta congregação."}, 400)
-        entrada = j.get("nome", "")
-        nome = texto(entrada, 80)
-        if not isinstance(entrada, str) or (entrada.strip() and not nome):
-            return resposta({"erro": "Confira o nome da pessoa."}, 400)
+        uid = j.get("usuario_id")
+        if "nome" in j:
+            return resposta({"erro": "Selecione um usuário ou use o link geral."},400)
         horas = j.get("horas", 8)
         if type(horas) is not int or horas not in HORAS_PERMITIDAS:
             return resposta({"erro": "Escolha um prazo de validade da lista."}, 400)
@@ -197,25 +232,47 @@ def registrar(app, db, exige, corpo, resumo, localizar_ruas, sugerir_ruas, terri
             if c.execute("""SELECT COUNT(*) FROM rapido_links WHERE congregacao_id=?
                     AND expira>? AND revogado=0""", (g.cong, agora)).fetchone()[0] >= 20:
                 return resposta({"erro": "Encerre um dos links ativos antes de criar outro."}, 429)
+            alvo = usuario(c,uid) if uid is not None else None
+            if uid is not None and not alvo:
+                return resposta({"erro": "Selecione um usuário ativo desta congregação."},400)
             ident = c.execute("INSERT INTO rapido_links(chave,congregacao_id,autor_id,criado,expira) VALUES (?,?,?,?,?)",
                               (resumo(chave), g.cong, g.eu["id"], agora, expira)).lastrowid
             c.execute("INSERT INTO rapido_territorios VALUES (?,?)", (ident,territorio))
-            if nome:
-                c.execute("INSERT INTO rapido_destinatarios VALUES (?,?)", (ident,nome))
+            if alvo:
+                c.execute("INSERT INTO rapido_destinatarios VALUES (?,?)", (ident,alvo["nome"]))
+                c.execute("INSERT INTO rapido_usuarios_link VALUES (?,?)", (ident,alvo["id"]))
         return resposta({"id": ident, "chave": chave, "expira": expira, "territorio": territorio}, 201)
 
+    @app.post("/api/registro-rapido/master/usuarios")
+    @painel
+    def rapido_cadastrar_usuario():
+        j = corpo()
+        nome = texto(j.get("nome"),80)
+        if len(nome) < 2:
+            return resposta({"erro":"Informe o nome do publicador."},400)
+        try:
+            with closing(db()) as c, c:
+                c.execute("BEGIN IMMEDIATE")
+                u = novo_usuario(c,nome)
+        except sqlite3.IntegrityError:
+            return resposta({"erro":"Não foi possível criar esse nome. Confira se a pessoa já está cadastrada."},409)
+        return resposta(u,201)
+
     @app.post("/api/registro-rapido/master/<int:ident>/reenviar")
-    @exige("master")
+    @painel
     def rapido_reenviar(ident):
         if corpo().get("reenviar") is not True:
             return resposta({"erro": "Pedido inválido."}, 400)
         with closing(db()) as c, c:
             c.execute("BEGIN IMMEDIATE")
             convite = c.execute("""SELECT l.expira,d.nome AS destinatario,rt.numero AS territorio FROM rapido_links l
-                JOIN usuarios u ON u.id=l.autor_id AND u.ativo=1 AND u.tipo='master'
+                JOIN usuarios u ON u.id=l.autor_id AND u.ativo=1
+                  AND (u.tipo='master' OR (? AND u.tipo IN ('admin','dirigente') AND u.congregacao_id=l.congregacao_id))
+                LEFT JOIN rapido_usuarios_link ul ON ul.link_id=l.id
+                LEFT JOIN usuarios alvo ON alvo.id=ul.usuario_id AND alvo.ativo=1 AND alvo.congregacao_id=l.congregacao_id
                 LEFT JOIN rapido_destinatarios d ON d.link_id=l.id
                 LEFT JOIN rapido_territorios rt ON rt.link_id=l.id
-                WHERE l.id=? AND l.congregacao_id=? AND l.revogado=0 AND l.expira>?""", (ident,g.cong,time.time())).fetchone()
+                WHERE l.id=? AND l.congregacao_id=? AND l.revogado=0 AND l.expira>? AND (ul.usuario_id IS NULL OR alvo.id IS NOT NULL)""", (int(equipe_liberada()),ident,g.cong,time.time())).fetchone()
             if not convite:
                 return resposta({"erro":"Este convite não está mais disponível."},404)
             if c.execute("SELECT COUNT(*) FROM rapido_reenvios WHERE link_id=?",(ident,)).fetchone()[0] >= 12:
@@ -225,13 +282,13 @@ def registrar(app, db, exige, corpo, resumo, localizar_ruas, sugerir_ruas, terri
         return resposta({"id":ident,"chave":nova,**dict(convite)},201)
 
     @app.post("/api/registro-rapido/master/<int:ident>/encerrar")
-    @exige("master")
+    @painel
     def rapido_encerrar(ident):
         if corpo().get("encerrar") is not True:
             return resposta({"erro": "Pedido inválido."}, 400)
         with closing(db()) as c, c:
-            achou = c.execute("UPDATE rapido_links SET revogado=1 WHERE id=? AND congregacao_id=?",
-                              (ident, g.cong)).rowcount
+            achou = c.execute("UPDATE rapido_links SET revogado=1 WHERE id=? AND congregacao_id=? AND (? OR autor_id=?)",
+                              (ident, g.cong, int(g.eu["tipo"]=="master"), g.eu["id"])).rowcount
         return resposta({"ok": True}) if achou else resposta({"erro": "Link não encontrado."}, 404)
 
     @app.post("/api/registro-rapido/master/<int:ident>/excluir")
@@ -267,15 +324,17 @@ def registrar(app, db, exige, corpo, resumo, localizar_ruas, sugerir_ruas, terri
         return resposta({"ok": True, "excluidas": len(linhas)})
 
     @app.post("/api/registro-rapido/master/<int:ident>/card")
-    @exige("master")
+    @painel
     def rapido_card(ident):
         j = corpo()
         ancora = entrada_card(j)
         acao = j.get("acao")
-        if ancora is None or acao not in ("revisar", "alterar", "prever", "enviar"):
+        if ancora is None or acao not in ("revisar", "alterar", "prever", "enviar", "associar"):
             return resposta({"erro":"Pedido inválido."},400)
+        if acao in ("revisar","alterar") and g.eu["tipo"] != "master":
+            return resposta({"erro":"Só o Master pode corrigir o endereço."},403)
         with closing(db()) as c, c:
-            c.execute("BEGIN IMMEDIATE" if acao in ("alterar","enviar") else "BEGIN")
+            c.execute("BEGIN IMMEDIATE" if acao in ("alterar","enviar","associar") else "BEGIN")
             linhas = ler_card(c,ident,*ancora)
             if not linhas:
                 if acao == "enviar" and isinstance(j.get("versao"),str) and c.execute(
@@ -284,6 +343,16 @@ def registrar(app, db, exige, corpo, resumo, localizar_ruas, sugerir_ruas, terri
                     (ident,*ancora,j["versao"],g.cong)).fetchone():
                     return resposta({"ok":True,"ja_enviado":True})
                 return resposta({"erro":"Card não encontrado. Atualize os envios."},404)
+            if acao == "associar":
+                v = next(v for v in linhas if (v["link_id"],v["lote"],v["ordem"]) == (ident,*ancora))
+                alvo = usuario(c,j.get("usuario_id"))
+                if not alvo:
+                    return resposta({"erro":"Selecione um usuário ativo desta congregação."},400)
+                if v["usuario_id"] is not None:
+                    return resposta({"erro":"Este turno já foi vinculado. Atualize os envios."},409)
+                c.execute("INSERT OR REPLACE INTO rapido_usuarios_turno VALUES (?,?,?,?,?)",
+                          (ident,v["turno"],alvo["id"],g.eu["id"],time.time()))
+                return resposta({"ok":True,"nome":alvo["nome"]})
             atual = linhas[-1]
             if acao == "revisar":
                 return resposta({"versao":versao(linhas),"total":len(linhas),
@@ -313,9 +382,11 @@ def registrar(app, db, exige, corpo, resumo, localizar_ruas, sugerir_ruas, terri
             destino, erro = preparar_registros(c,linhas)
             if erro:
                 return resposta({"erro":erro},409)
+            if any(v["usuario_id"] is None for v in linhas):
+                return resposta({"erro":"Vincule as tentativas sem usuário antes de enviar para Registros.","vinculo_pendente":True},409)
             revisao = versao(linhas,destino)
             if acao == "prever":
-                envios = [{k:v[k] for k in ("nome","resultado","tentativa")} | {"quando":iso(v["anotado"])} for v in linhas]
+                envios = [{k:v[k] for k in ("nome","usuario_nome","resultado","tentativa")} | {"quando":iso(v["anotado"])} for v in linhas]
                 return resposta({"versao":revisao,"destino":destino,"tentativas":envios})
             if j.get("confirmar") is not True or j.get("versao") != revisao:
                 return resposta({"erro":"A lista ou o destino mudou. Confira a prévia novamente."},409)

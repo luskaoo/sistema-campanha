@@ -355,6 +355,16 @@ def contexto(c, u, escolhida=None):
     return r["id"] if r else None
 
 
+def equipe_registro_rapido():
+    return os.environ.get("ANOTAR_RAPIDO_EQUIPE") == "1"
+
+
+def cadastrar_publicador_rapido(c,nome):
+    u = inserir_usuario(c,nome,"","","publicador","",g.cong)
+    auditar(c,"novo_usuario",f"Cadastro #{u['id']}: {u['nome']} (Publicador). Registro rápido.")
+    return u
+
+
 def perfil_json(c, u, cong):
     """O que a tela precisa saber de quem entrou: conta e congregação (o master também recebe a lista para o seletor)."""
     d = {"id": u["id"], "nome": u["nome"], "tipo": u["tipo"]}
@@ -364,6 +374,7 @@ def perfil_json(c, u, cong):
         d["congregacoes"] = [dict(x) for x in c.execute(f"SELECT id, nome FROM congregacoes WHERE {CONG_ATIVA} ORDER BY id")]
         d["cadastro_congregacoes"] = CADASTRO_CONGREGACOES
     d["localizar_rua"] = os.path.isfile(base_ruas_poa())
+    d["registro_rapido"] = u["tipo"] == "master" or equipe_registro_rapido() and u["tipo"] in ("admin","dirigente")
     return d
 
 
@@ -3182,12 +3193,12 @@ def gravar_registros_rapidos(c, linhas, destino):
         t = datetime.fromtimestamp(r["anotado"],timezone(timedelta(hours=-3)))
         res = {"nc":"nc","atendeu":"conversa","nao_visitar":"nao_visitar"}[r["resultado"]]
         v = {k:destino[k] for k in ("endereco","numero","bloco","apto","complemento","territorio","card")}
-        v.update(data=t.date().isoformat(),hora=t.strftime("%H:%M"),nome=r["nome"],falou=int(res!="nc"),
+        v.update(data=t.date().isoformat(),hora=t.strftime("%H:%M"),nome=r["usuario_nome"],usuario_id=r["usuario_id"],falou=int(res!="nc"),
                  resultado=res,visita=i,digitado_por=g.eu["id"],congregacao_id=g.cong)
         if res == "nao_visitar":
             fichas = c.execute("SELECT * FROM fichas_vivas WHERE local=? AND estado<>'encerrado'",(ident(v),)).fetchall()
             if any(f["estado"] != "nao_visitar" for f in fichas) or not fichas:
-                v["acomp_id"],_ = acompanhar(c,{},v,None,g.eu["id"],fichas)
+                v["acomp_id"],_ = acompanhar(c,{},v,None,r["usuario_id"],fichas)
             else:
                 v["acomp_id"] = fichas[0]["id"]
         ids.append(c.execute(f"INSERT INTO visitas ({', '.join(v)}) VALUES ({','.join('?' * len(v))})",tuple(v.values())).lastrowid)
@@ -3195,7 +3206,7 @@ def gravar_registros_rapidos(c, linhas, destino):
 
 
 registrar_rapido(app, db, exige, corpo, resumo, buscar_ruas_por_gps, sugerir_ruas_rapido, territorios_registro_rapido,
-                 preparar_registros_rapidos, gravar_registros_rapidos)
+                 preparar_registros_rapidos, gravar_registros_rapidos, equipe_registro_rapido, cadastrar_publicador_rapido)
 
 
 if __name__ == "__main__":

@@ -93,14 +93,20 @@ with closing(app.db()) as c, c:
     k2 = master.post(api+"/master",json={"criar":True,"territorio":1}).json["chave"]
     c.execute("UPDATE rapido_links SET expira=0 WHERE chave=?",(app.resumo(k2),))
 assert fora.get(api+"/validar",headers={"Authorization":"Bearer "+k2}).status_code==410
-nome_qr = "Pessoa do QR"
-k3 = master.post(api+"/master",json={"criar":True,"territorio":1,"nome":nome_qr}).json["chave"]
+nome_qr = "Pessoa do Qr"
+def cadastra(nome, cli=master):
+    r = cli.post(api+"/master/usuarios",json={"nome":nome,"tipo":"master","congregacao":999999})
+    assert r.status_code == 201 and r.json["tipo"]=="publicador",r.json
+    return r.json["id"]
+uid_qr = cadastra(nome_qr)
+assert master.post(api+"/master/usuarios",json={"nome":nome_qr}).status_code==409
+k3 = master.post(api+"/master",json={"criar":True,"territorio":1,"usuario_id":uid_qr}).json["chave"]
 h3 = {"Authorization":"Bearer "+k3}
 assert nome_qr not in k3 and fora.get(api+"/validar",headers=h3).json["nome"] == nome_qr
 named = lote("Rua QR", [visita("1")], uuid4().hex)
 named["nome"] = "Ignorar substituicao"
 assert fora.post(api+"/enviar",json=named,headers=h3).status_code == 201
-assert any(v["nome"]==nome_qr and v["rua"]=="Rua QR" for v in master.get(api+"/master").json["envios"])
+assert any(v["nome"]==nome_qr and v["usuario_id"]==uid_qr and v["rua"]=="Rua QR" for v in master.get(api+"/master").json["envios"])
 assert master.post(api+"/master",json={"criar":True,"territorio":1,"nome":"A"*81}).status_code==400
 for horas in (0, 25, 800, True, "8"):
     assert master.post(api+"/master",json={"criar":True,"territorio":1,"horas":horas}).status_code == 400
@@ -158,7 +164,13 @@ assert antes["total"] == 2 and antes["endereco"]["numero"] == "123A"
 mudanca = dict(versao=antes["versao"],rua="Rua Beta",numero="123",territorio=2,apto="A")
 assert chama_card("alterar",**mudanca).status_code == 200
 assert chama_card("alterar",**mudanca).status_code == 409
+assert chama_card("prever").status_code == 409
+assert chama_card("associar",usuario_id=uid_qr).status_code == 400
+uid_beta = cadastra("Autor Beta")
+assert chama_card("associar",usuario_id=uid_beta).status_code == 200
+assert chama_card("associar",usuario_id=uid_beta).status_code == 409
 previa = chama_card("prever").json
+assert {v["usuario_nome"] for v in previa["tentativas"]}=={"Autor Beta"}
 assert previa["destino"]["apto"] == "A" and previa["destino"]["nao_visitar"]
 assert len(previa["tentativas"]) == 2 and {t["resultado"] for t in previa["tentativas"]} == {"nc","nao_visitar"}
 assert chama_card("enviar",versao=previa["versao"]).status_code == 409
@@ -170,6 +182,9 @@ assert chama_card("enviar",confirmar=True,versao=previa["versao"]).json["ja_envi
 assert not master.get(api+"/master").json["envios"]
 vis = master.get("/api/visitas").json
 assert len(vis) == 2 and all(x["registro_rapido"] and x["nao_visitar"] and x["nomes"] for x in vis)
+with closing(app.db()) as c:
+    assert {(r["usuario_id"],r["nome"]) for r in c.execute("SELECT usuario_id,nome FROM visitas")}=={(uid_beta,"Autor Beta")}
+assert master.post(api+"/master",json={"criar":True,"territorio":2,"usuario_id":uid_qr}).status_code==400
 cards_beta = master.get("/api/visitas?agrupar=1").json
 assert len(cards_beta) == 1 and {x["resultado"] for x in cards_beta[0]["tentativas"]} == {"nc","nao_visitar"}
 assert not master.get("/api/visitas?aparelho=t").json
@@ -190,7 +205,7 @@ assert master.post("/api/congregacao/selecionar",json={"id":beta}).status_code =
 assert not master.get(api+"/master").json["relatorios"]
 assert master.post("/api/congregacao/selecionar",json={"id":1}).status_code == 200
 assert not master.get("/api/visitas").json
-reenvio_piloto = master.post(api+"/master",json={"criar":True,"territorio":2,"nome":"Pessoa Reenvio"}).json
+reenvio_piloto = master.post(api+"/master",json={"criar":True,"territorio":2,"usuario_id":cadastra("Pessoa Reenvio")}).json
 rid = reenvio_piloto["id"]
 reabrir = api+f"/master/{rid}/reenviar"
 assert fora.post(reabrir,json={"reenviar":True}).status_code == 401
@@ -209,6 +224,38 @@ assert master.post(api+f"/master/{rid}/encerrar",json={"encerrar":True}).status_
 assert master.post(reabrir,json={"reenviar":True}).status_code == 404
 assert all(fora.post(api+"/validar",json={"convite":x["chave"]}).status_code==410 for x in (copia.json,reenvio_piloto))
 print("REGISTRO_RAPIDO_BACKEND_OK")
+
+# O acesso da equipe é testado com a configuração ligada só neste processo.
+os.environ["ANOTAR_RAPIDO_EQUIPE"]="1"
+for perfil in ("admin","dirigente","publicador"):
+    cli=app.app.test_client()
+    sess=cli.post("/api/entrar",json={"nome":"Teste "+perfil,"senha":"1234"})
+    assert sess.status_code==200
+    if perfil=="publicador":
+        assert cli.get(api+"/master").status_code==403
+        assert cli.post(api+"/master/usuarios",json={"nome":"Não permitido"}).status_code==403
+        continue
+    assert cli.get("/registro-rapido/master").status_code==200
+    assert uid_beta not in {x["id"] for x in cli.get(api+"/master").json["usuarios"]}
+    assert cli.post(api+"/master",json={"criar":True,"territorio":1,"usuario_id":uid_beta}).status_code==400
+    uid=cadastra("Publicador de "+perfil,cli)
+    convite=cli.post(api+"/master",json={"criar":True,"territorio":1,"usuario_id":uid})
+    assert convite.status_code==201,convite.json
+    link_equipe=convite.json
+    chave=link_equipe["chave"]
+    validado=fora.post(api+"/validar",json={"convite":chave}).json
+    assert validado=={"ok":True,"nome":app.titulo_limpo("Publicador de "+perfil)}
+    assert fora.post(api+"/enviar",json={**lote("Rua Equipe "+perfil,[visita("91","nc")],uuid4().hex),"convite":chave}).status_code==201
+    v=next(x for x in cli.get(api+"/master").json["envios"] if x["link_id"]==link_equipe["id"])
+    dados={"lote":v["lote"],"ordem":v["ordem"]}
+    url=api+f"/master/{v['link_id']}/card"
+    assert cli.post(url,json={**dados,"acao":"revisar"}).status_code==403
+    prev=cli.post(url,json={**dados,"acao":"prever"})
+    assert prev.status_code==200,prev.json
+    assert cli.post(url,json={**dados,"acao":"enviar","versao":prev.json["versao"],"confirmar":True}).status_code==200
+    assert cli.post(api+f"/master/{v['link_id']}/reenviar",json={"reenviar":True}).status_code==201
+del os.environ["ANOTAR_RAPIDO_EQUIPE"]
+assert fora.post(api+"/validar",json={"convite":chave}).status_code==410
 
 if "--browser" in sys.argv:
     from werkzeug.serving import make_server
@@ -302,9 +349,10 @@ if "--browser" in sys.argv:
             expect(page.locator("#publico")).to_be_hidden()
             assert page.evaluate("sessionStorage.getItem('anotar-rapido:'+location.hash.slice(1))")=='{"fim":true}'
             assert not erros,erros
+            cadastra("Nome do Publicador")
             adm.get_by_role("button",name="Atualizar envios").click()
             expect(adm.locator("#envios")).to_contain_text("4ª tentativa")
-            adm.get_by_label("Nome da pessoa (opcional)").fill("Nome do Publicador")
+            adm.get_by_label("Para quem é o link?").select_option(label="Nome do Publicador (cadastro pendente)")
             adm.get_by_role("button",name="Gerar link").click()
             expect(adm.locator("#link")).not_to_have_value(link)
             novo=adm.locator("#link").input_value()

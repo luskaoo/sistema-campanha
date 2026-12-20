@@ -30,8 +30,16 @@ async function api(sufixo,dados,token=master?null:key){
   } finally {clearTimeout(timeout)}
 }
 
+let usuarios = [], gestorMaster = false;
+function escolhasUsuario(primeiro){
+  return [new Option(primeiro,""),...usuarios.map(u=>new Option(u.nome+(u.pendente?" (cadastro pendente)":""),u.id))];
+}
 async function atualizarMaster(){
   const v=await api("/master");
+  usuarios=v.usuarios;gestorMaster=v.master;
+  const pessoa=$("rr-usuario"), escolhida=pessoa.value;
+  pessoa.replaceChildren(...escolhasUsuario("Link geral (para o grupo)"));
+  if(usuarios.some(u=>String(u.id)===escolhida))pessoa.value=escolhida;
   $("cong-nome").hidden=false;$("cong-nome").textContent=v.congregacao;
   const t=$("rr-territorio"), anterior=t.value;
   t.replaceChildren(new Option("Escolha o território",""),...v.territorios.map(n=>new Option("Território "+n,n)));
@@ -43,7 +51,8 @@ async function atualizarMaster(){
     item.append(texto("p","Link "+l.id+(l.destinatario?" · "+l.destinatario:"")+" · "+(l.territorio?"Território "+l.territorio:"Sem território")+" · vence "+fim,"sub"));
     const acoes=texto("div","","acoes");
     const reenviar=botao("Reenviar",()=>reabrirConvite(l,reenviar));
-    acoes.append(reenviar,botao("Encerrar link",()=>{
+    acoes.append(reenviar);
+    if(l.pode_encerrar)acoes.append(botao("Encerrar link",()=>{
       pedirConfirmacao("Encerrar link?","Ninguém poderá enviar novas anotações por este link. Os envios salvos ficam disponíveis.","Encerrar link",async(erro)=>{
         try{await api("/master/"+l.id+"/encerrar",{encerrar:true})}
         catch(e){(erro||msg)(e.message);return false}
@@ -115,6 +124,38 @@ function lixeira(rotulo,acao,icone="lixeira"){
 const cardApi=(x,dados)=>api("/master/"+x.link_id+"/card",{lote:x.lote,ordem:x.ordem,...dados});
 const unidade=x=>[x.bloco&&"Bloco "+x.bloco,x.apto&&"Apto "+x.apto,x.complemento].filter(Boolean).join(" · ");
 const enderecoCompleto=x=>(x.rua||x.endereco)+", "+x.numero+(unidade(x)?" · "+unidade(x):"");
+function criarUsuario(destino){
+  const campo=document.createElement("input");campo.maxLength=80;campo.autocomplete="off";
+  pedirConfirmacao("Novo publicador","A conta ficará pendente, sem senha. Criar o usuário não envia convite de acesso ao Anotar.",
+    "Cadastrar",async erro=>{
+      try{
+        const u=await api("/master/usuarios",{nome:limpa(campo.value)});
+        if(!usuarios.some(x=>x.id===u.id))usuarios.push({...u,pendente:true});
+        const pessoa=$("rr-usuario"), anterior=pessoa.value;
+        pessoa.replaceChildren(...escolhasUsuario("Link geral (para o grupo)"));
+        pessoa.value=destino==="link"?String(u.id):anterior;
+        if(typeof destino==="function") await destino(u);
+        return true;
+      }catch(e){erro(e.message);return false}
+    },painelCampo("Nome do publicador",campo));
+}
+function associar(x){
+  const select=document.createElement("select");
+  select.append(...escolhasUsuario("Selecione o usuário"),new Option("+ Novo usuário","novo"));
+  const enviar=async (id)=>{
+    await cardApi(x,{acao:"associar",usuario_id:id});
+    await recarregarCard("Turno vinculado ao usuário.");
+  };
+  pedirConfirmacao("Vincular a um usuário",x.nome+" é o nome informado no link. O vínculo vale para todas as anotações deste turno.",
+    "Vincular",async erro=>{
+      if(select.value==="novo"){
+        // Abre a próxima etapa só depois de fechar a confirmação atual.
+        setTimeout(()=>criarUsuario(u=>enviar(u.id)),50);
+        return true;
+      }
+      try{await enviar(Number(select.value));return true}catch(e){erro(e.message);return false}
+    },painelCampo("Usuário da congregação",select));
+}
 function painelCampo(nome,controle){
   const rot=texto("label",nome);rot.append(controle);return rot;
 }
@@ -148,7 +189,7 @@ async function abrirEnvio(x,b){
   try{
     const v=await cardApi(x,{acao:"prever"}), d=v.destino, extra=texto("div","","rr-previa"),
       lista=texto("ol","","rr-previa-lista");
-    for(const t of v.tentativas)lista.append(texto("li",mostraData(t.quando)+" · "+rotulo(t.resultado)+" · "+t.nome));
+    for(const t of v.tentativas)lista.append(texto("li",mostraData(t.quando)+" · "+rotulo(t.resultado)+" · "+t.usuario_nome));
     if(d.existentes)extra.append(texto("p","Já há "+d.existentes+" tentativa(s) neste card em Registros; as novas serão acrescentadas."));
     if(d.nao_visitar)extra.append(texto("p","Este envio inclui um pedido para não receber visitas e bloqueará novas visitas neste endereço."));
     extra.append(lista);
@@ -156,7 +197,7 @@ async function abrirEnvio(x,b){
       try{await cardApi(x,{acao:"enviar",confirmar:true,versao:v.versao})}catch(e){erro(e.message);return false}
       await recarregarCard("Enviado para Registros.");return true;
     },extra);
-  }catch(e){status.textContent=e.message}
+  }catch(e){status.textContent=e.message;if(e.status===409 && e.message.startsWith("Vincule"))b.closest(".rr-card").querySelector("details").open=true}
   finally{b.disabled=false}
 }
 function pintaEnvios(envios,filtro){
@@ -179,16 +220,24 @@ function pintaEnvios(envios,filtro){
         pedirConfirmacao("Excluir endereço?",endereco+" · "+terr+". "+(total===1?"A única tentativa será removida.":"Todas as "+total+" tentativas deste card serão removidas.")+" Os outros cards não mudam.","Excluir endereço",erro=>excluirEnvio(primeiro,true,b,erro)));
     det.dataset.casa=idEndereco(primeiro);det.open=abertos.has(det.dataset.casa);
     det.append(cab,texto("p","Último resultado: "+rotulo(primeiro.resultado),"sub"));
+    const turnos=new Set();
     for(const x of [primeiro,...outros]){
       const linha=texto("p",(x.tentativa?x.tentativa+"ª tentativa · ":"")+rotulo(x.resultado),"linha-info");
-      linha.append(texto("small",x.nome+" · "+mostraData(x.anotado),"sub rr-autor"));
+      linha.append(texto("small",(x.usuario_nome||x.nome)+" · "+mostraData(x.anotado),"sub rr-autor"));
       const excluir=lixeira("Excluir tentativa de "+x.nome,b=>
         pedirConfirmacao("Excluir tentativa?",x.nome+" · "+endereco+". As outras tentativas ficam como estão.","Excluir tentativa",erro=>excluirEnvio(x,false,b,erro)));
-      const item=texto("div","","rr-envio");item.append(linha,excluir);det.append(item);
+      const item=texto("div","","rr-envio");item.append(linha);if(gestorMaster)item.append(excluir);det.append(item);
+      const turno=x.link_id+":"+x.turno;
+      if(!x.usuario_id&&!turnos.has(turno)){
+        turnos.add(turno);
+        const vincular=botao("Vincular usuário",()=>associar(x));
+        vincular.setAttribute("aria-label","Vincular usuário: "+x.nome);
+        det.append(vincular);
+      }
     }
     const acoes=texto("div","","rr-card-acoes");
-    acoes.append(lixeira("Enviar para Registros: "+endereco,b=>abrirEnvio(primeiro,b),"enviar"),
-      lixeira("Alterar endereço: "+endereco,b=>abrirEdicao(primeiro,b),"alterar"),excluirCard);
+    acoes.append(lixeira("Enviar para Registros: "+endereco,b=>abrirEnvio(primeiro,b),"enviar"));
+    if(gestorMaster)acoes.append(lixeira("Alterar endereço: "+endereco,b=>abrirEdicao(primeiro,b),"alterar"),excluirCard);
     card.append(det,acoes,texto("p",terr,"sub rr-territorio-card"));
     $("envios").append(card);
   }
@@ -245,6 +294,7 @@ if(master){
   const embutido=window.self!==window.top;
   document.body.classList.toggle("embutido",embutido);
   $("nav-master").hidden=embutido;$("master").hidden=false;
+  $("rr-novo-usuario").onclick=()=>criarUsuario("link");
   $("atualizar").onclick=()=>atualizarMaster().then(()=>msg("Envios atualizados.")).catch(e=>msg(e.message));
   $("mostrar-qr").onclick=()=>{
     const box=$("qr-rapido"), mostrar=box.hidden;
@@ -259,7 +309,7 @@ if(master){
   };
   $("gerar").onclick=async()=>{const b=$("gerar");b.disabled=true;try{
     $("compartilhar").hidden=true;
-    const v=await api("/master",{criar:true,nome:limpa($("nome-convidado").value),horas:Number($("duracao").value),territorio:Number($("rr-territorio").value)});
+    const v=await api("/master",{criar:true,usuario_id:Number($("rr-usuario").value)||null,horas:Number($("duracao").value),territorio:Number($("rr-territorio").value)});
     guardarConvite(v);await mostrarConvite(v,false,false);await atualizarMaster();
   }catch(e){msg(e.message)}finally{b.disabled=false}};
   $("copiar").onclick=async()=>{

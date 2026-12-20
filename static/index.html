@@ -1530,7 +1530,7 @@ const tokenDoLink = () => (location.hash.match(/^#convite=([\w-]+)/) || [])[1] |
 let convite = tokenDoLink(); // enquanto houver convite, a tela é a de aceitar, mesmo com alguém logado
 const tokenRedef = () => (location.hash.match(/^#redefinir=([\w-]+)/) || [])[1] || ""; // link de redefinição de senha: "/#redefinir=TOKEN"
 let redefinicao = tokenRedef();
-const permitidas = () => (!convite && !redefinicao && eu && (navigator.onLine ? PAGINAS[eu.tipo] : ["registrar"])) || ["entrar"];
+const permitidas = () => (!convite && !redefinicao && eu && (navigator.onLine ? [...PAGINAS[eu.tipo], ...(eu.tipo!=="master" && eu.registro_rapido && ["admin","dirigente"].includes(eu.tipo) ? ["rapido"] : [])] : ["registrar"])) || ["entrar"];
 // código anônimo deste aparelho: vai junto com cada registro enviado e alimenta "Meus registros"
 let aparelho = ler("aparelho");
 if (!aparelho) { aparelho = crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2); guardar("aparelho", aparelho); }
@@ -2060,7 +2060,7 @@ function cartao(v, n, novo) {
     else if (t.autor_tipo) li.append(el("span", "t-autor", "Publicador não informado")); // registro antigo sem autoria; quem não pode ver nomes não vê este aviso
     if (t.unidade !== v.unidade || t.endereco !== v.endereco) li.append(el("small", "", `Anotado como: ${t.endereco}, ${t.numero}${t.unidade ? " · " + t.unidade : ""}`));
     if (t.digitado_por) li.append(el("small", "", `Digitado por ${t.digitado_por}`));
-    if (t.registro_rapido) li.append(el("small", "", "Registro rápido · nome informado no convite"));
+    if (t.registro_rapido) li.append(el("small", "", "Registro rápido"));
     if (t.obs) li.append(el("p", "obs", t.obs));
     for (const c of t.correcoes) li.append(el("small", "", `Corrigido por ${c.autor} em ${new Date(c.quando * 1000).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}: ${c.texto}`));
     lista.append(li);
@@ -2407,7 +2407,7 @@ function aplicarConta(pagina) {
   $("#fu-tipo").hidden = soPublicadores;
   $("#fu-tipo").value = "";
   $("#tab-mais").hidden = fora;
-  $("#rapido-abrir").hidden = !master || fora || !navigator.onLine;
+  $("#rapido-abrir").hidden = !pode.includes("rapido") || fora || !navigator.onLine;
   $("#tabs").style.setProperty("--n", fora ? 1 : diretas.length + 1);
   $("#conta").hidden = fora;
   if (eu) {
