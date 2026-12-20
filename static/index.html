@@ -270,9 +270,7 @@ form[hidden] { display: none; }
 .meus-filtros [hidden] { display: none; }
 .reg-periodo-extra > summary { padding: .5rem 0; cursor: pointer; }
 .reg-periodo-extra .ghost { margin-top: .45rem; }
-#reg-visoes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .45rem; }
-#reg-visoes .chip { padding-inline: .4rem; }
-#registros .busca-linha { margin-top: .8rem; }
+#reg-layout .busca-linha { margin-top: .65rem; }
 #lista .dia { margin-top: 0; }
 .chip:active { transform: scale(.96); }
 .chip[aria-pressed=true] { background: var(--orange); border-color: var(--orange); font-weight: 700; }
@@ -330,9 +328,6 @@ form[hidden] { display: none; }
 @keyframes toque { 40% { transform: scale(1.07); } }
 .dia-itens .chip { flex: 1; min-width: 0; padding: 0 .5rem; font-size: .85rem; }
 /* filtros numa linha só, também no iPhone estreito */
-#registros .chips { flex-wrap: nowrap; gap: .4rem; }
-#registros .chip { flex: 1 1 auto; min-width: 0; padding: 0 .5rem; font-size: .9rem; white-space: nowrap; }
-@media (max-width: 360px) { #registros .chips { gap: .25rem; } #registros .chip { padding: 0 .25rem; font-size: .8rem; letter-spacing: -.01em; } }
 .funil { position: relative; flex: none; width: 2.75rem; height: 2.75rem; display: grid; place-items: center; border-radius: 99px; border: 1.5px solid var(--line); background: #fff; box-shadow: var(--sombra-s); }
 .funil svg { width: 1.25rem; height: 1.25rem; }
 .funil[aria-expanded=true] { border-color: var(--orange); background: var(--soft); }
@@ -626,8 +621,6 @@ nav {
 
 .reg-cab { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
 .reg-cab h2 { margin-block: 0; }
-#registros .chips { flex-wrap: wrap; }
-#registros .chip { flex: 1 0 auto; white-space: normal; }
 .funil-livre { background: transparent; border: 0; box-shadow: none; border-radius: 10px; }
 .funil-livre.ativo::after { content: ""; position: absolute; top: .55rem; right: .48rem; width: .45rem; height: .45rem; background: #a6460b; border-radius: 50%; }
 #lista .item-topo { align-items: flex-start; }
@@ -1000,48 +993,50 @@ nav {
       </form>
     </section>
 
-    <section id="registros" class="page" aria-labelledby="t-registros" hidden>
+    <section id="registros" class="page reg-pagina" aria-labelledby="t-registros" hidden>
       <h2 id="t-registros">Registros</h2>
-      <div class="chips" id="reg-visoes" role="group" aria-label="Quais registros mostrar">
-        <button class="chip" type="button" data-visao="meus" aria-pressed="true">Meus</button>
-        <button class="chip" type="button" data-visao="congregacao" aria-pressed="false">Congregação</button>
-      </div>
-      <div class="busca-linha">
-        <div class="busca">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
-          <input id="busca" type="search" aria-label="Buscar rua nos registros" placeholder="Buscar rua" autocomplete="off">
+      <div id="reg-layout">
+        <div class="chips" id="meus-periodos" role="group" aria-label="Período dos registros">
+          <button class="chip" type="button" data-periodo="hoje" aria-pressed="true">Hoje</button>
+          <button class="chip" type="button" data-periodo="ontem" aria-pressed="false">Ontem</button>
+          <button class="chip" type="button" data-periodo="campanha" aria-pressed="false">Todos</button>
         </div>
-        <button class="funil solo" id="abrir-filtros" type="button" aria-label="Filtros dos registros" title="Filtros" aria-expanded="false" aria-controls="filtros" aria-describedby="reg-filtros-estado">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 5h18l-7 8v5l-4 2v-7z"/></svg>
-          <span class="sr-only" id="reg-filtros-estado">Nenhum filtro adicional ativo</span>
-        </button>
-      </div>
-      <div class="meus-filtros" id="filtros" hidden>
-        <div class="par">
-          <div class="field"><label for="f-terr">Território</label><select id="f-terr"><option value="">Todos</option></select></div>
-          <div class="field"><label for="f-ordem">Ordem no dia</label><select id="f-ordem"><option value="recentes">Mais recentes</option><option value="antigos">Mais antigos</option></select></div>
-        </div>
-        <div class="field"><label for="f-result">Resultado</label><select id="f-result"><option value="">Todos</option><option value="sim">Atendido</option><option value="nao">Não atendido</option></select></div>
-        <div class="field" hidden><label for="f-pub">Publicador</label><select id="f-pub"><option value="">Todos</option></select></div>
-        <label class="sn" id="f-nc-campo"><input type="checkbox" id="f-nc"><span>NC de hoje (não em casa)</span></label>
-        <details class="reg-periodo-extra" id="reg-datas">
-          <summary>Escolher outras datas</summary>
-          <div class="par">
-            <div class="field"><label for="f-de">De</label><input id="f-de" type="date"></div>
-            <div class="field"><label for="f-ate">Até</label><input id="f-ate" type="date"></div>
+        <div class="busca-linha">
+          <div class="busca">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+            <input id="busca" type="search" aria-label="Buscar rua nos registros" placeholder="Buscar rua" autocomplete="off">
           </div>
-          <button class="ghost" id="aplicar-datas" type="button">Aplicar datas</button>
-        </details>
-        <button class="ghost" id="limpar-filtros" type="button">Limpar filtros</button>
+          <button class="funil solo" id="abrir-filtros" type="button" aria-label="Filtros dos registros" title="Filtros" aria-expanded="false" aria-controls="filtros" aria-describedby="reg-filtros-estado">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 5h18l-7 8v5l-4 2v-7z"/></svg>
+            <span class="sr-only" id="reg-filtros-estado">Nenhum filtro adicional ativo</span>
+          </button>
+        </div>
+        <div class="meus-filtros" id="filtros" hidden>
+          <div class="par">
+            <div class="field"><label for="f-terr">Território</label><select id="f-terr"><option value="">Todos</option></select></div>
+            <div class="field"><label for="f-ordem">Ordem no dia</label><select id="f-ordem"><option value="recentes">Mais recentes</option><option value="antigos">Mais antigos</option></select></div>
+          </div>
+          <div class="field"><label for="f-result">Resultado</label><select id="f-result"><option value="">Todos</option><option value="sim">Atendido</option><option value="nao">Não atendido</option></select></div>
+          <div class="field" hidden><label for="f-pub">Publicador</label><select id="f-pub"><option value="">Todos</option></select></div>
+          <label class="sn" id="f-nc-campo"><input type="checkbox" id="f-nc"><span>NC de hoje (não em casa)</span></label>
+          <details class="reg-periodo-extra" id="reg-datas">
+            <summary>Escolher outras datas</summary>
+            <div class="par">
+              <div class="field"><label for="f-de">De</label><input id="f-de" type="date"></div>
+              <div class="field"><label for="f-ate">Até</label><input id="f-ate" type="date"></div>
+            </div>
+            <button class="ghost" id="aplicar-datas" type="button">Aplicar datas</button>
+          </details>
+          <button class="ghost" id="limpar-filtros" type="button">Limpar filtros</button>
+        </div>
+        <p class="resumo" id="resumo" aria-live="polite"></p>
+        <div id="lista"></div>
+        <div class="sinais" id="sinais-busca" role="status" hidden></div>
       </div>
-      <div class="chips" id="meus-periodos" role="group" aria-label="Período dos registros">
-        <button class="chip" type="button" data-periodo="hoje" aria-pressed="true">Hoje</button>
-        <button class="chip" type="button" data-periodo="ontem" aria-pressed="false">Ontem</button>
-        <button class="chip" type="button" data-periodo="campanha" aria-pressed="false">Todos</button>
-      </div>
-      <p class="resumo" id="resumo" aria-live="polite"></p>
-      <div id="lista"></div>
-      <div class="sinais" id="sinais-busca" role="status" hidden></div>
+    </section>
+
+    <section id="meus" class="page reg-pagina" aria-labelledby="t-meus" hidden>
+      <h2 id="t-meus">Meus registros</h2>
     </section>
 
     <section id="agenda" class="page" aria-labelledby="t-agenda" hidden>
@@ -1347,6 +1342,10 @@ nav {
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10"/></svg>
       Registros
     </button>
+    <button class="tab" data-p="meus">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 4h14v16H5zM9 9h6M9 13h6M9 17h3"/></svg>
+      Meus registros
+    </button>
     <button class="tab" data-p="agenda">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"/></svg>
       <span id="agenda-rotulo">Agenda</span>
@@ -1457,7 +1456,7 @@ document.addEventListener("keydown", (e) => { if (e.key === "Escape") document.q
 
 let eu = null; // quem está logado; a cópia no aparelho deixa registrar mesmo sem sinal (quem manda nas permissões é o servidor)
 try { eu = JSON.parse(ler("eu")); } catch {}
-const PAGINAS = { master: ["registrar", "registros", "agenda", "dashboard", "admin", "usuarios", "territorios", "programacao"], admin: ["registrar", "registros", "agenda", "admin", "usuarios", "territorios", "programacao"], dirigente: ["registrar", "registros", "agenda", "admin", "usuarios", "territorios", "programacao"], publicador: ["registrar", "registros", "agenda"] }; // publicador só vê os próprios registros
+const PAGINAS = { master: ["registrar", "registros", "meus", "agenda", "dashboard", "admin", "usuarios", "territorios", "programacao"], admin: ["registrar", "registros", "meus", "agenda", "admin", "usuarios", "territorios", "programacao"], dirigente: ["registrar", "registros", "meus", "agenda", "admin", "usuarios", "territorios", "programacao"], publicador: ["registrar", "registros", "meus", "agenda"] }; // publicador só vê os próprios registros
 // link de convite: "/#convite=TOKEN" (depois do # o token não vai para o log do servidor)
 const tokenDoLink = () => (location.hash.match(/^#convite=([\w-]+)/) || [])[1] || "";
 let convite = tokenDoLink(); // enquanto houver convite, a tela é a de aceitar, mesmo com alguém logado
@@ -1493,7 +1492,6 @@ function observarResultados() {
   observadorResultados.observe(bloco);
 }
 function ir(p, empilhar = false) {
-  if (p === "meus") { escolherVisaoRegistros("meus"); p = "registros"; } // links salvos de Meus registros
   if (!permitidas().includes(p)) p = permitidas()[0]; // endereço digitado não abre aba que a conta não tem
   document.querySelectorAll(".page").forEach((s) => (s.hidden = s.id !== p));
   document.querySelectorAll(".tab").forEach((t) => (t.dataset.p === p ? t.setAttribute("aria-current", "page") : t.removeAttribute("aria-current")));
@@ -1506,7 +1504,7 @@ function ir(p, empilhar = false) {
   if (idx < 0 && !$("#tab-mais").hidden) $("#tab-mais").setAttribute("aria-current", "page");
   if (!convite && !redefinicao) history[empilhar ? "pushState" : "replaceState"](null, "", "#/" + p); // Voltar do celular volta de aba, não sai do site; "#/" não coincide com nenhum id, então o navegador não rola sozinho
   window.scrollTo(0, 0);
-  if (p === "registros") atualizarVisaoRegistros();
+  if (p === "registros" || p === "meus") exibirRegistros(p);
   if (p === "registrar") verSinais("#sinais-form", fim.value, 0);
   if (p === "agenda") carregarAgenda();
   if (p === "programacao") abrirProgramacao();
@@ -1517,7 +1515,7 @@ function ir(p, empilhar = false) {
   if (p === "admin" && eu.tipo === "master") { $("#auditoria-bloco").open = false; formCongregacao(false); carregarCongregacoes(); carregarSemAcesso(); carregarLixeira(); }
 }
 document.querySelectorAll(".tab[data-p]").forEach((t) => t.addEventListener("click", () => ir(t.dataset.p, $(".page:not([hidden])").id !== t.dataset.p)));
-const abasDiretas = () => permitidas().filter(p => ["registrar", "registros", "agenda"].includes(p));
+const abasDiretas = () => permitidas().filter(p => ["registrar", "registros", "meus"].includes(p));
 function fecharMais() { $("#mais-abas").hidden = true; $("#tab-mais").setAttribute("aria-expanded", "false"); }
 $("#tab-mais").addEventListener("click", () => { const abrir = $("#mais-abas").hidden; $("#mais-abas").hidden = !abrir; $("#tab-mais").setAttribute("aria-expanded", String(abrir)); if (abrir) $("#mais-abas button:not([hidden])").focus({ preventScroll: true }); });
 document.addEventListener("click", e => { if (!$("#mais-abas").contains(e.target) && !$("#tab-mais").contains(e.target)) fecharMais(); });
@@ -1754,7 +1752,7 @@ async function enviarFila(manual) {
       }
     }
   } finally { enviandoFila = false; mostrarFila(); }
-  if (enviados) { aviso(enviados === 1 ? "Enviado: 1 visita que estava guardada." : `Enviado: ${enviados} visitas que estavam guardadas.`); if (!$("#registros").hidden) carregarRegistros("atualizar"); }
+  if (enviados) { aviso(enviados === 1 ? "Enviado: 1 visita que estava guardada." : `Enviado: ${enviados} visitas que estavam guardadas.`); if (paginaRegistrosAberta()) carregarRegistros("atualizar"); }
   else if (manual === true && motivo) aviso("Ainda não enviado: " + motivo);
 }
 $("#fila-btn").addEventListener("click", () => enviarFila(true));
@@ -1996,7 +1994,6 @@ function escolherVisaoRegistros(visao) {
     regPedido++; regDias.clear(); abertos.clear();
     regVisao = visao;
   }
-  $("#reg-visoes").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.visao === regVisao)));
   regPub.closest(".field").hidden = !autorNoFiltro();
   $("#f-nc-campo").hidden = regVisao !== "meus";
 }
@@ -2088,8 +2085,11 @@ async function carregarPublicadoresRegistros() {
     regPub.value = antes; if (regPub.selectedIndex < 0) regPub.value = "";
   } catch { if (atual()) regEquipeContexto = ""; }
 }
-function atualizarVisaoRegistros() {
-  escolherVisaoRegistros(regVisao);
+function paginaRegistrosAberta() { return !$("#registros").hidden || !$("#meus").hidden; }
+function exibirRegistros(p) {
+  const layout = $("#reg-layout"), pagina = document.getElementById(p);
+  if (layout.parentElement !== pagina) pagina.append(layout);
+  escolherVisaoRegistros(p === "meus" ? "meus" : "congregacao");
   marcarFiltrosRegistros();
   verSinais("#sinais-busca", regVisao === "congregacao" ? regBusca.value : "", 0);
   carregarPublicadoresRegistros(); carregarRegistros();
@@ -2147,10 +2147,6 @@ function aplicarFiltroRegistros() {
   else carregarRegistros();
 }
 regFunil.addEventListener("click", () => abrirFiltrosRegistros($("#filtros").hidden));
-$("#reg-visoes").querySelectorAll("button").forEach(b => b.addEventListener("click", () => {
-  if (regVisao === b.dataset.visao) return;
-  escolherVisaoRegistros(b.dataset.visao); atualizarVisaoRegistros();
-}));
 $("#meus-periodos").querySelectorAll("button").forEach(b => b.addEventListener("click", () => {
   marcarPeriodoRegistros(b.dataset.periodo);
   regNC.checked = regPeriodo === "hoje" && regNC.checked;
@@ -2180,7 +2176,7 @@ $("#aplicar-datas").addEventListener("click", () => {
 $("#limpar-filtros").addEventListener("click", () => {
   limparFiltrosRegistros(); verSinais("#sinais-busca", ""); carregarRegistros();
 });
-setInterval(() => { if (!document.hidden && !$("#registros").hidden) carregarRegistros("atualizar"); }, 15000);
+setInterval(() => { if (!document.hidden && paginaRegistrosAberta()) carregarRegistros("atualizar"); }, 15000);
 
 function fecharAnimado(dlg) { // anima a saída antes de fechar de fato
   if (!dlg.open || dlg.classList.contains("saindo")) return;
@@ -3271,6 +3267,6 @@ $("#excluir").addEventListener("cancel", (e) => { e.preventDefault(); fecharAnim
 
 </script>
 <script src="/qrcode.js"></script>
-<script src="/agenda.js?v=registros-unificados"></script>
+<script src="/agenda.js?v=registros-separados"></script>
 </body>
 </html>

@@ -134,7 +134,7 @@ function abrirRegistro() {
   escolherVisaoRegistros(pub ? "meus" : "congregacao");
   limparFiltrosRegistros(); marcarPeriodoRegistros("campanha");
   $("#busca").value = busca;
-  ir("registros", true);
+  ir(pub && typeof exibirRegistros === "function" ? "meus" : "registros", true);
 }
 /* endereço parecido já cadastrado: "é este" liga ao card; "é outra unidade" cria separado. Nunca une sozinho */
 function abrirDuvida(info, aplicar, sobre) {
@@ -360,7 +360,7 @@ function corrigirRegistro(t) {
 
 function recarregar() {
   if (typeof carregarRegistros === "function") {
-    if (!$("#registros").hidden) carregarRegistros();
+    if (typeof paginaRegistrosAberta === "function" ? paginaRegistrosAberta() : !$("#registros").hidden) carregarRegistros();
   } else {
     if (!$("#registros").hidden) carregar();
     if (!$("#meus").hidden) carregarMeus();
