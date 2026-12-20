@@ -53,10 +53,13 @@ async function atualizarMaster(){
     item.append(texto("p","Link "+l.id+(l.destinatario?" · "+l.destinatario:"")+" · "+(l.territorio?"Território "+l.territorio:"Sem território")+" · vence "+fim,"sub"));
     const acoes=texto("div","","acoes");
     const reenviar=botao("Reenviar",()=>reabrirConvite(l,reenviar));
+    if(gestorMaster){
+      const visualizar=botao("Visualizar",()=>verProgresso(l,visualizar));acoes.append(visualizar);
+    }
     if(l.pode_reenviar)acoes.append(reenviar);
     else item.append(texto("p","Link antigo sem usuário vinculado. Não pode ser reenviado.","sub"));
-    if(l.pode_encerrar)acoes.append(botao("Encerrar link",()=>{
-      pedirConfirmacao("Encerrar link?","Ninguém poderá enviar novas anotações por este link. Os envios salvos ficam disponíveis.","Encerrar link",async(erro)=>{
+    if(l.pode_encerrar)acoes.append(botao("Encerrar",()=>{
+      pedirConfirmacao("Encerrar link?","O link deixa de receber anotações. Para recuperar rascunhos sincronizados, use Visualizar.","Encerrar",async(erro)=>{
         try{await api("/master/"+l.id+"/encerrar",{encerrar:true})}
         catch(e){(erro||msg)(e.message);return false}
         esquecerConvite(l.id);
@@ -105,6 +108,43 @@ function pedirConfirmacao(titulo,descricao,acao,fn,extra=null){
   };
   nao.onclick=()=>d.close();
   d.showModal();nao.focus();
+}
+async function verProgresso(l,b){
+  b.disabled=true;
+  try{
+    const url="/master/"+l.id+"/progresso", d=await api(url,{});
+    const box=texto("div","","rr-previa"), lista=texto("ol","","rr-previa-lista");
+    const rotulos={rascunho:"Rascunho sincronizado",recebida:"Recebida",registros:"Em Registros"};
+    for(const a of d.itens){
+      lista.append(texto("li",a.rua+", "+a.numero+" · "+rotulo(a.resultado)+" · "+rotulos[a.estado]));
+    }
+    if(d.total>d.itens.length)box.append(texto("p","Mostrando as últimas "+d.itens.length+" anotações."));
+    if(d.total)box.append(lista);
+    if(!d.pode_concluir){
+      if(window.parent!==window&&typeof window.parent.confirmar==="function"){
+        pedirConfirmacao(d.nome,d.total?d.total+" anotações":"Nenhuma anotação sincronizada.","Fechar",async()=>true,box);
+        return;
+      }
+      const dialog=$("rr-confirmar");
+      $("rr-confirmar-titulo").textContent=d.nome;
+      $("rr-confirmar-texto").textContent=d.total?d.total+" anotações":"Nenhuma anotação sincronizada.";
+      $("rr-confirmar-extra").replaceChildren(box);$("rr-confirmar-erro").textContent="";
+      $("rr-confirmar-sim").hidden=true;
+      const voltar=$("rr-confirmar-nao");voltar.onclick=()=>dialog.close();
+      dialog.addEventListener("close",()=>$("rr-confirmar-sim").hidden=false,{once:true});
+      dialog.showModal();voltar.focus();return;
+    }
+    pedirConfirmacao(d.nome,d.total+" anotações · "+d.rascunhos+" em rascunho. Concluir encerra o link e recupera só o que já sincronizou.",
+      "Concluir turno",async erro=>{
+        try{await api(url,{concluir:true,assinatura:d.assinatura})}catch(e){erro(e.message);return false}
+        esquecerConvite(l.id);
+        if($("compartilhar").dataset.convite===String(l.id))$("compartilhar").hidden=true;
+        try{await atualizarMaster();msg("Turno concluído. Confira em Últimos envios.")}
+        catch{msg("Turno concluído. Toque em Atualizar envios.")}
+        return true;
+      },box);
+  }catch(e){msg(e.message)}
+  finally{b.disabled=false}
 }
 async function excluirEnvio(x,todo,controle,erro){
   const status=$("rr-exclusao-status");
@@ -329,7 +369,8 @@ const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(key))
 const prefix="anotar-rapido-v2:", storage=prefix+Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,"0")).join("");
 const ttl=48*60*60*1000;
 const novo=(nome="",fixo=false)=>({nome:nome||"",nomeConfirmado:fixo,rua:"",linhas:[],pendentes:[],volta:0,modo:"rua",turno:novoId(),fila:[],casas:{},teveEnvio:false});
-let s,raw=null,ocupado=false,gpsId=0,expirado=false,erro="",guardado=true;
+let s,raw=null,ocupado=false,gpsId=0,expirado=false,erro="",guardado=true,rascunhoTimer=0;
+let rascunhoEnviado="";
 try{
   for(const k of Object.keys(localStorage)){
     if(k.startsWith(prefix)&&!(JSON.parse(localStorage.getItem(k))?.ate>Date.now()))localStorage.removeItem(k);
@@ -350,12 +391,29 @@ s.fila=s.fila||[];s.casas=s.casas||[];
 function salvar(){
   try{
     if(localStorage.getItem(storage)!==raw){location.reload();return false}
-    s.ate=Date.now()+ttl;const atualizado=JSON.stringify(s);
+    s.ate=Date.now()+ttl;
+    if(s.modo==="casas"&&s.rua&&!s.encerrado){
+      s.loteRua ||= novoId();s.revRua=(s.revRua||0)+1;
+    }
+    const atualizado=JSON.stringify(s);
     localStorage.setItem(storage,atualizado);raw=atualizado;guardado=true;
   }catch{guardado=false}
-  statusEnvio();return guardado;
+  statusEnvio();if(guardado)programarRascunho();return guardado;
 }
 addEventListener("storage",e=>{if(e.key===storage&&e.newValue!==raw)location.reload()});
+function programarRascunho(){
+  clearTimeout(rascunhoTimer);
+  if(s.validado&&s.modo==="casas"&&s.rua&&s.loteRua&&!s.encerrado&&!s.fim&&!expirado&&navigator.onLine){
+    rascunhoTimer=setTimeout(sincronizarRascunho,300);
+  }
+}
+async function sincronizarRascunho(){
+  if(!s.validado||s.modo!=="casas"||!s.rua||!s.loteRua||s.encerrado||s.fim||expirado||!navigator.onLine||ocupado||s.fila.length)return;
+  const d={turno:s.turno,lote:s.loteRua,rua:s.rua,rev:s.revRua,
+    linhas:s.linhas.filter(x=>x.resultado&&x.quando).map(({numero,resultado,quando})=>({numero,resultado,quando}))};
+  const k=d.lote+":"+d.rev;if(k===rascunhoEnviado)return;
+  try{await api("/rascunho",d);rascunhoEnviado=k}catch{}
+}
 function statusEnvio(){
   $("estado-envio").textContent=!guardado?"Não consegui guardar neste celular. Não feche esta tela."
     :s.fila?.length?(expirado?"Convite indisponível. Os envios pendentes estão salvos neste celular."
@@ -460,7 +518,7 @@ function aplicar({dados,destino,retorno}){
       const id=casaId(dados.rua,v.numero);s.pendentes=s.pendentes.filter(x=>x.id!==id);
       if(v.resultado==="nc")s.pendentes.push({id,rua:dados.rua,numero:v.numero,tentativa:1});
     }
-    s.rua="";s.ruaDigitada="";s.linhas=[];$("rua").value="";
+    s.rua="";s.ruaDigitada="";s.linhas=[];s.loteRua=null;s.revRua=0;$("rua").value="";
   }
   if(destino==="fim")encerrarLocal();
   if(destino==="voltas"){s.modo="voltas";s.volta=s.pendentes.length?Math.min(...s.pendentes.map(v=>v.tentativa))+1:2}
@@ -474,7 +532,7 @@ function encerrarLocal(){
 function prepara(rua,linhas,destino,retorno=null){
   if(expirado||s.encerrado||s.fim)return;
   if(s.fila.length>=300){msg("Conecte à internet para enviar as anotações antes de continuar.");return}
-  const dados={nome:s.nome,rua,linhas,lote:novoId(),turno:s.turno,retorno:!!retorno};
+  const dados={nome:s.nome,rua,linhas,lote:retorno?novoId():s.loteRua||novoId(),turno:s.turno,retorno:!!retorno};
   s.fila.push(dados);aplicar({dados,destino,retorno});
   salvar();msg(destino==="nova"?"Agora escolha a próxima rua.":"");pinta();enviar();
   if(destino==="nova")$("gps").focus({preventScroll:true});
@@ -494,7 +552,7 @@ async function enviar(){
   }catch(e){
     if(e.status===410)expirado=true;
     erro=e.status?"Não consegui enviar. As anotações continuam neste celular.":"Salvo neste celular · aguardando internet";
-  }finally{ocupado=false;if(s.fim||s.encerrado||expirado)pinta();else statusEnvio()}
+  }finally{ocupado=false;if(s.fim||s.encerrado||expirado)pinta();else statusEnvio();programarRascunho()}
 }
 function acao(destino){
   if(expirado||s.encerrado||s.fim)return;
@@ -509,7 +567,7 @@ function acao(destino){
   }
   if(destino==="revisar"){revisar();return}
   if(destino==="fim"){encerrarLocal();salvar();pinta();enviar();return}
-  if(destino==="nova"){s.rua="";s.ruaDigitada="";s.linhas=[];s.modo="rua";limpaGps();$("rua").value=""}
+  if(destino==="nova"){s.rua="";s.ruaDigitada="";s.linhas=[];s.loteRua=null;s.revRua=0;s.modo="rua";limpaGps();$("rua").value=""}
   if(destino==="voltas"&&s.pendentes.length){s.modo="voltas";s.volta=Math.min(...s.pendentes.map(v=>v.tentativa))+1}
   salvar();pinta();msg("");
   if(destino==="voltas")$("volta").focus({preventScroll:true});
@@ -590,7 +648,7 @@ async function conferir(){
     if(!raw||mudouCong||v.nome&&!s.fim)salvar();
     if($("publico").hidden||estavaBloqueado||s.fim)pinta();
     if("serviceWorker" in navigator)navigator.serviceWorker.register("/offline.js").catch(()=>{});
-    enviar();
+    enviar();programarRascunho();
   }catch(e){
     if(e.status===410){expirado=true;avisoConvite(s.validado?"Convite indisponível. O que ainda não foi enviado continua salvo neste celular por um tempo.":"Este link venceu ou foi encerrado. Peça outro ao responsável.");if(s.fila.length)enviar()}
     else if(!s.validado)msg("Sem conexão. Abra o link com internet para começar.");

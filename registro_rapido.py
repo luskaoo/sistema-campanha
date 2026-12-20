@@ -60,6 +60,9 @@ DDL = (
     """CREATE TABLE IF NOT EXISTS rapido_usuarios_turno (
         link_id INTEGER NOT NULL, turno TEXT NOT NULL, usuario_id INTEGER NOT NULL, por INTEGER NOT NULL, quando REAL NOT NULL,
         PRIMARY KEY(link_id,turno))""",
+    """CREATE TABLE IF NOT EXISTS rapido_rascunhos (
+        link_id INTEGER NOT NULL, turno TEXT NOT NULL, lote TEXT NOT NULL, rua TEXT NOT NULL,
+        linhas TEXT NOT NULL, rev INTEGER NOT NULL, PRIMARY KEY(link_id,turno,lote))""",
     "CREATE INDEX IF NOT EXISTS rapido_turno ON rapido_lotes(link_id, turno, rua_chave)",
 )
 
@@ -99,7 +102,7 @@ def registrar(app, db, exige, corpo, resumo, localizar_ruas, sugerir_ruas, terri
         v = " ".join(v.split())
         return v if 1 <= len(v) <= maximo and v.isprintable() else ""
 
-    def link(c, agora, aceitar_expirado=False):
+    def link(c, agora, aceitar_expirado=False, aceitar_encerrado=False):
         auth = request.headers.get("Authorization", "")
         chave = auth[7:] if auth.startswith("Bearer ") else ""
         if request.method == "POST":
@@ -111,17 +114,17 @@ def registrar(app, db, exige, corpo, resumo, localizar_ruas, sugerir_ruas, terri
                 chave = convite
         if not TOKEN.fullmatch(chave):
             return None
-        return c.execute("""SELECT l.id, l.criado, l.expira, d.nome AS destinatario, rt.numero AS territorio, c.nome AS congregacao FROM rapido_links l
+        return c.execute("""SELECT l.id, l.criado, l.expira, l.revogado, d.nome AS destinatario, rt.numero AS territorio, c.nome AS congregacao FROM rapido_links l
                 LEFT JOIN rapido_territorios rt ON rt.link_id=l.id
                 LEFT JOIN rapido_destinatarios d ON d.link_id=l.id
                 JOIN congregacoes c ON c.id=l.congregacao_id JOIN usuarios u ON u.id=l.autor_id
                 LEFT JOIN rapido_usuarios_link ul ON ul.link_id=l.id
                 LEFT JOIN usuarios alvo ON alvo.id=ul.usuario_id AND alvo.ativo=1 AND alvo.congregacao_id=l.congregacao_id
-                WHERE (l.chave=? OR l.id=(SELECT link_id FROM rapido_reenvios WHERE chave=?)) AND revogado=0 AND (? OR l.expira>?) AND u.ativo=1
+                WHERE (l.chave=? OR l.id=(SELECT link_id FROM rapido_reenvios WHERE chave=?)) AND (? OR revogado=0) AND (? OR l.expira>?) AND u.ativo=1
                 AND (u.tipo='master' OR (? AND u.tipo IN ('admin','dirigente') AND u.congregacao_id=l.congregacao_id))
                 AND (ul.usuario_id IS NULL OR alvo.id IS NOT NULL)
                 AND NOT EXISTS (SELECT 1 FROM congregacoes_inativas x WHERE x.congregacao_id=c.id)""",
-                (resumo(chave), resumo(chave), int(aceitar_expirado), agora, int(equipe_liberada()))).fetchone()
+                (resumo(chave), resumo(chave), int(aceitar_encerrado), int(aceitar_expirado), agora, int(equipe_liberada()))).fetchone()
 
     def iso(v):
         return datetime.fromtimestamp(v, tz=FUSO).isoformat(timespec="seconds")
@@ -281,6 +284,122 @@ def registrar(app, db, exige, corpo, resumo, localizar_ruas, sugerir_ruas, terri
             c.execute("INSERT INTO rapido_reenvios VALUES (?,?)",(resumo(nova),ident))
         return resposta({"id":ident,"chave":nova,**dict(convite)},201)
 
+
+    def progresso(c,ident):
+        ativo=c.execute("""SELECT t.id,t.expira,t.revogado,rt.numero AS territorio,COALESCE(u.nome,d.nome) AS nome
+            FROM rapido_links t LEFT JOIN rapido_territorios rt ON rt.link_id=t.id
+            LEFT JOIN rapido_destinatarios d ON d.link_id=t.id
+            LEFT JOIN rapido_usuarios_link ul ON ul.link_id=t.id
+            LEFT JOIN usuarios u ON u.id=ul.usuario_id AND u.congregacao_id=t.congregacao_id AND u.ativo=1
+            WHERE t.id=? AND t.congregacao_id=?""",(ident,g.cong)).fetchone()
+        if not ativo:
+            return None,[],[]
+        notas=[dict(r) for r in c.execute("""SELECT COALESCE(a.rua,b.rua) AS rua,COALESCE(a.numero,v.numero) AS numero,
+              CASE WHEN sv.ordem IS NULL THEN v.resultado ELSE 'nao_visitar' END AS resultado,v.anotado,
+              v.tentativa,CASE WHEN tr.ordem IS NULL THEN 'recebida' ELSE 'registros' END AS estado
+            FROM rapido_lotes b JOIN rapido_linhas v ON v.link_id=b.link_id AND v.lote=b.lote
+            LEFT JOIN rapido_ajustes a ON (a.link_id,a.lote,a.ordem)=(v.link_id,v.lote,v.ordem)
+            LEFT JOIN rapido_sem_visita sv ON (sv.link_id,sv.lote,sv.ordem)=(v.link_id,v.lote,v.ordem)
+            LEFT JOIN rapido_transferencias tr ON (tr.link_id,tr.lote,tr.ordem)=(v.link_id,v.lote,v.ordem)
+            WHERE b.link_id=? AND NOT EXISTS(SELECT 1 FROM rapido_exclusoes e WHERE (e.link_id,e.lote,e.ordem)=(v.link_id,v.lote,v.ordem))
+            ORDER BY v.anotado,v.lote,v.ordem""",(ident,))]
+        drafts=[dict(r) for r in c.execute("""SELECT turno,lote,rua,linhas,rev FROM rapido_rascunhos r
+            WHERE link_id=? AND linhas<>'[]' AND NOT EXISTS(SELECT 1 FROM rapido_lotes l WHERE l.link_id=r.link_id AND l.lote=r.lote)
+            ORDER BY turno,lote""",(ident,))]
+        return ativo,notas,drafts
+
+    @app.post("/api/registro-rapido/master/<int:ident>/progresso")
+    @exige("master")
+    def rapido_progresso(ident):
+        j=corpo()
+        concluir=j.get("concluir") is True
+        with closing(db()) as c,c:
+            c.execute("BEGIN IMMEDIATE" if concluir else "BEGIN")
+            ativo,notas,drafts=progresso(c,ident)
+            if not ativo:
+                return resposta({"erro":"Link não encontrado."},404)
+            disponivel=not ativo["revogado"] and ativo["expira"]>time.time()
+            assinatura=resumo(json.dumps([ident,notas,drafts],sort_keys=True,ensure_ascii=False))
+            if not concluir:
+                itens=notas+[dict(x,rua=d["rua"],tentativa=1,estado="rascunho")
+                              for d in drafts for x in json.loads(d["linhas"])]
+                return resposta({"nome":ativo["nome"] or "Link antigo","territorio":ativo["territorio"],
+                    "assinatura":assinatura,"total":len(itens),"rascunhos":sum(x["estado"]=="rascunho" for x in itens),
+                    "pode_concluir":bool(disponivel and itens),
+                    "itens":[dict(x,anotado=iso(x["anotado"])) for x in itens[-250:]]})
+            if not disponivel or not (notas or drafts):
+                return resposta({"erro":"Este link não está ativo ou ainda não recebeu anotações."},409)
+            if j.get("assinatura")!=assinatura:
+                return resposta({"erro":"As anotações mudaram. Fecha e abre Visualizar novamente."},409)
+            if drafts and not c.execute("""SELECT 1 FROM rapido_usuarios_link k JOIN usuarios u
+                 ON u.id=k.usuario_id AND u.congregacao_id=? AND u.ativo=1 WHERE k.link_id=?""",(g.cong,ident)).fetchone():
+                return resposta({"erro":"O usuário deste link não está mais disponível."},409)
+            agora=time.time()
+            lotes=[]
+            linhas=[]
+            pedidos=[]
+            for d in drafts:
+                rua_chave=normal_rua(d["rua"])
+                for i,x in enumerate(json.loads(d["linhas"])):
+                    ja=c.execute("""SELECT 1 FROM rapido_lotes b JOIN rapido_linhas v ON b.link_id=v.link_id AND b.lote=v.lote
+                       WHERE b.link_id=? AND b.turno=? AND b.rua_chave=? AND v.numero=?""",
+                       (ident,d["turno"],rua_chave,x["numero"])).fetchone()
+                    if ja:
+                        return resposta({"erro":"Há um endereço duplicado entre rascunho e envios. Confira no celular antes de concluir."},409)
+                    res=x["resultado"]
+                    linhas.append((ident,d["lote"],i,x["numero"],"atendeu" if res=="nao_visitar" else res,x["anotado"],1))
+                    if res=="nao_visitar":
+                        pedidos.append((ident,d["lote"],i))
+                lotes.append((ident,d["lote"],ativo["nome"],d["rua"],rua_chave,d["turno"],agora))
+            c.executemany("INSERT INTO rapido_lotes VALUES (?,?,?,?,?,?,?)",lotes)
+            c.executemany("INSERT INTO rapido_linhas VALUES (?,?,?,?,?,?,?)",linhas)
+            c.executemany("INSERT INTO rapido_sem_visita VALUES (?,?,?)",pedidos)
+            c.execute("UPDATE rapido_links SET revogado=1 WHERE id=?",(ident,))
+            c.execute("DELETE FROM rapido_rascunhos WHERE link_id=?",(ident,))
+        return resposta({"ok":True,"recuperadas":len(linhas)})
+
+    @app.post("/api/registro-rapido/rascunho")
+    def rapido_rascunho():
+        j=corpo()
+        lote,turno,rev=j.get("lote"),j.get("turno"),j.get("rev")
+        rua,linhas=texto(j.get("rua"),150),j.get("linhas")
+        if (not rua or not isinstance(lote,str) or not LOTE.fullmatch(lote) or not isinstance(turno,str)
+                or not LOTE.fullmatch(turno) or type(rev) is not int or not 0 < rev < 2**53
+                or not isinstance(linhas,list) or len(linhas)>MAX_LINHAS):
+            return resposta({"erro":"Confira o rascunho."},400)
+        agora=time.time()
+        numeros=set(); dados=[]
+        for v in linhas:
+            if not isinstance(v,dict):
+                return resposta({"erro":"Confira as anotações."},400)
+            n,res,quando=texto(v.get("numero"),11).upper(),v.get("resultado"),v.get("quando")
+            if (not NUMERO.fullmatch(n) or n in numeros or res not in ("nc","atendeu","nao_visitar")
+                    or type(quando) not in (float,int) or not 0<quando<1e13):
+                return resposta({"erro":"Confira as anotações."},400)
+            numeros.add(n);dados.append(dict(numero=n,resultado=res,anotado=quando/1000))
+        with closing(db()) as c,c:
+            c.execute("BEGIN IMMEDIATE")
+            l=link(c,agora)
+            if not l:
+                return invalido()
+            if not l["destinatario"] or not c.execute("SELECT 1 FROM rapido_usuarios_link WHERE link_id=?",(l["id"],)).fetchone():
+                return resposta({"ok":True,"legado":True})
+            if c.execute("SELECT 1 FROM rapido_lotes WHERE link_id=? AND lote=?",(l["id"],lote)).fetchone():
+                return resposta({"ok":True})
+            c.execute("""DELETE FROM rapido_rascunhos WHERE link_id IN
+                (SELECT id FROM rapido_links WHERE expira<?)""",(agora-48*3600,))
+            limite=c.execute("""SELECT COUNT(*) FROM rapido_rascunhos
+              WHERE link_id=? AND (turno<>? OR lote<>?)""",(l["id"],turno,lote)).fetchone()[0]
+            if limite>=20:
+                return resposta({"erro":"O link atingiu o limite de rascunhos."},429)
+            for v in dados:
+                v["anotado"]=min(agora,max(l["criado"],v["anotado"]))
+            c.execute("""INSERT INTO rapido_rascunhos(link_id,turno,lote,rua,linhas,rev)
+                VALUES(?,?,?,?,?,?)
+                ON CONFLICT(link_id,turno,lote) DO UPDATE SET rua=excluded.rua,linhas=excluded.linhas,rev=excluded.rev
+                WHERE excluded.rev>rapido_rascunhos.rev""",
+                (l["id"],turno,lote,rua,json.dumps(dados,separators=(",",":")),rev))
+        return resposta({"ok":True})
     @app.post("/api/registro-rapido/master/<int:ident>/encerrar")
     @painel
     def rapido_encerrar(ident):
@@ -466,12 +585,21 @@ def registrar(app, db, exige, corpo, resumo, localizar_ruas, sugerir_ruas, terri
         agora = time.time()
         with closing(db()) as c, c:
             c.execute("BEGIN IMMEDIATE")
-            l = link(c, agora, aceitar_expirado=True)
+            l = link(c, agora, aceitar_expirado=True, aceitar_encerrado=True)
             if not l:
                 return invalido()
-            if c.execute("SELECT 1 FROM rapido_lotes WHERE link_id=? AND lote=?", (l["id"],lote)).fetchone():
+            anterior_lote=c.execute("SELECT turno,rua_chave FROM rapido_lotes WHERE link_id=? AND lote=?", (l["id"],lote)).fetchone()
+            if anterior_lote:
+                if l["revogado"]:
+                    gravadas=[(r["numero"],r["resultado"]) for r in c.execute("""SELECT v.numero,
+                          CASE WHEN sv.ordem IS NULL THEN v.resultado ELSE 'nao_visitar' END AS resultado
+                      FROM rapido_linhas v LEFT JOIN rapido_sem_visita sv ON (sv.link_id,sv.lote,sv.ordem)=(v.link_id,v.lote,v.ordem)
+                      WHERE v.link_id=? AND v.lote=? ORDER BY v.ordem""",(l["id"],lote))]
+                    if (anterior_lote["turno"]!=turno or anterior_lote["rua_chave"]!=normal_rua(rua) or
+                            gravadas!=[(n,res) for n,res,_ in com_resultado]):
+                        return resposta({"erro":"O link foi encerrado com uma versão diferente. As anotações continuam neste celular."},409)
                 return resposta({"ok": True, "ja_enviado": True})
-            if l["expira"] <= agora:
+            if l["revogado"] or l["expira"] <= agora:
                 return invalido()
             nome = l["destinatario"] or nome
             if not nome:
@@ -496,5 +624,6 @@ def registrar(app, db, exige, corpo, resumo, localizar_ruas, sugerir_ruas, terri
                 gravar.append((l["id"],lote,i,n,"atendeu" if res == "nao_visitar" else res,min(agora,max(l["criado"],quando)),tentativa))
             c.execute("INSERT INTO rapido_lotes VALUES (?,?,?,?,?,?,?)", (l["id"],lote,nome,rua,rua_chave,turno,agora))
             c.executemany("INSERT INTO rapido_linhas VALUES (?,?,?,?,?,?,?)", gravar)
+            c.execute("DELETE FROM rapido_rascunhos WHERE link_id=? AND turno=? AND lote=?",(l["id"],turno,lote))
             c.executemany("INSERT INTO rapido_sem_visita VALUES (?,?,?)", pedidos)
         return resposta({"ok": True}, 201)

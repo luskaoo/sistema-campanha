@@ -270,6 +270,44 @@ for perfil in ("admin","dirigente","publicador"):
 del os.environ["ANOTAR_RAPIDO_EQUIPE"]
 assert fora.post(api+"/validar",json={"convite":chave}).status_code==410
 
+# Rascunho da rua aparece ao Master antes do envio final e nunca é publicado sem revisão.
+pr = master.post(api+"/master",json={"criar":True,"territorio":1,"usuario_id":uid_qr}).json
+pro = api+f"/master/{pr['id']}/progresso"
+rodada=uuid4().hex
+dado={**lote("Rua Prévia",[visita("72","nc")],rodada),"convite":pr["chave"],"rev":1}
+assert fora.post(pro,json={}).status_code==401
+assert master.post(pro,json={}).json["total"]==0
+assert fora.post(api+"/rascunho",json=dado).status_code==200
+pv=master.post(pro,json={}).json
+assert pv["total"]==pv["rascunhos"]==1 and pv["itens"][0]["numero"]=="72"
+assert pv["pode_concluir"]
+assert master.post("/api/congregacao/selecionar",json={"id":beta}).status_code==200
+assert master.post(pro,json={}).status_code==404
+assert master.post("/api/congregacao/selecionar",json={"id":1}).status_code==200
+assert fora.post(api+"/rascunho",json={**dado,"rev":3,"linhas":[visita("74","atendeu")]}).status_code==200
+assert fora.post(api+"/rascunho",json={**dado,"rev":2,"linhas":[]}).status_code==200
+assert master.post(pro,json={"concluir":True,"assinatura":pv["assinatura"]}).status_code==409
+pv=master.post(pro,json={}).json
+assert pv["itens"][0]["numero"]=="74" and pv["itens"][0]["resultado"]=="atendeu"
+assert master.post(pro,json={"concluir":True,"assinatura":pv["assinatura"]}).json["recuperadas"]==1
+status=master.get(api+"/master").json
+assert pr["id"] not in {l["id"] for l in status["links"]}
+assert [(r["numero"],r["usuario_id"]) for r in status["envios"] if r["link_id"]==pr["id"]]==[("74",uid_qr)]
+assert fora.post(api+"/validar",json={"convite":pr["chave"]}).status_code==410
+assert fora.post(api+"/enviar",json=dado).status_code==409
+assert fora.post(api+"/enviar",json={**dado,"linhas":[visita("74","atendeu")]}).json["ja_enviado"]
+assert fora.post(api+"/enviar",json={**dado,"lote":uuid4().hex}).status_code==410
+
+# Quando a própria pessoa envia, a mesma identidade não duplica a nota que estava como rascunho.
+pr2=master.post(api+"/master",json={"criar":True,"territorio":1,"usuario_id":uid_qr}).json
+dado2={**lote("Rua Prévia Dupla",[visita("92")],uuid4().hex),"convite":pr2["chave"],"rev":1}
+assert fora.post(api+"/rascunho",json=dado2).status_code==200
+assert fora.post(api+"/enviar",json=dado2).status_code==201
+assert fora.post(api+"/rascunho",json={**dado2,"rev":2}).status_code==200
+pv2=master.post(api+f"/master/{pr2['id']}/progresso",json={}).json
+assert pv2["total"]==1 and pv2["rascunhos"]==0
+print("REGISTRO_RAPIDO_PROGRESSO_OK")
+
 if "--browser" in sys.argv:
     from werkzeug.serving import make_server
     from playwright.sync_api import sync_playwright, expect
