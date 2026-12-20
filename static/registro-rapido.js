@@ -40,15 +40,21 @@ async function atualizarMaster(){
   if(!v.links.length)$("ativos").append(texto("p","Nenhum link ativo.","sub"));
   for(const l of v.links){
     const item=texto("div","","bloco"), fim=mostraData(l.expira*1000);
-    item.append(texto("p","Link "+l.id+(l.destinatario?" · "+l.destinatario:"")+" · "+(l.territorio?"Território "+l.territorio:"Sem território")+" · vence "+fim,"sub"),botao("Encerrar link",()=>{
+    item.append(texto("p","Link "+l.id+(l.destinatario?" · "+l.destinatario:"")+" · "+(l.territorio?"Território "+l.territorio:"Sem território")+" · vence "+fim,"sub"));
+    const acoes=texto("div","","acoes");
+    const reenviar=botao("Reenviar",()=>reabrirConvite(l,reenviar));
+    acoes.append(reenviar,botao("Encerrar link",()=>{
       pedirConfirmacao("Encerrar link?","Ninguém poderá enviar novas anotações por este link. Os envios salvos ficam disponíveis.","Encerrar link",async(erro)=>{
         try{await api("/master/"+l.id+"/encerrar",{encerrar:true})}
         catch(e){(erro||msg)(e.message);return false}
+        esquecerConvite(l.id);
+        if($("compartilhar").dataset.convite===String(l.id))$("compartilhar").hidden=true;
         try{await atualizarMaster();msg("Link encerrado.")}
         catch{msg("Link encerrado. Toque em Atualizar envios para recarregar a lista.")}
         return true;
       });
     }));
+    item.append(acoes);
     $("ativos").append(item);
   }
   const filtro=$("rr-filtro-territorio"), escolhido=filtro.value;
@@ -187,6 +193,54 @@ function pintaEnvios(envios,filtro){
     $("envios").append(card);
   }
 }
+const chaveConvite=id=>"anotar-master-convite:"+id;
+function guardarConvite(v){
+  try{sessionStorage.setItem(chaveConvite(v.id),JSON.stringify({chave:v.chave,expira:v.expira}))}catch{}
+}
+function esquecerConvite(id){try{sessionStorage.removeItem(chaveConvite(id))}catch{}}
+function lerConvite(l){
+  try{
+    const v=JSON.parse(sessionStorage.getItem(chaveConvite(l.id)));
+    if(v?.expira===l.expira&&/^[A-Za-z0-9_-]{43}$/.test(v.chave))return v.chave;
+  }catch{}
+  return "";
+}
+async function mostrarConvite(v,reenvio,nova){
+  const area=$("compartilhar"), verificar=$("verificar"),acoes=$("compartilhar-acoes");
+  const url=location.origin+"/registro-rapido#"+v.chave, ajuda=$("rr-convite-ajuda");
+  area.dataset.convite=v.id;
+  $("expira").textContent="Válido até "+mostraData(v.expira*1000);
+  $("copiar").textContent="Copiar link";$("copia-status").textContent="";
+  $("qr-rapido").hidden=true;$("qr-rapido").replaceChildren();$("mostrar-qr").setAttribute("aria-expanded","false");$("mostrar-qr").textContent="Mostrar QR Code";
+  ajuda.hidden=!nova;
+  ajuda.textContent=nova?"Esta é outra cópia do mesmo convite. Quem já começou um turno deve continuar pelo endereço original do link.":"";
+  $("link").value=url;$("abrir").href=url;area.hidden=false;
+  const conferir=async()=>{
+    acoes.hidden=true;verificar.hidden=true;msg("Conferindo o convite.");
+    try{
+      await api("/validar",{},v.chave);if($("link").value!==url)return;
+      acoes.hidden=false;
+      if(reenvio&&$("qr-rapido").hidden)$("mostrar-qr").click();
+      msg(reenvio?"Link e QR Code prontos pra compartilhar.":"Link gerado. Copie pra enviar pelo WhatsApp.");
+    }catch(e){
+      if($("link").value!==url)return;
+      verificar.hidden=false;msg(e.status===410?"Este convite não está disponível. Não compartilhe.":"Não consegui verificar agora. Toque em Verificar convite.");
+    }
+  };
+  verificar.onclick=conferir;
+  await conferir();
+  if(reenvio&&$("link").value===url)area.scrollIntoView({block:"nearest"});
+}
+async function reabrirConvite(l,b){
+  b.disabled=true;
+  try{
+    const chave=lerConvite(l);
+    if(chave){await mostrarConvite({...l,chave},true,false);return}
+    const copia=await api("/master/"+l.id+"/reenviar",{reenviar:true});
+    guardarConvite(copia);await mostrarConvite(copia,true,true);
+  }catch(e){msg(e.message)}
+  finally{b.disabled=false}
+}
 if(master){
   const embutido=window.self!==window.top;
   document.body.classList.toggle("embutido",embutido);
@@ -205,22 +259,9 @@ if(master){
   };
   $("gerar").onclick=async()=>{const b=$("gerar");b.disabled=true;try{
     $("compartilhar").hidden=true;
-    const v=await api("/master",{criar:true,nome:limpa($("nome-convidado").value),horas:Number($("duracao").value),territorio:Number($("rr-territorio").value)}), url=location.origin+"/registro-rapido#"+v.chave;
-    $("verificar").hidden=true;
-    $("verificar").onclick=()=>validarNovo(v.chave);
-    $("expira").textContent="Válido até "+mostraData(v.expira*1000);
-    $("copiar").textContent="Copiar link";$("copia-status").textContent="";
-    $("qr-rapido").hidden=true;$("qr-rapido").replaceChildren();$("mostrar-qr").setAttribute("aria-expanded","false");$("mostrar-qr").textContent="Mostrar QR Code";
-    $("link").value=url;$("abrir").href=url;$("compartilhar").hidden=false;
-    await validarNovo(v.chave);
-    await atualizarMaster();
+    const v=await api("/master",{criar:true,nome:limpa($("nome-convidado").value),horas:Number($("duracao").value),territorio:Number($("rr-territorio").value)});
+    guardarConvite(v);await mostrarConvite(v,false,false);await atualizarMaster();
   }catch(e){msg(e.message)}finally{b.disabled=false}};
-  async function validarNovo(chave){
-    const verificar=$("verificar"),acoes=$("compartilhar-acoes");
-    acoes.hidden=true;verificar.hidden=true;msg("Conferindo o novo convite…");
-    try{await api("/validar",{},chave);acoes.hidden=false;msg("Link gerado. Copie pra enviar pelo WhatsApp.")}
-    catch(e){verificar.hidden=false;msg(e.status===410?"O servidor não reconheceu este convite. Não compartilhe.":"Não consegui verificar agora. Confira a conexão e toque em Verificar convite.")}
-  }
   $("copiar").onclick=async()=>{
     const campo=$("link"), botao=$("copiar"), status=$("copia-status"), valor=campo.value;
     try{await navigator.clipboard.writeText(valor);if(campo.value===valor){botao.textContent="✓ Copiado";status.textContent="Link copiado. Já podes colar no WhatsApp."}}

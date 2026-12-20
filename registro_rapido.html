@@ -178,7 +178,7 @@ main .tentativa{margin:.1rem 0 .45rem;color:var(--muted)}main .linha-info{overfl
     <label style="margin-top:.65rem" for="duracao">Validade do convite</label><select id="duracao"><option value="1">1 hora</option><option value="2">2 horas</option><option value="4">4 horas</option><option value="8" selected>8 horas</option><option value="12">12 horas</option><option value="24">24 horas</option></select>
     <div class="acoes"><button id="gerar" class="primario" type="button">Gerar link</button><button id="atualizar" type="button">Atualizar envios</button></div>
     <div id="compartilhar" class="bloco" hidden>
-      <label for="link">Link do convite</label><p class="sub" id="expira"></p><input id="link" type="url" readonly>
+      <label for="link">Link do convite</label><p class="sub" id="rr-convite-ajuda" hidden></p><p class="sub" id="expira"></p><input id="link" type="url" readonly>
       <button id="verificar" type="button" hidden>Verificar convite</button>
       <div class="acoes" id="compartilhar-acoes" hidden><button id="copiar" type="button">Copiar link</button><button id="mostrar-qr" type="button" aria-controls="qr-rapido" aria-expanded="false">Mostrar QR Code</button><a id="abrir" class="acao" target="_blank" rel="noopener noreferrer">Abrir para testar</a></div>
       <p class="sub" id="copia-status" role="status" aria-live="polite"></p>
@@ -240,5 +240,5 @@ main .tentativa{margin:.1rem 0 .45rem;color:var(--muted)}main .linha-info{overfl
   <a href="/">‹ Voltar ao Anotar</a><a href="/#registros">Registros</a><a href="/#meus">Meus registros</a><a href="/#agenda">Agenda</a>
 </nav>
 <script src="/qrcode.js" defer></script>
-<script src="/registro-rapido.js?v=14" defer></script>
+<script src="/registro-rapido.js?v=15" defer></script>
 </body></html>

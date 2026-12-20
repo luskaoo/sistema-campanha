@@ -190,6 +190,24 @@ assert master.post("/api/congregacao/selecionar",json={"id":beta}).status_code =
 assert not master.get(api+"/master").json["relatorios"]
 assert master.post("/api/congregacao/selecionar",json={"id":1}).status_code == 200
 assert not master.get("/api/visitas").json
+reenvio_piloto = master.post(api+"/master",json={"criar":True,"territorio":2,"nome":"Pessoa Reenvio"}).json
+rid = reenvio_piloto["id"]
+reabrir = api+f"/master/{rid}/reenviar"
+assert fora.post(reabrir,json={"reenviar":True}).status_code == 401
+assert master.post("/api/congregacao/selecionar",json={"id":beta}).status_code == 200
+assert master.post(reabrir,json={"reenviar":True}).status_code == 404
+assert master.post("/api/congregacao/selecionar",json={"id":1}).status_code == 200
+copia = master.post(reabrir,json={"reenviar":True})
+assert copia.status_code == 201 and copia.json["chave"] != reenvio_piloto["chave"]
+assert copia.json["expira"] == reenvio_piloto["expira"] and copia.json["territorio"] == 2
+for chave in (copia.json["chave"],reenvio_piloto["chave"]):
+    assert fora.post(api+"/validar",json={"convite":chave}).json["nome"] == "Pessoa Reenvio"
+env_copia = lote("Rua Cópia",[visita("8")],uuid4().hex)
+assert fora.post(api+"/enviar",json={**env_copia,"convite":copia.json["chave"]}).status_code == 201
+assert fora.post(api+"/enviar",json={**env_copia,"convite":reenvio_piloto["chave"]}).json["ja_enviado"]
+assert master.post(api+f"/master/{rid}/encerrar",json={"encerrar":True}).status_code == 200
+assert master.post(reabrir,json={"reenviar":True}).status_code == 404
+assert all(fora.post(api+"/validar",json={"convite":x["chave"]}).status_code==410 for x in (copia.json,reenvio_piloto))
 print("REGISTRO_RAPIDO_BACKEND_OK")
 
 if "--browser" in sys.argv:

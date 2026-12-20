@@ -51,6 +51,9 @@ DDL = (
     """CREATE TABLE IF NOT EXISTS rapido_relatorios (
         link_id INTEGER NOT NULL, turno TEXT NOT NULL, nome TEXT NOT NULL, observacao TEXT NOT NULL, enviado REAL NOT NULL,
         PRIMARY KEY(link_id,turno))""",
+    """CREATE TABLE IF NOT EXISTS rapido_reenvios (
+        chave TEXT PRIMARY KEY, link_id INTEGER NOT NULL REFERENCES rapido_links(id) ON DELETE CASCADE)""",
+    "CREATE INDEX IF NOT EXISTS rapido_reenvios_link ON rapido_reenvios(link_id)",
     "CREATE INDEX IF NOT EXISTS rapido_turno ON rapido_lotes(link_id, turno, rua_chave)",
 )
 
@@ -91,9 +94,9 @@ def registrar(app, db, exige, corpo, resumo, localizar_ruas, sugerir_ruas, terri
                 LEFT JOIN rapido_territorios rt ON rt.link_id=l.id
                 LEFT JOIN rapido_destinatarios d ON d.link_id=l.id
                 JOIN congregacoes c ON c.id=l.congregacao_id JOIN usuarios u ON u.id=l.autor_id
-                WHERE chave=? AND revogado=0 AND (? OR l.expira>?) AND u.ativo=1 AND u.tipo='master'
+                WHERE (l.chave=? OR l.id=(SELECT link_id FROM rapido_reenvios WHERE chave=?)) AND revogado=0 AND (? OR l.expira>?) AND u.ativo=1 AND u.tipo='master'
                 AND NOT EXISTS (SELECT 1 FROM congregacoes_inativas x WHERE x.congregacao_id=c.id)""",
-                (resumo(chave), int(aceitar_expirado), agora)).fetchone()
+                (resumo(chave), resumo(chave), int(aceitar_expirado), agora)).fetchone()
 
     def iso(v):
         return datetime.fromtimestamp(v, tz=FUSO).isoformat(timespec="seconds")
@@ -199,7 +202,27 @@ def registrar(app, db, exige, corpo, resumo, localizar_ruas, sugerir_ruas, terri
             c.execute("INSERT INTO rapido_territorios VALUES (?,?)", (ident,territorio))
             if nome:
                 c.execute("INSERT INTO rapido_destinatarios VALUES (?,?)", (ident,nome))
-        return resposta({"chave": chave, "expira": expira, "territorio": territorio}, 201)
+        return resposta({"id": ident, "chave": chave, "expira": expira, "territorio": territorio}, 201)
+
+    @app.post("/api/registro-rapido/master/<int:ident>/reenviar")
+    @exige("master")
+    def rapido_reenviar(ident):
+        if corpo().get("reenviar") is not True:
+            return resposta({"erro": "Pedido inválido."}, 400)
+        with closing(db()) as c, c:
+            c.execute("BEGIN IMMEDIATE")
+            convite = c.execute("""SELECT l.expira,d.nome AS destinatario,rt.numero AS territorio FROM rapido_links l
+                JOIN usuarios u ON u.id=l.autor_id AND u.ativo=1 AND u.tipo='master'
+                LEFT JOIN rapido_destinatarios d ON d.link_id=l.id
+                LEFT JOIN rapido_territorios rt ON rt.link_id=l.id
+                WHERE l.id=? AND l.congregacao_id=? AND l.revogado=0 AND l.expira>?""", (ident,g.cong,time.time())).fetchone()
+            if not convite:
+                return resposta({"erro":"Este convite não está mais disponível."},404)
+            if c.execute("SELECT COUNT(*) FROM rapido_reenvios WHERE link_id=?",(ident,)).fetchone()[0] >= 12:
+                return resposta({"erro":"Este convite atingiu o limite de novas cópias. Use um link já compartilhado ou gere outro convite."},429)
+            nova = secrets.token_urlsafe(32)
+            c.execute("INSERT INTO rapido_reenvios VALUES (?,?)",(resumo(nova),ident))
+        return resposta({"id":ident,"chave":nova,**dict(convite)},201)
 
     @app.post("/api/registro-rapido/master/<int:ident>/encerrar")
     @exige("master")
