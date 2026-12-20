@@ -1307,27 +1307,47 @@ def cards(meu, item):
         c.create_function("plano", 1, plano, deterministic=True)
         c.create_function("tem_nome", 2, lambda nomes, n: any(chave_nome(x) == n for x in nomes.split("\n")), deterministic=True)
         todas, chave = agrupador(c)
-        if meu:
-            onde, args = [DA_CONTA + " OR (usuario_id IS NULL AND publicador_id IS NULL AND aparelho<>'' AND aparelho=?)"], [g.eu["id"], g.eu["id"], a.get("aparelho", "")[:64]]
-            periodo = a.get("periodo", "")
-            if periodo not in ("", "campanha", "hoje", "ontem", "semana"):
-                return jsonify(erro="Período inválido."), 400
-            if periodo in ("hoje", "ontem", "semana"):
-                hoje = date.fromisoformat(hoje_pt())
-                primeiro = hoje - timedelta(days={"hoje": 0, "ontem": 1, "semana": 6}[periodo])
-                ultimo = primeiro if periodo == "ontem" else hoje
-                onde.append("data BETWEEN ? AND ?")
-                args.extend((primeiro.isoformat(), ultimo.isoformat()))
-            antes = ""
-        else:
-            try:  # "Atendido/Não atendido" vale para o resultado mais recente do local, por isso fica de fora do SQL
-                onde, args = filtros({k: v for k, v in a.items() if k != "falou"})
+        periodo = a.get("periodo", "")
+        unificado = a.get("unificado") == "1"
+        parametros = dict(a)
+        de = ate = ""
+        try:
+            if meu or unificado:
+                if periodo not in ("", "campanha", "hoje", "ontem", "semana", "personalizado"):
+                    raise ValueError("período")
+                if periodo in ("hoje", "ontem", "semana"):
+                    hoje = date.fromisoformat(hoje_pt())
+                    primeiro = hoje - timedelta(days={"hoje": 0, "ontem": 1, "semana": 6}[periodo])
+                    ultimo = primeiro if periodo == "ontem" else hoje
+                    de, ate = primeiro.isoformat(), ultimo.isoformat()
+                elif unificado and periodo == "personalizado":
+                    de, ate = a.get("de", ""), a.get("ate", "") or a.get("de", "")
+                    for dia in (de, ate):
+                        if dia and date.fromisoformat(dia).isoformat() != dia:
+                            raise ValueError("data")
+                    if de and ate and de > ate:
+                        raise ValueError("data")
+                if unificado:
+                    parametros.update(de=de, ate=ate)
+            if meu:
+                # Não aplicar os filtros da congregação à autoria ou ao acesso dos próprios registros.
+                onde, args = [DA_CONTA + " OR (usuario_id IS NULL AND publicador_id IS NULL AND aparelho<>'' AND aparelho=?)"], [g.eu["id"], g.eu["id"], a.get("aparelho", "")[:64]]
+                if de:
+                    onde.append("data >= ?")
+                    args.append(de)
+                if ate:
+                    onde.append("data <= ?")
+                    args.append(ate)
+                antes = ""
+            else:
+                # Atendido/Não atendido usa a última tentativa visível do local no período.
+                onde, args = filtros({k: v for k, v in parametros.items() if k != "falou"})
                 antes = a.get("antes", "")
                 if antes:
                     d, h, i = antes.split("|")
                     antes = (d, h, int(i))
-            except ValueError:
-                return jsonify(erro="Filtro inválido."), 400
+        except ValueError:
+            return jsonify(erro="Filtro inválido."), 400
         servem = {r["id"] for r in c.execute(f"SELECT id FROM vivas{onde_sql(onde)}", args)}
         meus_pubs = {r["id"] for r in c.execute("SELECT id FROM publicadores WHERE usuario_id=?", (g.eu["id"],))}
         fichas = c.execute("SELECT id, local, estado, responsavel_id FROM fichas_vivas WHERE estado<>'encerrado'").fetchall()
@@ -1343,19 +1363,24 @@ def cards(meu, item):
         for k, todos in grupos.items():
             # em "Meus registros" (e sempre para o publicador) o card só tem as tentativas da própria pessoa
             rows = [r for r in todos if r["id"] in servem] if meu or g.eu["tipo"] == "publicador" else todos
+            if unificado and (de or ate):
+                rows = [r for r in rows if (not de or r["data"] >= de) and (not ate or r["data"] <= ate)]
             if not rows or not any(r["id"] in servem for r in rows):
                 continue
             ultima = rows[-1]
             if not meu and a.get("falou") in ("sim", "nao") and bool(ultima["falou"]) != (a["falou"] == "sim"):
                 continue
             lista.append((ordem(ultima), k, rows, todos))
-        lista.sort(key=lambda x: x[0], reverse=True)
+        antigos = unificado and a.get("ordem") == "antigos"
+        lista.sort(key=lambda x: x[0], reverse=not antigos)
+        if antigos:
+            lista.sort(key=lambda x: x[0][0], reverse=True)  # dia mais novo em cima; dentro dele, horas crescentes
         total, tentativas, atendidos = len(lista), sum(len(x[2]) for x in lista), sum(x[2][-1]["falou"] for x in lista)
         mais = False
         if not meu:
             limite = min(max(a.get("limite", 50, type=int), 1), 100)
             if antes:
-                lista = [x for x in lista if x[0] < antes]
+                lista = [x for x in lista if (x[0][0] < antes[0] or (x[0][0] == antes[0] and x[0][1:] > antes[1:]))] if antigos else [x for x in lista if x[0] < antes]
             mais, lista = len(lista) > limite, lista[:limite]
 
         master = g.eu["tipo"] == "master"

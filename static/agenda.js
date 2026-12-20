@@ -125,10 +125,16 @@ function mostrarUltima(u) {
   ajustarForm();
 }
 function aplicarEscolha(e) { cardAlvo = e.card || null; distinta = !!e.distinta; mostrarUltima(ultimaInfo); }
-function abrirRegistro() { // a lista geral (publicador: os próprios), buscando por este endereço
-  const pub = eu.tipo === "publicador";
-  $(pub ? "#meus-busca" : "#busca").value = `${fim.value.trim()} ${sem.checked ? "" : num.value.trim()}`.trim();
-  ir(pub ? "meus" : "registros", true);
+function abrirRegistro() {
+  const pub = eu.tipo === "publicador", busca = (fim.value.trim() + " " + (sem.checked ? "" : num.value.trim())).trim();
+  if (typeof escolherVisaoRegistros !== "function") { // página antiga que ainda estava aberta
+    $(pub ? "#meus-busca" : "#busca").value = busca;
+    return ir(pub ? "meus" : "registros", true);
+  }
+  escolherVisaoRegistros(pub ? "meus" : "congregacao");
+  limparFiltrosRegistros(); marcarPeriodoRegistros("campanha");
+  $("#busca").value = busca;
+  ir("registros", true);
 }
 /* endereço parecido já cadastrado: "é este" liga ao card; "é outra unidade" cria separado. Nunca une sozinho */
 function abrirDuvida(info, aplicar, sobre) {
@@ -352,7 +358,15 @@ function corrigirRegistro(t) {
   $("#ficha").showModal();
 }
 
-function recarregar() { if (!$("#registros").hidden) carregar(); if (!$("#meus").hidden) carregarMeus(); carregarAgenda(); }
+function recarregar() {
+  if (typeof carregarRegistros === "function") {
+    if (!$("#registros").hidden) carregarRegistros();
+  } else {
+    if (!$("#registros").hidden) carregar();
+    if (!$("#meus").hidden) carregarMeus();
+  }
+  carregarAgenda();
+}
 
 /* confirmação genérica (exclusões, união, contas). acao(motivo, {pintar, msg}) devolve true para fechar */
 function confirmar({ titulo, texto, itens = [], rotulo, motivo = false, acao }) {

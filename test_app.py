@@ -2041,4 +2041,62 @@ for p, esperadas in (("campanha", [-7, -6, -1, 0, 1]), ("hoje", [0]), ("ontem", 
     assert int(r.headers["X-Tentativas"]) == len(esperadas)
 assert meu.get(base_periodo + "outro").status_code == 400
 
+
+# Registros unificados: a apresentação e a ordem mudam, não a autorização de leitura.
+app.DB = os.path.join(tempfile.mkdtemp(), "registros-unificados.db")
+app.CADASTRO_CONGREGACOES = True
+perfil_unificado = {}
+for papel in ("master", "admin", "dirigente", "publicador"):
+    app.salvar_usuario("Teste Unificado " + papel, "", "1234", papel)
+    perfil_unificado[papel] = logar("Teste Unificado " + papel, "1234")[0]
+master_reg = perfil_unificado["master"]
+cid_reg = master_reg.get("/api/eu").get_json()["congregacao"]["id"]
+cid_fora = master_reg.post("/api/congregacoes", json={"nome": "Congregação Fora"}).get_json()["id"]
+app.salvar_usuario("Autor de Outro Local", "", "1234", "publicador", cid_fora)
+app.salvar_usuario("Outro Publicador Local", "", "1234", "publicador", cid_reg)
+pub_reg = perfil_unificado["publicador"]
+outra_cong = logar("Autor de Outro Local", "1234")[0]
+outro_pub = logar("Outro Publicador Local", "1234")[0]
+data_reg = date.fromisoformat(app.hoje_pt())
+ontem_reg = (data_reg - timedelta(days=1)).isoformat()
+base_reg = {"hora": "09:30", "endereco": "Rua Teste", "numero": "10", "territorio": "3", "resultado": "nc", "data": data_reg.isoformat()}
+def registrar_unificada(cli, **mudancas):
+    r = cli.post("/api/visitas", json={**base_reg, **mudancas})
+    assert r.status_code == 201, r.get_json()
+    return r.get_json()["id"]
+ontem_id = registrar_unificada(pub_reg, data=ontem_reg, hora="09:00")
+hoje_id = registrar_unificada(pub_reg)
+re_minha = registrar_unificada(pub_reg, numero="12", resultado="re")
+eb_outro = registrar_unificada(outro_pub, numero="15", resultado="eb")
+outro_id = registrar_unificada(outro_pub, numero="16", hora="08:00", obs="Observação privada de outro publicador")
+fora_id = registrar_unificada(outra_cong, numero="21")
+reg_url = "/api/visitas?agrupar=1&unificado=1"
+for papel, cli in perfil_unificado.items():
+    meus_cards = cli.get(reg_url + "&periodo=hoje&aparelho=teste").get_json()
+    ids_meus = {r["id"] for r in meus_cards}
+    assert ids_meus == ({hoje_id, re_minha} if papel == "publicador" else set())
+    cards = cli.get(reg_url + "&periodo=hoje").get_json()
+    ids_reg = {r["id"] for r in cards}
+    assert ids_reg == ({hoje_id, outro_id} if papel == "publicador" else {hoje_id, re_minha, eb_outro, outro_id})
+    assert fora_id not in ids_reg and ontem_id not in ids_reg
+    assert all(t["data"] == data_reg.isoformat() for r in cards for t in r["tentativas"])
+    outro_card = next(r for r in cards if r["id"] == outro_id)
+    assert outro_card["pode_excluir"] == (papel == "master")
+    if papel == "publicador":
+        assert outro_card["nomes"] == [] and outro_card["tentativas"][0]["obs"] == ""
+    else:
+        assert outro_card["nomes"] == ["Outro Publicador Local"]
+    assert [r["id"] for r in cli.get(reg_url + "&periodo=ontem").get_json()] == [ontem_id]
+    data_url = reg_url + "&periodo=personalizado&de=" + ontem_reg + "&ate=" + ontem_reg
+    assert [r["id"] for r in cli.get(data_url).get_json()] == [ontem_id]
+    ordenado = cli.get(reg_url + "&periodo=hoje&ordem=antigos&limite=1")
+    item = ordenado.get_json()[0]
+    assert item["id"] == outro_id and ordenado.headers["X-Mais"] == "1"
+    cursor = "|".join(map(str,(item["data"],item["hora"],item["id"])))
+    proximo = cli.get(reg_url + "&periodo=hoje&ordem=antigos&limite=1&antes=" + cursor)
+    assert proximo.get_json()[0]["id"] != outro_id
+assert master_reg.post("/api/congregacao/selecionar", json={"id":cid_fora}).status_code==200
+assert [r["id"] for r in master_reg.get(reg_url + "&periodo=hoje").get_json()]==[fora_id]
+assert master_reg.post("/api/congregacao/selecionar", json={"id":cid_reg}).status_code==200
+
 print("OK")
