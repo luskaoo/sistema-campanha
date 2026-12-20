@@ -2450,7 +2450,7 @@ $("#cong-sel").addEventListener("change", async (e) => { // seletor do Master: a
 
 
 /* ---------- programação semanal de saídas ---------- */
-const programa = {semana:"",cid:null,dados:null,req:0,sujo:false,ocupado:false};
+const programa = {semana:"",cid:null,ator:null,dados:null,req:0,reqLista:0,sujo:false,ocupado:false};
 const progPodeEditar = () => ["master","admin"].includes(eu?.tipo);
 function progIso(d) { return d.getUTCFullYear()+"-"+String(d.getUTCMonth()+1).padStart(2,"0")+"-"+String(d.getUTCDate()).padStart(2,"0"); }
 function progSoma(s,n) { const d = new Date(s+"T12:00:00Z"); d.setUTCDate(d.getUTCDate()+n); return progIso(d); }
@@ -2533,17 +2533,41 @@ function progRender(d) {
     lista.append(card);
   }
 }
+function progRenovarOpcoes(s, itens) {
+  const valor=s.value, anterior=s.selectedOptions[0];
+  const opcoes=[s.options[0],...itens.map(n=>progOp(n.id,progNomeConta(n)))];
+  const revisar=[...s.options].find(o=>o.value==="revisar");
+  if (revisar) opcoes.push(revisar);
+  if (anterior && !opcoes.some(o=>o.value===valor)) opcoes.push(anterior);
+  s.replaceChildren(...opcoes);
+  s.value=valor;
+}
+async function progAtualizarLista() {
+  const {cid, semana, req, ator}=programa, lista=++programa.reqLista;
+  if (!semana || !progPodeEditar()) return;
+  try {
+    const d=await progApi("GET","",null,false,"semana="+encodeURIComponent(semana));
+    if (lista!==programa.reqLista || req!==programa.req || !programa.sujo ||
+        programa.semana!==semana || eu?.congregacao?.id!==cid || eu?.id!==ator || !progPodeEditar()) return;
+    // Atualiza só as opções. Valores digitados, turnos escolhidos e revisão do rascunho continuam intactos.
+    $("#prog-dias").querySelectorAll("select").forEach(s=>progRenovarOpcoes(s,d.dirigentes));
+    progRenovarOpcoes($("#prog-conta"),d.contas);
+  } catch { /* conserva o rascunho e a lista se estiver sem rede */ }
+}
 async function abrirProgramacao(semana="",manter=false) {
-  const cid=eu?.congregacao?.id;
-  if (!cid || (!semana && cid===programa.cid && programa.sujo)) return;
-  if (cid!==programa.cid) { programa.cid=cid; programa.semana=""; programa.dados=null; programa.sujo=false; }
+  const cid=eu?.congregacao?.id, ator=eu?.id;
+  if (!cid || !ator) return;
+  if (cid!==programa.cid || ator!==programa.ator) {
+    programa.cid=cid; programa.ator=ator; programa.semana=""; programa.dados=null; programa.sujo=false;
+  }
+  if (!semana && programa.sujo) return progAtualizarLista();
   const req=++programa.req;
   $("#prog-cong").textContent=eu?.congregacao?.nome || "";
   $("#prog-status").textContent="Carregando…"; $("#prog-dias").replaceChildren();
   $("#prog-salvar").hidden=$("#prog-admin").hidden=true;
   try {
     const d=await progApi("GET","",null,false,semana || programa.semana ? "semana="+encodeURIComponent(semana || programa.semana) : "");
-    if (req!==programa.req || cid!==eu?.congregacao?.id) return;
+    if (req!==programa.req || cid!==eu?.congregacao?.id || ator!==eu?.id) return;
     programa.dados=d; programa.semana=d.semana; programa.sujo=manter; progRender(d);
   } catch(e) {
     if(req===programa.req) $("#prog-status").textContent=e.message;
