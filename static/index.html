@@ -1441,7 +1441,7 @@ let total = 0, tentativas = 0, mais = false, pedido = 0, buscando = false; // a 
 let dados = [], filtro = "todos", vistos = new Set(), primeira = true, animar = true, carregado = false;
 let eu = null; // quem está logado; a cópia no aparelho deixa registrar mesmo sem sinal (quem manda nas permissões é o servidor)
 try { eu = JSON.parse(ler("eu")); } catch {}
-const PAGINAS = { master: ["registrar", "registros", "meus", "agenda", "dashboard", "admin", "usuarios", "territorios", "programacao"], admin: ["registrar", "registros", "meus", "agenda", "admin", "usuarios", "territorios", "programacao"], dirigente: ["registrar", "registros", "meus", "agenda", "admin", "territorios", "programacao"], publicador: ["registrar", "registros", "meus", "agenda"] }; // publicador só vê os próprios registros
+const PAGINAS = { master: ["registrar", "registros", "meus", "agenda", "dashboard", "admin", "usuarios", "territorios", "programacao"], admin: ["registrar", "registros", "meus", "agenda", "admin", "usuarios", "territorios", "programacao"], dirigente: ["registrar", "registros", "meus", "agenda", "admin", "usuarios", "territorios", "programacao"], publicador: ["registrar", "registros", "meus", "agenda"] }; // publicador só vê os próprios registros
 // link de convite: "/#convite=TOKEN" (depois do # o token não vai para o log do servidor)
 const tokenDoLink = () => (location.hash.match(/^#convite=([\w-]+)/) || [])[1] || "";
 let convite = tokenDoLink(); // enquanto houver convite, a tela é a de aceitar, mesmo com alguém logado
@@ -2294,6 +2294,10 @@ function aplicarConta(pagina) {
   $("#modo-offline").hidden = fora || navigator.onLine;
   document.querySelectorAll("#mais-abas .tab[data-p]").forEach(t => { t.hidden = !pode.includes(t.dataset.p) || diretas.includes(t.dataset.p); });
   $('#mais-abas [data-p="admin"] span').textContent = gestor ? "Admin" : "Convites";
+  const soPublicadores = eu?.tipo === "dirigente";
+  $('#mais-abas [data-p="usuarios"] span').textContent = $("#t-usuarios").textContent = soPublicadores ? "Publicadores" : "Usuários";
+  $("#fu-tipo").hidden = soPublicadores;
+  $("#fu-tipo").value = "";
   $("#tab-mais").hidden = fora;
   $("#tabs").style.setProperty("--n", fora ? 1 : diretas.length + 1);
   $("#conta").hidden = fora;
@@ -2999,7 +3003,7 @@ function desenharUsuarios() {
 }
 const autoriaCadastro = u => u.cadastrado_por ? "Cadastrado por: " + u.cadastrado_por : u.convite_registrado_por ? "Convite registrado por: " + u.convite_registrado_por : "Autor do cadastro não registrado";
 function linhaUsuario(u) {
-  const tr = el("tr"), proprio = u.id === eu.id;
+  const tr = el("tr"), proprio = u.id === eu.id, gestor = ["master", "admin"].includes(eu.tipo);
   const td = (rotulo, cls, ...filhos) => { const x = el("td", cls); if (rotulo) x.dataset.r = rotulo; x.append(...filhos); return x; };
   const perfil = el("span", "u-perfil"); perfil.append(icone(u.tipo), PERFIS[u.tipo]);
   const sit = td("Situação", "u-sit", el("span", "pill " + ({ ativo: "sim", pendente: "nao", inativo: "inativo" })[u.situacao], SITUACOES[u.situacao]));
@@ -3007,24 +3011,30 @@ function linhaUsuario(u) {
   if (u.sessao_ativa) { const sa = el("span", "pill sim", "Sessão ativa"); sa.title = "Há ao menos um aparelho com acesso válido. Não quer dizer que a pessoa está usando agora."; sit.append(sa); }
   const login = el("small", "u-login", conviteInfo || (u.ultimo_login ? `Último login: ${dh(u.ultimo_login)}` : "Sem login registrado"));
   const acoes = el("div", "u-acoes");
-  acoes.append(botaoIcone("lapis", `Editar ${u.nome}`, () => editarUsuario(u)));
+  if (gestor) acoes.append(botaoIcone("lapis", `Editar ${u.nome}`, () => editarUsuario(u)));
   if (u.situacao === "pendente") acoes.append(botaoIcone("link", `Gerar e copiar convite de ${u.nome}`, () => gerarConvite(u)));
   if (u.situacao === "ativo") acoes.append(botaoIcone("chave", proprio ? "Trocar minha senha" : `Gerar link para redefinir a senha de ${u.nome}`, () => (proprio ? abrirSenha(u) : gerarRedefinicao(u))));
-  if (u.situacao !== "pendente") acoes.append(botaoIcone("hist", `Histórico de login de ${u.nome}`, () => verLogins(u)));
-  if (!proprio) {
+  if (gestor && u.situacao !== "pendente") acoes.append(botaoIcone("hist", `Histórico de login de ${u.nome}`, () => verLogins(u)));
+  if (gestor && !proprio) {
     acoes.append(botaoIcone("liga", u.situacao === "inativo" ? `Reativar ${u.nome}` : `Inativar ${u.nome}`, () => alternarAtivo(u)));
     acoes.append(botaoIcone("lixo", `Excluir ${u.nome}`, () => excluirUsuario(u), "perigo"));
   }
-  tr.append(td("", "u-nome", u.nome, ...(proprio ? [el("small", "", " (você)")] : []), el("small", "u-autoria", autoriaCadastro(u))), td("Congregação", "col-cong", u.congregacao ? u.congregacao.nome : "Todas (global)"), td("Perfil", "u-tipo", perfil), td("Vínculo", "u-vinculo", rotuloVinculo(u.vinculo, u.congregacao?.nome)), sit, td("", "u-rodape", login, acoes));
+  tr.append(td("", "u-nome", u.nome, ...(proprio ? [el("small", "", " (você)")] : []), ...(gestor ? [el("small", "u-autoria", autoriaCadastro(u))] : [])), td("Congregação", "col-cong", u.congregacao ? u.congregacao.nome : "Todas (global)"), td("Perfil", "u-tipo", perfil), td("Vínculo", "u-vinculo", rotuloVinculo(u.vinculo, u.congregacao?.nome)), sit, td("", "u-rodape", ...(gestor || conviteInfo ? [login] : []), acoes));
   return tr;
 }
+let pedidoUsuarios = 0;
 async function carregarUsuarios() {
+  const id=eu?.id, tipo=eu?.tipo, req=++pedidoUsuarios;
+  const atual=()=>req===pedidoUsuarios && id===eu?.id && tipo===eu?.tipo;
+  pessoas=[]; $("#usuarios-lista").replaceChildren(); $("#u-resumo").textContent="Carregando…";
   try {
-    const r = await fetch("/api/usuarios");
+    const r = await fetch("/api/usuarios",{cache:"no-store"});
+    if (!atual()) return;
     if (r.status === 401) return deslogar();
     if (!r.ok) throw 0;
-    pessoas = await r.json(); desenharUsuarios();
-  } catch { $("#u-resumo").textContent = "Não consegui carregar os usuários."; }
+    const dados=await r.json();
+    if (atual()) { pessoas=dados; desenharUsuarios(); }
+  } catch { if (atual()) $("#u-resumo").textContent = "Não consegui carregar os usuários."; }
 }
 const dh = (t) => new Date(t * 1000).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
 ["#u-busca", "#fu-tipo", "#fu-vinculo", "#fu-situacao", "#fu-cong"].forEach((x) => $(x).addEventListener(x === "#u-busca" ? "input" : "change", desenharUsuarios));
@@ -3130,7 +3140,7 @@ function mostrarRedefinicao(u, r) {
     a.href = `https://wa.me/${r.whatsapp}?text=${encodeURIComponent(`Olá, ${u.nome.split(" ")[0]}! Segue o link para você criar uma nova senha no Anotar. Vale por 30 minutos e só funciona uma vez: ${link}`)}`;
     a.target = "_blank"; a.rel = "noopener noreferrer";
     acoes.push(a);
-  } else acoes.push(el("p", "data", "Sem WhatsApp cadastrado para esta pessoa. Cadastre em Editar ou entregue o link pessoalmente."));
+  } else acoes.push(el("p", "data", "Sem WhatsApp cadastrado para esta pessoa. Entregue o link pessoalmente."));
   c.replaceChildren(t, campo("Link para redefinir a senha", caixa),
     el("p", "data", `Vale até ${new Date(r.expira * 1000).toLocaleTimeString("pt-BR", { timeStyle: "short" })} e só funciona uma vez. Quem abrir define a senha nova e sai de todos os aparelhos. Abrir o link, sozinho, não gasta.`),
     ...acoes, botao("Fechar", "ghost", () => fecharAnimado($("#ficha"))));

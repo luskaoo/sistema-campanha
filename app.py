@@ -140,6 +140,7 @@ SCHEMA_CONTAS = (
 TIPOS = ("master", "admin", "dirigente", "publicador")  # master: global; admin: gere uma congregação
 LIDERANCA = ("master", "admin", "dirigente")  # veem os registros da congregação e lançam em nome de outros
 GESTAO = ("master", "admin")  # gerem usuários (admin: só da própria congregação, abaixo dele)
+LINKS_USUARIOS = (*GESTAO, "dirigente")  # Dirigente: só publicadores da mesma congregação
 REDEFINICAO = 30 * 60
 MAX_ERROS, BLOQUEIO = 5, 15 * 60  # senha de 4 números: sem trava, dá para testar todas
 SESSAO = 90 * 24 * 3600
@@ -520,11 +521,35 @@ def usuario_gerido(c, uid):
     return u if u and pode_gerir(u) else None
 
 
+def pode_emitir_link(autor, alvo):
+    if autor["tipo"] == "master":
+        return True
+    if not autor["congregacao_id"] or alvo["congregacao_id"] != autor["congregacao_id"]:
+        return False
+    return (autor["tipo"] == "admin" and alvo["tipo"] in ("publicador", "dirigente")
+            or autor["tipo"] == "dirigente" and alvo["tipo"] == "publicador")
+
+
+def usuario_para_link(c, uid):
+    alvo = c.execute("SELECT * FROM usuarios WHERE id=?", (uid,)).fetchone()
+    return alvo if alvo and pode_emitir_link(g.eu, alvo) else None
+
+
 @app.get("/api/usuarios")
-@exige(*GESTAO)
+@exige(*LINKS_USUARIOS)
 def usuarios():
     """Master: todas as contas, de todas as congregações. Admin: a própria congregação, abaixo dele (e ele mesmo)."""
     agora = time.time()
+    if g.eu["tipo"] == "dirigente":
+        with closing(db()) as c:
+            return jsonify([
+                {**{k: r[k] for k in ("id", "nome", "tipo", "vinculo", "convite_ate")},
+                 "situacao": "inativo" if not r["ativo"] else "pendente" if not r["senha"] else "ativo"}
+                for r in c.execute("""SELECT u.id,u.nome,u.tipo,u.vinculo,u.ativo,u.senha,
+                       (SELECT MAX(v.expira) FROM convites v WHERE v.usuario_id=u.id AND v.usado=0 AND v.expira>?) AS convite_ate
+                       FROM usuarios u WHERE u.tipo='publicador' AND u.congregacao_id=? ORDER BY u.chave_nome""",
+                       (agora, g.eu["congregacao_id"]))
+            ])
     if g.eu["tipo"] == "master":
         onde, args = "1=1", ()
     else:
@@ -616,11 +641,11 @@ def convidar():
 
 
 @app.post("/api/usuarios/<int:uid>/convite")
-@exige(*GESTAO)
+@exige(*LINKS_USUARIOS)
 def gerar_convite(uid):
     """Novo link para quem ainda não aceitou. Não reativa conta inativa nem troca a senha de quem já entra."""
     with closing(db()) as c, c:
-        u = usuario_gerido(c, uid)
+        u = usuario_para_link(c, uid)
         if not u:
             return jsonify(erro="Usuário não encontrado."), 404
         if not u["ativo"]:
@@ -641,7 +666,7 @@ def convite_valido(c, token):
                   COALESCE(a.congregacao_id, v.congregacao_id) AS congregacao_id, cg.nome AS cong_nome
            FROM convites v JOIN usuarios u ON u.id = v.criado_por LEFT JOIN usuarios a ON a.id = v.usuario_id
            JOIN congregacoes cg ON cg.id = COALESCE(a.congregacao_id, v.congregacao_id)
-           WHERE v.token=? AND v.usado=0 AND v.expira>? AND (v.usuario_id IS NULL OR (a.ativo=1 AND a.senha=''))""",
+           WHERE v.token=? AND u.ativo=1 AND v.usado=0 AND v.expira>? AND (v.usuario_id IS NULL OR (a.ativo=1 AND a.senha=''))""",
         (resumo(token), time.time()),
     ).fetchone()
     if not r or r["tipo"] not in PODE_CONVIDAR.get(r["de"], ()):
@@ -712,7 +737,7 @@ def trocar_senha(uid):
 
 # redefinição de senha de outra pessoa: link exclusivo da conta, uso único, 30 minutos. Abrir o link não gasta; só salvar a senha nova
 @app.post("/api/usuarios/<int:uid>/redefinir")
-@exige(*GESTAO)
+@exige(*LINKS_USUARIOS)
 def gerar_redefinicao(uid):
     """Gere só a pedido da própria pessoa. Substitui qualquer link anterior da conta. Nada é enviado: quem gerou copia ou abre no WhatsApp."""
     if corpo().get("pedido_do_titular") is not True:
@@ -722,7 +747,7 @@ def gerar_redefinicao(uid):
     if muitos_envios(f"redefinir {g.eu['id']}", 10):
         return jsonify(erro="Muitos links seguidos. Aguarde um minuto."), 429
     with closing(db()) as c, c:
-        u = usuario_gerido(c, uid)
+        u = usuario_para_link(c, uid)
         if not u:
             return jsonify(erro="Usuário não encontrado."), 404
         if not u["ativo"] or not u["senha"]:
@@ -739,11 +764,13 @@ REDEFINICAO_INVALIDA = "Esse link venceu, já foi usado ou não existe. Peça um
 
 
 def redefinicao_valida(c, token):
-    return c.execute(
-        """SELECT r.usuario_id, u.nome, u.tipo, u.congregacao_id FROM redefinicoes r JOIN usuarios u ON u.id = r.usuario_id
+    r = c.execute(
+        """SELECT r.usuario_id, u.nome, u.tipo, u.congregacao_id, a.tipo AS autor_tipo, a.congregacao_id AS autor_cong
+           FROM redefinicoes r JOIN usuarios u ON u.id=r.usuario_id JOIN usuarios a ON a.id=r.criado_por AND a.ativo=1
            WHERE r.token=? AND r.usado=0 AND r.expira>? AND u.ativo=1 AND u.senha<>''""",
         (resumo(token), time.time()),
     ).fetchone()
+    return r if r and pode_emitir_link({"tipo": r["autor_tipo"], "congregacao_id": r["autor_cong"]}, r) else None
 
 
 @app.post("/api/redefinir/consultar")

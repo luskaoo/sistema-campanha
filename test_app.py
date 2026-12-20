@@ -178,7 +178,7 @@ tid = t_dir.get("/api/eu").get_json()["id"]
 assert mudar_tipo(c, tid, "publicador").status_code == 200
 assert aceitar(pendente, "1234")[1].status_code == 410
 assert c.delete(f"/api/usuarios/{tid}").status_code == 200 and aceitar(pendente, "1234")[1].status_code == 410
-assert dirigente.get("/api/usuarios").status_code == 403
+assert all(u["tipo"]=="publicador" for u in dirigente.get("/api/usuarios").get_json())
 assert dirigente.put("/api/usuarios/1/senha", json={"senha": "0000"}).status_code == 403
 assert dirigente.get("/api/visitas").status_code == 200
 pedro, s = logar("pedro publicador", "3333")
@@ -1035,7 +1035,8 @@ for cli in (d, ana):
     for metodo, url, corpo_ in (("get", "/api/usuarios", None), ("put", f"/api/usuarios/{bid}", {"nome": "Beto Pub", "tipo": "master", "vinculo": "", "confirmar": True}),
                                 ("post", f"/api/usuarios/{bid}/ativo", {"ativo": False, "confirmar": True}), ("delete", f"/api/usuarios/{nid}", None),
                                 ("post", f"/api/usuarios/{nid}/convite", {}), ("put", f"/api/usuarios/{bid}/senha", {"senha": "0000"}), ("get", "/api/auditoria", None)):
-        assert getattr(cli, metodo)(url, json=corpo_).status_code == 403, (url, cli)
+        esperado = (200 if url=="/api/usuarios" else 404 if url.endswith("/convite") else 403) if cli is d else 403
+        assert getattr(cli, metodo)(url, json=corpo_).status_code == esperado, (url, cli)
 assert lista_u()["Beto Pub"]["tipo"] == "publicador" and lista_u()["Beto Pub"]["situacao"] == "ativo"
 # auditoria das ações administrativas, sem senha nem link
 aud = m.get("/api/auditoria").get_json()
@@ -1229,8 +1230,10 @@ assert sara.put(f"/api/usuarios/{todos['Paula Publicadora']}", json={"nome": "Pa
 assert mg.put(f"/api/usuarios/{todos['Paula Publicadora']}", json={"nome": "Paula Publicadora", "tipo": "publicador", "vinculo": "sarandi"}).status_code == 200
 assert sara.put(f"/api/usuarios/{todos['Diego Dirigente']}", json={"nome": "Diego Dirigente", "tipo": "dirigente", "vinculo": "", "telefone": "(51) 3333-4444"}).status_code == 200  # telefone, sem confirmar
 assert sara.put(f"/api/usuarios/{todos['Paula Publicadora']}", json={"nome": "Paula Publicadora", "tipo": "publicador", "vinculo": "sarandi", "telefone": "abc"}).status_code == 400
-for cli in (diego, paula, dora):
-    assert cli.get("/api/usuarios").status_code == 403
+assert set(ids_de(diego)) == {"Paula Publicadora", "Paulo Publicador", "Lia Nova", "Tati Nova"}
+assert set(ids_de(dora)) == {"Pedro Publicador"}
+assert paula.get("/api/usuarios").status_code == 403
+assert all(not {"telefone", "ultimo_login", "sessao_ativa", "senha"} & set(u) for u in diego.get("/api/usuarios").get_json())
 
 # ---- redefinição de senha por link ----
 paula_id = todos["Paula Publicadora"]
@@ -1243,8 +1246,9 @@ def gerar(adm, uid, **x):
 assert sara.post(f"/api/usuarios/{paula_id}/redefinir", json={}).status_code == 400  # só a pedido do titular
 assert sara.put(f"/api/usuarios/{paula_id}/senha", json={"senha": "0000"}).status_code == 403  # a opção antiga (senha de outra pessoa) não existe mais
 assert gerar(sara, todos["Sara Admin"]).status_code == 400  # a própria senha se troca com a senha atual
-for cli in (diego, paula, dora):
-    assert gerar(cli, paula_id).status_code == 403
+assert gerar(paula, paula_id).status_code == 403
+assert gerar(dora, paula_id).status_code == 404
+assert gerar(diego, todos["Sara Admin"]).status_code == 404
 r1 = gerar(sara, paula_id)
 assert r1.status_code == 201
 t1 = r1.get_json()["token"]
@@ -1868,7 +1872,7 @@ def usuarios_por_id(cli):
 assert usuarios_por_id(ms)[venc["id"]]["cadastrado_por"]=="Mas Escala"
 assert usuarios_por_id(ad)[pend["id"]]["cadastrado_por"]=="Adm Escala"
 assert beta["id"] not in usuarios_por_id(ad)
-assert dr.get("/api/usuarios").status_code==403
+assert {u["nome"] for u in dr.get("/api/usuarios").get_json()}=={"Pub Escala"}
 assert ms.post(f"/api/usuarios/{pend['id']}/convite").status_code==201
 assert usuarios_por_id(ms)[pend["id"]]["cadastrado_por"]=="Adm Escala"
 assert usuarios_por_id(ms)[venc["id"]]["cadastrado_por"]=="Mas Escala"
@@ -1907,5 +1911,32 @@ assert enviar_pr(dict(congregacao=nome_pr,manha_1_dia="06/12/2026",manha_1_dirig
 assert ad.put(antes,json=dict(semana="2026-11-30",revisao=0,publicar=False,grade={})).status_code==400
 assert enviar_pr(dict(congregacao=nome_pr,manha_1_dia="07/12/2026",manha_1_dirigente="Dirigente Pendente")).status_code==200
 assert ad.get(primeira).get_json()["grade"]["0:manha"]["nome"]=="Dirigente Pendente"
+
+
+# Dirigente gera links para seus publicadores, sem outras operações administrativas.
+novo_dir = dr.post("/api/convites",json=dict(nome="Publicador Link Dir",tipo="publicador")).get_json()
+aid = novo_dir["id"]
+assert pu.get("/api/usuarios").status_code==403
+assert be.post(f"/api/usuarios/{aid}/convite").status_code==404
+assert dr.post(f"/api/usuarios/{conta_ad}/convite").status_code==404
+conv_dir=dr.post(f"/api/usuarios/{aid}/convite")
+assert conv_dir.status_code==201
+assert an.post("/api/convite/consultar",json=dict(token=novo_dir["token"])).status_code==410
+target,ok=aceitar(conv_dir.get_json()["token"],"1324")
+assert ok.status_code==201
+assert dr.post(f"/api/usuarios/{aid}/redefinir",json={}).status_code==400
+assert dr.put(f"/api/usuarios/{aid}",json=dict(nome="Outro",tipo="publicador",vinculo="")).status_code==403
+assert dr.delete(f"/api/usuarios/{aid}").status_code==403
+assert dr.get(f"/api/usuarios/{aid}/logins").status_code==403
+assert dr.post(f"/api/usuarios/{aid}/ativo",json=dict(ativo=False,confirmar=True)).status_code==403
+assert be.post(f"/api/usuarios/{aid}/redefinir",json=dict(pedido_do_titular=True)).status_code==404
+assert dr.post(f"/api/usuarios/{conta_ad}/redefinir",json=dict(pedido_do_titular=True)).status_code==404
+assert redefinir(dr,aid,"2345")==200
+assert target.get("/api/eu").status_code==401
+assert logar("Publicador Link Dir","2345")[1]==200
+ret=dr.post(f"/api/usuarios/{aid}/redefinir",json=dict(pedido_do_titular=True))
+assert ret.status_code==201
+assert mudar_tipo(ms,aid,"admin").status_code==200
+assert an.post("/api/redefinir/consultar",json=dict(token=ret.get_json()["token"])).status_code==410
 
 print("OK")
