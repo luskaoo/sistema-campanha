@@ -589,8 +589,6 @@ nav {
 #quem-ativo { padding: .4rem .65rem; border-radius: .6rem; background: var(--soft); font-size: .9rem; overflow-wrap: anywhere; }
 .atalho-tutorial { display: inline-flex; align-items: center; justify-content: center; gap: .3rem; color: var(--ink); min-height: 2.75rem; }
 .atalho-tutorial svg { flex: none; }
-.sair-discreto { display: flex; align-items: flex-start; gap: .3rem; position: relative; z-index: 2; min-width: 2.75rem; min-height: 2.75rem; padding: .12rem 0 0; text-align: left; border: 0; border-radius: .55rem; background: transparent; color: var(--muted); font: 600 .85rem var(--body); }
-.sair-discreto:hover, .sair-discreto:focus-visible { color: var(--ink); background: var(--soft); text-decoration: underline; }
 #terr-rotulo { font-weight: 700; }
 #territorio[hidden], #terr-opcoes[hidden] { display: none; }
 #terr-opcoes { display: grid; grid-template-columns: repeat(auto-fit, minmax(2.75rem, 1fr)); gap: .35rem; max-height: 14rem; overflow: auto; padding: .45rem; border: 1px solid var(--line); border-radius: 14px; }
@@ -630,7 +628,10 @@ nav {
 #congregacoes > .grupo { margin: 0; }
 .cg-linha { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .4rem .7rem; padding: .55rem 0; border-top: 1px solid var(--line); }
 .cg-linha .endereco { flex: 1 1 10rem; min-width: 0; margin: 0; overflow-wrap: anywhere; }
-.cg-acoes { margin-inline-start: auto; max-width: 100%; }
+.cg-acoes { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: .35rem; margin-inline-start: auto; max-width: 100%; }
+.cg-nome { display: flex; flex: 1 1 8rem; min-width: 0; align-items: flex-start; flex-direction: column; gap: .25rem; }
+.cg-nome .endereco { flex: none; }
+.mais-abas .mais-sair { border-top: 1px solid var(--line); margin-top: .2rem; }
 .cg-acoes button { min-height: 2.75rem; }
 .u-rodape .u-login { display: block; margin-bottom: .2rem; color: var(--muted); font-size: .8rem; }
 .u-acoes .perigo { margin-inline-start: .35rem; }
@@ -704,6 +705,9 @@ nav {
 
 .prog-nav { display:grid; grid-template-columns:44px minmax(0,1fr) 44px; align-items:center; text-align:center; gap:.45rem; }
 .prog-dia[hidden], .prog-turno[hidden] { display:none; }
+.prog-nav-centro { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .2rem .55rem; min-width: 0; }
+.prog-nav-centro .pill { flex: none; white-space: nowrap; }
+.prog-nav-centro .pill[hidden] { display: none; }
 .prog-nav button { min-height:44px; font-size:1.25rem; }
 .prog-dias { display:grid; gap:.6rem; }
 .prog-dia { border:1px solid var(--line); border-radius:12px; padding:.65rem; }
@@ -765,7 +769,7 @@ nav {
   <div class="conta" id="conta" hidden>
     <div class="conta-identidade">
       <span class="av" id="conta-av"></span>
-      <div><strong id="conta-nome"></strong><button id="sair" class="sair-discreto" type="button"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M10 17v3H4V4h6v3m-1 5h12m-4-4 4 4-4 4"/></svg><span>Sair</span></button></div>
+      <div><strong id="conta-nome"></strong></div>
     </div>
     <div class="conta-acoes">
     <select id="cong-sel" aria-label="Congregação" hidden></select>
@@ -1200,7 +1204,10 @@ nav {
         <p id="prog-cong" class="resumo"></p>
         <div class="prog-nav">
           <button class="ghost" id="prog-antes" type="button" aria-label="Semana anterior">‹</button>
-          <strong id="prog-semana"></strong>
+          <div class="prog-nav-centro">
+            <strong id="prog-semana"></strong>
+            <span id="prog-publicada" class="pill sim" hidden>Publicada</span>
+          </div>
           <button class="ghost" id="prog-depois" type="button" aria-label="Próxima semana">›</button>
         </div>
         <div class="prog-resumo" id="prog-resumo">
@@ -1316,6 +1323,7 @@ nav {
     <button class="tab" data-p="programacao" type="button" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18m-13 5 2 2 4-4"/></svg><span>Programação</span></button>
     <button class="tab" data-p="territorios" type="button" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3V6zm6-3v15m6-12v15"/></svg><span>Territórios</span></button>
     <button id="tut-abrir" class="tab atalho-tutorial" type="button" aria-haspopup="dialog"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M2 9 12 4l10 5-10 5L2 9Z"/><path d="M6 11v5c3 3 9 3 12 0v-5m4-2v7"/></svg><span>Tutorial</span></button>
+    <button id="sair" class="tab mais-sair" type="button"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M10 17v3H4V4h6v3m-1 5h12m-4-4 4 4-4 4"/></svg><span>Sair</span></button>
   </div>
   <div class="tabs" id="tabs">
     <button class="tab" data-p="registrar" aria-current="page">
@@ -2439,9 +2447,12 @@ $("#letras").addEventListener("click", (e) => {
   e.target.textContent = letras ? "Minha senha é só números" : "Minha senha tem letras";
   i.focus();
 });
-$("#sair").addEventListener("click", async () => {
+$("#sair").addEventListener("click", async (e) => {
+  const b = e.currentTarget;
+  b.disabled = true;
   const res = await chamar("POST", "/api/sair");
-  if (res.rede) return aviso("Sem conexão. Saia quando o sinal voltar.");
+  b.disabled = false;
+  if (!res.ok) return aviso(res.rede ? "Sem conexão. Saia quando o sinal voltar." : (res.erro || "Não consegui sair. Tente novamente."));
   guardar("eu", ""); guardar("equipe", ""); guardar("endereco", ""); guardar("contexto", ""); location.replace(location.pathname); // recarrega: nada da conta anterior fica na tela
 });
 $("#cong-sel").addEventListener("change", async (e) => { // seletor do Master: a escolha vale para esta sessão
@@ -2480,6 +2491,8 @@ function progRender(d) {
   const editor = progPodeEditar(), master = eu?.tipo === "master";
   const c = d.configuracao, lista = $("#prog-dias");
   $("#prog-semana").textContent = progRotulo(d.semana)+" a "+progRotulo(progSoma(d.semana,6));
+  $("#prog-publicada").hidden = !d.publicada;
+  $("#prog-publicada").title = editor ? "Há uma versão publicada. Alterações no rascunho só aparecem para os dirigentes depois de publicar novamente." : "";
   $("#prog-antes").disabled = d.semana <= d.primeira_semana;
   $("#prog-depois").disabled = d.semana >= d.ultima_semana;
   progMostrarLocal(c);
@@ -2568,7 +2581,7 @@ async function abrirProgramacao(semana="",manter=false) {
   if (!semana && programa.sujo) return progAtualizarLista();
   const req=++programa.req;
   $("#prog-cong").textContent=eu?.congregacao?.nome || "";
-  $("#prog-status").textContent="Carregando…"; $("#prog-dias").replaceChildren();
+  $("#prog-status").textContent="Carregando…"; $("#prog-publicada").hidden=true; $("#prog-dias").replaceChildren();
   $("#prog-salvar").hidden=$("#prog-admin").hidden=true;
   try {
     const d=await progApi("GET","",null,false,semana || programa.semana ? "semana="+encodeURIComponent(semana || programa.semana) : "");
@@ -2967,18 +2980,63 @@ function convidarAdmin(c) { // o convite é o mesmo de sempre: perfil e congrega
   $("#u-tipo").value = "admin"; $("#u-cong").value = c.id; atualizarVinculoConvite(); $("#convite-pronto").hidden = true;
   $("#novo").scrollIntoView({ block: "start", behavior: "smooth" }); $("#u-nome").focus({ preventScroll: true });
 }
-async function carregarCongregacoes() { // /api/eu traz a lista e se o cadastro está liberado
-  const r = await chamar("GET", "/api/eu");
-  if (!r.ok) return aviso(r.rede ? SEM_REDE : r.erro);
+async function carregarCongregacoes() {
+  const conta = eu?.id;
+  const [r, lista] = await Promise.all([chamar("GET", "/api/eu"), chamar("GET", "/api/congregacoes")]);
+  if (eu?.id !== conta || eu?.tipo !== "master") return;
+  if (!r.ok || !lista.ok) return aviso(r.rede || lista.rede ? SEM_REDE : (r.erro || lista.erro));
+  if (r.congregacao?.id !== eu.congregacao?.id) { location.reload(); return; }
+  eu.congregacao = r.congregacao;
   eu.congregacoes = r.congregacoes || []; guardar("eu", JSON.stringify(eu));
+  const cn = $("#cong-nome"); cn.textContent = eu.congregacao?.nome || ""; cn.hidden = !cn.textContent;
   preencherCongregacoes();
   $("#cg-aviso").hidden = r.cadastro_congregacoes; $("#cg-nova").disabled = !r.cadastro_congregacoes;
-  $("#congregacoes-lista").replaceChildren(...eu.congregacoes.map((c) => {
-    const it = el("div", "cg-linha"), acoes = el("div", "cg-acoes");
-    const b = botao("Convidar admin", "ghost", () => convidarAdmin(c)); b.setAttribute("aria-label", `Convidar admin para ${c.nome}`);
-    acoes.append(b); it.append(el("p", "endereco", c.nome), acoes);
+  $("#congregacoes-lista").replaceChildren(...lista.dados.map((c) => {
+    const it = el("div", "cg-linha"), acoes = el("div", "cg-acoes"), nome = el("div", "cg-nome");
+    nome.append(el("p", "endereco", c.nome));
+    if (!c.ativo) nome.append(el("span", "pill inativo", "Inativa"));
+    if (c.ativo) {
+      const b = botao("Convidar admin", "ghost", () => convidarAdmin(c)); b.setAttribute("aria-label", `Convidar admin para ${c.nome}`);
+      acoes.append(b);
+    }
+    acoes.append(
+      botaoIcone("lapis", `Editar ${c.nome}`, () => editarCongregacao(c)),
+      botaoIcone("liga", `${c.ativo ? "Inativar" : "Reativar"} ${c.nome}`, () => confirmarCongregacao(c, false)),
+      botaoIcone("lixo", `Excluir ${c.nome}`, () => confirmarCongregacao(c, true), "perigo"));
+    it.append(nome, acoes);
     return it;
   }));
+}
+function editarCongregacao(c) {
+  const conteudo = $("#ficha-corpo"), titulo = el("h3", "", `Editar ${c.nome}`), nome = el("input"), msg = el("p", "erro");
+  titulo.id = "ficha-t"; conteudo.oninput = null;
+  nome.id = "cg-editar-nome"; nome.maxLength = 80; nome.value = c.nome; msg.setAttribute("role", "alert");
+  const form = el("form");
+  const salvar = el("button", "send", "Salvar"); salvar.type = "submit";
+  form.append(campo("Nome da congregação", nome), msg, salvar, botao("Cancelar", "ghost", () => fecharAnimado($("#ficha"))));
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const r = await enviarForm(e, "PUT", `/api/congregacoes/${c.id}`, { nome: nome.value });
+    if (!r.ok) { msg.textContent = r.rede ? SEM_REDE : r.erro; return; }
+    fecharAnimado($("#ficha")); aviso("Congregação atualizada."); await carregarCongregacoes(); carregarLixeira();
+  });
+  conteudo.replaceChildren(titulo, form);
+  $("#ficha").showModal();
+}
+function confirmarCongregacao(c, excluir) {
+  const acao = excluir ? "Excluir" : c.ativo ? "Inativar" : "Reativar";
+  const texto = excluir ? `${c.nome}: a exclusão é definitiva e só pode ser feita se não houver dados vinculados.`
+    : c.ativo ? `${c.nome}: os usuários serão desconectados e não poderão entrar até a reativação. Os dados ficam guardados.`
+    : `${c.nome}: usuários com conta ativa poderão voltar a entrar.`;
+  confirmar({ titulo: `${acao} congregação?`, rotulo: acao, texto,
+    acao: async (_, d) => {
+      const r = await chamar(excluir ? "DELETE" : "POST", `/api/congregacoes/${c.id}${excluir ? "" : "/ativo"}`,
+        { confirmar: true, ativo: !c.ativo });
+      if (!r.ok) { d.msg(r.rede ? SEM_REDE : r.erro); return false; }
+      aviso(excluir ? "Congregação excluída." : c.ativo ? "Congregação inativada." : "Congregação reativada.");
+      await carregarCongregacoes(); carregarLixeira(); return true;
+    },
+  });
 }
 function formCongregacao(aberto) {
   $("#cg-form").hidden = !aberto; $("#cg-nova").setAttribute("aria-expanded", aberto); $("#m-cg").textContent = "";
@@ -3103,14 +3161,15 @@ function transferirFicha(f, u) {
   return caixa;
 }
 function excluirUsuario(u) {
+  const master = eu.tipo === "master";
   confirmar({
-    titulo: "Excluir definitivamente?", rotulo: "Excluir conta",
-    texto: `Só dá para excluir conta sem visitas, acompanhamentos ou outros vínculos. Se ${u.nome} tiver histórico, dá para inativar em vez disso.`,
+    titulo: "Excluir definitivamente?", rotulo: master ? "Excluir conta e registros" : "Excluir conta",
+    texto: master ? `A conta de ${u.nome} e os registros dela (visitas, fichas e estudos) serão apagados definitivamente. Registros de outras pessoas serão preservados.` : `Só dá para excluir conta sem visitas, acompanhamentos ou outros vínculos. Se ${u.nome} tiver histórico, dá para inativar em vez disso.`,
     acao: async (_, d) => {
-      const r = await chamar("DELETE", `/api/usuarios/${u.id}`);
+      const r = await chamar("DELETE", `/api/usuarios/${u.id}`, master ? { apagar_registros: true, confirmar: true } : undefined);
       if (r.pode_inativar) { $("#excluir-ok").hidden = true; d.pintar(r.erro, [botao("Inativar esta conta", "ghost", () => alternarAtivo(u))], "Você pode:"); return false; }
       if (!r.ok) { d.msg(r.rede ? SEM_REDE : r.erro); return false; }
-      return depoisDe(r, "Conta excluída.");
+      return depoisDe(r, master ? "Conta e registros próprios excluídos." : "Conta excluída.");
     },
   });
 }

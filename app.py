@@ -127,6 +127,7 @@ SCHEMA_CONTAS = (
     # ações do Master (exclusões, uniões, contas). Nunca guarda senha nem link de convite
     "CREATE TABLE IF NOT EXISTS auditoria (id INTEGER PRIMARY KEY AUTOINCREMENT, quando REAL NOT NULL, autor_id INTEGER NOT NULL, autor TEXT NOT NULL, acao TEXT NOT NULL, detalhe TEXT NOT NULL)",
     "CREATE TABLE IF NOT EXISTS congregacoes (id INTEGER PRIMARY KEY AUTOINCREMENT, nome TEXT NOT NULL, chave_nome TEXT NOT NULL UNIQUE, criado REAL NOT NULL)",
+    "CREATE TABLE IF NOT EXISTS congregacoes_inativas (congregacao_id INTEGER PRIMARY KEY)",
     # histórico de acesso: só datas e horas (nunca senha, token, IP ou local). saiu fica vazio enquanto a sessão vale
     "CREATE TABLE IF NOT EXISTS logins (id INTEGER PRIMARY KEY AUTOINCREMENT, usuario_id INTEGER NOT NULL, entrou REAL NOT NULL, saiu REAL, motivo TEXT NOT NULL DEFAULT '')",
     "CREATE INDEX IF NOT EXISTS ix_logins_usuario ON logins(usuario_id, entrou)",
@@ -339,14 +340,17 @@ def corpo():
     return j if isinstance(j, dict) else {}
 
 
+CONG_ATIVA = "NOT EXISTS (SELECT 1 FROM congregacoes_inativas i WHERE i.congregacao_id=congregacoes.id)"
+
+
 def contexto(c, u, escolhida=None):
     """Congregação em que a pessoa trabalha agora: a da conta; o master (global) usa a que escolheu no seletor, senão a primeira.
     Vazio = sem congregação definida, e aí nada é permitido."""
     if u["tipo"] == "master":
-        r = c.execute("SELECT id FROM congregacoes WHERE id=?", (escolhida,)).fetchone() if escolhida else None
-        r = r or c.execute("SELECT id FROM congregacoes ORDER BY id LIMIT 1").fetchone()
+        r = c.execute(f"SELECT id FROM congregacoes WHERE id=? AND {CONG_ATIVA}", (escolhida,)).fetchone() if escolhida else None
+        r = r or c.execute(f"SELECT id FROM congregacoes WHERE {CONG_ATIVA} ORDER BY id LIMIT 1").fetchone()
     else:
-        r = c.execute("SELECT id FROM congregacoes WHERE id=?", (u["congregacao_id"],)).fetchone() if u["congregacao_id"] else None
+        r = c.execute(f"SELECT id FROM congregacoes WHERE id=? AND {CONG_ATIVA}", (u["congregacao_id"],)).fetchone() if u["congregacao_id"] else None
     return r["id"] if r else None
 
 
@@ -356,7 +360,7 @@ def perfil_json(c, u, cong):
     r = c.execute("SELECT id, nome FROM congregacoes WHERE id=?", (cong,)).fetchone()
     d["congregacao"] = dict(r) if r else None
     if u["tipo"] == "master":
-        d["congregacoes"] = [dict(x) for x in c.execute("SELECT id, nome FROM congregacoes ORDER BY id")]
+        d["congregacoes"] = [dict(x) for x in c.execute(f"SELECT id, nome FROM congregacoes WHERE {CONG_ATIVA} ORDER BY id")]
         d["cadastro_congregacoes"] = CADASTRO_CONGREGACOES
     d["localizar_rua"] = os.path.isfile(base_ruas_poa())
     return d
@@ -417,7 +421,7 @@ def entrar():
         if not u["ativo"]:
             return jsonify(erro="Sua conta está inativa. Fale com o administrador."), 403
         if u["tipo"] != "master" and not contexto(c, u):
-            return jsonify(erro="Sua conta ainda não tem congregação. Fale com o master."), 403
+            return jsonify(erro="Sua congregação está indisponível. Fale com o administrador."), 403
     # master ainda com PIN: a tela lembra de trocar, sem forçar nem bloquear o acesso
     return abrir_sessao(u, **({"fraca": True} if u["tipo"] == "master" and senha_valida(j.get("senha")) else {}))
 
@@ -427,10 +431,13 @@ def abrir_sessao(u, **extra):
     token, agora = secrets.token_urlsafe(32), time.time()
     with closing(db()) as c, c:
         limpar_expiradas(c)
-        conta = c.execute("SELECT id, nome, tipo, congregacao_id FROM usuarios WHERE id=?", (u["id"],)).fetchone()
+        conta = c.execute("SELECT id, nome, tipo, congregacao_id FROM usuarios WHERE id=? AND ativo=1", (u["id"],)).fetchone()
+        cid = contexto(c, conta) if conta else None
+        if not conta or (conta["tipo"] != "master" and cid is None):
+            return jsonify(erro="Acesso indisponível. Fale com o administrador."), 403
         login = c.execute("INSERT INTO logins (usuario_id, entrou) VALUES (?,?)", (conta["id"], agora)).lastrowid
         c.execute("INSERT INTO sessoes (token, usuario_id, expira, login_id) VALUES (?,?,?,?)", (resumo(token), conta["id"], agora + SESSAO, login))
-        perfil = perfil_json(c, conta, contexto(c, conta))
+        perfil = perfil_json(c, conta, cid)
     resp = jsonify(**perfil, **extra)
     https = request.is_secure or request.headers.get("X-Forwarded-Proto") == "https"  # o PythonAnywhere recebe o HTTPS no proxy
     resp.set_cookie("sessao", token, max_age=SESSAO, httponly=True, samesite="Lax", secure=https)
@@ -461,8 +468,9 @@ def selecionar_congregacao():
     """O seletor do master: vale para esta sessão. A tela recarrega em seguida, então nada da anterior fica visível."""
     cid = corpo().get("id")
     with closing(db()) as c, c:
-        if type(cid) is not int or not c.execute("SELECT 1 FROM congregacoes WHERE id=?", (cid,)).fetchone():
-            return jsonify(erro="Escolha a congregação."), 400
+        c.execute("BEGIN IMMEDIATE")
+        if type(cid) is not int or not c.execute(f"SELECT 1 FROM congregacoes WHERE id=? AND {CONG_ATIVA}", (cid,)).fetchone():
+            return jsonify(erro="Escolha uma congregação ativa."), 400
         c.execute("UPDATE sessoes SET congregacao_id=? WHERE token=?", (cid, resumo(request.cookies.get("sessao", ""))))
     return jsonify(ok=True)
 
@@ -473,8 +481,8 @@ def criar_congregacao():
     """Só o master global cadastra. O primeiro admin local vem por convite (perfil admin, com a congregação)."""
     if not CADASTRO_CONGREGACOES:
         return jsonify(erro="O cadastro de congregações ainda não foi liberado neste servidor."), 403
-    nome = " ".join(str(corpo().get("nome") or "").split())
-    if not 3 <= len(nome) <= 80:
+    nome = nome_congregacao()
+    if not nome:
         return jsonify(erro="Digite o nome da congregação (até 80 letras)."), 400
     try:
         with closing(db()) as c, c:
@@ -483,6 +491,95 @@ def criar_congregacao():
     except sqlite3.IntegrityError:
         return jsonify(erro="Já existe uma congregação com esse nome."), 409
     return jsonify(id=cid, nome=titulo_limpo(nome)), 201
+
+
+def nome_congregacao():
+    nome = corpo().get("nome")
+    nome = " ".join(nome.split()) if isinstance(nome, str) else ""
+    return titulo_limpo(nome) if 3 <= len(nome) <= 80 else None
+
+
+@app.get("/api/congregacoes")
+@exige("master")
+def listar_congregacoes():
+    with closing(db()) as c:
+        return jsonify(dados=[dict(r) for r in c.execute(f"SELECT id, nome, {CONG_ATIVA} AS ativo FROM congregacoes ORDER BY id")])
+
+
+@app.put("/api/congregacoes/<int:cid>")
+@exige("master")
+def renomear_congregacao(cid):
+    nome = nome_congregacao()
+    if not nome:
+        return jsonify(erro="Digite o nome da congregação (3 a 80 letras)."), 400
+    try:
+        with closing(db()) as c, c:
+            c.execute("BEGIN IMMEDIATE")
+            anterior = c.execute("SELECT nome FROM congregacoes WHERE id=?", (cid,)).fetchone()
+            if not anterior:
+                return jsonify(erro="Congregação não encontrada."), 404
+            if anterior["nome"] != nome:
+                c.execute("UPDATE congregacoes SET nome=?, chave_nome=? WHERE id=?", (nome, chave_nome(nome), cid))
+                auditar(c, "editar_congregacao", f"Congregação #{cid}: {anterior['nome']} → {nome}.", cong=cid)
+    except sqlite3.IntegrityError:
+        return jsonify(erro="Já existe uma congregação com esse nome."), 409
+    return jsonify(ok=True)
+
+
+@app.post("/api/congregacoes/<int:cid>/ativo")
+@exige("master")
+def ativar_congregacao(cid):
+    j = corpo()
+    ativo = j.get("ativo")
+    if type(ativo) is not bool or j.get("confirmar") is not True:
+        return jsonify(erro="Confirme a operação."), 400
+    with closing(db()) as c, c:
+        c.execute("BEGIN IMMEDIATE")
+        r = c.execute(f"SELECT nome, {CONG_ATIVA} AS ativo FROM congregacoes WHERE id=?", (cid,)).fetchone()
+        if not r:
+            return jsonify(erro="Congregação não encontrada."), 404
+        if bool(r["ativo"]) == ativo:
+            return jsonify(ok=True)
+        if ativo:
+            c.execute("DELETE FROM congregacoes_inativas WHERE congregacao_id=?", (cid,))
+        else:
+            if not c.execute(f"SELECT 1 FROM congregacoes WHERE id<>? AND {CONG_ATIVA}", (cid,)).fetchone():
+                return jsonify(erro="Mantenha pelo menos uma congregação ativa."), 409
+            c.execute("INSERT INTO congregacoes_inativas (congregacao_id) VALUES (?)", (cid,))
+            for u in c.execute("SELECT id FROM usuarios WHERE congregacao_id=? AND tipo<>'master'", (cid,)).fetchall():
+                encerrar_sessoes(c, u["id"], "congregacao_inativa")
+            c.execute("UPDATE sessoes SET congregacao_id=NULL WHERE congregacao_id=?", (cid,))
+        auditar(c, "reativar_congregacao" if ativo else "inativar_congregacao", f"Congregação #{cid}: {r['nome']}.", cong=cid)
+    return jsonify(ok=True)
+
+
+@app.delete("/api/congregacoes/<int:cid>")
+@exige("master")
+def excluir_congregacao(cid):
+    if corpo().get("confirmar") is not True:
+        return jsonify(erro="Confirme a exclusão."), 400
+    with closing(db()) as c, c:
+        c.execute("BEGIN IMMEDIATE")
+        r = c.execute("SELECT nome FROM congregacoes WHERE id=?", (cid,)).fetchone()
+        if not r:
+            return jsonify(erro="Congregação não encontrada."), 404
+        if not c.execute(f"SELECT 1 FROM congregacoes WHERE id<>? AND {CONG_ATIVA}", (cid,)).fetchone():
+            return jsonify(erro="Mantenha pelo menos uma congregação ativa."), 409
+        # Sem cascata: cadastros, histórico (inclusive lixeira), programação e mapas ficam intactos.
+        for tabela, coluna in (
+            *((t, "congregacao_id") for t in ("usuarios", "convites", "publicadores", "visitas", "acompanhamentos", "estudos", "unioes")),
+            *((t, "cong") for t in ("programacao_config", "programacao_dirigentes", "programacao_vinculos", "programacao_semanas")),
+        ):
+            if c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (tabela,)).fetchone():
+                if c.execute(f"SELECT 1 FROM {tabela} WHERE {coluna}=? LIMIT 1", (cid,)).fetchone():
+                    return jsonify(erro="Esta congregação tem dados vinculados. Inative em vez de excluir."), 409
+        if os.path.exists(pasta_mapas(cid)) and os.listdir(pasta_mapas(cid)):
+            return jsonify(erro="Esta congregação tem mapas vinculados. Inative em vez de excluir."), 409
+        c.execute("UPDATE sessoes SET congregacao_id=NULL WHERE congregacao_id=?", (cid,))
+        c.execute("DELETE FROM congregacoes_inativas WHERE congregacao_id=?", (cid,))
+        c.execute("DELETE FROM congregacoes WHERE id=?", (cid,))
+        auditar(c, "excluir_congregacao", f"Congregação #{cid} excluída: {r['nome']}.", cong=cid)
+    return jsonify(ok=True)
 
 
 VINCULOS = {"": "Não informado", "sarandi": "Voluntário (Sarandi)", "fora": "Convidado (Fora)"}  # classificação, não é perfil de acesso
@@ -589,7 +686,7 @@ def salvar_usuario(nome, telefone, senha, tipo, congregacao=None):
     try:
         with closing(db()) as c, c:
             if tipo != "master" and congregacao is None:
-                congregacao = c.execute("SELECT id FROM congregacoes ORDER BY id LIMIT 1").fetchone()["id"]
+                congregacao = c.execute(f"SELECT id FROM congregacoes WHERE {CONG_ATIVA} ORDER BY id LIMIT 1").fetchone()["id"]
             return inserir_usuario(c, nome, telefone, generate_password_hash(senha), tipo, "", None if tipo == "master" else congregacao)
     except sqlite3.IntegrityError:
         return None
@@ -622,17 +719,14 @@ def convidar():
         return jsonify(erro="Sua conta não pode convidar esse perfil."), 403
     if vinculo not in VINCULOS or (vinculo and g.eu["tipo"] != "master"):
         return jsonify(erro="Escolha o vínculo."), 400
-    with closing(db()) as c:
-        if g.eu["tipo"] == "master":  # o master escolhe; sem escolha vale a congregação selecionada
-            cid = j["congregacao"] if "congregacao" in j else g.cong
-            if type(cid) is not int or not c.execute("SELECT 1 FROM congregacoes WHERE id=?", (cid,)).fetchone():
-                return jsonify(erro="Escolha a congregação."), 400
-        else:
-            cid = g.eu["congregacao_id"]
-            if j.get("congregacao") not in (None, cid):
-                return jsonify(erro="Você só convida para a sua congregação."), 403
+    cid = j.get("congregacao", g.cong) if g.eu["tipo"] == "master" else g.eu["congregacao_id"]
+    if g.eu["tipo"] != "master" and j.get("congregacao") not in (None, cid):
+        return jsonify(erro="Você só convida para a sua congregação."), 403
     try:
         with closing(db()) as c, c:
+            c.execute("BEGIN IMMEDIATE")
+            if type(cid) is not int or not c.execute(f"SELECT 1 FROM congregacoes WHERE id=? AND {CONG_ATIVA}", (cid,)).fetchone():
+                return jsonify(erro="Escolha uma congregação ativa."), 400
             u = inserir_usuario(c, nome, telefone, "", tipo, vinculo, cid)
             auditar(c, "novo_usuario", f"Cadastro #{u['id']}: {u['nome']} ({tipo.title()}, {VINCULOS[vinculo]}). Convite gerado.", cong=cid)
             return jsonify(novo_convite(c, u["id"], u["nome"])), 201
@@ -666,7 +760,8 @@ def convite_valido(c, token):
                   COALESCE(a.congregacao_id, v.congregacao_id) AS congregacao_id, cg.nome AS cong_nome
            FROM convites v JOIN usuarios u ON u.id = v.criado_por LEFT JOIN usuarios a ON a.id = v.usuario_id
            JOIN congregacoes cg ON cg.id = COALESCE(a.congregacao_id, v.congregacao_id)
-           WHERE v.token=? AND u.ativo=1 AND v.usado=0 AND v.expira>? AND (v.usuario_id IS NULL OR (a.ativo=1 AND a.senha=''))""",
+           WHERE v.token=? AND u.ativo=1 AND v.usado=0 AND v.expira>? AND (v.usuario_id IS NULL OR (a.ativo=1 AND a.senha=''))
+             AND NOT EXISTS (SELECT 1 FROM congregacoes_inativas i WHERE i.congregacao_id=cg.id)""",
         (resumo(token), time.time()),
     ).fetchone()
     if not r or r["tipo"] not in PODE_CONVIDAR.get(r["de"], ()):
@@ -770,7 +865,9 @@ def redefinicao_valida(c, token):
            WHERE r.token=? AND r.usado=0 AND r.expira>? AND u.ativo=1 AND u.senha<>''""",
         (resumo(token), time.time()),
     ).fetchone()
-    return r if r and pode_emitir_link({"tipo": r["autor_tipo"], "congregacao_id": r["autor_cong"]}, r) else None
+    if not r or (r["tipo"] != "master" and not contexto(c, r)):
+        return None
+    return r if pode_emitir_link({"tipo": r["autor_tipo"], "congregacao_id": r["autor_cong"]}, r) else None
 
 
 @app.post("/api/redefinir/consultar")
@@ -817,7 +914,7 @@ def concluir_redefinicao():
 @exige(*GESTAO)
 def historico_logins(uid):
     """Datas e horas de entrada e saída. Só do que a pessoa administra (o admin também vê o próprio). Sem IP, senha, token nem local."""
-    motivos = {"saiu": "Saiu", "expirou": "Sessão expirou", "senha_trocada": "Senha trocada", "senha_redefinida": "Senha redefinida", "inativada": "Conta inativada", "excluida": "Conta excluída"}
+    motivos = {"saiu": "Saiu", "expirou": "Sessão expirou", "senha_trocada": "Senha trocada", "senha_redefinida": "Senha redefinida", "congregacao_inativa": "Congregação inativada", "inativada": "Conta inativada", "excluida": "Conta excluída"}
     with closing(db()) as c, c:
         u = c.execute("SELECT * FROM usuarios WHERE id=?", (uid,)).fetchone()
         if not u or not (pode_gerir(u) or uid == g.eu["id"]):
@@ -909,7 +1006,13 @@ def ativar_usuario(uid):
 @app.delete("/api/usuarios/<int:uid>")
 @exige(*GESTAO)
 def excluir_usuario(uid):
-    """Só conta sem registros nem vínculos históricos. As outras são inativadas, para não perder autoria."""
+    """Só o Master pode confirmar a exclusão dos dados próprios junto com a conta."""
+    j = corpo()
+    completa = j.get("apagar_registros") is True
+    if completa and g.eu["tipo"] != "master":
+        return jsonify(erro="Só o Master pode excluir a conta com seus registros."), 403
+    if completa and j.get("confirmar") is not True:
+        return jsonify(erro="Confirme a exclusão definitiva da conta e dos registros."), 400
     if uid == g.eu["id"]:  # assim sempre sobra pelo menos um master
         return jsonify(erro="Você não pode excluir a sua própria conta."), 403
     with closing(db()) as c, c:
@@ -925,16 +1028,47 @@ def excluir_usuario(uid):
             ("acompanhamentos", "SELECT COUNT(*) FROM acompanhamentos WHERE responsavel_id=?"),
             ("transferências", "SELECT COUNT(*) FROM transferencias WHERE de=? OR para=?"),
         ) if c.execute(sql, (uid,) * sql.count("?")).fetchone()[0]]
-        if motivos:
+        if completa:
+            retirados = apagar_dados_usuario(c, uid)
+        elif motivos:
             return jsonify(erro=f"{u['nome']} tem histórico ({', '.join(motivos)}). Excluir apagaria a autoria: inative a conta.", pode_inativar=bool(u["ativo"])), 409
         c.execute("DELETE FROM acessos WHERE usuario_id=?", (uid,))
-        c.execute("UPDATE convites SET usado=1 WHERE usuario_id=?", (uid,))
-        c.execute("DELETE FROM redefinicoes WHERE usuario_id=?", (uid,))
+        if completa:
+            c.execute("DELETE FROM convites WHERE usuario_id=? OR criado_por=?", (uid, uid))
+            c.execute("DELETE FROM redefinicoes WHERE usuario_id=? OR criado_por=?", (uid, uid))
+        else:
+            c.execute("UPDATE convites SET usado=1 WHERE usuario_id=?", (uid,))
+            c.execute("DELETE FROM redefinicoes WHERE usuario_id=?", (uid,))
         encerrar_sessoes(c, uid, "excluida")
         c.execute("DELETE FROM logins WHERE usuario_id=?", (uid,))
         c.execute("DELETE FROM usuarios WHERE id=?", (uid,))
-        auditar(c, "excluir_usuario", f"Conta de {u['nome']} ({u['tipo'].title()}) excluída.", cong=u["congregacao_id"])
-    return jsonify(ok=True)
+        detalhe = (f"Conta #{uid} e dados próprios excluídos: {retirados['visitas']} visita(s), {retirados['fichas']} ficha(s), "
+                   f"{retirados['estudos']} estudo(s).") if completa else f"Conta de {u['nome']} ({u['tipo'].title()}) excluída."
+        auditar(c, "excluir_usuario", detalhe, cong=u["congregacao_id"])
+    return jsonify(ok=True, removidos=retirados if completa else {})
+
+
+def apagar_dados_usuario(c, uid):
+    """Limpa registros de titularidade da conta; nunca apaga visita anotada para outro publicador."""
+    proprie = (uid, uid)
+    c.execute(f"DELETE FROM correcoes WHERE visita_id IN (SELECT id FROM visitas WHERE {DA_CONTA})", proprie)
+    visitas = c.execute(f"DELETE FROM visitas WHERE {DA_CONTA}", proprie).rowcount
+    c.execute("UPDATE visitas SET digitado_por=NULL WHERE digitado_por=?", (uid,))
+    c.execute("DELETE FROM publicadores WHERE usuario_id=?", (uid,))
+    c.execute("UPDATE publicadores SET criado_por=0 WHERE criado_por=?", (uid,))
+    estudos = c.execute("DELETE FROM estudos WHERE registrado_por=?", (uid,)).rowcount
+    # O acompanhamento fica com o Master quando ainda há visita ou estudo de outra pessoa.
+    c.execute("""UPDATE acompanhamentos SET responsavel_id=? WHERE responsavel_id=? AND (
+        EXISTS (SELECT 1 FROM visitas WHERE acomp_id=acompanhamentos.id) OR
+        EXISTS (SELECT 1 FROM estudos WHERE acomp_id=acompanhamentos.id))""", (g.eu["id"], uid))
+    for tabela in ("historico", "transferencias", "acessos"):
+        c.execute(f"DELETE FROM {tabela} WHERE acomp_id IN (SELECT id FROM acompanhamentos WHERE responsavel_id=?)", (uid,))
+    fichas = c.execute("DELETE FROM acompanhamentos WHERE responsavel_id=?", (uid,)).rowcount
+    c.execute("UPDATE acompanhamentos SET lixeira_por=NULL, lixeira_por_nome='' WHERE lixeira_por=?", (uid,))
+    c.execute("DELETE FROM transferencias WHERE de=? OR para=?", (uid, uid))
+    if c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='programacao_vinculos'").fetchone():
+        c.execute("DELETE FROM programacao_vinculos WHERE usuario=?", (uid,))
+    return {"visitas": visitas, "fichas": fichas, "estudos": estudos}
 
 
 @app.get("/api/auditoria")

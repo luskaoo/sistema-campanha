@@ -1939,4 +1939,82 @@ assert ret.status_code==201
 assert mudar_tipo(ms,aid,"admin").status_code==200
 assert an.post("/api/redefinir/consultar",json=dict(token=ret.get_json()["token"])).status_code==410
 
+
+# Congregações: gestão exclusiva do Master, com bloqueio de acesso e preservação dos dados.
+app.DB = os.path.join(tempfile.mkdtemp(), "congregacoes.db")
+app.CADASTRO_CONGREGACOES = True
+app.salvar_usuario("Gestor de Congregações", "", "1111", "master")
+cg_master = logar("Gestor de Congregações", "1111")[0]
+cg_base = cg_master.get("/api/eu").get_json()["congregacao"]["id"]
+cg = cg_master.post("/api/congregacoes", json={"nome": "Congregação Beta"}).get_json()["id"]
+cg_rota = f"/api/congregacoes/{cg}"
+app.salvar_usuario("Administrador de Beta", "", "1111", "admin", cg)
+cg_admin = logar("Administrador de Beta", "1111")[0]
+app.salvar_usuario("Dirigente de Beta", "", "1111", "dirigente", cg)
+cg_dir = logar("Dirigente de Beta", "1111")[0]
+app.salvar_usuario("Publicador de Beta", "", "1111", "publicador", cg)
+cg_pub = logar("Publicador de Beta", "1111")[0]
+for cli in (cg_admin, cg_dir, cg_pub):
+    assert cli.get("/api/congregacoes").status_code == 403
+    assert cli.put(cg_rota, json={"nome": "Outro Nome"}).status_code == 403
+    assert cli.post(cg_rota + "/ativo", json={"ativo": False, "confirmar": True}).status_code == 403
+    assert cli.delete(cg_rota, json={"confirmar": True}).status_code == 403
+assert cg_master.post("/api/congregacao/selecionar", json={"id": cg}).status_code == 200
+assert cg_master.put(cg_rota, json={"nome": "  Congregação   Renomeada "}).status_code == 200
+assert cg_pub.get("/api/eu").get_json()["congregacao"] == {"id": cg, "nome": "Congregação Renomeada"}
+assert cg_master.put(cg_rota, json={"nome": app.SARANDI}).status_code == 409
+assert cg_master.delete(cg_rota, json={"confirmar": True}).status_code == 409
+cg_link = cg_master.post("/api/convites", json={"nome": "Convidado Beta", "tipo": "publicador"}).get_json()["token"]
+assert cg_master.post(cg_rota + "/ativo", json={"ativo": False}).status_code == 400
+assert cg_master.post(cg_rota + "/ativo", json={"ativo": False, "confirmar": True}).status_code == 200
+assert cg_master.get("/api/eu").get_json()["congregacao"]["id"] == cg_base
+assert all(x["id"] != cg for x in cg_master.get("/api/eu").get_json()["congregacoes"])
+assert next(x for x in cg_master.get("/api/congregacoes").get_json()["dados"] if x["id"] == cg)["ativo"] == 0
+assert cg_admin.get("/api/eu").status_code == 401 and cg_pub.get("/api/visitas").status_code == 401
+assert logar("Publicador de Beta", "1111")[1] == 403
+assert app.app.test_client().post("/api/convite/consultar", json={"token": cg_link}).status_code == 410
+assert cg_master.post("/api/congregacao/selecionar", json={"id": cg}).status_code == 400
+assert cg_master.post(f"/api/congregacoes/{cg_base}/ativo", json={"ativo": False, "confirmar": True}).status_code == 409
+assert cg_master.post(cg_rota + "/ativo", json={"ativo": True, "confirmar": True}).status_code == 200
+assert logar("Publicador de Beta", "1111")[1] == 200
+cg_vazia = cg_master.post("/api/congregacoes", json={"nome": "Congregação Vazia"}).get_json()["id"]
+assert cg_master.delete(f"/api/congregacoes/{cg_vazia}", json={"confirmar": False}).status_code == 400
+assert cg_master.delete(f"/api/congregacoes/{cg_vazia}", json={"confirmar": True}).status_code == 200
+assert cg_master.put(f"/api/congregacoes/{cg_vazia}", json={"nome": "Não Existe"}).status_code == 404
+
+
+# Master confirma a remoção dos dados próprios, sem apagar visita de outro publicador.
+cg_admin = logar("Administrador de Beta", "1111")[0]
+cg_pub = logar("Publicador de Beta", "1111")[0]
+uid = cg_pub.get("/api/eu").get_json()["id"]
+u_rota = f"/api/usuarios/{uid}"
+dados_exclusao = {"apagar_registros": True, "confirmar": True}
+assert cg_admin.delete(u_rota, json=dados_exclusao).status_code == 403
+assert cg_master.delete(u_rota, json={"apagar_registros": True}).status_code == 400
+assert cg_master.post("/api/congregacao/selecionar", json={"id": cg}).status_code == 200
+reg = {"data": "2026-12-20", "hora": "09:30", "endereco": "Rua Exemplo", "numero": "19", "territorio": "1", "resultado": "nc"}
+pr = cg_pub.post("/api/visitas", json=reg)
+assert pr.status_code == 201, pr.get_json()
+propria = pr.get_json()["id"]
+pr = cg_admin.post("/api/visitas", json={**reg, "numero": "20"})
+assert pr.status_code == 201, pr.get_json()
+outra = pr.get_json()["id"]
+with app.closing(app.db()) as banco, banco:
+    banco.execute("UPDATE visitas SET digitado_por=? WHERE id=?", (uid, outra))
+    banco.execute("INSERT INTO correcoes (visita_id, quando, autor, texto) VALUES (?,0,'Teste','Correção')", (propria,))
+    papel = banco.execute("INSERT INTO publicadores (nome,chave_nome,usuario_id,criado_por,congregacao_id) VALUES ('Papel','papel',?,?,?)",(uid,uid,cg)).lastrowid
+    banco.execute("INSERT INTO visitas (data,nome,endereco,numero,falou,publicador_id,congregacao_id) VALUES ('2026-12-20','Papel','Rua Exemplo','21',0,?,?)",(papel,cg))
+    ficha = banco.execute("INSERT INTO acompanhamentos (local,endereco,numero,tipo,responsavel_id,congregacao_id) VALUES ('','Rua Exemplo','21','re',?,?)",(uid,cg)).lastrowid
+    banco.execute("INSERT INTO historico (acomp_id,quando,autor,texto) VALUES (?,0,'Teste','Registro')",(ficha,))
+    banco.execute("INSERT INTO estudos (acomp_id,quando,congregacao_id,dia,registrado_por) VALUES (?,0,?,'2026-12-20',?)",(ficha,cg,uid))
+assert cg_master.delete(u_rota).status_code == 409
+ret = cg_master.delete(u_rota, json=dados_exclusao)
+assert ret.status_code == 200 and ret.get_json()["removidos"] == {"visitas": 2, "fichas": 1, "estudos": 1}, ret.get_json()
+assert cg_pub.get("/api/eu").status_code == 401
+with app.closing(app.db()) as banco:
+    assert not banco.execute("SELECT 1 FROM visitas WHERE id=?", (propria,)).fetchone()
+    assert not banco.execute("SELECT 1 FROM correcoes WHERE visita_id=?", (propria,)).fetchone()
+    assert not banco.execute("SELECT 1 FROM historico WHERE acomp_id=?", (ficha,)).fetchone()
+    assert banco.execute("SELECT digitado_por FROM visitas WHERE id=?", (outra,)).fetchone()[0] is None
+
 print("OK")
