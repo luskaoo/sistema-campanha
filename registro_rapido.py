@@ -28,6 +28,9 @@ DDL = (
         resultado TEXT NOT NULL CHECK (resultado IN ('nc', 'atendeu')), anotado REAL NOT NULL, tentativa INTEGER NOT NULL,
         PRIMARY KEY (link_id, lote, ordem))""",
     "CREATE TABLE IF NOT EXISTS rapido_destinatarios (link_id INTEGER PRIMARY KEY, nome TEXT NOT NULL)",
+    """CREATE TABLE IF NOT EXISTS rapido_territorios (
+        link_id INTEGER PRIMARY KEY REFERENCES rapido_links(id) ON DELETE CASCADE,
+        numero INTEGER NOT NULL CHECK (numero BETWEEN 1 AND 999))""",
     "CREATE INDEX IF NOT EXISTS rapido_links_cong ON rapido_links(congregacao_id, criado)",
     """CREATE TABLE IF NOT EXISTS rapido_sem_visita (
         link_id INTEGER NOT NULL, lote TEXT NOT NULL, ordem INTEGER NOT NULL,
@@ -35,7 +38,7 @@ DDL = (
     "CREATE INDEX IF NOT EXISTS rapido_turno ON rapido_lotes(link_id, turno, rua_chave)",
 )
 
-def registrar(app, db, exige, corpo, resumo, localizar_ruas, sugerir_ruas):
+def registrar(app, db, exige, corpo, resumo, localizar_ruas, sugerir_ruas, territorios_cong):
     def resposta(body, status=200):
         r = jsonify(body)
         r.status_code = status
@@ -68,7 +71,8 @@ def registrar(app, db, exige, corpo, resumo, localizar_ruas, sugerir_ruas):
                 chave = convite
         if not TOKEN.fullmatch(chave):
             return None
-        return c.execute("""SELECT l.id, l.criado, l.expira, d.nome AS destinatario FROM rapido_links l
+        return c.execute("""SELECT l.id, l.criado, l.expira, d.nome AS destinatario, rt.numero AS territorio FROM rapido_links l
+                LEFT JOIN rapido_territorios rt ON rt.link_id=l.id
                 LEFT JOIN rapido_destinatarios d ON d.link_id=l.id
                 JOIN congregacoes c ON c.id=l.congregacao_id JOIN usuarios u ON u.id=l.autor_id
                 WHERE chave=? AND revogado=0 AND (? OR l.expira>?) AND u.ativo=1 AND u.tipo='master'
@@ -95,19 +99,21 @@ def registrar(app, db, exige, corpo, resumo, localizar_ruas, sugerir_ruas):
     def rapido_lista():
         with closing(db()) as c:
             cong = c.execute("SELECT nome FROM congregacoes WHERE id=?", (g.cong,)).fetchone()["nome"]
-            links = [dict(r) for r in c.execute("""SELECT l.id, l.criado, l.expira, d.nome AS destinatario FROM rapido_links l
+            links = [dict(r) for r in c.execute("""SELECT l.id, l.criado, l.expira, d.nome AS destinatario, rt.numero AS territorio FROM rapido_links l
+                LEFT JOIN rapido_territorios rt ON rt.link_id=l.id
                 LEFT JOIN rapido_destinatarios d ON d.link_id=l.id
                 WHERE l.congregacao_id=? AND l.revogado=0 AND l.expira>? ORDER BY l.id DESC""", (g.cong,time.time()))]
             envios = []
             for r in c.execute("""SELECT l.nome, l.rua, l.enviado, v.numero,
                     CASE WHEN sv.lote IS NULL THEN v.resultado ELSE 'nao_visitar' END AS resultado,
-                    v.anotado, v.tentativa
+                    v.anotado, v.tentativa, rt.numero AS territorio
                 FROM rapido_links t JOIN rapido_lotes l ON l.link_id=t.id
                 JOIN rapido_linhas v ON v.link_id=l.link_id AND v.lote=l.lote
+                LEFT JOIN rapido_territorios rt ON rt.link_id=t.id
                 LEFT JOIN rapido_sem_visita sv ON sv.link_id=v.link_id AND sv.lote=v.lote AND sv.ordem=v.ordem
                 WHERE t.congregacao_id=? ORDER BY l.enviado DESC, t.id DESC, v.ordem LIMIT 200""", (g.cong,)):
                 envios.append(dict(r, enviado=iso(r["enviado"]), anotado=iso(r["anotado"])))
-        return resposta({"congregacao": cong, "links": links, "envios": envios})
+        return resposta({"congregacao": cong, "links": links, "envios": envios, "territorios": territorios_cong(g.cong)})
 
     @app.post("/api/registro-rapido/master")
     @exige("master")
@@ -115,6 +121,9 @@ def registrar(app, db, exige, corpo, resumo, localizar_ruas, sugerir_ruas):
         j = corpo()
         if j.get("criar") is not True:
             return resposta({"erro": "Pedido inválido."}, 400)
+        territorio = j.get("territorio")
+        if type(territorio) is not int or territorio not in territorios_cong(g.cong):
+            return resposta({"erro": "Escolha um território ativo desta congregação."}, 400)
         entrada = j.get("nome", "")
         nome = texto(entrada, 80)
         if not isinstance(entrada, str) or (entrada.strip() and not nome):
@@ -132,9 +141,10 @@ def registrar(app, db, exige, corpo, resumo, localizar_ruas, sugerir_ruas):
                 return resposta({"erro": "Encerre um dos links ativos antes de criar outro."}, 429)
             ident = c.execute("INSERT INTO rapido_links(chave,congregacao_id,autor_id,criado,expira) VALUES (?,?,?,?,?)",
                               (resumo(chave), g.cong, g.eu["id"], agora, expira)).lastrowid
+            c.execute("INSERT INTO rapido_territorios VALUES (?,?)", (ident,territorio))
             if nome:
                 c.execute("INSERT INTO rapido_destinatarios VALUES (?,?)", (ident,nome))
-        return resposta({"chave": chave, "expira": expira}, 201)
+        return resposta({"chave": chave, "expira": expira, "territorio": territorio}, 201)
 
     @app.post("/api/registro-rapido/master/<int:ident>/encerrar")
     @exige("master")

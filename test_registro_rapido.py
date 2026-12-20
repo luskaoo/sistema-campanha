@@ -24,10 +24,13 @@ for role in ("admin", "dirigente", "publicador"):
     assert cli.post("/api/entrar", json={"nome":"Teste "+role,"senha":"1234"}).status_code == 200
     assert cli.get("/registro-rapido/master").status_code == 403
     assert cli.get(api+"/master").status_code == 403
-    assert cli.post(api+"/master",json={"criar":True}).status_code == 403
+    assert cli.post(api+"/master",json={"criar":True,"territorio":1}).status_code == 403
 
 assert master.get("/registro-rapido/master").status_code == 200
-padrao = master.post(api+"/master",json={"criar":True}).json
+assert master.post(api+"/master",json={"criar":True}).status_code == 400
+assert master.post(api+"/master",json={"criar":True,"territorio":999}).status_code == 400
+padrao = master.post(api+"/master",json={"criar":True,"territorio":1}).json
+assert padrao["territorio"] == 1
 assert 28795 < padrao["expira"]-time.time() <= 28800
 k = padrao["chave"]
 h = {"Authorization":"Bearer "+k}
@@ -76,6 +79,7 @@ assert enviar(lote("Outra rua",[visita("10"),visita("10")],turno)).status_code =
 assert not master.get("/api/visitas").json
 r=master.get(api+"/master").json
 assert sorted(x["tentativa"] for x in r["envios"] if x["numero"]=="10")==[1,2,3,4]
+assert all(x["territorio"] == 1 for x in r["envios"])
 assert all(x["nome"]=="Nome Fictício" and x["anotado"] and x["enviado"] for x in r["envios"])
 ident=r["links"][0]["id"]
 assert master.post("/api/congregacao/selecionar",json={"id":beta}).status_code==200
@@ -86,21 +90,21 @@ assert master.post(api+f"/master/{ident}/encerrar",json={"encerrar":True}).statu
 assert fora.get(api+"/validar",headers=h).status_code==410
 assert len(master.get(api+"/master").json["envios"])==5
 with closing(app.db()) as c, c:
-    k2 = master.post(api+"/master",json={"criar":True}).json["chave"]
+    k2 = master.post(api+"/master",json={"criar":True,"territorio":1}).json["chave"]
     c.execute("UPDATE rapido_links SET expira=0 WHERE chave=?",(app.resumo(k2),))
 assert fora.get(api+"/validar",headers={"Authorization":"Bearer "+k2}).status_code==410
 nome_qr = "Pessoa do QR"
-k3 = master.post(api+"/master",json={"criar":True,"nome":nome_qr}).json["chave"]
+k3 = master.post(api+"/master",json={"criar":True,"territorio":1,"nome":nome_qr}).json["chave"]
 h3 = {"Authorization":"Bearer "+k3}
 assert nome_qr not in k3 and fora.get(api+"/validar",headers=h3).json["nome"] == nome_qr
 named = lote("Rua QR", [visita("1")], uuid4().hex)
 named["nome"] = "Ignorar substituicao"
 assert fora.post(api+"/enviar",json=named,headers=h3).status_code == 201
 assert any(v["nome"]==nome_qr and v["rua"]=="Rua QR" for v in master.get(api+"/master").json["envios"])
-assert master.post(api+"/master",json={"criar":True,"nome":"A"*81}).status_code==400
+assert master.post(api+"/master",json={"criar":True,"territorio":1,"nome":"A"*81}).status_code==400
 for horas in (0, 25, 800, True, "8"):
-    assert master.post(api+"/master",json={"criar":True,"horas":horas}).status_code == 400
-curto=master.post(api+"/master",json={"criar":True,"horas":1}).json
+    assert master.post(api+"/master",json={"criar":True,"territorio":1,"horas":horas}).status_code == 400
+curto=master.post(api+"/master",json={"criar":True,"territorio":1,"horas":1}).json
 assert 3595 < curto["expira"]-time.time() <= 3600
 print("REGISTRO_RAPIDO_BACKEND_OK")
 

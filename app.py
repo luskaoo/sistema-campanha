@@ -3126,7 +3126,17 @@ def sugerir_ruas_rapido(termo):
         return []
 
 
-registrar_rapido(app, db, exige, corpo, resumo, buscar_ruas_por_gps, sugerir_ruas_rapido)
+def territorios_registro_rapido(cid):
+    try:
+        entradas = set(os.listdir(pasta_mapas(cid)))
+    except FileNotFoundError:
+        entradas = set()
+    numeros = {int(x[:-4]) for x in entradas if re.fullmatch(r"[1-9][0-9]{0,2}\.img", x)}
+    # Congregação ainda sem cartões usa a mesma numeração do registro normal.
+    return sorted(n for n in (numeros or range(1,31)) if f"{n}.inativo" not in entradas)
+
+
+registrar_rapido(app, db, exige, corpo, resumo, buscar_ruas_por_gps, sugerir_ruas_rapido, territorios_registro_rapido)
 
 
 if __name__ == "__main__":

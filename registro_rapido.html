@@ -147,7 +147,8 @@ main .tentativa{margin:.1rem 0 .45rem;color:var(--muted)}main .linha-info{overfl
   <p id="mensagem" role="status" aria-live="polite"></p>
   <section id="master" hidden>
     <p class="sub">Piloto. Os envios aparecem só aqui, sem misturar com os registros da campanha.</p>
-    <label for="nome-convidado">Nome da pessoa (opcional)</label><input id="nome-convidado" maxlength="80" autocomplete="off" placeholder="Preencha se o link for para uma pessoa">
+    <label for="rr-territorio">Território do convite</label><select id="rr-territorio" required><option value="">Escolha o território</option></select>
+    <label style="margin-top:.65rem" for="nome-convidado">Nome da pessoa (opcional)</label><input id="nome-convidado" maxlength="80" autocomplete="off" placeholder="Preencha se o link for para uma pessoa">
     <label style="margin-top:.65rem" for="duracao">Validade do convite</label><select id="duracao"><option value="1">1 hora</option><option value="2">2 horas</option><option value="4">4 horas</option><option value="8" selected>8 horas</option><option value="12">12 horas</option><option value="24">24 horas</option></select>
     <div class="acoes"><button id="gerar" class="primario" type="button">Gerar link</button><button id="atualizar" type="button">Atualizar envios</button></div>
     <div id="compartilhar" class="bloco" hidden>
@@ -158,7 +159,8 @@ main .tentativa{margin:.1rem 0 .45rem;color:var(--muted)}main .linha-info{overfl
       <div id="qr-rapido" hidden></div>
     </div>
     <div class="bloco"><h3>Links ativos</h3><div id="ativos"></div></div>
-    <div class="bloco"><h3>Últimos envios</h3><div id="envios"></div></div>
+    <div class="bloco"><h3>Últimos envios</h3>    <label for="rr-filtro-territorio">Filtrar por território</label><select id="rr-filtro-territorio"><option value="">Todos os territórios</option></select>
+    <div id="envios"></div></div>
   </section>
   <section id="publico" hidden>
     <div id="inicio">
@@ -204,5 +206,5 @@ main .tentativa{margin:.1rem 0 .45rem;color:var(--muted)}main .linha-info{overfl
   <a href="/">‹ Voltar ao Anotar</a><a href="/#registros">Registros</a><a href="/#meus">Meus registros</a><a href="/#agenda">Agenda</a>
 </nav>
 <script src="/qrcode.js" defer></script>
-<script src="/registro-rapido.js?v=6" defer></script>
+<script src="/registro-rapido.js?v=7" defer></script>
 </body></html>

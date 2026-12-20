@@ -33,20 +33,32 @@ async function api(sufixo,dados,token=master?null:key){
 async function atualizarMaster(){
   const v=await api("/master");
   $("cong-nome").hidden=false;$("cong-nome").textContent=v.congregacao;
+  const t=$("rr-territorio"), anterior=t.value;
+  t.replaceChildren(new Option("Escolha o território",""),...v.territorios.map(n=>new Option("Território "+n,n)));
+  if(v.territorios.includes(Number(anterior)))t.value=anterior;
   $("ativos").replaceChildren();
   if(!v.links.length)$("ativos").append(texto("p","Nenhum link ativo.","sub"));
   for(const l of v.links){
     const item=texto("div","","bloco"), fim=mostraData(l.expira*1000);
-    item.append(texto("p","Link "+l.id+(l.destinatario?" · "+l.destinatario:"")+" · vence "+fim,"sub"),botao("Encerrar link",async()=>{
+    item.append(texto("p","Link "+l.id+(l.destinatario?" · "+l.destinatario:"")+" · "+(l.territorio?"Território "+l.territorio:"Sem território")+" · vence "+fim,"sub"),botao("Encerrar link",async()=>{
       if(!confirm("Encerrar este link? Os envios salvos ficam disponíveis."))return;
       try{await api("/master/"+l.id+"/encerrar",{encerrar:true});await atualizarMaster();msg("Link encerrado.")}catch(e){msg(e.message)}
     }));
     $("ativos").append(item);
   }
+  const filtro=$("rr-filtro-territorio"), escolhido=filtro.value;
+  const numeros=[...new Set(v.territorios.concat(v.envios.map(e=>e.territorio).filter(Boolean)))].sort((a,b)=>a-b);
+  filtro.replaceChildren(new Option("Todos os territórios",""),...numeros.map(n=>new Option("Território "+n,n)));
+  if(v.envios.some(e=>!e.territorio))filtro.add(new Option("Sem território","sem"));
+  if(Array.from(filtro.options).some(o=>o.value===escolhido))filtro.value=escolhido;
+  filtro.onchange=()=>pintaEnvios(v.envios,filtro.value);pintaEnvios(v.envios,filtro.value);
+}
+function pintaEnvios(envios,filtro){
+  const itens=envios.filter(x=>!filtro||(x.territorio?String(x.territorio):"sem")===filtro);
   $("envios").replaceChildren();
-  if(!v.envios.length)$("envios").append(texto("p","Nenhum envio por aqui ainda.","sub"));
+  if(!itens.length)$("envios").append(texto("p","Nenhum envio neste filtro.","sub"));
   const enderecos=new Map();
-  for(const x of v.envios){
+  for(const x of itens){
     const id=casaId(x.rua,x.numero);
     if(!enderecos.has(id))enderecos.set(id,[]);
     enderecos.get(id).push(x);
@@ -57,7 +69,7 @@ async function atualizarMaster(){
     card.append(cab,texto("p","Último resultado: "+rotulo(primeiro.resultado),"sub"));
     for(const x of [primeiro,...outros]){
       const linha=texto("p",(x.tentativa?x.tentativa+"ª tentativa · ":"")+rotulo(x.resultado),"linha-info");
-      linha.append(texto("small",x.nome+" · "+mostraData(x.anotado),"sub rr-autor"));card.append(linha);
+      linha.append(texto("small",x.nome+" · "+mostraData(x.anotado)+(x.territorio?" · Território "+x.territorio:""),"sub rr-autor"));card.append(linha);
     }
     $("envios").append(card);
   }
@@ -80,7 +92,7 @@ if(master){
   };
   $("gerar").onclick=async()=>{const b=$("gerar");b.disabled=true;try{
     $("compartilhar").hidden=true;
-    const v=await api("/master",{criar:true,nome:limpa($("nome-convidado").value),horas:Number($("duracao").value)}), url=location.origin+"/registro-rapido#"+v.chave;
+    const v=await api("/master",{criar:true,nome:limpa($("nome-convidado").value),horas:Number($("duracao").value),territorio:Number($("rr-territorio").value)}), url=location.origin+"/registro-rapido#"+v.chave;
     $("verificar").hidden=true;
     $("verificar").onclick=()=>validarNovo(v.chave);
     $("expira").textContent="Válido até "+mostraData(v.expira*1000);
