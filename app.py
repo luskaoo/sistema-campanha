@@ -1681,15 +1681,20 @@ def distancia_trecho2(x, y, ax, ay, bx, by):
 
 
 def ruas_proximas(c, x, y, precisao):
-    raio = max(15, min(40, precisao + 10))
+    raio_inicial = max(15, min(40, precisao + 10))
     perto = {}
-    for nome, ax, ay, bx, by in c.execute("""SELECT r.nome, p.ax, p.ay, p.bx, p.by
-        FROM trechos t JOIN pontos p ON p.id=t.id JOIN ruas r ON r.id=p.rua
-        WHERE t.xmin<=? AND t.xmax>=? AND t.ymin<=? AND t.ymax>=?""",
-        (x+raio,x-raio,y+raio,y-raio)):
-        d = distancia_trecho2(x, y, ax, ay, bx, by)
-        if d <= raio**2:
-            perto[nome] = min(d, perto.get(nome, d))
+    # O GPS pode estar preciso e ainda cair dentro de um predio ou longe do eixo da via.
+    # So ampliar quando o raio curto nao encontra nada, preservando a escolha na esquina.
+    for raio in (raio_inicial, 75):
+        for nome, ax, ay, bx, by in c.execute("""SELECT r.nome, p.ax, p.ay, p.bx, p.by
+            FROM trechos t JOIN pontos p ON p.id=t.id JOIN ruas r ON r.id=p.rua
+            WHERE t.xmin<=? AND t.xmax>=? AND t.ymin<=? AND t.ymax>=?""",
+            (x+raio,x-raio,y+raio,y-raio)):
+            d = distancia_trecho2(x, y, ax, ay, bx, by)
+            if d <= raio**2:
+                perto[nome] = min(d, perto.get(nome, d))
+        if perto:
+            break
     if not perto:
         return []
     limite = min(perto.values())**0.5 + max(12, min(25, precisao))

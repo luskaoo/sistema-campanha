@@ -1781,7 +1781,8 @@ with app.closing(app.sqlite3.connect(app.base_ruas_poa())) as c, c:
         c.execute("INSERT INTO pontos VALUES (?,?,?,?,?,?)",(i,i,ax,ay,bx,by))
         c.execute("INSERT INTO trechos VALUES (?,?,?,?,?)",(i,min(ax,bx),max(ax,bx),min(ay,by),max(ay,by)))
     assert app.ruas_proximas(c,x+45,y+2,18) == ["Rua da Esquina","Rua Meio da Quadra","Rua Outra"]
-    assert app.ruas_proximas(c,x,y+95,14) == []
+    assert app.ruas_proximas(c,x,y+28,8) == ["Rua Meio da Quadra"]
+    assert app.ruas_proximas(c,x,y+190,14) == []
     assert app.ruas_proximas(c,x,y+2,14) == ["Rua Meio da Quadra"]
 for cli in (pt,bt):
     gps_r=cli.post(gps_api,json=gps_body)
