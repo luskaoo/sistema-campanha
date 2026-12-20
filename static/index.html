@@ -1502,7 +1502,7 @@ function ir(p, empilhar = false) {
   if (p === "admin" && eu.tipo === "master") { $("#auditoria-bloco").open = false; formCongregacao(false); carregarCongregacoes(); carregarSemAcesso(); carregarLixeira(); }
 }
 document.querySelectorAll(".tab[data-p]").forEach((t) => t.addEventListener("click", () => ir(t.dataset.p, $(".page:not([hidden])").id !== t.dataset.p)));
-const abasDiretas = () => permitidas().filter(p => (eu?.tipo === "publicador" ? ["registrar", "registros", "meus"] : ["registrar", "registros", "agenda"]).includes(p));
+const abasDiretas = () => permitidas().filter(p => ["registrar", "registros", "meus"].includes(p));
 function fecharMais() { $("#mais-abas").hidden = true; $("#tab-mais").setAttribute("aria-expanded", "false"); }
 $("#tab-mais").addEventListener("click", () => { const abrir = $("#mais-abas").hidden; $("#mais-abas").hidden = !abrir; $("#tab-mais").setAttribute("aria-expanded", String(abrir)); if (abrir) $("#mais-abas button:not([hidden])").focus({ preventScroll: true }); });
 document.addEventListener("click", e => { if (!$("#mais-abas").contains(e.target) && !$("#tab-mais").contains(e.target)) fecharMais(); });
