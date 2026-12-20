@@ -2031,7 +2031,7 @@ for n in (-7, -6, -1, 0, 1):
     assert meu.post("/api/visitas", json={**reg, "data": relativa(n)}).status_code == 201
 assert outro.post("/api/visitas", json={**reg, "data": relativa(-1), "numero": "81"}).status_code == 201
 base_periodo = "/api/visitas?aparelho=teste&agrupar=1&periodo="
-for p, esperadas in (("campanha", [-7, -6, -1, 0, 1]), ("ontem", [-1]), ("semana", [-6, -1, 0])):
+for p, esperadas in (("campanha", [-7, -6, -1, 0, 1]), ("hoje", [0]), ("ontem", [-1]), ("semana", [-6, -1, 0])):
     r = meu.get(base_periodo + p)
     assert r.status_code == 200
     cards_p = r.get_json()

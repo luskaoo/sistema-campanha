@@ -1310,11 +1310,11 @@ def cards(meu, item):
         if meu:
             onde, args = [DA_CONTA + " OR (usuario_id IS NULL AND publicador_id IS NULL AND aparelho<>'' AND aparelho=?)"], [g.eu["id"], g.eu["id"], a.get("aparelho", "")[:64]]
             periodo = a.get("periodo", "")
-            if periodo not in ("", "campanha", "ontem", "semana"):
+            if periodo not in ("", "campanha", "hoje", "ontem", "semana"):
                 return jsonify(erro="Período inválido."), 400
-            if periodo in ("ontem", "semana"):
+            if periodo in ("hoje", "ontem", "semana"):
                 hoje = date.fromisoformat(hoje_pt())
-                primeiro = hoje - timedelta(days=1 if periodo == "ontem" else 6)
+                primeiro = hoje - timedelta(days={"hoje": 0, "ontem": 1, "semana": 6}[periodo])
                 ultimo = primeiro if periodo == "ontem" else hoje
                 onde.append("data BETWEEN ? AND ?")
                 args.extend((primeiro.isoformat(), ultimo.isoformat()))
@@ -1338,7 +1338,7 @@ def cards(meu, item):
         grupos = {}
         for r in todas:
             grupos.setdefault(chave(r), []).append(r)
-        hoje_dele = a.get("hoje", "")
+        hoje_dele = hoje_pt() if meu and periodo == "hoje" else a.get("hoje", "")
         lista = []
         for k, todos in grupos.items():
             # em "Meus registros" (e sempre para o publicador) o card só tem as tentativas da própria pessoa

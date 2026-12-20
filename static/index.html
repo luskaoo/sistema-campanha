@@ -261,7 +261,11 @@ form[hidden] { display: none; }
   border: 1.5px solid var(--line); background: #fff; box-shadow: var(--sombra-s);
   transition: background .25s, border-color .25s, transform .25s var(--ease);
 }
-#meus-periodos .chip { flex: 1 1 auto; padding-inline: .5rem; }
+#meus-periodos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.24fr); gap: .3rem; }
+#meus-periodos .chip { min-width: 0; padding-inline: .2rem; font-size: clamp(.79rem, 3.6vw, .95rem); white-space: nowrap; }
+.meus-filtros { margin-top: .55rem; padding: .75rem; border: 1px solid var(--line); border-radius: 16px; }
+.meus-filtros .par { gap: .6rem; }
+.meus-filtros .sn { margin-top: .6rem; }
 .chip:active { transform: scale(.96); }
 .chip[aria-pressed=true] { background: var(--orange); border-color: var(--orange); font-weight: 700; }
 .dia { margin-top: .9rem; border: 1px solid var(--line); border-radius: 18px; background: #fff; box-shadow: var(--sombra-s); }
@@ -990,16 +994,38 @@ nav {
 
     <section id="meus" class="page" aria-labelledby="t-meus" hidden>
       <h2 id="t-meus">Meus registros</h2>
-      <div class="busca">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
-        <input id="meus-busca" type="search" aria-label="Buscar rua nos meus registros" placeholder="Buscar rua" autocomplete="off">
+      <div class="busca-linha">
+        <div class="busca">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+          <input id="meus-busca" type="search" aria-label="Buscar rua nos meus registros" placeholder="Buscar rua" autocomplete="off">
+        </div>
+        <button class="funil solo" id="meus-funil" type="button" aria-label="Filtros dos meus registros" title="Filtros" aria-expanded="false" aria-controls="meus-filtros" aria-describedby="meus-filtros-estado">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 5h18l-7 8v5l-4 2v-7z"/></svg>
+          <span class="sr-only" id="meus-filtros-estado">Nenhum filtro adicional ativo</span>
+        </button>
+      </div>
+      <div class="meus-filtros" id="meus-filtros" hidden>
+        <div class="par">
+          <div class="field">
+            <label for="meus-terr">Território</label>
+            <select id="meus-terr"><option value="">Todos</option></select>
+          </div>
+          <div class="field">
+            <label for="meus-ordem">Ordem no dia</label>
+            <select id="meus-ordem">
+              <option value="recentes">Mais recentes</option>
+              <option value="antigos">Mais antigos</option>
+            </select>
+          </div>
+        </div>
+        <label class="sn"><input type="checkbox" id="meus-nc"><span>NC de hoje (não em casa)</span></label>
       </div>
       <div class="chips" id="meus-periodos" role="group" aria-label="Período dos registros">
+        <button class="chip" type="button" data-periodo="hoje" aria-pressed="true">Hoje</button>
         <button class="chip" type="button" data-periodo="ontem" aria-pressed="false">Ontem</button>
         <button class="chip" type="button" data-periodo="semana" aria-pressed="false">Semana</button>
-        <button class="chip" type="button" data-periodo="campanha" aria-pressed="true">Campanha</button>
+        <button class="chip" type="button" data-periodo="campanha" aria-pressed="false">Campanha</button>
       </div>
-      <div class="chips"><button class="chip" type="button" id="meus-nc" aria-pressed="false">NC de hoje</button></div>
       <p class="resumo" id="meus-resumo" aria-live="polite"></p>
       <div id="meus-lista"></div>
     </section>
@@ -2079,11 +2105,12 @@ $("#limpar-filtros").addEventListener("click", () => { $("#busca").value = $("#f
 function limparListas() {
   pedido++; dados = []; meus = []; carregado = false; mais = false; buscando = false;
   limparAgenda();
-  $("#f-terr").value = ""; topoTerr.escolher(""); terrDia.clear(); abertos.clear(); for (const x of ["#sinais-form", "#sinais-busca"]) verSinais(x, ""); $("#lista").replaceChildren(); $("#meus-lista").replaceChildren(); $("#resumo").textContent = $("#meus-resumo").textContent = "";
+  $("#f-terr").value = ""; limparMeusFiltros(); abertos.clear(); for (const x of ["#sinais-form", "#sinais-busca"]) verSinais(x, ""); $("#lista").replaceChildren(); $("#meus-lista").replaceChildren(); $("#resumo").textContent = $("#meus-resumo").textContent = "";
 }
 
-/* ---------- meus registros: um bloco fechado por dia ---------- */
-let meus = [], aberto = new Set(), invertido = new Set(), buscaDia = new Map(), terrDia = new Map(); // aberto: dias que a pessoa abriu; invertido: dias vistos do último para o primeiro
+/* ---------- meus registros: filtros únicos e cartões por dia ---------- */
+let meus = [];
+const meusDiasAbertos = new Map();
 // "rua 12" acha o nº 12, não o 120; "rua" sozinha acha todos os números
 function buscaCasa(v, busca) {
   const q = norm(busca).trim(), m = q.match(/^(.*\D) ?(\d+)$/), rua = norm(v.endereco);
@@ -2091,32 +2118,26 @@ function buscaCasa(v, busca) {
   return rua.includes(q) || (rua.includes(m[1].trim()) && norm(v.numero).replace(/^0+/, "") === m[2].replace(/^0+/, ""));
 }
 const noTerritorio = (v, n) => !n || v.tentativas.some((t) => t.territorio && +t.territorio === +n); // "07" e "7" são o mesmo
-// põe o funil ao lado do campo de busca; ao abrir, a pessoa escolhe um território
-let idEstado = 0;
-function funilTerritorio(busca, rotulo, mudar) {
-  const linha = el("div", "busca-linha"), funil = el("button", "funil"), painel = el("div", "field filtro-terr"), sel = el("select");
-  busca.replaceWith(linha);
-  funil.type = "button"; funil.setAttribute("aria-expanded", "false");
-  funil.className = "funil solo"; funil.setAttribute("aria-label", "Filtros");
-  const estado = el("span", "sr-only"); estado.id = "estado-" + (++idEstado);
-  funil.append($("#abrir-filtros").querySelector("svg").cloneNode(true), estado); funil.setAttribute("aria-describedby", estado.id);
-  sel.setAttribute("aria-label", rotulo);
-  painel.append(el("label", "", "Número do território"), sel); painel.hidden = true;
-  linha.append(busca, funil);
-  const marcar = () => { funil.classList.toggle("ativo", !!sel.value); estado.textContent = sel.value ? `Filtro ativo: território ${sel.value}` : "Nenhum filtro ativo"; };
-  funil.addEventListener("click", () => { painel.hidden = !painel.hidden; funil.setAttribute("aria-expanded", !painel.hidden); });
-  sel.addEventListener("change", () => { marcar(); mudar(sel.value); });
-  sel.append(new Option("Todos", ""), ...TERRITORIOS.map((n) => new Option(n, n)));
-  const escolher = (n) => { sel.value = n; marcar(); };
-  escolher("");
-  return { linha, painel, sel, escolher };
-}
-const topoTerr = funilTerritorio($("#meus .busca"), "Filtrar pelo número do território", () => desenharMeus());
-topoTerr.linha.after(topoTerr.painel);
-let periodoMeus = "campanha", pedidoMeus = 0, meusCarregando = false, meusErro = false;
+const meusTerr = $("#meus-terr"), meusOrdem = $("#meus-ordem"), meusNC = $("#meus-nc"), meusFunil = $("#meus-funil");
+meusTerr.append(...TERRITORIOS.map(n => new Option(n, n)));
+let periodoMeus = "hoje", pedidoMeus = 0, meusCarregando = false, meusErro = false;
 function marcarPeriodoMeus(periodo) {
   periodoMeus = periodo;
   $("#meus-periodos").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.periodo === periodo)));
+}
+function abrirFiltrosMeus(aberto) {
+  $("#meus-filtros").hidden = !aberto;
+  meusFunil.setAttribute("aria-expanded", String(aberto));
+}
+function marcarFiltrosMeus() {
+  const ativos = [meusTerr.value && "território " + meusTerr.value, meusNC.checked && "NC de hoje", meusOrdem.value === "antigos" && "mais antigos primeiro"].filter(Boolean);
+  meusFunil.classList.toggle("ativo", !!ativos.length);
+  $("#meus-filtros-estado").textContent = ativos.length ? "Filtros ativos: " + ativos.join(", ") : "Nenhum filtro adicional ativo";
+}
+function limparMeusFiltros() {
+  pedidoMeus++; meusDiasAbertos.clear(); meusCarregando = meusErro = false;
+  $("#meus-busca").value = ""; meusTerr.value = ""; meusOrdem.value = "recentes"; meusNC.checked = false;
+  abrirFiltrosMeus(false); marcarFiltrosMeus(); marcarPeriodoMeus("hoje");
 }
 function desenharMeus() {
   const lista = $("#meus-lista"); lista.replaceChildren();
@@ -2124,80 +2145,44 @@ function desenharMeus() {
     $("#meus-resumo").textContent = meusCarregando ? "Carregando…" : "Não consegui carregar os registros.";
     return;
   }
-  const gq = norm($("#meus-busca").value.trim());
-  const soNc = $("#meus-nc").getAttribute("aria-pressed") === "true";
-  const gt = topoTerr.sel.value;
-  const achados = meus.filter((v) => noTerritorio(v, gt) && (!gq || buscaCasa(v, gq)) && (!soNc || v.nc_hoje));
-  const soma = (itens) => itens.reduce((t, v) => t + v.tentativas.length, 0);
-  $("#meus-resumo").textContent = !meus.length ? "" : `${locais(achados.length)} · ${nTentativas(soma(achados))}`;
-  if (!meus.length) { lista.append(el("div", "vazio", periodoMeus === "campanha" ? "Você ainda não enviou registros." : "Nenhum registro nesse período.")); return; }
-  if (!achados.length) { lista.append(el("div", "vazio", soNc ? "Nenhum NC em aberto hoje." : gt ? "Nenhum registro neste território." : "Nenhuma rua encontrada.")); return; }
-  const dias = new Map(); // já vem do dia mais novo para o mais antigo; dentro do dia, do primeiro ao último feito
-  achados.forEach((v) => dias.set(v.data, [...(dias.get(v.data) || []), v]));
+  const q = norm($("#meus-busca").value.trim()), terr = meusTerr.value, nc = meusNC.checked;
+  const achados = meus.filter(v => noTerritorio(v, terr) && (!q || buscaCasa(v, q)) && (!nc || v.nc_hoje));
+  const tentativas = achados.reduce((t, v) => t + v.tentativas.length, 0);
+  $("#meus-resumo").textContent = meus.length ? locais(achados.length) + " · " + nTentativas(tentativas) : "";
+  if (!achados.length) {
+    const msg = nc ? "Nenhum NC em aberto hoje." : q || terr ? "Nenhum registro com esses filtros." : periodoMeus === "campanha" ? "Você ainda não enviou registros." : "Nenhum registro nesse período.";
+    lista.append(el("div", "vazio", msg)); return;
+  }
+  const dias = new Map(), dataHoje = hojePT();
+  for (const v of achados) {
+    if (!dias.has(v.data)) dias.set(v.data, []);
+    dias.get(v.data).push(v);
+  }
   for (const [dia, regs] of dias) {
     const d = el("details", "dia"), sum = el("summary"), t = el("span");
-    const rotulo = dia === hoje() ? "Hoje" : quando(dia).replace(/^./, (c) => c.toUpperCase());
-    t.append(rotulo, el("small", "", (dia === hoje() ? quando(dia) + " · " : "") + locais(regs.length)));
+    const rotulo = dia === dataHoje ? "Hoje" : quando(dia).replace(/^./, c => c.toUpperCase());
+    t.append(rotulo, el("small", "", (dia === dataHoje ? quando(dia) + " · " : "") + locais(regs.length)));
     sum.append(t); d.append(sum);
-    d.open = gq || gt || soNc || periodoMeus === "ontem" ? true : aberto.has(dia); // buscando, os dias com resultado abrem sozinhos
-    const itens = el("div", "dia-itens"), cards = el("div", "dia-cards"), chips = el("div", "chips");
-    const pintar = (animado) => { // só os cartões são refeitos; os botões ficam, para a troca de cor animar
-      const inv = invertido.has(dia);
-      const q = norm((buscaDia.get(dia) || "").trim());
-      const qt = terrDia.get(dia) || "";
-      const vis = (inv ? [...regs].reverse() : regs).filter((v) => noTerritorio(v, qt)).filter((v) => !q || buscaCasa(v, q));
-      cards.replaceChildren(...(vis.length ? vis.map((v, n) => cartao(v, n, false)) : [el("div", "vazio", qt ? "Nada neste território neste dia." : "Nenhuma rua encontrada neste dia.")]));
-      cards.classList.remove("troca"); if (animado) { void cards.offsetWidth; cards.classList.add("troca"); }
-      chips.querySelectorAll(".chip").forEach((b) => b.setAttribute("aria-pressed", (b.dataset.inv === "1") === inv));
-    };
-    chips.setAttribute("role", "group"); chips.setAttribute("aria-label", "Ordem dos registros");
-    [["Primeiro ao último", false], ["Último ao primeiro", true]].forEach(([txt, v]) => {
-      const b = el("button", "chip", txt); b.type = "button"; b.dataset.inv = v ? "1" : "0";
-      b.onclick = () => {
-        if (invertido.has(dia) === v) return;
-        if (v) invertido.add(dia); else invertido.delete(dia);
-        b.classList.remove("toque"); void b.offsetWidth; b.classList.add("toque");
-        pintar(true);
-      };
-      chips.append(b);
-    });
-    const busca = el("div", "busca"), campo = el("input");
-    busca.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>';
-    campo.type = "search"; campo.placeholder = "Buscar rua"; campo.autocomplete = "off"; campo.setAttribute("aria-label", "Buscar rua neste dia"); campo.value = buscaDia.get(dia) || "";
-    campo.addEventListener("input", () => { buscaDia.set(dia, campo.value); pintar(false); }); sugerirRuas(campo);
-    busca.append(campo);
-    itens.append(busca, chips, cards);
-    const doDia = funilTerritorio(busca, "Filtrar este dia pelo número do território", (n) => { terrDia.set(dia, n); pintar(false); });
-    doDia.escolher(terrDia.get(dia) || "");
-    doDia.painel.hidden = !terrDia.get(dia); doDia.linha.querySelector(".funil").setAttribute("aria-expanded", !doDia.painel.hidden);
-    doDia.linha.after(doDia.painel);
-    pintar(false);
-    // abrir e fechar com a altura animada (o <details> sozinho abre de uma vez)
-    let anim;
-    sum.addEventListener("click", (e) => {
-      e.preventDefault();
-      const de = anim ? itens.getBoundingClientRect().height : null; // clique no meio da animação: continua de onde estava
-      if (anim) anim.cancel();
-      const abrindo = d.classList.contains("fechando") || !d.open;
-      if (abrindo) { d.open = true; aberto.add(dia); d.classList.remove("fechando"); } else { aberto.delete(dia); d.classList.add("fechando"); }
-      const h = itens.scrollHeight, ini = de ?? (abrindo ? 0 : h), fim = abrindo ? h : 0;
-      itens.style.overflow = "hidden";
-      anim = itens.animate([{ height: ini + "px", opacity: h ? ini / h : 0 }, { height: fim + "px", opacity: abrindo ? 1 : 0 }], { duration: 350, easing: "cubic-bezier(.22, 1, .36, 1)" });
-      anim.onfinish = () => { itens.style.overflow = ""; if (!abrindo) { d.open = false; d.classList.remove("fechando"); } anim = null; };
-    });
-    d.append(itens); lista.append(d);
+    d.open = meusDiasAbertos.get(dia) ?? (!!(q || terr || nc) || dia === dataHoje || periodoMeus === "ontem");
+    sum.addEventListener("click", () => { meusDiasAbertos.set(dia, !d.open); });
+    const itens = el("div", "dia-itens"), cards = el("div", "dia-cards");
+    const ordenados = meusOrdem.value === "antigos" ? [...regs].reverse() : regs;
+    cards.append(...ordenados.map((v, n) => cartao(v, n, false)));
+    itens.append(cards); d.append(itens); lista.append(d);
   }
 }
-$("#meus-busca").addEventListener("input", desenharMeus);
+$("#meus-busca").addEventListener("input", () => { meusDiasAbertos.clear(); desenharMeus(); });
+meusFunil.addEventListener("click", () => abrirFiltrosMeus($("#meus-filtros").hidden));
+meusTerr.addEventListener("change", () => { meusDiasAbertos.clear(); marcarFiltrosMeus(); desenharMeus(); });
+meusOrdem.addEventListener("change", () => { marcarFiltrosMeus(); desenharMeus(); });
 $("#meus-periodos").querySelectorAll("button").forEach(b => b.addEventListener("click", () => {
   marcarPeriodoMeus(b.dataset.periodo);
-  $("#meus-nc").setAttribute("aria-pressed", "false");
-  carregarMeus(true);
+  if (periodoMeus !== "hoje") meusNC.checked = false;
+  meusDiasAbertos.clear(); marcarFiltrosMeus(); carregarMeus(true);
 }));
-$("#meus-nc").addEventListener("click", (e) => {
-  const ativar = e.currentTarget.getAttribute("aria-pressed") !== "true";
-  e.currentTarget.setAttribute("aria-pressed", String(ativar));
-  if (ativar && periodoMeus !== "campanha") { marcarPeriodoMeus("campanha"); carregarMeus(true); }
+meusNC.addEventListener("change", () => {
+  meusDiasAbertos.clear(); marcarFiltrosMeus();
+  if (meusNC.checked && periodoMeus !== "hoje") { marcarPeriodoMeus("hoje"); carregarMeus(true); }
   else desenharMeus();
 });
 async function carregarMeus(trocou = false) {
