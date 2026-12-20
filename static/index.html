@@ -2052,7 +2052,7 @@ function desenharRegistros() {
     }
     lista.append(vazio); return;
   }
-  const hoje = hojePT(), dias = new Map(), filtro = q || regTerr.value || (mine && regNC.checked);
+  const hoje = hojePT(), dias = new Map();
   for (const v of dados) {
     if (!dias.has(v.data)) dias.set(v.data, []);
     dias.get(v.data).push(v);
@@ -2062,7 +2062,7 @@ function desenharRegistros() {
     const titulo = dia === hoje ? "Hoje" : quando(dia).replace(/^./, c => c.toUpperCase());
     t.append(titulo, el("small", "", (dia === hoje ? quando(dia) + " · " : "") + locais(regs.length)));
     sum.append(t);
-    d.open = regDias.get(dia) ?? (Boolean(filtro) || dia === hoje || regPeriodo === "ontem");
+    d.open = regDias.get(dia) === true;
     sum.addEventListener("click", () => regDias.set(dia, !d.open));
     const itens = el("div", "dia-itens"), cards = el("div", "dia-cards");
     cards.append(...regs.map((v, n) => cartao(v, n, false))); itens.append(cards); d.append(sum, itens); lista.append(d);
@@ -2087,6 +2087,7 @@ async function carregarPublicadoresRegistros() {
 }
 function paginaRegistrosAberta() { return !$("#registros").hidden || !$("#meus").hidden; }
 function exibirRegistros(p) {
+  regDias.clear();
   const layout = $("#reg-layout"), pagina = document.getElementById(p);
   if (layout.parentElement !== pagina) pagina.append(layout);
   escolherVisaoRegistros(p === "meus" ? "meus" : "congregacao");
