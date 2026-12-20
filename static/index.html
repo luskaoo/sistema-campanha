@@ -81,8 +81,7 @@ h1 .pa {
 }
 @keyframes word { to { opacity: 1; transform: rotate(var(--r, 0deg)); } }
 .cong[hidden] { display: none; }
-.cong { margin-top: .8rem; font-weight: 700; font-size: .9rem; animation: cong .8s 1.2s var(--ease) both; }
-@keyframes cong { from { opacity: 0; transform: translateX(-1.5rem); letter-spacing: .12em; } }
+.cong { margin-top: .8rem; font-weight: 700; font-size: .9rem; overflow-wrap: anywhere; }
 .duo { position: absolute; right: 1.5rem; bottom: -9rem; width: 8.5rem; pointer-events: none; animation: sobe .9s .7s var(--ease) both; }
 .duo img { position: relative; top: -.3rem; display: block; width: 100%; height: auto; filter: drop-shadow(0 6px 6px rgba(60, 20, 0, .3)); animation: balanca 4s 1.8s ease-in-out infinite; transform-origin: 50% 100%; }
 .sol {
@@ -575,16 +574,13 @@ nav {
 .conta { display: grid; gap: .65rem; max-width: none; }
 .conta-identidade { display: flex; align-items: flex-start; gap: .55rem; min-width: 0; }
 .conta-identidade > div { min-width: 0; }
-#conta-nome, #cong-nome { display: block; white-space: normal; overflow: visible; overflow-wrap: anywhere; }
-#cong-nome { color: var(--muted); font-weight: 600; margin: .15rem 0 0; }
-#cong-nome[hidden] { display: none; }
+#conta-nome { display: block; white-space: normal; overflow: visible; overflow-wrap: anywhere; }
 #novo-card > #novo, #novo-card > #convite-pronto { max-width: none; }
 #novo-card > #convite-pronto { padding-top: .85rem; border-top: 1px solid var(--line); }
 .conta-acoes { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; }
 .conta-acoes .ghost, .conta-acoes select { min-height: 2.75rem; }
 .conta-acoes select { width: min(100%, 16rem); flex: 0 1 auto; }
 .conta-acoes:not(:has(> :not([hidden]))) { display: none; }
-.atalhos-conta { position: relative; z-index: 2; display: flex; align-items: center; gap: .4rem; justify-self: start; flex-wrap: wrap; }
 .visita-topo { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1.75rem 0 1rem; }
 .visita-topo h2 { margin: 0; }
 #em-nome-btn { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; flex: none; border-radius: .65rem; border: 1px solid var(--line); background: var(--bg); }
@@ -592,7 +588,7 @@ nav {
 #quem-ativo { padding: .4rem .65rem; border-radius: .6rem; background: var(--soft); font-size: .9rem; overflow-wrap: anywhere; }
 .atalho-tutorial { display: inline-flex; align-items: center; justify-content: center; gap: .3rem; color: var(--ink); min-height: 2.75rem; }
 .atalho-tutorial svg { flex: none; }
-.sair-discreto { flex: none; align-self: center; min-width: 2.75rem; min-height: 2.75rem; padding: 0 .55rem; border: 0; border-radius: .55rem; background: transparent; color: var(--muted); font: 600 .85rem var(--body); }
+.sair-discreto { display: block; position: relative; z-index: 2; min-width: 2.75rem; min-height: 2.75rem; padding: 0; text-align: left; border: 0; border-radius: .55rem; background: transparent; color: var(--muted); font: 600 .85rem var(--body); }
 .sair-discreto:hover, .sair-discreto:focus-visible { color: var(--ink); background: var(--soft); text-decoration: underline; }
 #terr-rotulo { font-weight: 700; }
 #territorio[hidden], #terr-opcoes[hidden] { display: none; }
@@ -756,14 +752,17 @@ nav {
       <span class="w" style="--i:3" aria-hidden="true">em</span>
       <span class="pa" style="--i:4" aria-hidden="true">Porto Alegre</span>
     </h1>
+    <p class="cong" id="cong-nome" hidden></p>
     <div class="duo" aria-hidden="true"><i class="sol"></i><img src="/img/chiminha_e_berguinha.webp" alt="" width="616" height="640"></div>
   </div>
 </header>
 
 <div class="app wrap">
   <div class="conta" id="conta" hidden>
-    <div class="conta-identidade"><span class="av" id="conta-av"></span><div><strong id="conta-nome"></strong><p id="cong-nome" hidden></p></div></div>
-    <div class="atalhos-conta"><button id="sair" class="sair-discreto" type="button">Sair</button></div>
+    <div class="conta-identidade">
+      <span class="av" id="conta-av"></span>
+      <div><strong id="conta-nome"></strong><button id="sair" class="sair-discreto" type="button">Sair</button></div>
+    </div>
     <div class="conta-acoes">
     <select id="cong-sel" aria-label="Congregação" hidden></select>
     </div>
