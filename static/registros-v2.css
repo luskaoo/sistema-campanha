@@ -140,3 +140,5 @@ html:has(#ficha.v2-editar[open]) {overflow-y:hidden}
 #ficha button.v2-sugestao{min-height:42px;text-align:left;background:var(--soft);padding:.35rem .55rem;overflow-wrap:anywhere}
 
 #v2-registrar .v2-rua-campo:not(:has(.v2-pin:not([hidden]))){grid-template-columns:minmax(0,1fr)}
+
+#ficha.v2-editar button {touch-action:manipulation}

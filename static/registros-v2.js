@@ -508,6 +508,10 @@
     });
     const resetConfirm=()=>{confirmar=false;msg.textContent="";salvar.textContent="Salvar correção";};
     conteudo.addEventListener("input",resetConfirm);conteudo.addEventListener("change",resetConfirm);
+    // No iOS, perder o foco no pressionar fecha o teclado e pode cancelar o clique.
+    for(const acao of [fechar,salvar])acao.addEventListener("pointerdown",e=>{
+      if(document.activeElement?.matches("#ficha .v2-editar-corpo input,#ficha .v2-editar-corpo textarea"))e.preventDefault();
+    });
     topo.append(titulo,fechar);
     conteudo.append(campo("Rua",rua),sugestoes,campo("Número",numero),campo("Resultado",res),campo("Observações",obs),unidade);
     rodape.append(msg,salvar);c.oninput=null;c.replaceChildren(topo,conteudo,rodape);
