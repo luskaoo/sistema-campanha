@@ -122,6 +122,8 @@
       }
       if (!grupos.size) voltas.append(el("p","data","Volta concluída."));
     }
+    const pendentesDaVolta=ausentes.some(([id])=>!feito.has(id));
+    btnVolta.disabled=modoVolta&&pendentesDaVolta;
     btnVolta.textContent=modoVolta?"Outra volta":"Tentar de novo";
     btnNova.textContent=modoVolta?"Voltar às ruas":"Nova rua";
     btnEnviar.disabled=ocupado||!itens.length;
@@ -181,8 +183,13 @@
       const atual=()=>{ident.hidden=!["re","eb"].includes(res.value); ag.hidden=res.value!=="re";};
       res.onchange=atual;atual();
       detalhe.append(campo("Torre/Bloco",bloco),campo("Apartamento",apto),campo("Complemento",comp));
-      if(ajustando)c.append(campo("Rua",endereco),campo("Número",numero),campo("Resultado",res),secao("Unidade e complemento",detalhe));
-      else c.append(el("p","data",dados(v)));
+      if(ajustando){
+        const lista=el("div","v2-editor-sugestoes");lista.id="v2-rascunho-ruas";lista.hidden=true;
+        endereco.placeholder="Buscar rua";
+        const cancelar=ligarSugestoesEditor(endereco,lista);
+        $("#ficha").addEventListener("close",cancelar,{once:true});
+        c.append(campo("Rua",endereco),lista,campo("Número",numero),campo("Resultado",res),secao("Unidade e complemento",detalhe));
+      } else c.append(el("p","data",dados(v)));
       c.append(ident,ag,campo("Observações (opcional)",obs),msg,botao("Confirmar","send",()=>{
         if(!numero.value.trim()||!endereco.value.trim()){msg.textContent="Confira rua e número.";return;}
         if(!ident.hidden&&(nome.value.trim()||tel.value.trim())&&!cons.checked){msg.textContent="Confirme que a pessoa concordou em guardar o contato.";return;}
@@ -229,7 +236,9 @@
   });
   const btnVolta=botao("Tentar novamente","ghost",()=>{
     if(numInput.value.trim()){status.textContent="Marque o resultado do número atual ou limpe o campo.";return;}
-    modoVolta=true;feito=new Set();pintar();
+    if(btnVolta.disabled)return;
+    numInput.blur();modoVolta=true;feito=new Set();pintar();
+    voltas.scrollIntoView({block:"nearest",behavior:"instant"});
   });
   const btnEnviar=botao("Enviar e encerrar","send",()=>{
     if(numInput.value.trim()){status.textContent="Marque o resultado do número atual ou limpe o campo antes de enviar."; return;}
@@ -438,16 +447,83 @@
     const r=v.resultado||(v.falou?"conversa":"nc");
     return [r,r==="eb"?"Interesse em estudo":r==="sem_interesse"?"Sem interesse":rotulos[r]];
   }
+  api.resultadoFiltro=v=>{
+    const f=vinculos(v).find(ativas);
+    return f&&!v.nao_visitar&&v.resultado!=="eb"?"re":statusDoCard(v)[0];
+  };
   function vinculos(v) {
     return agenda && v.fichas?.length ? [...agenda.minhas,...agenda.compartilhadas].filter(f=>v.fichas.includes(f.id)) : [];
   }
+  function ligarSugestoesEditor(inp,lista) {
+    let espera,vez=0;
+    const limpar=()=>{++vez;clearTimeout(espera);lista.replaceChildren();lista.hidden=true;inp.setAttribute("aria-expanded","false");};
+    inp.setAttribute("aria-controls",lista.id);inp.setAttribute("aria-expanded","false");inp.autocomplete="off";
+    inp.addEventListener("input",()=>{
+      limpar();
+      const q=inp.value.trim(), seq=vez;
+      if(q.length<3||!navigator.onLine)return;
+      espera=setTimeout(async()=>{
+        const ruas=await ruasDoMaps(q);
+        if(vez!==seq||!inp.isConnected||!inp.closest("dialog")?.open||q!==inp.value.trim())return;
+        lista.replaceChildren(...ruas.map(nome=>botao(nome,"v2-sugestao",()=>{
+          inp.value=nome;limpar();inp.dispatchEvent(new Event("change",{bubbles:true}));
+          inp.closest("#ficha-corpo")?.querySelector("#ed-numero,#v2-edit-numInput")?.focus({preventScroll:true});
+        })));
+        lista.hidden=!ruas.length;inp.setAttribute("aria-expanded",String(!!ruas.length));
+      },250);
+    });
+    inp.addEventListener("keydown",ev=>{if(ev.key==="Escape"&&!lista.hidden){ev.stopPropagation();ev.preventDefault();limpar();}});
+    return limpar;
+  }
+  api.editarTentativa=t=>{
+    const dlg=$("#ficha"), c=$("#ficha-corpo");
+    const topo=el("div","v2-editar-topo"), titulo=el("h3","","Editar tentativa");titulo.id="ficha-t";
+    const conteudo=el("div","v2-editar-corpo"), rodape=el("div","v2-editar-rodape");
+    const fechar=botao("Fechar","v2-botao",()=>reseta());fechar.setAttribute("autofocus","");
+    const rua=campoV("ed-rua","text",t.endereco||"",160), numero=campoV("ed-numero","text",t.numero||"",60);
+    numero.id="ed-numero"; rua.placeholder="Buscar rua";rua.autocomplete="off";
+    const comp=campoV("ed-comp","text",t.complemento||"",60), bloco=campoV("ed-bloco","text",t.bloco||"",30), apto=campoV("ed-apto","text",t.apto||"",30);
+    const obs=campoV("ed-obs","textarea",t.obs||"",1000);
+    const original=t.resultado||(t.falou?"conversa":"nc");
+    const res=escolha("v2-ed-res",Object.keys(rotulos).filter(x=>Object.hasOwn(RESULTADOS,x)).concat(Object.hasOwn(rotulos,original)?[]:[original]).map(x=>[x,rotulos[x]||RESULTADOS[x]||x]));
+    res.value=original;
+    const sugestoes=el("div","v2-editor-sugestoes");sugestoes.id="v2-editor-ruas";sugestoes.hidden=true;
+    const cancelaBusca=ligarSugestoesEditor(rua,sugestoes);
+    const extra=el("div","fields");extra.append(campo("Torre/Bloco",bloco),campo("Apartamento/Unidade",apto),campo("Complemento",comp));
+    const unidade=secao("Complemento e unidade",extra);
+    const msg=el("p","msg");msg.setAttribute("role","alert");
+    let confirmar=false, enviando=false;
+    const reseta=()=>{if(!enviando&&dlg.open)dlg.close();};
+    const salvar=botao("Salvar correção","send",async()=>{
+      if(enviando)return;
+      if(!rua.value.trim()||!numero.value.trim()){msg.textContent="Confira a rua e o número.";return;}
+      const corpo={data:t.data,hora:t.hora||"",territorio:t.territorio||"",endereco:rua.value.trim(),numero:numero.value.trim().replace(/^s\/?n$/i,"S/N"),
+        bloco:bloco.value.trim(),apto:apto.value.trim(),complemento:comp.value.trim(),resultado:res.value,obs:obs.value.trim(),numero_livre:true,confirmar};
+      enviando=true;salvar.disabled=fechar.disabled=true;
+      const r=await chamar("PUT","/api/visitas/"+t.id,corpo);
+      enviando=false;salvar.disabled=fechar.disabled=false;
+      if(r.status===409){confirmar=true;msg.textContent=r.erro;salvar.textContent="Confirmar correção";return;}
+      if(!r.ok){msg.textContent=r.rede?"Sem conexão. Tenta de novo quando voltar.":r.erro;return;}
+      reseta();aviso("Tentativa corrigida.");recarregar();
+    });
+    const resetConfirm=()=>{confirmar=false;msg.textContent="";salvar.textContent="Salvar correção";};
+    conteudo.addEventListener("input",resetConfirm);conteudo.addEventListener("change",resetConfirm);
+    topo.append(titulo,fechar);
+    conteudo.append(campo("Rua",rua),sugestoes,campo("Número",numero),campo("Resultado",res),campo("Observações",obs),unidade);
+    rodape.append(msg,salvar);c.oninput=null;c.replaceChildren(topo,conteudo,rodape);
+    dlg.classList.add("v2-editar");
+    const naoFechar=e=>{if(enviando)e.preventDefault();};
+    dlg.addEventListener("cancel",naoFechar);
+    dlg.addEventListener("close",()=>{cancelaBusca();dlg.classList.remove("v2-editar");dlg.removeEventListener("cancel",naoFechar);},{once:true});
+    if(!dlg.open)dlg.showModal();fechar.focus({preventScroll:true});
+  };
   function escolherTentativa(v){
     const minhas=[...v.tentativas].reverse().filter(t=>t.pode_corrigir);
     if(minhas.length===1)return corrigirRegistro(minhas[0]);
     dialogo("Editar tentativa",(a,b)=>{
       const x=escolha("v2-escolher-correcao",minhas.map(t=>[t.id,br(t.data,t.hora)+" · "+(rotulos[t.resultado]||"Tentativa")]));
       a.append(campo("Escolher a tentativa",x),botao("Abrir","send",()=>{
-        const t=minhas.find(t=>String(t.id)===x.value);if(!t)return;b();corrigirRegistro(t);
+        const t=minhas.find(t=>String(t.id)===x.value);if(!t)return;api.editarTentativa(t);
       }));
     });
   }
@@ -474,10 +550,10 @@
     const f=fs.find(ativas)||fs.find(x=>x.aceito_dia)||fs[0];
     const extraAcoes=[];
     if(v.pode_excluir)extraAcoes.push(["Unir endereços","unir",()=>unirCard(v)]);
-    if(f&&(f.dono||eu.tipo==="master")&&f.estado!=="nao_visitar")extraAcoes.push(["Mover ficha para lixeira","arquivar",()=>confirmarLixeiraAgenda(f),true]);
+    if(f&&(f.dono||eu.tipo==="master")&&f.estado!=="nao_visitar")extraAcoes.push(["Arquivar acompanhamento","arquivar",()=>confirmarLixeiraAgenda(f),true]);
     if(v.pode_excluir&&!v.nao_visitar)extraAcoes.push(["Excluir card","lixeira",()=>excluirCard(v),true]);
     if(v.tentativas.some(x=>x.pode_corrigir)&&meus)icons.append(iconeLivre("lapis","Editar tentativa",()=>escolherTentativa(v)));
-    if(f?.dono&&ativas(f))icons.append(iconeLivre("pessoa","Acompanhar",()=>acompanharFicha(f)));
+    if(f?.dono&&(ativas(f)||f.aceito_dia))icons.append(iconeLivre("pessoa","Acompanhar",()=>acompanharFicha(f)));
     if(extraAcoes.length)icons.append(menuVisual(extraAcoes));
     cab.append(el("strong","",v.endereco+", "+v.numero),icons);
     const situacao=el("div","v2-situacao"), fim=[br(v.data,v.hora),v.tentativas.at(-1)?.territorio&&"Terr. "+v.tentativas.at(-1).territorio].filter(Boolean).join(" · ");

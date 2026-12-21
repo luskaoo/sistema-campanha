@@ -920,7 +920,7 @@ nav {
 .nc-qr{display:block;width:min(100%,15rem);height:auto;margin:.4rem auto;image-rendering:pixelated}
 </style>
 <link rel="stylesheet" href="/mural.css?v=8">
-<link rel="stylesheet" href="/registros-v2.css?v=3">
+<link rel="stylesheet" href="/registros-v2.css?v=4">
 </head>
 <body>
 <header class="top">
@@ -2464,6 +2464,12 @@ function escolherVisaoRegistros(visao) {
     regVisao = visao;
   }
   regPub.closest(".field").hidden = !autorNoFiltro();
+  $("#reg-layout").classList.toggle("v2-filtros-piloto",usarRegistroV2()&&visao!=="piloto");
+  const detalhar=usarRegistroV2()&&visao==="meus";
+  const escolhido=regRes.value;
+  const opcoes=detalhar?[["","Todos"],["nc","Não em casa"],["conversa","Atendeu"],["re","Revisita"],["eb","Estudo"],["nao_visitar","Não visitar"],["sem_interesse","Sem interesse"]]:[["","Todos"],["sim","Atendido"],["nao","Não atendido"]];
+  regRes.replaceChildren(...opcoes.map(([v,r])=>new Option(r,v)));
+  if(opcoes.some(([v])=>v===escolhido))regRes.value=escolhido;
   $("#v2-pendentes-campo").hidden = !usarRegistroV2() || visao !== "meus";
   $("#v2-lixeira-meus").hidden = !usarRegistroV2() || visao !== "meus" || eu?.tipo !== "master";
   $("#f-nc-campo").hidden = regVisao !== "meus";
@@ -2475,7 +2481,7 @@ function marcarFiltrosRegistros() {
   const ativos = [
     regVisao === "meus" && usarRegistroV2() && $("#v2-pendentes").checked && "revisitas pendentes",
     regTerr.value && ("território " + regTerr.value),
-    regRes.value && (regRes.value === "sim" ? "atendido" : "não atendido"),
+    regRes.value && (regRes.selectedOptions[0]?.textContent.toLowerCase()||"resultado"),
     regVisao === "meus" && regNC.checked && "NC de hoje",
     autorNoFiltro() && regPub.value && "publicador",
     regOrdem.value === "antigos" && "mais antigos primeiro",
@@ -2511,7 +2517,7 @@ function desenharRegistros() {
   if (painel) { painel.hidden = !usarRegistroV2() || !mine; if (!painel.hidden) window.AnRegistroV2?.painel(painel); }
   const dados = mine ? regBrutos.filter(v => (!q || buscaCasa(v, q))
     && (!regTerr.value || v.tentativas.some(t => t.territorio && +t.territorio === +regTerr.value))
-    && (!regRes.value || Boolean(v.falou) === (regRes.value === "sim"))
+    && (!regRes.value || (usarRegistroV2() ? window.AnRegistroV2?.resultadoFiltro(v)===regRes.value : Boolean(v.falou)===(regRes.value==="sim")))
     && (!regNC.checked || v.nc_hoje)) : regBrutos;
   if (usarRegistroV2() && mine && window.AnRegistroV2?.pendentes) { lista.replaceChildren(); $("#resumo").textContent=""; return; }
   const total = mine ? dados.length : regTotal;
@@ -3990,10 +3996,10 @@ $("#excluir").addEventListener("cancel", (e) => { e.preventDefault(); fecharAnim
 <script src="/qrcode.js"></script>
 <script src="/ativacao_grupo_master.js?v=2"></script>
 <script src="/treinamento.js?v=1"></script>
-<script src="/campo-visivel.js?v=2"></script>
+<script src="/campo-visivel.js?v=3"></script>
 <script src="/nao-em-casa.js?v=9"></script>
 <script src="/mural.js?v=9"></script>
-<script src="/agenda.js?v=campanha-retornos-5"></script>
-<script src="/registros-v2.js?v=3"></script>
+<script src="/agenda.js?v=campanha-retornos-6"></script>
+<script src="/registros-v2.js?v=4"></script>
 </body>
 </html>

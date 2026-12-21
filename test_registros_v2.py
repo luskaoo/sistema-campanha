@@ -173,12 +173,18 @@ def web(app,day):
             p.locator("#v2-numero").fill("925 ac 3. 25")
             expect(p.locator("#v2-numero")).to_have_value("925 ac 3. 25")
             p.locator("#v2-registrar .v2-resultados button.v2-nc").click()
+            p.locator("#v2-numero").fill("927")
+            p.locator("#v2-registrar .v2-resultados button.v2-nc").click()
             if w==320:
                 p.reload()
                 expect(p.locator("#v2-rua")).to_have_value("Rua Tela 320")
                 expect(p.locator("#v2-registrar")).to_contain_text("Não em casa")
             p.locator("#v2-registrar .v2-acoes").get_by_text("Tentar de novo").click()
-            p.locator(".v2-repetir").get_by_text("Atendeu").click()
+            espera=p.locator(".v2-repetir").get_by_text("Atendeu")
+            expect(espera).to_have_count(2)
+            espera.first.click()
+            expect(p.get_by_role("button",name="Outra volta")).to_be_disabled()
+            espera.first.click()
             p.locator("#v2-registrar .v2-acoes").get_by_text("Enviar e encerrar").click()
             p.locator("#excluir-ok").click()
             expect(p.locator("#v2-status")).to_have_text("Enviado!")
@@ -189,9 +195,24 @@ def web(app,day):
             if w<400:
                 teclado(p,"#busca")
                 deslize(p,ctx)
-            card=p.locator("#lista .v2-card-registro").filter(has_text="Rua Tela "+str(w))
+            card=p.locator("#lista .v2-card-registro").filter(has_text="Rua Tela "+str(w)+", 925 ac 3. 25")
             expect(card).to_be_visible()
             assert not card.locator("details.v2-history").evaluate("e=>e.open")
+            if w==390:
+                p.evaluate("""() => {
+                  const v=visualViewport;
+                  window.qaAltura=innerHeight;
+                  window.qaRolar=[];
+                  const orig=window.scrollBy.bind(window);
+                  window.scrollBy=a=>{window.qaRolar.push(a);orig(a);};
+                  Object.defineProperty(v,"height",{configurable:true,get:()=>window.qaAltura});
+                }""")
+                p.locator("#busca").focus()
+                p.evaluate("""() => {window.qaAltura=innerHeight-68;visualViewport.dispatchEvent(new Event("resize"));}""")
+                p.wait_for_timeout(220)
+                assert p.evaluate("window.qaRolar.length===0")
+                p.locator("#busca").blur()
+                p.evaluate("delete visualViewport.height")
             if w==390:
                 bmenu=card.get_by_role("button",name="Mais ações deste endereço")
                 assert bmenu.evaluate("e=>getComputedStyle(e).borderTopWidth")=="0px"
@@ -200,6 +221,45 @@ def web(app,day):
                 expect(card.get_by_role("button",name="Unir endereços")).to_be_visible()
                 expect(card.locator(".v2-popup-card svg")).to_have_count(2)
                 p.keyboard.press("Escape")
+                corrigir=card.get_by_role("button",name="Editar tentativa")
+                corrigir.click()
+                p.locator("#ficha").get_by_role("button",name="Abrir",exact=True).click()
+                editor=p.locator("#ficha.v2-editar")
+                expect(editor.get_by_role("button",name="Fechar",exact=True)).to_be_in_viewport()
+                expect(editor.locator('input[type="date"],input[type="time"]')).to_have_count(0)
+                p.evaluate("""() => {
+                  window.qaAltura=innerHeight;
+                  Object.defineProperty(visualViewport,"height",{configurable:true,get:()=>window.qaAltura});
+                }""")
+                editor.get_by_role("textbox",name="Rua",exact=True).focus()
+                p.evaluate("""() => {window.qaAltura=innerHeight-360;visualViewport.dispatchEvent(new Event("resize"));}""")
+                p.wait_for_function("""() => {
+                  const b=document.querySelector(".v2-editar-topo button").getBoundingClientRect();
+                  return !!document.documentElement.style.getPropertyValue("--anotar-teclado") && b.top>=0 && b.bottom<=visualViewport.height;
+                }""")
+                editor.get_by_role("textbox",name="Rua",exact=True).blur()
+                p.evaluate("delete visualViewport.height")
+
+                p.route("https://photon.komoot.io/**", lambda r:r.fulfill(json={"features":[{"properties":{"name":"Rua Sugestao QA","city":"Porto Alegre"}}]}))
+                editor.get_by_role("textbox",name="Rua",exact=True).fill("Rua Sug")
+                editor.get_by_role("button",name="Rua Sugestao QA").click()
+                expect(editor.get_by_role("textbox",name="Rua",exact=True)).to_have_value("Rua Sugestao QA")
+                editor.get_by_role("button",name="Fechar",exact=True).click()
+                expect(editor).to_be_hidden()
+                corrigir.click()
+                p.locator("#ficha").get_by_role("button",name="Abrir",exact=True).click()
+                expect(editor.get_by_role("textbox",name="Rua",exact=True)).to_have_value("Rua Tela 390")
+                editor.get_by_role("textbox",name="Rua",exact=True).fill("Rua Corrigida QA")
+                editor.get_by_role("button",name="Salvar correção").click()
+                expect(editor).to_be_hidden()
+                expect(p.locator("#lista").get_by_text("Rua Corrigida QA, 925 ac 3. 25")).to_be_visible()
+                p.locator("#abrir-filtros").click()
+                expect(p.locator("#f-resultado, #f-result").locator("option[value='eb']")).to_have_count(1)
+                assert p.evaluate("""() => {
+                  const a=document.querySelector("#v2-pendentes").getBoundingClientRect(), b=document.querySelector("#f-nc").getBoundingClientRect();
+                  return Math.abs(a.left-b.left)<2;
+                }""")
+                p.locator("#abrir-filtros").click()
             if w==320:
                 real=p.locator("#lista .v2-card-registro").filter(has_text="Rua Ficticia, 901")
                 expect(real.get_by_role("button",name="Acompanhar")).to_be_visible()

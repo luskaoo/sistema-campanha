@@ -1,54 +1,68 @@
 (() => {
-  let cancelar;
-  function vigiar(campo, focar) {
-    if (!campo) return;
-    cancelar?.();
-    const viewport = window.visualViewport;
-    const layout = document.documentElement;
-    let agendado=0, atrasado=0, alturaBase=Math.max(viewport?.height || 0, window.innerHeight);
-    let refs=0;
-    const emV2=()=>layout.classList.contains("anotar-telas-v2");
-    const ajustar = () => {
-      agendado=0;
-      if (document.activeElement !== campo || !campo.getClientRects().length) return;
-      if (viewport && Math.abs(viewport.scale - 1) > .02) return; // preserva o zoom que a pessoa quis fazer
-      const limite = viewport?.offsetTop || 0;
-      const altura = viewport?.height || window.innerHeight;
-      const janela = window.innerHeight;
-      alturaBase=Math.max(alturaBase,altura,janela);
-      if(emV2()){
-        const oclusao=Math.max(0,Math.min(550,alturaBase - altura));
-        const novo=oclusao > 105 ? Math.round(oclusao) : 0;
-        if(novo!==refs){layout.style.setProperty("--anotar-teclado",novo+"px");refs=novo;}
-      }
-      const r = campo.getBoundingClientRect();
-      const rodape=emV2()?96:64;
-      if (r.top < limite + 12 || r.bottom > limite + altura - rodape) {
-        const destino = limite + Math.max(12, (altura - r.height) * .27);
-        window.scrollBy({left:0,top:r.top-destino,behavior:"instant"});
-      }
-    };
-    const agendar=()=>{if(!agendado)agendado=requestAnimationFrame(ajustar);};
-    const cancelarAgora=()=>{
-      viewport?.removeEventListener("resize",agendar);
-      window.removeEventListener("resize",agendar);
-      campo.removeEventListener("blur",cancelarAgora);
-      clearTimeout(atrasado);if(agendado)cancelAnimationFrame(agendado);
-      if(refs)layout.style.removeProperty("--anotar-teclado");
-      if(cancelar===cancelarAgora)cancelar=null;
-    };
-    cancelar=cancelarAgora;
-    if(focar)campo.focus({preventScroll:true});
-    campo.addEventListener("blur",cancelarAgora,{once:true});
-    viewport?.addEventListener("resize",agendar);
-    window.addEventListener("resize",agendar);
-    agendar();atrasado=setTimeout(agendar,750);
+  const vv=window.visualViewport, root=document.documentElement;
+  let atual, alturaCheia=vv?.height||innerHeight, emGesto=false;
+  const altura=()=>vv?.height||innerHeight;
+  const escalaNormal=()=>!vv||Math.abs(vv.scale-1)<.02;
+  const v2=()=>root.classList.contains("anotar-telas-v2");
+  const mede=()=>{if(!atual&&escalaNormal())alturaCheia=altura();};
+  function ajustar(campo, dialogo) {
+    if(document.activeElement!==campo||!campo.getClientRects().length||!escalaNormal()||emGesto)return;
+    const topo=vv?.offsetTop||0, alto=altura(), r=campo.getBoundingClientRect();
+    const margem=dialogo?20:v2()?94:64;
+    if(r.top>=topo+12&&r.bottom<=topo+alto-margem)return;
+    const dest=topo+Math.max(12,(alto-r.height)*.25);
+    if(dialogo) {
+      // Não move a página atrás do editor. Rola apenas o painel.
+      const painel=campo.closest(".v2-editar-corpo")||dialogo;
+      const p=painel.getBoundingClientRect(), acima=Math.max(p.top,topo)+12, abaixo=Math.min(p.bottom,topo+alto)-12;
+      const delta=r.top<acima?r.top-acima:r.bottom>abaixo?r.bottom-abaixo:0;
+      if(delta)painel.scrollBy({top:delta,behavior:"instant"});
+    } else window.scrollBy({left:0,top:r.top-dest,behavior:"instant"});
   }
-  window.focarCampoAnotar=campo=>vigiar(campo,true);
+  function observar(campo, forcar=false) {
+    if(atual?.campo===campo){if(forcar&&!atual.aberto)ajustar(campo,campo.closest("dialog"));return;}
+    const base=Math.max(alturaCheia,altura());
+    atual?.limpar(true);
+    const dlg=campo.closest("dialog");let atraso=0, frame=0, reserva=Number.parseInt(root.style.getPropertyValue("--anotar-teclado"))||0, aberto=false;
+    if(reserva&&base-altura()<100){root.style.removeProperty("--anotar-teclado");reserva=0;}
+    const redimensionou=()=>{
+      clearTimeout(atraso);
+      atraso=setTimeout(()=>{
+        if(atual?.campo!==campo||document.activeElement!==campo||!escalaNormal())return;
+        const oc=Math.min(550,Math.max(0,base-altura()));
+        // A barra do Safari varia menos que isso. Não siga cada frame do resize.
+        if(!aberto&&oc>=145&&!emGesto){
+          aberto=true;atual.aberto=true;
+          if(v2()){reserva=Math.round(oc);root.style.setProperty("--anotar-teclado",reserva+"px");}
+          frame=requestAnimationFrame(()=>ajustar(campo,dlg));
+        }else if(aberto&&oc<100){
+          aberto=false;atual.aberto=false;reserva=0;root.style.removeProperty("--anotar-teclado");
+        }
+      },120);
+    };
+    const limpar=(troca=false)=>{
+      clearTimeout(atraso);cancelAnimationFrame(frame);
+      vv?.removeEventListener("resize",redimensionou);window.removeEventListener("resize",redimensionou);
+      campo.removeEventListener("blur",saiu);
+      if(reserva&&!troca)root.style.removeProperty("--anotar-teclado");
+      if(atual?.campo===campo)atual=null;
+    };
+    const saiu=()=>queueMicrotask(()=>{if(atual?.campo===campo&&document.activeElement!==campo)limpar();});
+    atual={campo,limpar,aberto:false,medir:redimensionou};
+    campo.addEventListener("blur",saiu,{once:true});
+    vv?.addEventListener("resize",redimensionou);window.addEventListener("resize",redimensionou);
+    if(forcar)campo.focus({preventScroll:true});
+    if(base-altura()>=145)redimensionou();
+    else if(forcar)frame=requestAnimationFrame(()=>ajustar(campo,dlg));
+  }
+  window.focarCampoAnotar=campo=>{if(campo)observar(campo,true);};
   document.addEventListener("focusin",e=>{
-    if(!document.documentElement.classList.contains("anotar-telas-v2"))return;
-    if(!e.target.matches("#v2-rua,#v2-numero,#busca,#ficha input:not([type=checkbox]),#ficha textarea"))return;
-    // Foco manual também precisa ficar à vista quando o sistema abre o teclado.
-    if(e.target===document.activeElement)queueMicrotask(()=>{if(document.activeElement===e.target)vigiar(e.target,false);});
+    if(v2()&&e.target.matches("#v2-rua,#v2-numero,#busca,#ficha input:not([type=checkbox]),#ficha textarea"))observar(e.target);
   });
+  document.addEventListener("touchmove",()=>{emGesto=true;},{passive:true});
+  let soltar;
+  const fim=()=>{clearTimeout(soltar);soltar=setTimeout(()=>{emGesto=false;atual?.medir();},280);};
+  document.addEventListener("touchend",fim,{passive:true});
+  document.addEventListener("touchcancel",fim,{passive:true});
+  window.addEventListener("resize",mede);vv?.addEventListener("resize",mede);
 })();

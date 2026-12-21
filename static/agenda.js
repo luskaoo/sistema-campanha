@@ -425,6 +425,7 @@ function novaTentativa(card) {
 }
 
 function corrigirRegistro(t) {
+  if (usarRegistroV2() && regVisao !== "piloto" && window.AnRegistroV2?.editarTentativa) return window.AnRegistroV2.editarTentativa(t);
   const c = $("#ficha-corpo");
   const titulo = el("h3", "", `Corrigir ${t.visita ? ordinal(t.visita) : "tentativa"}`); titulo.id = "ficha-t";
   const entrada = (id, tipo, valor) => { const i = el(tipo === "textarea" ? "textarea" : "input"); i.id = id; if (tipo !== "textarea") i.type = tipo; i.value = valor; return i; };
