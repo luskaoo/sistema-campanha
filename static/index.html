@@ -525,8 +525,19 @@ input:focus, textarea:focus, select:focus { scroll-margin: 6rem 0 10rem; }
 .u-modal-campos label:has(> select[hidden]) { display: none; }
 .u-modal-campos :is(input, select) { display: block; width: 100%; min-width: 0; min-height: 44px; margin-top: .25rem; padding: .4rem .6rem; font-size: 1rem; }
 .u-modal-campos [hidden] { display: none; }
-.u-periodo { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .45rem; }
-.u-periodo input { box-sizing: border-box; appearance: none; text-align: start; }
+.u-periodo { border: 1px solid var(--line); border-radius: .7rem; padding: .2rem .5rem; }
+.u-periodo summary { min-height: 44px; padding-block: .48rem; font-weight: 700; cursor: pointer; }
+.u-cal-nav { display: grid; grid-template-columns: 40px minmax(0, 1fr) 40px; align-items: center; gap: .2rem; text-align: center; }
+.u-cal-nav button { min-height: 44px; font-size: 1.25rem; }
+.u-cal-nav strong { text-transform: capitalize; font-size: .9rem; }
+.u-cal-grade { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); text-align: center; gap: .1rem; }
+.u-cal-grade abbr { border: 0; text-decoration: none; font-size: .8rem; color: var(--muted); }
+.u-cal-grade button { min-height: 36px; padding: 0; font-size: .88rem; border-radius: .3rem; }
+.u-cal-grade button[aria-current="date"] { box-shadow: inset 0 0 0 1px var(--ink); }
+.u-cal-grade button[aria-pressed="true"] { background: var(--soft); }
+.u-cal-grade button[data-ponta] { background: var(--orange); font-weight: 800; }
+#fu-cal-orienta { color: var(--muted); font-size: .82rem; margin-bottom: .25rem; }
+
 .u-modal-acoes { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); gap: .5rem; margin-top: .85rem; }
 .u-modal-acoes button { min-width: 0; min-height: 44px; }
 .tabela-u { width: 100%; border-collapse: collapse; margin-top: .5rem; font-size: .95rem; }
@@ -1395,10 +1406,16 @@ nav {
   <div class="conf-corpo">
     <h3 id="u-t-filtros">Filtros de usuários</h3>
     <div class="u-modal-campos">
-      <div class="u-periodo" id="u-datas" role="group" aria-label="Período de disponibilidade">
-        <label>Data inicial <input id="fu-inicio" type="date"></label>
-        <label>Data final <input id="fu-fim" type="date"></label>
-      </div>
+      <details class="u-periodo" id="u-datas">
+        <summary id="fu-cal-resumo">Selecionar período</summary>
+        <p id="fu-cal-orienta" aria-live="polite">Toque no primeiro e no último dia.</p>
+        <div class="u-cal-nav">
+          <button id="fu-cal-anterior" type="button" aria-label="Mês anterior">‹</button>
+          <strong id="fu-cal-mes" aria-live="polite"></strong>
+          <button id="fu-cal-proximo" type="button" aria-label="Próximo mês">›</button>
+        </div>
+        <div class="u-cal-grade" id="fu-cal-grade" role="group" aria-label="Dias do mês"></div>
+      </details>
       <label>Privilégio <select id="fu-privilegio"></select></label>
       <label>Perfil <select id="fu-tipo"></select></label>
       <label>Vínculo <select id="fu-vinculo"></select></label>
@@ -3373,18 +3390,50 @@ $("#cg-form").addEventListener("submit", async (e) => {
 });
 const opcoes = (s, todos, mapa) => { const atual = s.value; s.replaceChildren(new Option(todos, ""), ...Object.entries(mapa).map(([v, t]) => new Option(t, v || "nao_informado"))); s.value = atual; };
 opcoes($("#fu-tipo"), "Todos os perfis", PERFIS); opcoes($("#fu-vinculo"), "Todos os vínculos", VINCULOS); opcoes($("#fu-situacao"), "Todas as situações", SITUACOES);
-const dataIniU=$("#fu-inicio"), dataFimU=$("#fu-fim");
-function periodoUsuarios() {
-  const inicio = dataIniU.value || dataFimU.value;
-  const fim = dataFimU.value || dataIniU.value;
-  return inicio ? {inicio, fim} : null;
+let periodoU = null, inicioRascunhoU = "", mesCalendarioU = disponibilidade.hoje().slice(0,7);
+const fmtMesU = new Intl.DateTimeFormat("pt-BR",{month:"long",year:"numeric",timeZone:"UTC"});
+const fmtDiaU = new Intl.DateTimeFormat("pt-BR",{dateStyle:"full",timeZone:"UTC"});
+const jsDataU = dia => new Date(dia+"T00:00:00Z");
+const diaCurtoU = dia => dia.split("-").reverse().join("/");
+function desenharCalendarioU(foco="") {
+  const primeiro = jsDataU(mesCalendarioU+"-01"), grade=$("#fu-cal-grade"), hoje=disponibilidade.hoje();
+  const ano=primeiro.getUTCFullYear(), mes=primeiro.getUTCMonth();
+  $("#fu-cal-mes").textContent=fmtMesU.format(primeiro);
+  $("#fu-cal-resumo").textContent=inicioRascunhoU ? "Início: "+diaCurtoU(inicioRascunhoU) : !periodoU ? "Selecionar período" :
+    periodoU.inicio===periodoU.fim ? "Dia "+diaCurtoU(periodoU.inicio) : diaCurtoU(periodoU.inicio)+" a "+diaCurtoU(periodoU.fim);
+  $("#fu-cal-orienta").textContent=inicioRascunhoU ? "Agora toque no último dia." : "Toque no primeiro e no último dia.";
+  const semana=["Domingo","Segunda","Terça","Quarta","Quinta","Sexta","Sábado"];
+  grade.replaceChildren(...semana.map(nome=>{const d=el("abbr","",nome[0]);d.title=nome;return d;}));
+  for(let i=0;i<primeiro.getUTCDay();i++)grade.append(el("span"));
+  let ref;
+  const total=new Date(Date.UTC(ano,mes+1,0)).getUTCDate();
+  for(let i=1;i<=total;i++){
+    const dia=mesCalendarioU+"-"+String(i).padStart(2,"0"), botao=el("button","",String(i));botao.type="button";
+    const dentro=inicioRascunhoU ? dia===inicioRascunhoU : Boolean(periodoU && dia>=periodoU.inicio && dia<=periodoU.fim);
+    botao.dataset.dia=dia;botao.setAttribute("aria-pressed",String(dentro));botao.setAttribute("aria-label",fmtDiaU.format(jsDataU(dia)));
+    if(dia===hoje)botao.setAttribute("aria-current","date");
+    if(dentro&&(dia===inicioRascunhoU||dia===periodoU?.inicio||dia===periodoU?.fim))botao.dataset.ponta="";
+    botao.addEventListener("click",()=>{
+      if(!inicioRascunhoU)inicioRascunhoU=dia;
+      else {
+        const [inicio,fim]=[inicioRascunhoU,dia].sort();
+        periodoU={inicio,fim};inicioRascunhoU="";desenharUsuarios();
+      }
+      desenharCalendarioU(dia);
+    });
+    if(foco===dia)ref=botao;
+    grade.append(botao);
+  }
+  ref?.focus({preventScroll:true});
 }
-function ajustarPeriodoU() {
-  dataIniU.max = dataFimU.value;
-  dataFimU.min = dataIniU.value;
-  desenharUsuarios();
+function mudarMesU(delta) {
+  const primeiro=jsDataU(mesCalendarioU+"-01");
+  primeiro.setUTCMonth(primeiro.getUTCMonth()+delta);
+  mesCalendarioU=primeiro.toISOString().slice(0,7);
+  desenharCalendarioU();
 }
-[dataIniU,dataFimU].forEach(campo=>campo.addEventListener("input",ajustarPeriodoU));
+$("#fu-cal-anterior").addEventListener("click",()=>mudarMesU(-1));
+$("#fu-cal-proximo").addEventListener("click",()=>mudarMesU(1));
 function noPeriodoUsuarios(u, periodo) {
   if (!periodo) return true;
   return u.situacao !== "inativo" &&
@@ -3392,13 +3441,20 @@ function noPeriodoUsuarios(u, periodo) {
 }
 const modalFiltrosU = $("#u-modal-filtros"), abrirFiltrosU = $("#u-abrir-filtros");
 const idsFiltrosU = ["#fu-privilegio", "#fu-tipo", "#fu-vinculo", "#fu-situacao", "#fu-cong"];
-abrirFiltrosU.addEventListener("click", () => { if (!modalFiltrosU.open) modalFiltrosU.showModal(); });
+abrirFiltrosU.addEventListener("click", () => {
+  if (modalFiltrosU.open) return;
+  inicioRascunhoU="";
+  mesCalendarioU=(periodoU?.inicio || disponibilidade.hoje()).slice(0,7);
+  $("#u-datas").open=false;
+  desenharCalendarioU();
+  modalFiltrosU.showModal();
+});
 $("#u-ver-filtrados").addEventListener("click", () => modalFiltrosU.close());
 modalFiltrosU.addEventListener("close", () => abrirFiltrosU.focus({ preventScroll: true }));
 $("#u-limpar-filtros").addEventListener("click", () => {
   idsFiltrosU.forEach(id => { $(id).value = ""; });
-  dataIniU.value = dataFimU.value = "";
-  ajustarPeriodoU();
+  periodoU=null;inicioRascunhoU="";mesCalendarioU=disponibilidade.hoje().slice(0,7);
+  desenharCalendarioU();desenharUsuarios();
 });
 opcoes($("#fu-privilegio"), "Todos os privilégios", disponibilidade.privilegios);
 $("#fu-privilegio").addEventListener("change",desenharUsuarios);
@@ -3414,14 +3470,11 @@ function camposCampanha(u={}, prefixo="cc") {
 }
 function desenharUsuarios() {
   const lista = $("#usuarios-lista"), q = norm($("#u-busca").value.trim());
-  const periodo = periodoUsuarios();
+  const periodo = periodoU;
   const n = idsFiltrosU.filter(id => $(id).value).length + Number(Boolean(periodo));
-  const invalido = Boolean(periodo && periodo.inicio > periodo.fim);
-  dataFimU.setCustomValidity(invalido ? "A data final deve ser igual ou posterior à inicial." : "");
-  $("#u-ver-filtrados").disabled = invalido;
   abrirFiltrosU.textContent = n ? `Filtros (${n})` : "Filtros";
   const [ft, fv, fs, fc] = ["#fu-tipo", "#fu-vinculo", "#fu-situacao", "#fu-cong"].map((x) => $(x).value);
-  const itens = pessoas.filter((u) => !invalido && noPeriodoUsuarios(u, periodo) && (!$("#fu-privilegio").value || u.privilegio === $("#fu-privilegio").value) && norm(u.nome).includes(q) && (!ft || u.tipo === ft) && (!fv || (u.vinculo || "nao_informado") === fv) && (!fs || u.situacao === fs) && (!fc || String(u.congregacao?.id) === fc));
+  const itens = pessoas.filter((u) => noPeriodoUsuarios(u, periodo) && (!$("#fu-privilegio").value || u.privilegio === $("#fu-privilegio").value) && norm(u.nome).includes(q) && (!ft || u.tipo === ft) && (!fv || (u.vinculo || "nao_informado") === fv) && (!fs || u.situacao === fs) && (!fc || String(u.congregacao?.id) === fc));
   $("#u-resumo").textContent = itens.length === pessoas.length ? `${pessoas.length} usuários` : `${itens.length} de ${pessoas.length} usuários`;
   if (!itens.length) { const tr = el("tr"), td = el("td", "", "Nenhum usuário encontrado."); td.colSpan = 6; tr.append(td); return lista.replaceChildren(tr); }
   lista.replaceChildren(...disponibilidade.ordenar(itens,periodo?.inicio || disponibilidade.hoje()).map(linhaUsuario));
