@@ -186,8 +186,29 @@ def web(app,day):
             expect(p.get_by_role("button",name="Outra volta")).to_be_disabled()
             espera.first.click()
             p.locator("#v2-registrar .v2-acoes").get_by_text("Enviar e encerrar").click()
+            if w==320:
+                p.evaluate("""() => {
+                  const original=window.fetch.bind(window);
+                  window.concluirVisitas=[];
+                  window.fetch=(url,opts)=>url==="/api/visitas"&&opts?.method==="POST"
+                    ?new Promise(resolve=>window.concluirVisitas.push(()=>resolve(original(url,opts))))
+                    :original(url,opts);
+                }""")
             p.locator("#excluir-ok").click()
+            if w==320:
+                expect(p.locator("#excluir")).to_be_hidden()
+                expect(p.locator("#v2-rua")).to_have_value("")
+                expect(p.locator("#v2-status")).not_to_have_text("Enviado!")
+                p.evaluate("""() => {
+                  const original=window.fetch;
+                  const fila=window.concluirVisitas;
+                  const t=setInterval(()=>{for(const enviar of fila.splice(0))enviar();},50);
+                  setTimeout(()=>clearInterval(t),4000);
+                }""")
             expect(p.locator("#v2-status")).to_have_text("Enviado!")
+            expect(p.locator("#v2-rua")).to_have_value("")
+            expect(p.locator("#v2-numero")).to_be_hidden()
+            expect(p.locator("#v2-registrar .v2-acoes")).to_be_hidden()
             p.locator('#tabs [data-p="meus"]').click()
             expect(p.locator('[data-periodo="campanha"]')).to_have_attribute("aria-pressed","true")
             if w==390:expect(p.locator("#v2-lixeira-meus")).to_be_visible()
@@ -219,6 +240,10 @@ def web(app,day):
                 expect(card.get_by_role("button",name="Editar tentativa")).to_be_visible()
                 bmenu.click()
                 expect(card.get_by_role("button",name="Unir endereços")).to_be_visible()
+                assert card.locator(".v2-popup-card").evaluate("""el=>{
+                  const r=el.getBoundingClientRect(),v=visualViewport, nav=document.querySelector("#tabs").getBoundingClientRect();
+                  return r.left>=v.offsetLeft&&r.right<=v.offsetLeft+v.width&&r.top>=v.offsetTop&&r.bottom<=Math.min(nav.top,v.height+v.offsetTop);
+                }""")
                 expect(card.locator(".v2-popup-card svg")).to_have_count(2)
                 p.keyboard.press("Escape")
                 corrigir=card.get_by_role("button",name="Editar tentativa")
@@ -227,6 +252,11 @@ def web(app,day):
                 editor=p.locator("#ficha.v2-editar")
                 expect(editor.get_by_role("button",name="Fechar",exact=True)).to_be_in_viewport()
                 expect(editor.locator('input[type="date"],input[type="time"]')).to_have_count(0)
+                expect(editor.get_by_role("combobox")).to_have_count(0)
+                editor.locator(".v2-editor-resultados summary").click()
+                expect(editor.get_by_role("button",name="Revisita",exact=True)).to_be_visible()
+                editor.get_by_role("button",name="Atendeu",exact=True).click()
+                expect(editor.locator(".v2-editor-resultados")).to_have_js_property("open",False)
                 p.evaluate("""() => {
                   window.qaAltura=innerHeight;
                   Object.defineProperty(visualViewport,"height",{configurable:true,get:()=>window.qaAltura});
@@ -271,7 +301,12 @@ def web(app,day):
             if w==320:
                 real=p.locator("#lista .v2-card-registro").filter(has_text="Rua Ficticia, 901")
                 expect(real.get_by_role("button",name="Acompanhar")).to_be_visible()
-                expect(real.get_by_role("button",name="Transferir")).to_be_visible()
+                expect(real.locator(".v2-acoes-acomp").get_by_role("button",name="Transferir")).to_be_visible()
+                expect(real.locator(".v2-situacao").get_by_role("button",name="Transferir")).to_have_count(0)
+                expect(real.locator(".v2-history li")).to_have_count(0)
+                real.locator(".v2-history summary").click()
+                expect(real.locator(".v2-history li")).not_to_have_count(0)
+                real.locator(".v2-history summary").click()
                 expect(real.get_by_role("button",name="Registrar retorno")).to_be_visible()
                 expect(real.locator(".v2-card-head .v2-selo")).to_have_count(0)
                 expect(real.locator(".v2-situacao .v2-selo")).to_have_count(1)
@@ -286,6 +321,9 @@ def web(app,day):
                 p.locator("#ficha").get_by_text("Fechar",exact=True).click()
             p.locator('#tabs [data-p="registrar"]').click()
             expect(p.locator("#v2-rua")).to_be_visible()
+            expect(p.locator("#v2-rua")).to_have_value("")
+            p.locator("#v2-rua").fill("Rua Inicio outro lote")
+            p.get_by_role("button",name="Confirmar rua",exact=True).click()
             p.locator("#v2-registrar .v2-acoes").get_by_text("Nova rua",exact=True).click()
             expect(p.locator("#v2-rua")).to_be_visible()
             expect(p.locator("#v2-rua")).to_have_value("")

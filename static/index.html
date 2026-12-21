@@ -920,7 +920,7 @@ nav {
 .nc-qr{display:block;width:min(100%,15rem);height:auto;margin:.4rem auto;image-rendering:pixelated}
 </style>
 <link rel="stylesheet" href="/mural.css?v=8">
-<link rel="stylesheet" href="/registros-v2.css?v=4">
+<link rel="stylesheet" href="/registros-v2.css?v=5">
 </head>
 <body>
 <header class="top">
@@ -2326,17 +2326,29 @@ function verUltima() {
 fim.addEventListener("blur", verUltima);
 
 /* ---------- Photon (OpenStreetMap): sugere e padroniza o nome da rua ---------- */
+const cacheRuasMaps=new Map(), buscasRuasMaps=new Map();
 async function ruasDoMaps(q) {
-  if (q.trim().length < 3) return [];
+  q=q.trim();if(q.length<3||!navigator.onLine)return [];
+  const chave=q.toLocaleLowerCase("pt-BR"), visto=cacheRuasMaps.get(chave);
+  if(visto&&Date.now()-visto.hora<180000)return visto.nomes;
+  if(buscasRuasMaps.has(chave))return buscasRuasMaps.get(chave);
+  const busca=(async()=>{
+  const ctrl=new AbortController(), limite=setTimeout(()=>ctrl.abort(),2500);
   const buscar = async (bbox) => {
     try {
-      const r = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=10&osm_tag=highway&bbox=${bbox}`);
+      const r = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=10&osm_tag=highway&bbox=${bbox}`,{signal:ctrl.signal});
       return r.ok ? (await r.json()).features.map((f) => f.properties) : [];
     } catch { return []; }
   };
   const [poa, brasil] = await Promise.all([buscar("-51.31,-30.27,-51.01,-29.93"), buscar("-74,-34,-34,6")]);
   const ordem = [...poa.filter((p) => p.city === "Porto Alegre"), ...brasil];
-  return [...new Set(ordem.map((p) => p.name).filter(Boolean))].slice(0, 10);
+  clearTimeout(limite);
+  const nomes=[...new Set(ordem.map(p=>p.name).filter(Boolean))].slice(0,10);
+  if(nomes.length){cacheRuasMaps.set(chave,{hora:Date.now(),nomes});if(cacheRuasMaps.size>60)cacheRuasMaps.delete(cacheRuasMaps.keys().next().value);}
+  return nomes;
+  })();
+  buscasRuasMaps.set(chave,busca);
+  try{return await busca;}finally{buscasRuasMaps.delete(chave);}
 }
 let esperaMaps;
 const caixa = Object.assign(document.createElement("ul"), { className: "sugestoes", hidden: true });
@@ -2358,7 +2370,12 @@ function sugerirRuas(inp) { // todos os campos de rua dividem a mesma janela de 
       const r = inp.getBoundingClientRect();
       const largura = Math.max(0, Math.min(r.width, document.documentElement.clientWidth-16));
       const esquerda=Math.max(8,Math.min(r.left,document.documentElement.clientWidth-largura-8));
-      Object.assign(caixa.style, { left: esquerda + "px", top: r.bottom + 6 + "px", width: largura + "px" });
+      const vv=window.visualViewport, y=vv?.offsetTop||0, fundo=y+(vv?.height||innerHeight)-8;
+      const abaixo=Math.max(0,fundo-r.bottom-6), acima=Math.max(0,r.top-y-14);
+      if(Math.max(abaixo,acima)<34)return fechar();
+      const subir=abaixo<150&&acima>abaixo;
+      Object.assign(caixa.style, { left: esquerda + "px", width: largura + "px",
+        top:subir?"auto":r.bottom+6+"px",bottom:subir?innerHeight-r.top+6+"px":"auto",maxHeight:Math.min(256,subir?acima:abaixo)+"px" });
       caixa.hidden = false; ativo = -1;
     }, 250);
   });
@@ -2554,7 +2571,10 @@ function desenharRegistros() {
     d.open = regDias.get(dia) === true;
     sum.addEventListener("click", () => regDias.set(dia, !d.open));
     const itens = el("div", "dia-itens"), cards = el("div", "dia-cards");
-    cards.append(...regs.map((v, n) => cartao(v, n, false))); itens.append(cards); d.append(sum, itens); lista.append(d);
+    const montar=()=>{if(!cards.childElementCount)cards.append(...regs.map((v,n)=>cartao(v,n,false)));};
+    if(d.open||!usarRegistroV2()||regVisao==="piloto")montar();
+    else d.addEventListener("toggle",()=>{if(d.open)montar();});
+    itens.append(cards); d.append(sum, itens); lista.append(d);
   }
   if (regTemMais) lista.append(botao("Mostrar mais registros", "send mais", () => carregarRegistros("mais")));
 }
@@ -2688,7 +2708,9 @@ $("#aplicar-datas").addEventListener("click", () => {
 $("#limpar-filtros").addEventListener("click", () => {
   limparFiltrosRegistros(); verSinais("#sinais-busca", ""); carregarRegistros();
 });
-setInterval(() => { if (!document.hidden && paginaRegistrosAberta()) carregarRegistros("atualizar"); }, 15000);
+setInterval(() => {
+  if(!document.hidden && paginaRegistrosAberta() && !document.querySelector("dialog[open]") && !document.querySelector(".v2-popup-card:not([hidden])"))carregarRegistros("atualizar");
+},45000);
 
 function fecharAnimado(dlg) { // anima a saída antes de fechar de fato
   if (!dlg.open || dlg.classList.contains("saindo")) return;
@@ -2854,7 +2876,8 @@ function aplicarConta(pagina) {
   lembrarTerritorio(); mostrarFila(); ajustarForm();
   if (!$("#hora").value) $("#hora").value = agora(); // hora corrente por padrão; pode editar
   ir(pagina);
-  if (!fora && navigator.onLine) carregarAgenda(); // já mostra na aba os pedidos de transferência
+  // A V2 só precisa dos acompanhamentos ao abrir Meus registros.
+  if (!fora && navigator.onLine && !usarRegistroV2() && pagina !== "agenda") carregarAgenda();
 }
 function entrou(u) {
   eu = { id: u.id, nome: u.nome, tipo: u.tipo, congregacao: u.congregacao || null, congregacoes: u.congregacoes || [], localizar_rua: u.localizar_rua === true, registro_rapido: u.registro_rapido === true };
@@ -4000,6 +4023,6 @@ $("#excluir").addEventListener("cancel", (e) => { e.preventDefault(); fecharAnim
 <script src="/nao-em-casa.js?v=9"></script>
 <script src="/mural.js?v=9"></script>
 <script src="/agenda.js?v=campanha-retornos-6"></script>
-<script src="/registros-v2.js?v=4"></script>
+<script src="/registros-v2.js?v=5"></script>
 </body>
 </html>
