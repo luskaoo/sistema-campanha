@@ -113,12 +113,14 @@ def run():
         def estado(cli, pedido, esperado):
             assert expect(cli.post(API + "/estado", json=pedido), 200)["estado"] == esperado
 
+        # Uma conta cadastrada depois de projetar o QR só entra num lote novo.
+        convite("Inclusão Posterior QR")
         candidato, pedido, codigo = solicitar("  JOSE   exemplo QR ")
         segundo, seg_pedido, seg_codigo = solicitar("Carla Exemplo QR")
         assert codigo != seg_codigo
         for nome in ("Sem Cadastro QR", "Fora Do Primeiro Dia QR", "Outra Congregação QR",
                      "Dirigente Pendente QR", "Publicador Local QR",
-                     "Convidado Inativo QR", "Convidado Já Ativado QR"):
+                     "Convidado Inativo QR", "Convidado Já Ativado QR", "Inclusão Posterior QR"):
             cli, payload, _ = solicitar(nome)
             estado(cli, payload, "aguardando")
         requisicoes = expect(master.get(rota), 200)["pedidos"]
@@ -164,7 +166,14 @@ def run():
 
         expira = expect(master.post(API, json=dia), 201)
         token_expira = parse_qs(urlsplit(expira["link"]).fragment)["grupo"][0]
+        assert expira["total"] == 2
         cli_expira, ped_expira, _ = solicitar("Carla Exemplo QR", token_do_lote=token_expira)
+        extra, ped_extra, _ = solicitar("Inclusão Posterior QR", token_do_lote=token_expira)
+        rota_expira = API + "/" + str(expira["id"])
+        ids = [p["id"] for p in expect(master.get(rota_expira), 200)["pedidos"]]
+        assert expect(master.post(rota_expira + "/liberar", json={"pedidos": ids}), 200)["total"] == 2
+        estado(cli_expira, ped_expira, "liberado")
+        estado(extra, ped_extra, "liberado")
         with patch("time.time", return_value=expira["expira"] + 2):
             estado(cli_expira, ped_expira, "encerrado")
             refused(cli_expira.post(API + "/finalizar", json={**ped_expira, **senha}))

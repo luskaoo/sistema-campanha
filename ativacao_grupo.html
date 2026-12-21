@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="color-scheme" content="only light">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ff8000">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" type="image/png" href="/img/icone-192.png">
+<title>Ativar cadastro | Anotar</title>
+<style>
+:root { color-scheme:only light; --ink:#1c1a17; --muted:#6a625a; --line:#d6cabb; --paper:#fff; --soft:#fff1e0; --orange:#ff8000; --success:#156033; }
+* { box-sizing:border-box; }
+[hidden] { display:none !important; }
+html { -webkit-text-size-adjust:100%; }
+body { margin:0; min-height:100vh; color:var(--ink); background:linear-gradient(160deg,#ffdfb6 0%,#fff7ed 42%,#fff 74%); font:400 1.0625rem/1.5 system-ui,sans-serif; }
+main { width:min(100%,36rem); margin:auto; padding:clamp(1rem,5vw,2rem) max(1rem,env(safe-area-inset-right)) max(1.2rem,env(safe-area-inset-bottom)) max(1rem,env(safe-area-inset-left)); }
+.marca { display:flex; align-items:center; gap:.65rem; margin:0 0 .9rem; font-weight:800; font-size:1.5rem; }
+.marca img { border-radius:.8rem; box-shadow:0 2px 10px #71502c32; }
+article { background:var(--paper); border:1px solid var(--line); border-radius:1.15rem; box-shadow:0 12px 26px -18px #71462680; padding:clamp(1rem,4vw,1.65rem); min-width:0; }
+h1,h2,p { margin:0; overflow-wrap:anywhere; }
+h1 { font-size:clamp(1.45rem,6.7vw,2rem); line-height:1.2; }
+h2 { font-size:1.3rem; line-height:1.25; }
+p { margin:.6rem 0; }
+form { display:grid; margin-top:.85rem; gap:.9rem; }
+label { display:grid; gap:.35rem; font-weight:700; min-width:0; }
+input, button, a.acao { font:inherit; border-radius:.8rem; min-width:0; }
+input { width:100%; min-height:3.25rem; padding:.6rem .75rem; color:var(--ink); background:#fff; border:1px solid #b2a392; }
+button,a.acao { display:grid; place-items:center; border:1px solid var(--orange); width:100%; min-height:3.25rem; padding:.65rem .75rem; color:var(--ink); background:var(--orange); cursor:pointer; font-weight:760; text-decoration:none; text-align:center; }
+button.secundario { border-color:var(--line); background:#fff; margin-top:.8rem; font-weight:650; }
+button:disabled { opacity:.65; cursor:wait; }
+:focus-visible { outline:3px solid #694000; outline-offset:3px; }
+.codigo { display:block; width:max-content; max-width:100%; margin:.75rem auto; padding:.25rem .7rem; border-radius:.7rem; color:#643000; background:var(--soft); font-size:clamp(1.8rem,9vw,2.65rem); text-align:center; letter-spacing:.075em; font-weight:800; font-variant-numeric:tabular-nums; }
+.ajuda { font-size:.95rem; color:#534941; }
+.erro { color:#a22019; font-weight:650; }
+.erro:empty { display:none; }
+.sucesso { color:var(--success); }
+</style>
+<script src="/ativacao_grupo.js?v=1" defer></script>
+</head>
+<body>
+<main>
+  <header class="marca"><img src="/img/icone-192.png" alt="" width="46" height="46"><span>Anotar</span></header>
+  <article>
+    <h1>Ativar teu cadastro</h1>
+    <p id="at-status" class="erro" role="status"></p>
+    <section id="at-nome-etapa" hidden>
+      <p>Digite teu nome completo como foi cadastrado.</p>
+      <form id="at-nome-form">
+        <label for="at-nome">Nome completo
+          <input id="at-nome" name="nome" type="text" autocomplete="name" maxlength="160" required>
+        </label>
+        <button type="submit">Continuar</button>
+      </form>
+    </section>
+    <section id="at-espera-etapa" hidden>
+      <h2 id="at-espera-titulo" tabindex="-1">Mostre este código</h2>
+      <p>Mostre o código para quem está conduzindo o treinamento e aguarde a liberação.</p>
+      <strong class="codigo" id="at-codigo"></strong>
+      <p class="ajuda">Se teu pedido não aparecer, chama o Master.</p>
+      <button type="button" class="secundario" id="at-corrigir">Corrigir meu nome</button>
+    </section>
+    <section id="at-senha-etapa" hidden>
+      <h2 id="at-senha-titulo" tabindex="-1">Crie tua senha</h2>
+      <p>Escolha 4 números que tu vais lembrar. A senha é só tua.</p>
+      <form id="at-senha-form">
+        <label for="at-senha">Senha de 4 números
+          <input id="at-senha" type="password" inputmode="numeric" autocomplete="new-password" maxlength="4" pattern="[0-9]{4}" required>
+        </label>
+        <label for="at-conf">Repita a senha
+          <input id="at-conf" type="password" inputmode="numeric" autocomplete="new-password" maxlength="4" pattern="[0-9]{4}" required>
+        </label>
+        <button type="submit">Criar senha</button>
+      </form>
+    </section>
+    <section id="at-fim-etapa" hidden>
+      <h2 id="at-fim-titulo" tabindex="-1" class="sucesso">Cadastro ativado!</h2>
+      <p>Pronto, tua senha está criada.</p>
+      <a id="at-abrir-anotar" class="acao" href="/#ativacao-concluida" rel="noreferrer">Abrir Anotar</a>
+    </section>
+    <p id="at-encerrada" hidden>Peça um novo QR ou um convite individual a quem está conduzindo o treinamento.</p>
+    <noscript>Ative o JavaScript do navegador para abrir o convite.</noscript>
+  </article>
+</main>
+</body>
+</html>

@@ -833,6 +833,38 @@ nav {
   .mais-abas .tab { min-inline-size: 0; overflow-wrap: anywhere; }
   #conf, #instalar, #senha, #excluir, #ficha, #tutorial { max-height: calc(100dvh - 1.1rem - env(safe-area-inset-top) - env(safe-area-inset-bottom)); overflow: auto; }
 }
+
+/* Ativação presencial: os pedidos nunca aparecem na tela de projeção. */
+.ag-entrada { margin: .2rem 0 .65rem; min-height: 44px; }
+.ag-dialog { width: min(94vw, 37rem); max-height: 92vh; max-height: 92dvh; padding: 0; margin: auto; border: 1px solid var(--line); border-radius: 18px; background: #fff; color: var(--ink); box-shadow: var(--sombra-m); overflow: auto; }
+.ag-dialog::backdrop { background: rgba(25, 19, 11, .6); }
+.ag-dialog p { overflow-wrap: anywhere; }
+.ag-dialog [hidden] { display: none; }
+.ag-dialog .ag-title { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 0 0 .55rem; }
+.ag-dialog .ag-title h3 { margin: 0; }
+.ag-dialog .ag-sair { min-width: 44px; min-height: 44px; line-height: 1; padding: 0 .5rem; font-size: 1.5rem; }
+.ag-form { display: grid; gap: .7rem; padding: .75rem 0; }
+.ag-form label { min-width: 0; display: grid; gap: .3rem; font-weight: 700; }
+.ag-datas { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr)); gap: .55rem; }
+.ag-form input, .ag-form select { width: 100%; min-width: 0; }
+.ag-acoes { display: flex; flex-wrap: wrap; gap: .45rem; align-items: center; }
+.ag-acoes > button { min-height: 44px; max-width: 100%; white-space: normal; }
+.ag-bloco { border-top: 1px solid var(--line); padding: .9rem 0 0; margin-top: .75rem; }
+.ag-bloco select { width: 100%; margin: .4rem 0; }
+.ag-pedidos { list-style: none; margin: .65rem 0; padding: 0; display: grid; gap: .45rem; }
+.ag-pedidos li { min-width: 0; padding: .55rem .7rem; border: 1px solid var(--line); border-radius: .75rem; }
+.ag-pedido-linha { display: flex; justify-content: space-between; align-items: start; flex-wrap: wrap; gap: .35rem .65rem; }
+.ag-pedido-linha strong { min-width: 0; overflow-wrap: anywhere; }
+.ag-codigo { white-space: nowrap; font-weight: 800; letter-spacing: .08em; font-variant-numeric: tabular-nums; }
+.ag-conferido { min-height: 44px; display: flex; align-items: center; gap: .45rem; margin: .15rem 0 -.2rem; cursor: pointer; }
+.ag-conferido input { flex: none; width: 1.25rem; height: 1.25rem; margin: 0; accent-color: var(--orange); }
+.ag-tv { width: 100vw; max-width: none; height: 100vh; height: 100dvh; max-height: none; border: 0; border-radius: 0; text-align: center; }
+.ag-tv .conf-corpo { width: min(100%, 68rem); margin: auto; }
+.ag-tv .ag-title { justify-content: flex-end; margin: 0; }
+.ag-tv h3 { font-size: clamp(1.4rem, 4vw, 2.8rem); }
+.ag-tv-qr { width: min(100%, 28rem, 52dvh); margin: .65rem auto; }
+.ag-tv-qr svg { display: block; width: 100%; height: auto; background: #fff; }
+
 </style><style>
 #nc-app,#nc-publico{display:grid;gap:.7rem}
 .nc-card{background:#fff;border:1px solid var(--line);border-radius:1rem;padding:.8rem;margin:.55rem 0;color:var(--ink)}
@@ -1308,6 +1340,7 @@ nav {
     <section class="page" id="usuarios" aria-labelledby="t-usuarios" hidden>
       <div id="pessoas">
         <h2 id="t-usuarios">Usuários</h2>
+        <button class="ghost ag-entrada" id="ag-abrir" type="button" aria-haspopup="dialog" aria-controls="ag-modal" hidden>Ativação em grupo</button>
         <div class="u-barra-busca" role="group" aria-label="Buscar e filtrar usuários">
           <div class="busca">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
@@ -1417,6 +1450,66 @@ nav {
     </section>
   </main>
 </div>
+
+<dialog class="ag-dialog" id="ag-modal" aria-labelledby="ag-titulo">
+  <div class="conf-corpo">
+    <div class="ag-title">
+      <h3 id="ag-titulo">Ativação em grupo</h3>
+      <button class="ghost ag-sair" id="ag-fechar" type="button" aria-label="Fechar ativação em grupo">×</button>
+    </div>
+    <p>Gere um QR temporário para convidados que ainda não criaram senha. Não redefine senhas existentes.</p>
+    <form class="ag-form" id="ag-form">
+      <label>Congregação <select id="ag-cong" required></select></label>
+      <div class="ag-datas">
+        <label>Dia inicial <input id="ag-inicio" type="date" required></label>
+        <label>Dia final (opcional) <input id="ag-fim" type="date"></label>
+      </div>
+      <div class="ag-acoes">
+        <button class="ghost" id="ag-prever" type="submit">Conferir participantes</button>
+        <button class="send" id="ag-gerar" type="button" disabled>Gerar QR Code</button>
+      </div>
+      <p id="ag-previa" class="resumo" role="status"></p>
+    </form>
+    <div class="ag-bloco" id="ag-sessoes" hidden>
+      <label for="ag-grupos">Ativações abertas</label>
+      <select id="ag-grupos"></select>
+      <div class="ag-acoes">
+        <button class="send" id="ag-projetar" type="button" hidden>Projetar QR na TV</button>
+        <button class="ghost" id="ag-encerrar" type="button">Encerrar ativação</button>
+      </div>
+    </div>
+    <p id="ag-status" class="resumo" role="status"></p>
+    <div class="ag-bloco" id="ag-fila" hidden>
+      <h3>Pedidos de liberação</h3>
+      <p>Antes de liberar, confirme a pessoa e compare o código no celular dela.</p>
+      <ul class="ag-pedidos" id="ag-pedidos"></ul>
+      <div class="ag-acoes">
+        <button class="send" id="ag-liberar" type="button" disabled>Liberar selecionados</button>
+        <button class="ghost" id="ag-atualizar" type="button">Atualizar</button>
+      </div>
+    </div>
+  </div>
+</dialog>
+<dialog class="ag-dialog ag-tv" id="ag-tv" aria-labelledby="ag-tv-titulo">
+  <div class="conf-corpo">
+    <div class="ag-title"><button class="ghost ag-sair" id="ag-tv-fechar" type="button" aria-label="Fechar projeção">×</button></div>
+    <h3 id="ag-tv-titulo">Abra a câmera e aponte para o QR Code</h3>
+    <p id="ag-tv-cong"></p>
+    <div id="ag-tv-qr" class="ag-tv-qr" role="img" aria-label="QR Code para ativar o cadastro"></div>
+    <p>Depois, digite teu nome completo no celular.</p>
+    <p id="ag-tv-expira"></p>
+  </div>
+</dialog>
+<dialog class="ag-dialog" id="ag-confirma" aria-labelledby="ag-conf-titulo">
+  <div class="conf-corpo">
+    <h3 id="ag-conf-titulo">Encerrar esta ativação?</h3>
+    <p>O QR deixa de funcionar e quem ainda não criou a senha precisará de outro convite.</p>
+    <div class="ag-acoes">
+      <button class="ghost" id="ag-conf-voltar" type="button" autofocus>Voltar</button>
+      <button class="send" id="ag-conf-encerrar" type="button">Encerrar</button>
+    </div>
+  </div>
+</dialog>
 
 <dialog id="u-modal-filtros" aria-labelledby="u-t-filtros">
   <div class="conf-corpo">
@@ -1643,7 +1736,12 @@ document.addEventListener("click", (e) => document.querySelectorAll("details.men
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") document.querySelectorAll("details.menu[open]").forEach((d) => { d.open = false; d.querySelector("summary").focus(); }); });
 
 let eu = null; // quem está logado; a cópia no aparelho deixa registrar mesmo sem sinal (quem manda nas permissões é o servidor)
-try { eu = JSON.parse(ler("eu")); } catch {}
+// Depois de ativar por QR, o /api/eu confirma o cookie novo antes de carregar qualquer conta local.
+if (location.hash === "#ativacao-concluida") {
+  history.replaceState(null, "", location.pathname);
+} else {
+  try { eu = JSON.parse(ler("eu")); } catch {}
+}
 const PAGINAS = { master: ["registrar", "treinamento", "rapido", "nao-em-casa", "registros", "meus", "agenda", "dashboard", "admin", "usuarios", "territorios", "programacao"], admin: ["registrar", "nao-em-casa", "registros", "meus", "agenda", "admin", "usuarios", "territorios", "programacao"], dirigente: ["registrar", "nao-em-casa", "registros", "meus", "agenda", "admin", "usuarios", "territorios", "programacao"], publicador: ["registrar", "nao-em-casa", "meus", "agenda"] }; // publicador só vê os próprios registros
 // link de convite: "/#convite=TOKEN" (depois do # o token não vai para o log do servidor)
 const tokenDoLink = () => (location.hash.match(/^#convite=([\w-]+)/) || [])[1] || "";
@@ -2554,6 +2652,7 @@ function aplicarConta(pagina) {
   $("#fu-tipo").hidden = soPublicadores;
   $("#fu-tipo").value = "";
   $("#tab-mais").hidden = fora;
+  window.anotarAtivacaoGrupo?.definirConta(fora ? null : eu);
   $("#rapido-abrir").hidden = !pode.includes("rapido") || fora || !navigator.onLine;
   $("#tabs").style.setProperty("--n", fora ? 1 : diretas.length + 1);
   $("#conta").hidden = fora;
@@ -3714,6 +3813,7 @@ $("#excluir").addEventListener("cancel", (e) => { e.preventDefault(); fecharAnim
 
 </script>
 <script src="/qrcode.js"></script>
+<script src="/ativacao_grupo_master.js?v=1"></script>
 <script src="/treinamento.js?v=1"></script>
 <script src="/campo-visivel.js?v=1"></script>
 <script src="/nao-em-casa.js?v=9"></script>
