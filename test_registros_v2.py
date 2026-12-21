@@ -234,13 +234,31 @@ def web(app,day):
                 expect(p.locator("#mural-modo")).to_be_visible()
             else:
                 expect(p.locator("#mural-modo")).to_be_hidden()
+            p.locator("#tab-mais").click()
+            piloto_geral=p.locator('#mais-abas [data-p="piloto-registros"]')
+            atalho_piloto=p.locator("#piloto-registro-abrir")
             if w==390:
+                expect(atalho_piloto).to_be_visible()
+                expect(piloto_geral).to_be_visible()
+                with p.expect_navigation():
+                    atalho_piloto.click()
+                expect(p.locator("#terr-opcoes button")).to_have_count(30)
+                p.goto(url)
+                expect(p.locator("#v2-registrar")).to_be_visible()
+                p.locator("#tab-mais").click()
+                with p.expect_response(lambda res: "/api/piloto-registros?" in res.url and res.ok):
+                    piloto_geral.click()
+                expect(p.locator("#piloto-registros")).to_be_visible()
                 p.locator("#tab-mais").click()
                 p.locator("#versao1-anotar").click()
                 p.locator("#excluir-ok").click()
                 expect(p.locator("#v2-registrar")).to_be_hidden()
                 p.locator("#tab-mais").click()
                 expect(p.locator('#mais-abas [data-p="agenda"]')).to_be_visible()
+            else:
+                expect(atalho_piloto).to_be_hidden()
+                expect(piloto_geral).to_be_hidden()
+                assert not p.request.get(url+"/piloto-registro").ok
             assert p.evaluate("document.documentElement.scrollWidth <= innerWidth"), w
             assert not erros,erros
             if w==390 and os.getenv("ANOTAR_CAPTURAS"):

@@ -1835,7 +1835,7 @@ const permiteMural = () => !!eu?.congregacao?.id;
 const versaoUm = () => eu?.tipo === "master" && ler("anotar-versao:"+eu.id) === "1";
 const usarRegistroV2 = () => !!eu && !versaoUm();
 let formularioV1 = false;
-const permitePilotoRegistros = () => versaoUm();
+const permitePilotoRegistros = () => eu?.tipo === "master" && navigator.onLine;
 const permitidas = () => (!convite && !redefinicao && eu && (navigator.onLine ? [...PAGINAS[eu.tipo].filter(p => p !== "agenda" || versaoUm()), ...(permitePilotoRegistros() ? ["piloto-registros"] : []), ...(permiteMural() ? ["mural"] : []), ...(eu.tipo!=="master" && eu.registro_rapido && ["admin","dirigente"].includes(eu.tipo) ? ["rapido"] : [])] : (eu.tipo!=="master"?["registrar","nao-em-casa"]:["registrar"]))) || ["entrar"];
 // código anônimo deste aparelho: vai junto com cada registro enviado e alimenta "Meus registros"
 let aparelho = ler("aparelho");
@@ -2391,7 +2391,7 @@ const abertos = new Set(); // cards com o histórico aberto continuam abertos qu
 const RESULTADO_CURTO = { nc: "Não em casa", conversa: "Atendeu", re: "Revisitar", eb: "Interesse em estudo", sem_interesse: "Sem interesse", nao_visitar: "Não visitar" };
 const rotuloResultado = (v) => RESULTADOS[v.resultado] || (v.falou ? "Atendido" : "NC · Não em casa");
 function cartao(v, n, novo) {
-  const v2 = usarRegistroV2(), meus = regVisao === "meus";
+  const v2 = usarRegistroV2() && regVisao !== "piloto", meus = regVisao === "meus";
   if (v2 && window.AnRegistroV2) return window.AnRegistroV2.cartao(v, meus);
   const it = el("article", "item" + (novo ? " novo" : ""));
   it.style.setProperty("--i", Math.min(n, 12));
@@ -2820,7 +2820,7 @@ function aplicarConta(pagina) {
   $('#mais-abas [data-p="usuarios"] span').textContent = $("#t-usuarios").textContent = soPublicadores ? "Publicadores" : "Usuários";
   $("#fu-tipo").hidden = soPublicadores;
   $("#fu-tipo").value = "";
-  $("#piloto-registro-abrir").hidden = fora || !versaoUm();
+  $("#piloto-registro-abrir").hidden = fora || !permitePilotoRegistros();
   $("#versao1-anotar").hidden = fora || !master || !navigator.onLine;
   $("#versao1-anotar span").textContent = versaoUm() ? "Voltar à Versão 2" : "Versão 1";
   $("#tab-mais").hidden = fora;
