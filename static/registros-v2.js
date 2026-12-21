@@ -10,15 +10,19 @@
   const instrucao=el("p","v2-coleta-instrucao"), linha = el("strong","","Informe o número e resultado"), nota = el("small","v2-compact","O campo aceita números, letras");
   instrucao.append(linha,nota);
   const entrada=el("div","v2-bloco fields"), coleta=el("div","v2-bloco"), atualRua=el("div","v2-anotadas"), papel=el("div","par");
-  const numLinha=num.closest(".num-linha"), ruaCampo=fim.closest(".field"), terrBloco=$("#passo-territorio");
-  const avisoContato=$("#contato-recente"), slots=[num,ruaCampo,terrBloco,avisoContato].map(n=>{
-    const ponto=document.createComment("posição versão 1"); n.before(ponto);return [n,ponto];
-  });
-  let montada=false, ruaFixa="";
+  const ruaCampo=el("div","v2-seletor-rua"), rota=el("div","v2-rua-campo");
+  const terrBloco=el("div","v2-territorio"), terrTopo=el("div","v2-terr-topo"), terrRotulo=el("strong","","Território");
+  const grade=el("div","v2-grade");grade.id="v2-terr-opcoes";grade.setAttribute("role","group");grade.setAttribute("aria-label","Selecionar território");
+  const avisoContato=el("p","v2-alerta");avisoContato.hidden=true;avisoContato.setAttribute("role","status");
+  const ruaInput=el("input"), numInput=el("input");
+  ruaInput.id="v2-rua";ruaInput.placeholder="Digite ou use o pin";ruaInput.maxLength=160;ruaInput.autocomplete="off";
+  numInput.id="v2-numero";numInput.placeholder="Número";numInput.maxLength=60;numInput.autocomplete="off";numInput.setAttribute("aria-label","Número");
+  numInput.autocapitalize="off";numInput.setAttribute("aria-describedby","v2-coleta-dica");nota.id="v2-coleta-dica";
+  let ruaFixa="", territorio="", mostraTerr=false, origemPin=false, gpsVez=0, consultaVez=0, tempoAviso;
   const confirmarRua=botao("Confirmar rua","v2-primario",()=>{
-    const r=fim.value.trim();
-    if(!terr.value||!r){status.textContent="Escolha o território e informe a rua.";fim.focus();return;}
-    ruaFixa=r; pintar(); window.focarCampoAnotar(num);
+    const r=ruaInput.value.trim();
+    if(!territorio||!r){status.textContent="Escolha o território e informe a rua.";ruaInput.focus();return;}
+    ruaFixa=r; origemPin=false; opcoesRua.replaceChildren(); pintar(); window.focarCampoAnotar(numInput);
   });
   let k="", estadoLido="", itens=[], modoVolta=false, feito=new Set(), ocupado=false;
   function contexto(){return "anotar-registro-v2:"+eu?.id+":"+eu?.congregacao?.id;}
@@ -58,16 +62,21 @@
     return d;
   }
   function pintar() {
-    const escolhida=!!terr.value;
+    const escolhida=!!territorio;
     entrada.hidden=modoVolta;
     ruaCampo.hidden=!escolhida;
-    $("#terr-atual").hidden=!escolhida;
-    $("#terr-rotulo").hidden=escolhida;
-    $("#terr-trocar").hidden=!!ruaFixa;
-    gpsBotao.disabled=!!ruaFixa;
-    confirmarRua.hidden=!escolhida||!fim.value.trim()||!!ruaFixa;
-    if(escolhida&&ruaFixa){fim.readOnly=true;fim.value=ruaFixa;}
-    else fim.readOnly=false;
+    terrRotulo.textContent=escolhida?"Território "+territorio:"Território";
+    grade.hidden=escolhida&&(!mostraTerr||!!ruaFixa);
+    trocarTerr.hidden=!escolhida||!!ruaFixa;
+    trocarTerr.setAttribute("aria-expanded",String(!grade.hidden));
+    for(const b of grade.children)b.setAttribute("aria-pressed",String(b.dataset.terr===territorio));
+    pin.hidden=!eu?.localizar_rua||!navigator.geolocation||!navigator.onLine;
+    pin.disabled=!!ruaFixa;
+    confirmarRua.hidden=!escolhida||!!ruaFixa;
+    opcoesRua.hidden=!!ruaFixa||!opcoesRua.childElementCount;
+    ruaInput.readOnly=!!ruaFixa;
+    if(ruaFixa)ruaInput.value=ruaFixa;
+    ruaInput.classList.toggle("v2-rua-do-pin",!!ruaFixa&&origemPin);
     coleta.hidden=!ruaFixa||!escolhida||modoVolta;
     papel.hidden=!emNome()||coleta.hidden;
     const ruas=new Map();
@@ -113,7 +122,7 @@
       }
       if (!grupos.size) voltas.append(el("p","data","Volta concluída."));
     }
-    btnVolta.textContent=modoVolta?"Outra volta":"Tentar novamente";
+    btnVolta.textContent=modoVolta?"Outra volta":"Tentar de novo";
     btnNova.textContent=modoVolta?"Voltar às ruas":"Nova rua";
     btnEnviar.disabled=ocupado||!itens.length;
     btnEnviar.hidden=!itens.length;
@@ -134,10 +143,10 @@
   }
   function base(res) {
     if(ocupado)return null;
-    const endereco=ruaFixa, numero=/^s\/?n$/i.test(num.value.trim())?"S/N":num.value.trim(), territorio=terr.value;
-    if(!territorio){status.textContent="Escolha o território.";$("#terr-trocar").focus();return null;}
-    if(!endereco){status.textContent="Informe a rua.";fim.focus();return null;}
-    if(numero.length>60 || !numero || !/[\p{L}\p{N}]/u.test(numero)){status.textContent="Informe o número ou marque Sem número.";num.focus();return null;}
+    const endereco=ruaFixa, numero=/^s\/?n$/i.test(numInput.value.trim())?"S/N":numInput.value.trim();
+    if(!territorio){status.textContent="Escolha o território.";(grade.querySelector("button")||trocarTerr).focus();return null;}
+    if(!endereco){status.textContent="Informe a rua.";ruaInput.focus();return null;}
+    if(numero.length>60 || !numero || !/[\p{L}\p{N}]/u.test(numero)){status.textContent="Digite o número. Se não houver número, use S/N.";numInput.focus();return null;}
     const quem=emNome()?$("#quem").value:"";
     if(emNome()&&!quem){status.textContent="Escolha quem fez a visita.";$("#quem").focus();return null;}
     return {chave:novaChave(),usuario:eu.id,cong:eu.congregacao.id,aparelho,territorio,endereco,numero,
@@ -146,15 +155,19 @@
   }
   function registrar(v, ajustar) {
     if(!v.data){status.textContent="Informe a data da visita.";return false;}
+    if(!ajustar&&!v.continua_chave&&v.numero!=="S/N"&&itens.some(t=>t.territorio===v.territorio&&norm(t.endereco)===norm(v.endereco)&&norm(t.numero)===norm(v.numero)&&t.complemento===v.complemento)){
+      status.textContent="Essa casa já foi anotada. Usa Tentar de novo para registrar outra tentativa.";
+      return false;
+    }
     if(!confirmarEstado(ajustar?itens.map(x=>x.chave===v.chave?v:x):[...itens,v]))return false;
     status.textContent=rotulos[v.resultado]+" · "+v.numero+" anotado.";
-    if(!ajustar){num.value="";sem.checked=false;num.disabled=false;secundarios.hidden=true;outrosBtn.setAttribute("aria-expanded","false");}
-    pintar(); if(!ajustar && !$("#ficha").open)window.focarCampoAnotar(num);
+    if(!ajustar){numInput.value="";numInput.disabled=false;avisoContato.hidden=true;}
+    pintar(); if(!ajustar && !$("#ficha").open)window.focarCampoAnotar(numInput);
     return true;
   }
   function complementar(v, ajustando=false, voltaCasa=""){
     dialogo(ajustando?"Editar anotação":rotulos[v.resultado],(c,fechar)=>{
-      const endereco=campoV("edit-rua","text",v.endereco,160), numero=campoV("edit-num","text",v.numero,60);
+      const endereco=campoV("edit-rua","text",v.endereco,160), numero=campoV("edit-numInput","text",v.numero,60);
       const res=escolha("v2-edit-res",Object.entries(rotulos));res.value=v.resultado;
       const bloco=campoV("edit-bloco","text",v.bloco,30),apto=campoV("edit-apto","text",v.apto,30),comp=campoV("edit-comp","text",v.complemento,60);
       const nome=campoV("edit-nome","text",v.contato,80),tel=campoV("edit-tel","tel",v.contato_tel,20);
@@ -180,7 +193,7 @@
           contato:ident.hidden?"":nome.value.trim(),contato_tel:ident.hidden?"":tel.value.trim(),consentiu:!ident.hidden&&cons.checked,
           proximo_dia:ag.hidden?"":dia.value,proximo_hora:ag.hidden?"":hora.value,estudo_aceito:res.value==="eb",obs:obs.value.trim()};
         if(mudou){delete x.casa;delete x.continua_chave;}
-        if(registrar(x,ajustando)){fechar(); if(voltaCasa){feito.add(voltaCasa);pintar();}else if(!ajustando)window.focarCampoAnotar(num);}
+        if(registrar(x,ajustando)){fechar(); if(voltaCasa){feito.add(voltaCasa);pintar();}else if(!ajustando)window.focarCampoAnotar(numInput);}
       }));
     });
   }
@@ -191,7 +204,7 @@
   }
   async function mandar() {
     if(ocupado||!itens.length)return false;
-    if(num.value.trim() || (sem.checked&&!modoVolta)){status.textContent="Marque o resultado do número atual ou limpe o campo antes de enviar.";return false;}
+    if(numInput.value.trim() ){status.textContent="Marque o resultado do número atual ou limpe o campo antes de enviar.";return false;}
     if(!confereRascunho())return false;
     const lote=[...itens], chaves=new Set(lote.map(x=>x.chave));
     if (!gravarFila([...lerFila().filter(x=>!chaves.has(x.chave)),...lote])){
@@ -211,74 +224,115 @@
   }
   const btnNova=botao("Nova rua","ghost",()=>{
     if(modoVolta){modoVolta=false;pintar();return;}
-    if(num.value.trim()||sem.checked){status.textContent="Marque o resultado do número atual ou limpe o campo.";return;}
-    ruaFixa=""; fim.readOnly=false; fim.value=""; num.value=""; fim.dispatchEvent(new Event("input",{bubbles:true})); pintar(); fim.focus();
+    if(numInput.value.trim()){status.textContent="Marque o resultado do número atual ou limpe o campo.";return;}
+    ruaFixa=""; origemPin=false; ruaInput.readOnly=false; ruaInput.value=""; numInput.value=""; ++gpsVez; opcoesRua.replaceChildren(); pintar(); window.focarCampoAnotar(ruaInput);
   });
   const btnVolta=botao("Tentar novamente","ghost",()=>{
-    if(num.value.trim()||sem.checked){status.textContent="Marque o resultado do número atual ou limpe o campo.";return;}
+    if(numInput.value.trim()){status.textContent="Marque o resultado do número atual ou limpe o campo.";return;}
     modoVolta=true;feito=new Set();pintar();
   });
   const btnEnviar=botao("Enviar e encerrar","send",()=>{
-    if(num.value.trim()||sem.checked){status.textContent="Marque o resultado do número atual ou limpe o campo antes de enviar."; return;}
+    if(numInput.value.trim()){status.textContent="Marque o resultado do número atual ou limpe o campo antes de enviar."; return;}
     confirmar({titulo:"Enviar e encerrar?",texto:itens.length+" anotações serão enviadas para Meus registros.",rotulo:"Enviar",acao:mandar});
   });
   const extra=el("div","v2-outros");
-  const secundarios=el("div","v2-resultados v2-secundarios");
-  secundarios.hidden=true;
-  const outrosBtn=botao("Outros resultados","v2-botao v2-line-end",b=>{
-    secundarios.hidden=!secundarios.hidden; b.setAttribute("aria-expanded",String(!secundarios.hidden));
+  const outrosBtn=botao("Outros resultados","v2-botao v2-line-end",()=>{
+    if(!base("re"))return;
+    dialogo("Outros resultados",(c,fechar)=>{
+      const a=el("div","v2-secundarios");
+      for(const r of ["re","eb","nao_visitar"])a.append(botao(rotulos[r],"v2-botao v2-"+r,()=>{fechar();marcar(r);}));
+      c.append(a);
+    });
   });
-  outrosBtn.setAttribute("aria-expanded","false");
   extra.append(outrosBtn);
-  ["re","eb","nao_visitar"].forEach(r=>secundarios.append(botao(rotulos[r],"v2-botao v2-"+r,()=>marcar(r))));
-  extra.append(secundarios);
   ["nc","conversa"].forEach(r=>resultados.append(botao(rotulos[r],"res-grande v2-botao v2-"+r,()=>marcar(r))));
   const pd=campoV("data-papel","date",hoje()), ph=campoV("hora-papel","time");
   papel.append(campo("Data",pd),campo("Hora (opcional)",ph));
-  const completo=botao("Mais campos da visita","ghost mini",()=>{formularioV1=true;mostrarVersaoRegistrar();});
   const simples=botao("Voltar ao registro simplificado","ghost mini",()=>{formularioV1=false;mostrarVersaoRegistrar();api.abrir();});
   simples.id="v2-voltar-simples"; form.prepend(simples);
-  linhaAcoes.append(btnNova,btnVolta);acoes.append(linhaAcoes,btnEnviar);
-  coleta.append(instrucao,atualRua,papel,resultados,extra); raiz.append(entrada,coleta,voltas,acoes,status,completo);
-  api.layout=ativa=>{
-    if(ativa===montada)return;
-    montada=ativa;
-    if(ativa){
-      const t=$("#terr-rotulo"), at=$("#terr-atual");
-      t.after(at);
-      entrada.replaceChildren(terrBloco,rows,ruaCampo,confirmarRua);
-      resultados.prepend(num);
-      coleta.append(avisoContato);
-      num.placeholder="Número"; num.setAttribute("aria-label","Número");fim.placeholder="Digite ou use o pin";
-      fim.readOnly=!!ruaFixa;
-    }else{
-      for(const [no,slot] of slots)slot.after(no);
-      $("#terr-atual").hidden=false;$("#terr-rotulo").hidden=false;$("#terr-trocar").hidden=false;
-      gpsBotao.disabled=false;ruaCampo.hidden=false;
-      num.placeholder="123"; num.removeAttribute("aria-label");fim.placeholder="Nome da rua";
-      fim.readOnly=false;
-    }
-  };
-  $("#em-nome").addEventListener("change",()=>{if(montada)pintar();});
-  terr.addEventListener("change",()=>{if(montada)pintar();});
-  fim.addEventListener("input",e=>{
-    if(!montada||!usarRegistroV2()||formularioV1)return;
-    if(fim.value.trim()!==ruaFixa){ruaFixa="";fim.readOnly=false;}
-    pintar();
+  const trocarTerr=botao("Trocar","v2-botao",()=>{
+    mostraTerr=!mostraTerr; pintar();
+    if(mostraTerr)grade.querySelector('[aria-pressed="true"]')?.focus();
   });
-  fim.addEventListener("keydown",e=>{if(montada&&e.key==="Enter"&&!confirmarRua.hidden){e.preventDefault();confirmarRua.click();}});
-  document.addEventListener("click",e=>{
-    if(!montada || !e.target.closest("#gps-opcoes button"))return;
-    if(terr.value && fim.classList.contains("rua-do-pin"))confirmarRua.click();
-  },false);
+  trocarTerr.id="v2-terr-trocar";trocarTerr.setAttribute("aria-controls",grade.id);
+  terrTopo.append(terrRotulo,trocarTerr);terrBloco.append(terrTopo,grade);
+  for(const n of TERRITORIOS){
+    const b=botao(n,"",()=>{
+      if(territorio!==n){ruaFixa="";origemPin=false;opcoesRua.replaceChildren();}
+      territorio=n;mostraTerr=false;
+      try{sessionStorage.setItem(chaveTerr(),n);}catch{}
+      pintar();
+    });
+    b.setAttribute("aria-label","Território "+n);b.dataset.terr=n;grade.append(b);
+  }
+  const pin=botao("","v2-pin",()=>{
+    const vez=++gpsVez, c=contexto();
+    pin.disabled=true;status.textContent="Buscando a tua localização.";
+    const valido=()=>vez===gpsVez&&c===contexto()&&!raiz.hidden&&!ruaFixa;
+    navigator.geolocation.getCurrentPosition(async ({coords})=>{
+      if(!valido())return;
+      const r=await chamar("POST","/api/ruas/localizar",{latitude:coords.latitude,longitude:coords.longitude,precisao:coords.accuracy});
+      if(!valido())return;
+      pin.disabled=false;
+      if(!r.ok||!r.ruas?.length){status.textContent=r.erro||"Não encontrei a rua. Digita o nome.";return;}
+      status.textContent="Confere qual é a rua.";
+      opcoesRua.replaceChildren(...r.ruas.map(n=>botao(n,"v2-botao v2-found",()=>{
+        if(!valido())return;
+        ruaInput.value=ruaFixa=n;origemPin=true;
+        status.textContent="";pintar();window.focarCampoAnotar(numInput);
+      })));
+      pintar();
+    },()=>{
+      if(!valido())return;
+      pin.disabled=false;status.textContent="Não consegui localizar. Digita a rua normalmente.";
+    },{enableHighAccuracy:true,timeout:10000,maximumAge:0});
+  });
+  pin.setAttribute("aria-label","Localizar minha rua");pin.title="Localizar minha rua";
+  pin.innerHTML='<svg width="24" height="24" viewBox="0 0 24 28" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 10c0 7-9 15-9 15S3 17 3 10a9 9 0 0 1 18 0Z"/><circle cx="12" cy="10" r="3"/></svg>';
+  const opcoesRua=el("div","v2-linha-acoes");opcoesRua.setAttribute("aria-label","Sugestões de rua");opcoesRua.hidden=true;
+  const label=el("label","","Rua");label.htmlFor=ruaInput.id;rota.append(ruaInput,pin);
+  confirmarRua.id="v2-confirmar-rua";ruaCampo.append(label,rota,opcoesRua,confirmarRua);
+  entrada.append(terrBloco,rows,ruaCampo);resultados.prepend(numInput);
+  linhaAcoes.append(btnNova,btnVolta);acoes.append(linhaAcoes,btnEnviar);
+  coleta.append(instrucao,atualRua,papel,resultados,extra,avisoContato);raiz.append(entrada,coleta,voltas,acoes,status);
+  api.layout=ativa=>{simples.hidden=!usarRegistroV2()||ativa;};
+  sugerirRuas(ruaInput);
+  ruaInput.addEventListener("input",()=>{
+    ++gpsVez;opcoesRua.replaceChildren();status.textContent="";pintar();
+  });
+  ruaInput.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();if(!confirmarRua.hidden)confirmarRua.click();}});
+  // Uma consulta por vez, sem compartilhar os elementos do formulário antigo.
+  numInput.addEventListener("input",()=>{
+    clearTimeout(tempoAviso);const vez=++consultaVez;
+    avisoContato.hidden=true;
+    const numero=numInput.value.trim(), endereco=ruaFixa, c=contexto();
+    if(!numero||!endereco||!navigator.onLine)return;
+    tempoAviso=setTimeout(async()=>{
+      const r=await chamar("POST","/api/ultima",{endereco,numero});
+      if(vez!==consultaVez||c!==contexto()||numInput.value.trim()!==numero||ruaFixa!==endereco)return;
+      const d=r.dias_desde_contato;
+      const msg=r.nao_visitar?"Pediu para não receber visitas.":r.estudo_aceito?"Já existe um estudo neste endereço.":
+        r.acompanhado?"Já existe um acompanhamento neste endereço.":
+        Number.isInteger(d)?(d===0?"Já houve um contato neste endereço hoje.":"Já houve um contato neste endereço há "+d+(d===1?" dia.":" dias.")):"";
+      avisoContato.textContent=msg;avisoContato.hidden=!msg;
+    },300);
+  });
+  $("#em-nome").addEventListener("change",()=>{if(!raiz.hidden)pintar();});
   api.abrir=()=>{
-    simples.hidden=!usarRegistroV2()||!formularioV1;
     if(!usarRegistroV2()||formularioV1)return;
     const novo=k!==contexto();atualizarContexto();
-    if(novo){ruaFixa=itens.at(-1)?.endereco||""; if(ruaFixa)fim.value=ruaFixa;}
-    if(!terr.value)mostrarTerritorio(true);
+    if(novo){
+      ++gpsVez;++consultaVez;
+      try{territorio=sessionStorage.getItem(chaveTerr())||"";}catch{territorio="";}
+      const atual=itens.at(-1);
+      if(atual){territorio=atual.territorio;ruaFixa=atual.endereco;}else ruaFixa="";
+      modoVolta=false;mostraTerr=false;origemPin=false;ruaInput.value=ruaFixa;numInput.value="";
+      avisoContato.hidden=true;opcoesRua.replaceChildren();
+    }
     pintar();
   };
+  window.addEventListener("online",()=>{if(!raiz.hidden)pintar();});
+  window.addEventListener("offline",()=>{if(!raiz.hidden)pintar();});
 
   const ativas = f => f.estado==="ativo" && !f.aceito_dia && !!agenda?.campanha_aberta;
   function acompanharFicha(f){
@@ -462,8 +516,7 @@
   };
   let abertaGestao=false;
   api.painel=(area)=>{
-    const pend=botao("Revisitas pendentes","chip",b=>{api.pendentes=!api.pendentes;desenharRegistros();});
-    pend.setAttribute("aria-pressed",String(api.pendentes)); area.replaceChildren(pend);
+    area.replaceChildren();
     if(!agenda)return;
     if(agenda.pedidos.length){area.append(el("h3","grupo","Pedidos de transferência"),...agenda.pedidos.map(cartaoPedido));}
     const minhas=[...agenda.minhas,...agenda.compartilhadas];
@@ -496,5 +549,11 @@
       d.ontoggle=()=>{abertaGestao=d.open;if(d.open)atualizar();};d.open=abertaGestao;
     }
   };
+  $("#v2-pendentes").addEventListener("change",e=>{
+    api.pendentes=e.target.checked;
+    abrirFiltrosRegistros(false);
+    marcarFiltrosRegistros();
+    if(regPronta)desenharRegistros();else carregarRegistros();
+  });
   if(eu&&!$("#registrar").hidden)api.abrir();
 })();

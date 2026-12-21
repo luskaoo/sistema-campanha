@@ -102,8 +102,44 @@ def web(app,day):
     srv=make_server("127.0.0.1",0,app.app,threaded=True)
     Thread(target=srv.serve_forever,daemon=True).start()
     url=f"http://127.0.0.1:{srv.server_port}"
+    def teclado(p, alvo):
+        i=p.locator(alvo)
+        assert i.evaluate("e=>Number.parseFloat(getComputedStyle(e).fontSize)")>=16
+        p.evaluate("""() => {
+          const v=window.visualViewport;
+          window.qaAltura=innerHeight;
+          Object.defineProperty(v,"height",{configurable:true,get:()=>window.qaAltura});
+        }""")
+        i.focus()
+        # A abertura simulada é atrasada; a tela do sistema não encolhe, o visualViewport sim.
+        p.evaluate("""() => {
+          window.qaAltura=innerHeight-360;
+          visualViewport.dispatchEvent(new Event("resize"));
+        }""")
+        p.wait_for_function("""id => {
+          const r=document.querySelector(id).getBoundingClientRect(),v=window.visualViewport;
+          return r.top>=v.offsetTop+2&&r.bottom<=v.offsetTop+v.height-64;
+        }""",arg=alvo)
+        assert p.evaluate("scrollX===0")
+        i.blur()
+        p.evaluate("""() => {
+          delete visualViewport.height;
+          visualViewport.dispatchEvent(new Event("resize"));
+        }""")
+        assert p.evaluate("!document.documentElement.style.getPropertyValue('--anotar-teclado')")
+    def deslize(p,ctx):
+        if os.getenv("ANOTAR_WEBKIT"):return
+        try: can=ctx.new_cdp_session(p)
+        except Exception: return
+        try:
+            can.send("Input.dispatchTouchEvent",{"type":"touchStart","touchPoints":[{"x":230,"y":430}]})
+            for x in (205,185,162,142):
+                can.send("Input.dispatchTouchEvent",{"type":"touchMove","touchPoints":[{"x":x,"y":432}]})
+            can.send("Input.dispatchTouchEvent",{"type":"touchEnd","touchPoints":[]})
+            assert p.evaluate("scrollX===0&&document.documentElement.scrollWidth<=innerWidth")
+        finally:can.detach()
     with sync_playwright() as pw:
-        b=pw.chromium.launch(channel="msedge",headless=True)
+        b=pw.webkit.launch(headless=True) if os.getenv("ANOTAR_WEBKIT") else pw.chromium.launch(channel="msedge",headless=True)
         for w,nome in [(320,"Autor Vdois"),(390,"Master Vdois"),(768,"Lider Vdois")]:
             ctx=b.new_context(viewport={"width":w,"height":850},is_mobile=w<400,has_touch=w<400)
             p=ctx.new_page();p.set_default_timeout(6000)
@@ -115,24 +151,44 @@ def web(app,day):
             expect(p.locator('#tabs [data-p="registros"]')).to_be_hidden()
             expect(p.locator("#v2-data-papel")).to_be_hidden()
             expect(p.locator("#v2-hora-papel")).to_be_hidden()
-            expect(p.locator("#terr-opcoes")).to_be_visible()
-            p.locator("#terr-opcoes [data-terr='4']").click()
-            p.locator("#endereco").fill("Rua Tela "+str(w))
+            expect(p.locator("#v2-terr-opcoes")).to_be_visible()
+            expect(p.locator("#v2-terr-opcoes button")).to_have_count(30)
+            expect(p.get_by_text("Mais campos da visita",exact=True)).to_have_count(0)
+            expect(p.locator("#v2-rua")).to_be_hidden()
+            if w<400: deslize(p,ctx)
+            p.locator("#v2-terr-opcoes [data-terr='4']").click()
+            expect(p.locator("#v2-rua")).to_be_visible()
+            if w<400: teclado(p,"#v2-rua")
+            p.locator("#v2-rua").fill("Rua Tela "+str(w))
             p.get_by_role("button",name="Confirmar rua",exact=True).click()
-            expect(p.locator("#v2-registrar .v2-resultados #numero")).to_be_visible()
+            expect(p.locator("#v2-registrar .v2-resultados #v2-numero")).to_be_visible()
+            if w<400: teclado(p,"#v2-numero")
             expect(p.locator("#v2-data-papel")).to_be_hidden()
-            assert p.locator("#numero").evaluate("e=>e.getBoundingClientRect().top") == p.locator(".v2-resultados button.v2-nc").evaluate("e=>e.getBoundingClientRect().top")
+            assert p.evaluate("""() => {
+              const a=document.querySelector("#v2-numero").getBoundingClientRect(), b=document.querySelector(".v2-resultados button.v2-nc").getBoundingClientRect();
+              return Math.abs((a.top+a.bottom)-(b.top+b.bottom))<2 && a.right<=b.left;
+            }""")
             assert p.locator(".v2-resultados button.v2-conversa").evaluate("e=>getComputedStyle(e).backgroundColor")=="rgb(229, 244, 232)"
             if os.getenv("ANOTAR_CAPTURAS") and w==320:p.screenshot(path="local-v2-registrar.png",full_page=True)
-            p.locator("#numero").fill("925 ac 3. 25")
-            expect(p.locator("#numero")).to_have_value("925 ac 3. 25")
+            p.locator("#v2-numero").fill("925 ac 3. 25")
+            expect(p.locator("#v2-numero")).to_have_value("925 ac 3. 25")
             p.locator("#v2-registrar .v2-resultados button.v2-nc").click()
-            p.locator("#v2-registrar .v2-acoes").get_by_text("Tentar novamente").click()
+            if w==320:
+                p.reload()
+                expect(p.locator("#v2-rua")).to_have_value("Rua Tela 320")
+                expect(p.locator("#v2-registrar")).to_contain_text("Não em casa")
+            p.locator("#v2-registrar .v2-acoes").get_by_text("Tentar de novo").click()
             p.locator(".v2-repetir").get_by_text("Atendeu").click()
             p.locator("#v2-registrar .v2-acoes").get_by_text("Enviar e encerrar").click()
             p.locator("#excluir-ok").click()
             expect(p.locator("#v2-status")).to_have_text("Enviado!")
             p.locator('#tabs [data-p="meus"]').click()
+            expect(p.locator('[data-periodo="campanha"]')).to_have_attribute("aria-pressed","true")
+            if w==390:expect(p.locator("#v2-lixeira-meus")).to_be_visible()
+            else:expect(p.locator("#v2-lixeira-meus")).to_be_hidden()
+            if w<400:
+                teclado(p,"#busca")
+                deslize(p,ctx)
             card=p.locator("#lista .v2-card-registro").filter(has_text="Rua Tela "+str(w))
             expect(card).to_be_visible()
             assert not card.locator("details.v2-history").evaluate("e=>e.open")
@@ -154,11 +210,17 @@ def web(app,day):
                 expect(real.locator(".v2-ficha")).to_have_count(0)
                 if os.getenv("ANOTAR_CAPTURAS"):p.screenshot(path="local-v2-meus.png",full_page=True)
             if w==320:
-                p.locator("#v2-meus-acomp").get_by_text("Revisitas pendentes").click()
+                p.locator("#abrir-filtros").click()
+                p.locator("#v2-pendentes").check()
                 expect(p.locator("#v2-meus-acomp")).to_contain_text("Rua Ficticia")
                 p.locator("#v2-meus-acomp").get_by_text("Próxima visita:").click()
                 expect(p.locator("#fi-dia")).to_have_value(day)
                 p.locator("#ficha").get_by_text("Fechar",exact=True).click()
+            p.locator('#tabs [data-p="registrar"]').click()
+            expect(p.locator("#v2-rua")).to_be_visible()
+            p.locator("#v2-registrar .v2-acoes").get_by_text("Nova rua",exact=True).click()
+            expect(p.locator("#v2-rua")).to_be_visible()
+            expect(p.locator("#v2-rua")).to_have_value("")
             p.locator("#tab-mais").click()
             expect(p.locator('#mais-abas [data-p="mural"]')).to_be_visible()
             expect(p.locator('#mais-abas [data-p="agenda"]')).to_be_hidden()
@@ -181,6 +243,15 @@ def web(app,day):
                 expect(p.locator('#mais-abas [data-p="agenda"]')).to_be_visible()
             assert p.evaluate("document.documentElement.scrollWidth <= innerWidth"), w
             assert not erros,erros
+            if w==390 and os.getenv("ANOTAR_CAPTURAS"):
+                antigo=ctx.new_page()
+                antigo.goto(url+"/piloto-registro")
+                expect(antigo.locator("#terr-opcoes button")).to_have_count(30)
+                antigo.locator("#terr-opcoes button").filter(has_text="4").first.click()
+                antigo.locator("#rua").fill("Rua Tela 390")
+                antigo.locator("#confirmar-rua").click()
+                expect(antigo.locator("#coleta")).to_be_visible()
+                antigo.screenshot(path="local-piloto-lado.png",full_page=True)
             ctx.close()
         b.close()
     srv.shutdown()

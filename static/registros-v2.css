@@ -1,25 +1,23 @@
 /* Visual do piloto, aplicado somente à interface oficial V2. */
 #form.form-v2 > .passo,#form.form-v2 > .field,#form.form-v2 > #seguimento,#form.form-v2 > #mais,
-#form.form-v2 > #erro,#form.form-v2 > button[type=submit],#form.form-v2 > #v2-voltar-simples {display:none}
+#form.form-v2 > #erro,#form.form-v2 > #ultima,#form.form-v2 > #sinais-form,#form.form-v2 > button[type=submit],#form.form-v2 > #v2-voltar-simples {display:none}
 #v2-registrar [hidden],#v2-registrar[hidden],#v2-meus-acomp[hidden],.v2-popup-card[hidden] {display:none!important}
 #v2-registrar {min-width:0}
 .v2-bloco {border:1px solid var(--line);border-radius:1rem;padding:.8rem;margin-top:.8rem;background:#fff;box-shadow:var(--sombra-s,0 2px 7px #3f2d1e0f);min-width:0}
 #v2-registrar .fields {display:grid;gap:.6rem}
-#v2-registrar #passo-territorio {display:block;margin:0;padding:0}
-#v2-registrar #passo-territorio .passo-n {display:none}
-#v2-registrar #terr-atual {display:flex;justify-content:space-between;align-items:center;gap:.4rem;background:none;border-radius:0;padding:0;min-height:2rem}
-#v2-registrar #terr-opcoes {display:grid;grid-template-columns:repeat(auto-fill,minmax(2.75rem,1fr));gap:.35rem;max-height:14rem;overflow:auto;padding:.45rem;border:1px solid var(--line);border-radius:.85rem}
-#v2-registrar #terr-opcoes button {height:2.75rem;min-height:2.75rem;min-width:0;padding:0;border:1px solid var(--line);border-radius:.55rem;background:#fff}
-#v2-registrar #terr-opcoes button:hover,#v2-registrar #terr-opcoes button[aria-pressed=true] {background:var(--soft);border-color:var(--orange)}
-#v2-registrar .gps-campo{display:grid;grid-template-columns:minmax(0,1fr) 48px;gap:.4rem;align-items:end}
-#v2-registrar #gps-rua{width:48px;min-height:44px;padding:0;border-radius:.72rem;border:1px solid #9c8b79}
+#v2-registrar .v2-terr-topo {display:flex;justify-content:space-between;align-items:center;gap:.4rem;background:none;border-radius:0;padding:0;min-height:2rem}
+#v2-registrar .v2-grade {display:grid;grid-template-columns:repeat(auto-fit,minmax(2.45rem,1fr));gap:.35rem;padding:.45rem;border:1px solid var(--line);border-radius:.85rem}
+#v2-registrar .v2-grade button {height:2.75rem;min-height:2.75rem;min-width:0;padding:0;border:1px solid var(--line);border-radius:.55rem;background:#fff}
+#v2-registrar .v2-grade button:hover,#v2-registrar .v2-grade button[aria-pressed=true] {background:var(--soft);border-color:var(--orange)}
+#v2-registrar .v2-rua-campo{display:grid;grid-template-columns:minmax(0,1fr) 48px;gap:.4rem;align-items:end}
+#v2-registrar .v2-pin{width:48px;min-height:44px;padding:0;border-radius:.72rem;border:1px solid #9c8b79}
 #v2-registrar .v2-coleta-instrucao {margin:0 0 .45rem;line-height:1.35}
 #v2-registrar .v2-coleta-instrucao > * {display:block}
 #v2-registrar .v2-resultados {display:grid;grid-template-columns:minmax(3.3rem,.7fr) minmax(0,1.2fr) minmax(0,1fr);gap:.35rem;align-items:center;margin:.45rem 0 0}
 #v2-registrar .v2-secundarios{grid-template-columns:repeat(3,minmax(0,1fr))}
-#v2-registrar .v2-resultados > button,#v2-registrar .v2-resultados #numero{min-width:0;min-height:44px;width:100%;font-size:1rem;line-height:1.2}
+#v2-registrar .v2-resultados > button,#v2-registrar .v2-resultados #v2-numero{min-width:0;min-height:44px;width:100%;font-size:1rem;line-height:1.2}
 #v2-registrar .v2-resultados > button{padding:.28rem .12rem;white-space:normal}
-#v2-registrar .v2-resultados #numero{padding:.42rem .38rem;min-height:44px;font-size:.92rem}
+#v2-registrar .v2-resultados #v2-numero{padding:.42rem .38rem;min-height:44px;font-size:1rem}
 #v2-registrar .v2-line-end {margin-top:.4rem;width:100%;font-size:.92rem}
 #v2-registrar .v2-acoes {margin-top:2rem;padding-top:1.15rem;border-top:1px solid var(--line)}
 #v2-registrar .v2-linha-acoes {display:flex;gap:.5rem;flex-wrap:wrap}
@@ -74,3 +72,30 @@ button.v2-icone-livre:hover,button.v2-icone-livre:focus-visible {background:var(
 .v2-ficha-historico {margin:.3rem 0;font-size:.86rem}
 .v2-ficha {display:grid;gap:.4rem;border:1px solid var(--line);border-radius:1rem;padding:.6rem;margin:.45rem 0}
 @media(max-width:360px){.v2-bloco{padding:.6rem}.v2-card-head .v2-icone-livre{width:40px;min-width:40px}.v2-selo{font-size:.8rem}}
+
+/* Só nas telas novas. A galeria, a tabela grande e o mapa continuam independentes. */
+html.anotar-telas-v2,html.anotar-telas-v2 body{overflow-x:hidden;overscroll-behavior-x:none}
+html.anotar-telas-v2 #registrar,html.anotar-telas-v2 #meus,html.anotar-telas-v2 #registros,
+html.anotar-telas-v2 #tabs {touch-action:pan-y pinch-zoom;max-inline-size:100%}
+html.anotar-telas-v2 .app {padding-bottom:calc(7rem + env(safe-area-inset-bottom) + var(--anotar-teclado,0px))}
+html.anotar-telas-v2 #reg-layout,html.anotar-telas-v2 #lista,html.anotar-telas-v2 #filtros {min-inline-size:0;max-inline-size:100%}
+html.anotar-telas-v2 #reg-layout .busca-linha {display:grid;grid-template-columns:minmax(0,1fr) minmax(44px,max-content)}
+html.anotar-telas-v2 #reg-layout .busca,html.anotar-telas-v2 #reg-layout .busca input {min-inline-size:0;max-inline-size:100%}
+html.anotar-telas-v2 #reg-layout .busca input,#v2-registrar #v2-numero,#v2-registrar #v2-rua,html.anotar-telas-v2 #ficha input,html.anotar-telas-v2 #ficha textarea {font-size:16px}
+#v2-registrar .v2-rua-do-pin,.v2-found {background:var(--green-soft);color:#176525;border-color:#659d72}
+#v2-registrar #v2-confirmar-rua {width:100%;margin-top:.45rem}
+#v2-registrar .v2-linha-acoes {display:flex;gap:.5rem;flex-wrap:wrap}
+#v2-registrar .v2-alerta {background:#fff6df;color:#684800;padding:.35rem .55rem;border-radius:.5rem;margin:.35rem 0}
+#v2-registrar .v2-territorio,#v2-registrar .v2-seletor-rua {min-width:0}
+#v2-registrar .v2-popup-card {max-width:min(14rem,calc(100vw - 2.5rem))}
+.v2-popup-card button span {overflow-wrap:anywhere}
+@media(max-width:390px){
+  #v2-registrar .v2-resultados {grid-template-columns:minmax(4.65rem,.85fr) minmax(0,1.2fr) minmax(0,1fr)}
+  #v2-registrar .v2-secundarios {grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+
+#v2-lixeira-meus[hidden]{display:none!important}
+html.anotar-telas-v2 #reg-layout .busca-linha:has(#v2-lixeira-meus:not([hidden])){grid-template-columns:minmax(0,1fr) 44px 44px}
+
+#v2-registrar .v2-outros > button,#v2-registrar .v2-linha-acoes > button,#v2-registrar .v2-pin,#v2-registrar .v2-terr-topo button {background:var(--soft);border-color:#957954}
+#v2-registrar #v2-numero,#v2-registrar .v2-resultados > button {min-height:48px}

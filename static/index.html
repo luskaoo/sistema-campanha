@@ -920,7 +920,7 @@ nav {
 .nc-qr{display:block;width:min(100%,15rem);height:auto;margin:.4rem auto;image-rendering:pixelated}
 </style>
 <link rel="stylesheet" href="/mural.css?v=8">
-<link rel="stylesheet" href="/registros-v2.css?v=2">
+<link rel="stylesheet" href="/registros-v2.css?v=3">
 </head>
 <body>
 <header class="top">
@@ -1175,6 +1175,7 @@ nav {
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 5h18l-7 8v5l-4 2v-7z"/></svg>
             <span class="sr-only" id="reg-filtros-estado">Nenhum filtro adicional ativo</span>
           </button>
+          <button id="v2-lixeira-meus" class="v2-icone-livre" type="button" aria-label="Lixeira" title="Lixeira" hidden><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2m3 0-1 14H6L5 6m5 4v6m4-6v6"/></svg></button>
         </div>
         <div class="meus-filtros" id="filtros" hidden>
           <div class="par">
@@ -1183,6 +1184,7 @@ nav {
           </div>
           <div class="field"><label for="f-result">Resultado</label><select id="f-result"><option value="">Todos</option><option value="sim">Atendido</option><option value="nao">Não atendido</option></select></div>
           <div class="field" hidden><label for="f-pub">Publicador</label><select id="f-pub"><option value="">Todos</option></select></div>
+          <label class="sn" id="v2-pendentes-campo" hidden><input type="checkbox" id="v2-pendentes"><span>Revisitas pendentes</span></label>
           <label class="sn" id="f-nc-campo"><input type="checkbox" id="f-nc"><span>NC de hoje (não em casa)</span></label>
           <details class="reg-periodo-extra" id="reg-datas">
             <summary>Escolher outras datas</summary>
@@ -1875,6 +1877,7 @@ function ir(p, empilhar = false) {
   if (p === "agenda" && usarRegistroV2()) p = "meus";
   if (p === "admin" && ["admin", "dirigente"].includes(eu?.tipo)) p = "usuarios";
   if (!permitidas().includes(p)) p = permitidas()[0]; // endereço digitado não abre aba que a conta não tem
+  document.documentElement.classList.toggle("anotar-telas-v2",usarRegistroV2()&&["registrar","registros","meus"].includes(p));
   document.querySelectorAll(".page").forEach((s) => (s.hidden = s.id !== p));
   document.querySelectorAll(".tab").forEach((t) => (t.dataset.p === p ? t.setAttribute("aria-current", "page") : t.removeAttribute("aria-current")));
   fecharMais();
@@ -2353,7 +2356,9 @@ function sugerirRuas(inp) { // todos os campos de rua dividem a mesma janela de 
       alvo = inp;
       caixa.replaceChildren(...nomes.map((n) => { const li = document.createElement("li"); li.textContent = n; li.setAttribute("role", "option"); li.addEventListener("mousedown", (ev) => { ev.preventDefault(); escolher(n); }); return li; }));
       const r = inp.getBoundingClientRect();
-      Object.assign(caixa.style, { left: r.left + "px", top: r.bottom + 6 + "px", width: r.width + "px" });
+      const largura = Math.max(0, Math.min(r.width, document.documentElement.clientWidth-16));
+      const esquerda=Math.max(8,Math.min(r.left,document.documentElement.clientWidth-largura-8));
+      Object.assign(caixa.style, { left: esquerda + "px", top: r.bottom + 6 + "px", width: largura + "px" });
       caixa.hidden = false; ativo = -1;
     }, 250);
   });
@@ -2459,6 +2464,8 @@ function escolherVisaoRegistros(visao) {
     regVisao = visao;
   }
   regPub.closest(".field").hidden = !autorNoFiltro();
+  $("#v2-pendentes-campo").hidden = !usarRegistroV2() || visao !== "meus";
+  $("#v2-lixeira-meus").hidden = !usarRegistroV2() || visao !== "meus" || eu?.tipo !== "master";
   $("#f-nc-campo").hidden = regVisao !== "meus";
 }
 function abrirFiltrosRegistros(aberto) {
@@ -2466,6 +2473,7 @@ function abrirFiltrosRegistros(aberto) {
 }
 function marcarFiltrosRegistros() {
   const ativos = [
+    regVisao === "meus" && usarRegistroV2() && $("#v2-pendentes").checked && "revisitas pendentes",
     regTerr.value && ("território " + regTerr.value),
     regRes.value && (regRes.value === "sim" ? "atendido" : "não atendido"),
     regVisao === "meus" && regNC.checked && "NC de hoje",
@@ -2479,7 +2487,8 @@ function marcarFiltrosRegistros() {
 function limparFiltrosRegistros() {
   regBusca.value = regTerr.value = regRes.value = regPub.value = regDe.value = regAte.value = regInicio = regFim = "";
   regOrdem.value = "recentes"; regNC.checked = false;
-  $("#reg-datas").open = false; regDias.clear(); marcarPeriodoRegistros("hoje"); marcarFiltrosRegistros();
+  $("#v2-pendentes").checked=false;if(window.AnRegistroV2)window.AnRegistroV2.pendentes=false;
+  $("#reg-datas").open = false; regDias.clear(); marcarPeriodoRegistros(usarRegistroV2()&&regVisao==="meus"?"campanha":"hoje"); marcarFiltrosRegistros();
 }
 function limparListas() {
   limparContatoRecente();
@@ -2562,7 +2571,10 @@ async function carregarPublicadoresRegistros() {
 function paginaRegistrosAberta() { return ["#registros", "#meus", "#piloto-registros"].some(s => !$(s).hidden); }
 function exibirRegistros(p) {
   regDias.clear();
-  if (p !== "meus" && window.AnRegistroV2) window.AnRegistroV2.pendentes = false;
+  if (p !== "meus" && window.AnRegistroV2) {
+    window.AnRegistroV2.pendentes = false; $("#v2-pendentes").checked=false;
+    window.AnRegistroV2.periodoMeuInicial=false;
+  }
   const layout = $("#reg-layout"), pagina = document.getElementById(p);
   if (layout.parentElement !== pagina) pagina.append(layout);
   const visao = p === "meus" ? "meus" : p === "piloto-registros" ? "piloto" : "congregacao";
@@ -2571,6 +2583,10 @@ function exibirRegistros(p) {
     if (visao === "piloto") marcarPeriodoRegistros("campanha");
   }
   escolherVisaoRegistros(visao);
+  if (usarRegistroV2() && visao==="meus" && !window.AnRegistroV2?.periodoMeuInicial) {
+    if(window.AnRegistroV2)window.AnRegistroV2.periodoMeuInicial=true;
+    marcarPeriodoRegistros("campanha");
+  }
   regBusca.placeholder = (usarRegistroV2() || visao === "piloto") ? "Buscar rua ou número" : "Buscar rua";
   regBusca.setAttribute("aria-label", (usarRegistroV2() || visao === "piloto") ? "Buscar rua ou número" : "Buscar rua nos registros");
   marcarFiltrosRegistros();
@@ -2631,7 +2647,13 @@ function aplicarFiltroRegistros() {
   else carregarRegistros();
 }
 regFunil.addEventListener("click", () => abrirFiltrosRegistros($("#filtros").hidden));
+$("#v2-lixeira-meus").addEventListener("click",()=>{
+  if(eu?.tipo!=="master")return;
+  ir("admin",true);
+  requestAnimationFrame(()=>$("#lixeira").scrollIntoView({block:"start"}));
+});
 $("#meus-periodos").querySelectorAll("button").forEach(b => b.addEventListener("click", () => {
+  if(window.AnRegistroV2?.pendentes){window.AnRegistroV2.pendentes=false;$("#v2-pendentes").checked=false;}
   marcarPeriodoRegistros(b.dataset.periodo);
   regNC.checked = regPeriodo === "hoje" && regNC.checked;
   regDias.clear(); marcarFiltrosRegistros(); carregarRegistros();
@@ -3968,10 +3990,10 @@ $("#excluir").addEventListener("cancel", (e) => { e.preventDefault(); fecharAnim
 <script src="/qrcode.js"></script>
 <script src="/ativacao_grupo_master.js?v=2"></script>
 <script src="/treinamento.js?v=1"></script>
-<script src="/campo-visivel.js?v=1"></script>
+<script src="/campo-visivel.js?v=2"></script>
 <script src="/nao-em-casa.js?v=9"></script>
 <script src="/mural.js?v=9"></script>
 <script src="/agenda.js?v=campanha-retornos-5"></script>
-<script src="/registros-v2.js?v=2"></script>
+<script src="/registros-v2.js?v=3"></script>
 </body>
 </html>
