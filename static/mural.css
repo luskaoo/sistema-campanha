@@ -44,6 +44,10 @@ body:has(#mural:not([hidden]))>.app{padding-top:env(safe-area-inset-top,0px)}
 .mural-vistas svg{width:18px;height:18px}
 .mural-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .mural-curtiu svg{fill:currentColor}
+.mural-expandir[aria-expanded="true"] svg{transform:rotate(180deg)}
+.mural-expandir svg{width:18px;height:18px}
+.mural-comentarios-inline{display:grid;gap:.4rem;padding:.2rem .75rem .8rem;overflow-wrap:anywhere;font-size:.9rem}
+.mural-comentarios-inline p{margin:0;white-space:pre-wrap}
 .mural-card [data-mural-oculto]{color:#6f3c00;background:var(--soft)}
 .mural-recado{margin:.6rem 0;min-height:.2rem}
 .mural-mais{display:block;margin:1rem auto}

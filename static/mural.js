@@ -8,7 +8,7 @@
   const reacoes = {coracao:["❤️","Coração"], palmas:["👏","Palmas"], estrela:["🌟","Estrela"], alegria:["😄","Alegria"], abraco:["🤗","Abraço"]};
   const fdata = new Intl.DateTimeFormat("pt-BR", {day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit",timeZone:"America/Sao_Paulo"});
   const fmt = timestamp => Number.isFinite(Number(timestamp)) && Number(timestamp) > 0 ? fdata.format(Number(timestamp) * 1000) : "";
-  let congregacao = null, ativo = false, moderacao = false, somente = true, video = false, cursor = null, geracao = 0, carregando = false, timer;
+  let congregacao = null, podeModerar = false, ativo = false, moderacao = false, somente = true, video = false, cursor = null, geracao = 0, carregando = false, timer;
   let atual = null, abrirDe = null, prepara = null, midiaArquivo = null, comentando = null, comentarDe = null, enviando = false;
   const el = (tag, texto, cls) => {const n=document.createElement(tag); if(texto!=null)n.textContent=texto; if(cls)n.className=cls; return n;};
   const btn = (txt, click, cls="ghost") => {const b=el("button",txt,cls);b.type="button";b.addEventListener("click",click);return b;};
@@ -21,6 +21,7 @@
     moderar:'<path d="M12 22s7-3 7-9V6l-7-3-7 3v7c0 6 7 9 7 9Z"/><path d="m9 12 2 2 4-4"/>',
     voltar:'<path d="m12 19-7-7 7-7m-7 7h15"/>',
     mais:'<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
+    expandir:'<path d="m6 9 6 6 6-6"/>',
   };
   function icone(nome){
     const n=document.createElementNS("http://www.w3.org/2000/svg","svg");
@@ -67,13 +68,14 @@
     marca.setAttribute("aria-hidden","true");
     nome.append(el("strong",autor),el("time",fmt(p.criado)));
     cab.append(marca,nome);
-    if(!moderacao && !p.oculto && !somente && p.estado==="pronto"){
+    if(podeModerar && !moderacao && !p.oculto && p.estado==="pronto"){
       const op=el("details",null,"mural-post-menu"), gatilho=el("summary",null,"mural-icone");
       gatilho.setAttribute("aria-label","Opções da publicação");gatilho.title="Opções da publicação";gatilho.append(icone("mais"));
-      const reportar=btn("Denunciar",()=>acaoSeguro(reportar,async()=>{
-        await api("POST",idUrl(p)+"/denunciar",{});op.open=false;gatilho.focus();aviso("Denúncia enviada para moderação.");
+      const ocultar=btn("Ocultar publicação",()=>acaoSeguro(ocultar,async()=>{
+        await api("POST",idUrl(p)+"/moderacao",{oculto:true});
+        await carregar(true);$m("mural-modo").focus({preventScroll:true});aviso("Publicação ocultada.");
       }),"");
-      op.append(gatilho,reportar);cab.append(op);
+      op.append(gatilho,ocultar);cab.append(op);
       op.addEventListener("focusout",()=>setTimeout(()=>{if(!op.contains(document.activeElement))op.open=false;},0));
       op.addEventListener("keydown",e=>{if(e.key==="Escape"){op.open=false;gatilho.focus();}});
     }
@@ -122,9 +124,49 @@
       }else{
         reagir=acaoIcone("coracao",()=>{});reagir.disabled=true;a.append(reagir);
       }
-      const comentario=acaoIcone("comentario",()=>abrirComentarios(p,comentario));
-      p.atualizarComentarios=total=>{p.comentarios=total;iconeContador(comentario,total,contar(total,"comentário","comentários"));};
-      p.atualizarComentarios(p.comentarios);
+      const comentario=btn(null,()=>abrirComentarios(p,comentario),"mural-icone");
+      const rotuloComentario=somente||moderacao?"Abrir comentários":"Escrever comentário";
+      comentario.setAttribute("aria-label",rotuloComentario);comentario.title=rotuloComentario;
+      comentario.append(icone("comentario"));
+      const inline=el("section",null,"mural-comentarios-inline");
+      inline.id="mural-conversa-"+Number(p.id);inline.hidden=true;
+      inline.setAttribute("aria-label","Comentários da publicação");
+      const expandir=acaoIcone("expandir",()=>{
+        const abrir=inline.hidden;inline.hidden=!abrir;atualizarRotulo();
+        if(abrir)carregarInline();
+      });
+      expandir.classList.add("mural-expandir");
+      expandir.setAttribute("aria-controls",inline.id);
+      function atualizarRotulo(){
+        const total=contar(p.comentarios,"comentário","comentários");
+        expandir.setAttribute("aria-expanded",String(!inline.hidden));
+        iconeContador(expandir,p.comentarios,(inline.hidden?"Mostrar ":"Recolher ")+total);
+      }
+      function mostrarInline(lista){
+        if(inline.hidden||!inline.isConnected)return;
+        inline.replaceChildren(...(lista.length?lista.map(c=>{
+          const linha=el("p");linha.append(el("strong",c.autor||"Participante"),document.createTextNode(" "+(c.texto||"")));return linha;
+        }):[el("p","Ainda não há comentários.")]));
+      }
+      let leitura=0;
+      async function carregarInline(){
+        const vez=++leitura;
+        inline.replaceChildren(el("p","Carregando comentários…"));
+        try{
+          const r=await api("GET",idUrl(p)+"/comentarios"+modo());
+          if(vez!==leitura||inline.hidden||!inline.isConnected)return;
+          const lista=Array.isArray(r.comentarios)?r.comentarios:[];
+          if(!moderacao)p.atualizarComentarios(lista.length,lista);
+          else mostrarInline(lista);
+        }catch(e){
+          if(vez===leitura&&!inline.hidden&&inline.isConnected)inline.replaceChildren(el("p",e.message));
+        }
+      }
+      p.atualizarComentarios=(total,lista)=>{
+        p.comentarios=total;atualizarRotulo();
+        if(lista)mostrarInline(lista);
+      };
+      atualizarRotulo();
       const enviar=acaoIcone("enviar",()=>{abrirMidia(p,enviar);if(viewer.open&&!share.disabled)share.focus();});
       enviar.disabled=!urlMidia(p);
       const vistas=el("span",null,"mural-vistas");
@@ -137,7 +179,7 @@
         const num=el("span",String(Number(p.visualizacoes||0)));num.setAttribute("aria-hidden","true");
         vistas.title=texto;vistas.replaceChildren(icone("olho"),num,el("span",texto,"mural-sr"));
       };
-      p.atualizarContadores();a.append(comentario,enviar,vistas);n.append(a,stickers);
+      p.atualizarContadores();a.append(comentario,expandir,enviar,vistas);n.append(a,stickers,inline);
     }
     if(moderacao && p.estado==="pronto"){
       const op=el("div",null,"mural-acoes");
@@ -190,7 +232,7 @@
     publicar.replaceChildren(icone("publicar"));
   }
   window.muralAbrir = (eu) => {
-    congregacao=eu?.congregacao?.nome;
+    congregacao=eu?.congregacao?.nome;podeModerar=eu?.tipo==="master";
     sessao(true);moderacao=false;topo();
     feed.replaceChildren();mais.hidden=publicar.hidden=true;aviso("Carregando.");carregar(true);
   };
@@ -320,12 +362,14 @@
               await api("POST",cUrl+"/moderacao",{oculto:false,limpar_denuncias:true});await listarComentarios(p);
             },msg));n.append(manter);
           }
-        }else if(!somente){
-          const rep=btn("Denunciar comentário",()=>acaoSeguro(rep,async()=>{await api("POST",cUrl+"/denunciar",{});aviso("Denúncia enviada para moderação.",msg);},msg));n.append(rep);
+        }else if(podeModerar){
+          const ocultar=btn("Ocultar comentário",()=>acaoSeguro(ocultar,async()=>{
+            await api("POST",cUrl+"/moderacao",{oculto:true});await listarComentarios(p);
+          },msg));n.append(ocultar);
         }
         return n;
       }));
-      if(!moderacao)p.atualizarComentarios?.(r.total??lista.length);
+      if(!moderacao)p.atualizarComentarios?.(r.total??lista.length,lista);
     }catch(e){if(comentando===p)aviso(e.message,msg);}
   }
   function abrirComentarios(p,gatilho){
