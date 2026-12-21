@@ -51,6 +51,9 @@ __PILOTO_ESTILO_RODAPE__
 [data-piloto] button.found{background:var(--green-soft);border-color:#659d72;color:#176525}
 [data-piloto] #enviar{display:grid;width:100%;margin-top:.7rem;background:#e8f1fa;color:#15446d;border-color:#82a5c7}
 [data-piloto] #coleta-opcoes{margin-top:.4rem}
+[data-piloto] .coleta-instrucao{margin:0 0 .45rem;line-height:1.35}
+[data-piloto] .coleta-instrucao strong{display:block}
+[data-piloto] .coleta-instrucao small{display:block;font-size:.88rem;font-weight:400;color:var(--muted)}
 [data-piloto] .done{display:grid;grid-template-columns:minmax(0,1fr) minmax(min-content,7.25rem) 44px;align-items:center;gap:.35rem;padding:.35rem 0;border-bottom:1px solid var(--line)}
 [data-piloto] .icon{padding:.25rem;min-width:44px}
 [data-piloto] .tag{display:inline-grid;place-items:center;width:7.25rem;max-width:100%;min-height:32px;padding:.25rem .4rem;font-weight:700;font-size:.88rem;text-align:center;line-height:1.15;border-radius:999px}
@@ -84,8 +87,8 @@ __PILOTO_ESTILO_RODAPE__
 
   </div>
   <div id="coleta" class="bloco" hidden>
-    <p class="sub">Digite o número e marque o resultado. Use S/N se não houver número.</p><div id="anotadas"></div>
-    <div class="numero"><input aria-label="Número" id="numero" type="text" maxlength="60" autocomplete="off" autocapitalize="off" placeholder="Número" title="Ex.: 925 ac 3. 25 ou S/N"><button type="button" data-res="nc" id="marcar-nc">Não em casa</button><button type="button" data-res="atendeu" id="marcar-ok">Atendeu</button><button type="button" class="line-end" id="outros">Outros resultados</button></div>
+    <p class="coleta-instrucao" id="coleta-instrucao"><strong>Informe o número e resultado</strong><small id="coleta-dica">O campo aceita números, letras</small></p><div id="anotadas"></div>
+    <div class="numero"><input aria-label="Número" aria-describedby="coleta-dica" id="numero" type="text" maxlength="60" autocomplete="off" autocapitalize="off" placeholder="Número" title="Ex.: 925 ac 3. 25 ou S/N"><button type="button" data-res="nc" id="marcar-nc">Não em casa</button><button type="button" data-res="atendeu" id="marcar-ok">Atendeu</button><button type="button" class="line-end" id="outros">Outros resultados</button></div>
     <p id="alerta" class="warning" hidden></p>
   </div>
   <div id="voltas" class="bloco" hidden><h2 id="titulo-volta"></h2><div id="pendentes"></div></div>
