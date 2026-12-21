@@ -1346,6 +1346,13 @@ nav {
     </section>
     <section class="page" id="treinamento" aria-labelledby="treino-titulo" hidden>
       <h2 id="treino-titulo">Treinamento</h2>
+      <div class="secao" id="treino-videos">
+        <h3>Vídeos de treinamento</h3>
+        <div class="nc-acoes">
+          <button class="ghost" type="button" data-treino-video="nc" aria-haspopup="dialog">Assistir: Não em Casa</button>
+          <button class="ghost" type="button" data-treino-video="rapido" aria-haspopup="dialog">Assistir: Registro rápido</button>
+        </div>
+      </div>
       <div id="treino-gestao"></div>
     </section>
     <section class="page" id="nao-em-casa" aria-labelledby="nc-titulo" hidden>
@@ -2590,7 +2597,7 @@ let tutEstado = null, tutPedido = 0, tutOcupado = false;
 function pintarTutorial(r) {
   tutEstado = r;
   tutAbrir.hidden = !r.ativo;
-  if (!r.ativo && tut.open) tut.close();
+  if (!r.ativo && tut.open && tutVideo.getAttribute("src") === "/api/tutorial") tut.close();
   $("#tut-admin-estado").textContent = r.tem_video ? (r.ativo ? "Visível no menu Mais." : "Oculto no menu Mais.") : "Nenhum vídeo disponível. Envie um MP4.";
   tutAlternar.textContent = r.ativo ? "Desativar tutorial" : "Ativar tutorial";
   tutAlternar.disabled = tutOcupado || !r.tem_video;
@@ -2675,12 +2682,26 @@ $("#tut-admin-form").addEventListener("submit", async e => {
     tutOcupado = tutEnviar.disabled = tutArquivo.disabled = false; tutAlternar.disabled = !tutEstado?.tem_video;
   }
 });
+let tutOrigem = null;
+function abrirVideoAnotar(titulo, url, origem) {
+  tutOrigem = origem; $("#tut-t").textContent = titulo;
+  $("#m-tut").textContent = ""; tutVideo.src = url; tut.showModal();
+}
 $("#tut-abrir").addEventListener("click", () => {
   if (!eu || convite || redefinicao || tutAbrir.hidden) return;
-  fecharMais(); $("#m-tut").textContent = ""; tutVideo.src = "/api/tutorial"; tut.showModal();
+  fecharMais(); abrirVideoAnotar("Tutorial", "/api/tutorial", $("#tab-mais"));
+});
+for (const botao of document.querySelectorAll("[data-treino-video]")) botao.addEventListener("click", () => {
+  if (eu?.tipo !== "master" || convite || redefinicao || $("#treinamento").hidden) return;
+  const tipo = botao.dataset.treinoVideo;
+  abrirVideoAnotar(tipo === "nc" ? "Treinamento: Não em Casa" : "Treinamento: Registro rápido",
+    "/api/treinamento/video/" + tipo, botao);
 });
 $("#tut-fechar").addEventListener("click", () => tut.close());
-tut.addEventListener("close", () => { tutVideo.pause(); tutVideo.removeAttribute("src"); tutVideo.load(); if (!$("#tab-mais").hidden) $("#tab-mais").focus({ preventScroll: true }); });
+tut.addEventListener("close", () => {
+  tutVideo.pause(); tutVideo.removeAttribute("src"); tutVideo.load();
+  tutOrigem?.focus({ preventScroll: true }); tutOrigem = null;
+});
 tutVideo.addEventListener("error", () => { if (tut.open) $("#m-tut").textContent = "Não consegui abrir o vídeo. Confira a internet e entre de novo se precisar."; });
 tutVideo.addEventListener("contextmenu", (e) => e.preventDefault());
 

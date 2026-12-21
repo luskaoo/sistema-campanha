@@ -1912,6 +1912,24 @@ def tutorial():
         return tutorial_privado(jsonify(erro="O tutorial não está disponível.")), 404
 
 
+# Os vídeos de prática mantêm o mesmo acesso da aba Treinamento.
+TREINAMENTO_VIDEOS = {"rapido": "treinamento-registro-rapido-1080-v1.mp4",
+                     "nc": "treinamento-nao-em-casa-1080-v1.mp4"}
+
+
+@app.get("/api/treinamento/video/<tipo>")
+@exige("master")
+def treinamento_video(tipo):
+    nome = TREINAMENTO_VIDEOS.get(tipo)
+    if nome:
+        try:
+            caminho = os.path.join(pasta_tutorial(), nome)
+            return tutorial_privado(send_file(caminho, mimetype="video/mp4", conditional=True, max_age=0))
+        except FileNotFoundError:
+            pass
+    return tutorial_privado(jsonify(erro="O vídeo não está disponível.")), 404
+
+
 @app.post("/api/admin/tutorial/ativo")
 @exige("master")
 def tutorial_ativar():
