@@ -67,6 +67,7 @@ def run():
             assert "no-store" in arquivo.headers["Cache-Control"]
             assert "attachment" in master.get(final["midia"]+"?baixar=1").headers["Content-Disposition"]
             img=Image.open(BytesIO(arquivo.data)); assert max(img.size)<=1440 and not img.getexif()
+            arquivo.close()
             thumb=Image.open(BytesIO(master.get(final["miniatura"]).data)); assert max(thumb.size)<=480
             assert not list(Path(tmp).rglob("*.original"))
             assert final["curtidas"]==final["visualizacoes"]==final["compartilhamentos"]==0
@@ -80,8 +81,19 @@ def run():
             assert expect(master.post(url+"/compartilhar",json={}),200)["compartilhamentos"]==1
             for reacao in ("palmas","coracao"):
                 resp=expect(master.post(url+"/reacao",json={"reacao":reacao}),200)
-                assert resp=={"curtidas":1,"reacao":reacao}
+                assert resp=={"curtidas":1,"reacao":reacao,"reacoes":{reacao:1}}
             assert expect(master.post(url+"/reacao",json={"reacao":None}),200)["curtidas"]==0
+            outro_master = logar("Outro Master Mural", "master")
+            terceiro_master = logar("Terceiro Master Mural", "master")
+            for cli, reacao in ((master,"coracao"),(outro_master,"coracao"),(terceiro_master,"palmas")):
+                expect(cli.post(url+"/reacao",json={"reacao":reacao}),200)
+            agregado=expect(master.get(API),200)["posts"][0]
+            assert agregado["curtidas"]==3 and agregado["reacoes"]=={"coracao":2,"palmas":1}
+            mudou=expect(outro_master.post(url+"/reacao",json={"reacao":"palmas"}),200)
+            assert mudou["curtidas"]==3 and mudou["reacoes"]=={"coracao":1,"palmas":2}
+            for cli in (master,outro_master,terceiro_master):
+                expect(cli.post(url+"/reacao",json={"reacao":None}),200)
+            assert expect(master.get(API),200)["posts"][0]["reacoes"]=={}
             expect(master.post(url+"/comentarios",json={"texto":"Comentário de teste"}),201)
             c=expect(master.get(url+"/comentarios"),200)["comentarios"][0]
             comentario=url+"/comentarios/"+str(c["id"])
@@ -114,6 +126,7 @@ def run():
                 assert pronto["id"]==vid["id"] and pronto["estado"]=="pronto",pronto
                 parcial=master.get(pronto["midia"],headers={"Range":"bytes=0-99"})
                 assert parcial.status_code==206 and len(parcial.data)==100 and parcial.mimetype=="video/mp4"
+                parcial.close()
 
         with patch.object(mural,"somente_leitura",return_value=True):
             assert expect(master.get(API),200)["somente_leitura"]

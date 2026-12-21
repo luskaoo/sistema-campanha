@@ -13,7 +13,7 @@ body:has(#mural:not([hidden]))>.app{padding-top:env(safe-area-inset-top,0px)}
   .mural-topo{padding-inline:max(.55rem,env(safe-area-inset-left)) max(.55rem,env(safe-area-inset-right))}
 }
 
-.mural-topo h2{margin:0;font-size:clamp(1.05rem,4vw,1.35rem);letter-spacing:-.025em;line-height:1.15}
+.mural-topo h2{margin:0;font-size:clamp(.97rem,3.65vw,1.22rem);letter-spacing:-.025em;line-height:1.15}
 .mural-topo-acoes{margin-left:auto;gap:0;flex:none}
 .mural-topo button{padding:0;box-shadow:none}
 #mural-status:empty{display:none}
@@ -44,6 +44,8 @@ body:has(#mural:not([hidden]))>.app{padding-top:env(safe-area-inset-top,0px)}
 .mural-vistas svg{width:18px;height:18px}
 .mural-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .mural-curtiu svg{fill:currentColor}
+.mural-resumo-reacoes{display:flex;align-items:center;flex-wrap:wrap;gap:.3rem;padding:0 .65rem .38rem}
+.mural-reacao-contada{padding:.14rem .45rem;border-radius:999px;background:var(--soft);color:var(--ink);font-size:.79rem;line-height:1.35;white-space:nowrap}
 .mural-expandir[aria-expanded="true"] svg{transform:rotate(180deg)}
 .mural-expandir svg{width:18px;height:18px}
 .mural-comentarios-inline{display:grid;gap:.4rem;padding:.2rem .75rem .8rem;overflow-wrap:anywhere;font-size:.9rem}

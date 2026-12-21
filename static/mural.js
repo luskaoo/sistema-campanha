@@ -111,7 +111,7 @@
         for(const [key,[emoji,nome]] of Object.entries(reacoes)){
           const b=btn(null,()=>acaoSeguro(b,async()=>{
             const r=await api("POST",idUrl(p)+"/reacao",{reacao:p.reacao===key?null:key});
-            p.reacao=r.reacao;p.curtidas=r.curtidas;p.atualizarContadores();
+            p.reacao=r.reacao;p.curtidas=r.curtidas;p.reacoes=r.reacoes;p.atualizarContadores();
             for(const item of stickers.children)item.setAttribute("aria-pressed",String(item.dataset.reacao===p.reacao));
             escolha(false);reagir.focus({preventScroll:true});
             reagir.classList.remove("mural-anima");void reagir.offsetWidth;reagir.classList.add("mural-anima");
@@ -169,17 +169,26 @@
       atualizarRotulo();
       const enviar=acaoIcone("enviar",()=>{abrirMidia(p,enviar);if(viewer.open&&!share.disabled)share.focus();});
       enviar.disabled=!urlMidia(p);
-      const vistas=el("span",null,"mural-vistas");
+      const vistas=el("span",null,"mural-vistas"), resumo=el("div",null,"mural-resumo-reacoes");
+      resumo.setAttribute("role","group");resumo.setAttribute("aria-label","Contagem por reação");
       p.atualizarContadores=()=>{
         iconeContador(reagir,p.curtidas,(!p.oculto&&!somente?"Reagir · ":"")+contar(p.curtidas,"curtida","curtidas"));
         reagir.classList.toggle("mural-curtiu",!!p.reacao);
         reagir.dataset.reacao=p.reacao||"";
+        const chaves=Object.keys(reacoes).filter(k=>Number(p.reacoes?.[k])>0);
+        resumo.hidden=!chaves.length;
+        resumo.replaceChildren(...chaves.map(k=>{
+          const [emoji,nome]=reacoes[k], quantidade=Number(p.reacoes[k]), item=el("span",null,"mural-reacao-contada");
+          const visual=el("span",emoji+" "+quantidade);visual.setAttribute("aria-hidden","true");
+          item.append(visual,el("span",nome+": "+quantidade,"mural-sr"));
+          return item;
+        }));
         iconeContador(enviar,p.compartilhamentos,"Compartilhar · "+contar(p.compartilhamentos,"compartilhamento","compartilhamentos"));
         const texto=contar(p.visualizacoes,"visualização","visualizações");
         const num=el("span",String(Number(p.visualizacoes||0)));num.setAttribute("aria-hidden","true");
         vistas.title=texto;vistas.replaceChildren(icone("olho"),num,el("span",texto,"mural-sr"));
       };
-      p.atualizarContadores();a.append(comentario,expandir,enviar,vistas);n.append(a,stickers,inline);
+      p.atualizarContadores();a.append(comentario,expandir,enviar,vistas);n.append(a,resumo,stickers,inline);
     }
     if(moderacao && p.estado==="pronto"){
       const op=el("div",null,"mural-acoes");

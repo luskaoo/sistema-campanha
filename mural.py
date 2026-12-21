@@ -148,6 +148,20 @@ def registrar(app, db, exige, corpo, chave_nome, db_path, auditar, muitos_envios
     def contagem(c, tabela, pid):
         return c.execute(f"SELECT COUNT(*) FROM {tabela} WHERE post_id=?", (pid,)).fetchone()[0]
 
+    def totais_reacoes(c, ids):
+        totais = {pid: {} for pid in ids}
+        if not totais:
+            return totais
+        marcadores = ",".join("?" for _ in totais)
+        rows = c.execute(
+            f"""SELECT post_id,reacao,COUNT(*) AS quantidade FROM mural_reacoes
+                WHERE post_id IN ({marcadores}) GROUP BY post_id,reacao""", tuple(totais)
+        )
+        for r in rows:
+            if r["reacao"] in REACOES:
+                totais[r["post_id"]][r["reacao"]] = r["quantidade"]
+        return totais
+
     def limiar_json(c, limite, *, interacao=True):
         if not tem_acesso(c):
             return erro("O piloto do Mural está disponível somente na Sarandi.", 403)
@@ -177,7 +191,6 @@ def registrar(app, db, exige, corpo, chave_nome, db_path, auditar, muitos_envios
             rows = c.execute(
                 f"""SELECT p.id,p.criado,p.tipo,p.estado,p.erro,p.oculto,
                    p.compartilhamentos,COALESCE(u.nome,'Conta removida') AS autor,
-                   (SELECT COUNT(*) FROM mural_reacoes r WHERE r.post_id=p.id) AS curtidas,
                    (SELECT COUNT(*) FROM mural_visualizacoes v WHERE v.post_id=p.id) AS visualizacoes,
                    (SELECT COUNT(*) FROM mural_comentarios m WHERE m.post_id=p.id AND m.oculto=0) AS comentarios,
                    (SELECT COUNT(*) FROM mural_denuncias d WHERE d.post_id=p.id AND d.resolvido=0) AS denuncias,
@@ -186,9 +199,13 @@ def registrar(app, db, exige, corpo, chave_nome, db_path, auditar, muitos_envios
                    WHERE p.congregacao_id=? AND p.id<? AND {cond}
                    ORDER BY p.id DESC LIMIT 13""", (g.eu["id"], g.cong, cursor)
             ).fetchall()
+            visiveis = rows[:12]
+            reacoes = totais_reacoes(c, [r["id"] for r in visiveis])
             posts = []
-            for r in rows[:12]:
+            for r in visiveis:
                 p = dict(r)
+                p["reacoes"] = reacoes[p["id"]]
+                p["curtidas"] = sum(p["reacoes"].values())
                 p["oculto"] = bool(p["oculto"])
                 suffix = "?modo=moderacao" if modo else ""
                 for campo in ("midia","miniatura"):
@@ -298,7 +315,8 @@ def registrar(app, db, exige, corpo, chave_nome, db_path, auditar, muitos_envios
             else:
                 c.execute("""INSERT INTO mural_reacoes VALUES (?,?,?) ON CONFLICT(post_id,usuario_id)
                            DO UPDATE SET reacao=excluded.reacao""", (pid,g.eu["id"],r))
-            return jsonify(curtidas=contagem(c,"mural_reacoes",pid),reacao=r)
+            totais = totais_reacoes(c,[pid])[pid]
+            return jsonify(curtidas=sum(totais.values()),reacao=r,reacoes=totais)
 
     @app.post(BASE + "/<int:pid>/visualizar")
     @app.post(BASE + "/<int:pid>/compartilhar")
