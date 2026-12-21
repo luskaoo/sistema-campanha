@@ -32,6 +32,7 @@ __PILOTO_ESTILO_RODAPE__
 [data-piloto] button.icone-livre:hover{background:var(--soft);color:var(--ink)}
 [data-piloto] button.icone-livre.perigo{color:#a1222c}
 [data-piloto] .registro-ficha .situacao{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:.35rem}
+[data-piloto] .registro-ficha .situacao.com-transferir{grid-template-columns:minmax(0,1fr) auto auto;gap:.1rem}
 [data-piloto] .registro-ficha .situacao p{margin:0;line-height:1.25}
 [data-piloto] .registro-ficha .situacao .tag{justify-self:end}
 [data-piloto] .registro-ficha .acoes-card{position:relative}
@@ -46,8 +47,20 @@ __PILOTO_ESTILO_RODAPE__
 [data-piloto] .registro-ficha .history{border-top:1px solid var(--line);margin:0;margin-top:.35rem}
 [data-piloto] .registro-ficha .contato{overflow-wrap:anywhere}
 [data-piloto] #meus .meus-filtros{display:grid;gap:.55rem;margin:.7rem 0}
-[data-piloto] #meus .meus-filtros .acoes{margin:0}
-[data-piloto] #meus .meus-filtros label{margin:0}
+[data-piloto] #meus .meus-filtros label,[data-piloto] #meus .meus-filtros p{margin:0}
+[data-piloto] .meus-periodos,[data-piloto] .meus-par{display:grid;gap:.35rem;grid-template-columns:repeat(3,minmax(0,1fr))}
+[data-piloto] .meus-par{grid-template-columns:repeat(2,minmax(0,1fr))}
+[data-piloto] .meus-par label{min-width:0}
+[data-piloto] .meus-par input,[data-piloto] .meus-par select{min-width:0;width:100%}
+[data-piloto] .meus-periodos button{border-radius:999px;padding-inline:.25rem}
+[data-piloto] .meus-busca{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:.2rem}
+[data-piloto] .meus-busca input{min-width:0}
+[data-piloto] .meus-busca button.filtro-ativo,[data-piloto] .meus-busca [aria-pressed=true]{background:var(--soft);color:#8a4500}
+[data-piloto] #meus-opcoes{margin-top:0}
+[data-piloto] #meus-opcoes[hidden]{display:none}
+[data-piloto] .rascunho-pendente{background:var(--soft)}
+[data-piloto] .rascunho-pendente p{margin:0 0 .4rem}
+[data-piloto] .registro-ficha .retorno-acoes{grid-template-columns:minmax(0,1fr)}
 [data-piloto] button.found{background:var(--green-soft);border-color:#659d72;color:#176525}
 [data-piloto] #enviar{display:grid;width:100%;margin-top:.7rem;background:#e8f1fa;color:#15446d;border-color:#82a5c7}
 [data-piloto] #coleta-opcoes{margin-top:.4rem}
@@ -95,7 +108,33 @@ __PILOTO_ESTILO_RODAPE__
   <div id="publico-acoes"><div class="acoes"><button id="nova-rua" type="button">Nova rua</button><button id="tentar" type="button">Tentar de novo</button></div><button id="enviar" type="button">Enviar e encerrar</button></div>
   <p class="compact" id="rascunho"></p>
 </section>
-<section id="meus" hidden><div class="meus-filtros"><div class="acoes"><button type="button" id="ver-ativos" aria-pressed="true">Em uso</button><button type="button" id="ver-lixeira" aria-pressed="false">Lixeira</button></div><label for="simular">Simular a visão de <select id="simular"><option value="">Master</option></select></label></div><div id="registros"></div></section>
+<section id="meus" hidden>
+  <div id="meus-rascunho" class="bloco rascunho-pendente" hidden>
+    <p id="meus-rascunho-msg"></p><button id="continuar-registro" type="button" class="primario">Continuar registro</button>
+  </div>
+  <div class="meus-filtros">
+    <div class="meus-periodos" role="group" aria-label="Período dos registros de teste">
+      <button type="button" data-periodo="hoje" aria-pressed="false">Hoje</button>
+      <button type="button" data-periodo="ontem" aria-pressed="false">Ontem</button>
+      <button type="button" data-periodo="todos" aria-pressed="true">Todos</button>
+    </div>
+    <div class="meus-busca">
+      <input id="meus-busca" type="search" aria-label="Buscar rua ou número" placeholder="Buscar rua ou número" autocomplete="off">
+    </div>
+    <div id="meus-opcoes" class="bloco fields" hidden>
+      <div class="meus-par">
+        <label>Território<select id="meus-territorio"><option value="">Todos</option></select></label>
+        <label>Resultado<select id="meus-resultado"><option value="">Todos</option></select></label>
+      </div>
+      <details><summary>Escolher outras datas</summary><div class="meus-par">
+        <label>De<input type="date" id="meus-de"></label><label>Até<input type="date" id="meus-ate"></label>
+      </div><button type="button" id="meus-aplicar-datas">Aplicar datas</button></details>
+      <label for="simular">Simular a visão de<select id="simular"><option value="">Master</option></select></label>
+      <button type="button" id="meus-limpar">Limpar filtros</button>
+    </div>
+    <p id="meus-resumo" class="compact" role="status"></p>
+  </div><div id="registros"></div>
+</section>
 <dialog id="dialogo" class="nc-modal" aria-labelledby="dialogo-titulo"><form id="editor" method="dialog" class="fields"><h2 id="dialogo-titulo"></h2><div id="dialogo-dados" class="fields"></div><div class="acoes"><button id="cancelar" type="button">Voltar</button><button id="aplicar" type="submit" class="primario">Salvar</button></div><p id="erro" role="alert"></p></form></dialog>
 </main>
 <nav class="piloto-tabs" aria-label="Navegação do piloto">
@@ -250,7 +289,7 @@ function salvarTurno(){
     s.rascunho=[];s.volta=1;s.rua="";s.numero="";s.comp="";$("rua").value="";$("opcoes").replaceChildren();
     const ok=guardar();
     if(ok)status("Teste encerrado. "+at+" anotação(ões) guardadas neste aparelho.");
-    render();tela(true);
+    lixeira=false;simulando="";$("simular").value="";limparMeus();render();tela(true);
   },"Enviar teste");
 }
 function atualizarEstado(c){
@@ -317,15 +356,37 @@ function remover(c,soAcomp){
       if(guardar())status("Movido para a lixeira de teste.");mostrarMeus();
     },"Mover para lixeira");
 }
+const filtrosMeus={periodo:"todos",de:"",ate:""};
+const fmtDia=new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Sao_Paulo",year:"numeric",month:"2-digit",day:"2-digit"});
+function dataSoQuando(valor){return fmtDia.format(valor)}
 function mostrarMeus(){
   fecharMenuCard();
-  const cards=s.cards.filter(c=>lixeira?(c.apagado||c.arquivado):!c.apagado&&(!simulando||[c.acompanha,c.responsavel].includes(simulando)));
-  $("ver-ativos").setAttribute("aria-pressed",String(!lixeira));$("ver-lixeira").setAttribute("aria-pressed",String(lixeira));
-  $("registros").replaceChildren(...(cards.length?cards.map(card):[el("p",lixeira?"Lixeira vazia.":"Ainda não há registros neste piloto.")]));
+  const ontem=new Date(Date.now()-86400000), hoje=dataSoQuando(Date.now());
+  const busca=chave($("meus-busca").value), terr=$("meus-territorio").value, res=$("meus-resultado").value;
+  const origem=s.cards.filter(c=>lixeira?(c.apagado||c.arquivado):!c.apagado&&(!simulando||[c.acompanha,c.responsavel].includes(simulando)));
+  const cards=origem.filter(c=>{
+    const t=c.t.at(-1), dia=dataSoQuando(t.quando), atual=c.arquivado?t.res:c.estado||t.res;
+    return (!busca||chave(t.rua+" "+t.numero+(t.comp?" "+t.comp:"")).includes(busca))
+      &&(!terr||c.t.some(x=>x.terr===terr))&&(!res||atual===res)
+      &&(filtrosMeus.periodo!=="hoje"||dia===hoje)
+      &&(filtrosMeus.periodo!=="ontem"||dia===dataSoQuando(ontem))
+      &&(filtrosMeus.periodo!=="datas"||((!filtrosMeus.de||dia>=filtrosMeus.de)&&(!filtrosMeus.ate||dia<=filtrosMeus.ate)));
+  });
+  $("lixeira-meus").setAttribute("aria-pressed",String(lixeira));
+  $("lixeira-meus").setAttribute("aria-label",lixeira?"Sair da lixeira":"Lixeira");
+  $("lixeira-meus").title=lixeira?"Sair da lixeira":"Lixeira";
+  $("funil-meus").classList.toggle("filtro-ativo",Boolean(terr||res||simulando||filtrosMeus.periodo==="datas"));
+  $("meus-rascunho").hidden=lixeira||(!s.rascunho.length&&!s.numero);
+  const n=s.rascunho.length;
+  $("meus-rascunho-msg").textContent=n?("Tu tens "+n+(n===1?" anotação guardada":" anotações guardadas")+" no rascunho."):"Há um número sem resultado no rascunho.";
+  $("meus-resumo").textContent=(lixeira?"Lixeira · ":"")+(cards.length===1?"1 endereço":cards.length+" endereços");
+  $("registros").replaceChildren(...(cards.length?cards.map(card):[el("p",origem.length?"Nenhum registro com esses filtros.":lixeira?"Lixeira vazia.":n?"O rascunho aparece aqui depois de Enviar e encerrar.":"Ainda não há registros neste piloto.")]));
 }
 const trilhas={
   lapis:'<path d="m4 16-1 5 5-1L20 8l-4-4L4 16Zm10-10 4 4"/>',
   mais:'<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
+  funil:'<path d="M3 5h18l-7 8v5l-4 2v-7z"/>',
+  transferir:'<path d="M4 8h15m-4-4 4 4-4 4M20 16H5m4-4-4 4 4 4"/>',
   pessoa:'<circle cx="9" cy="7" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2m4-12v6m-3-3h6"/>',
   unir:'<path d="M4 5v3a4 4 0 0 0 4 4h12m-4-4 4 4-4 4M4 19v-3a4 4 0 0 1 4-4"/>',
   arquivar:'<path d="M4 8h16v12H4zM3 4h18v4H3zM10 12h4"/>',
@@ -393,12 +454,15 @@ function card(c){
   },"lapis");
   botoes.append(bt);
   if(temAcompanhamento)botoes.append(icone("Acompanhar",()=>pessoa(c,false),"pessoa"));
+  const transferir=temAcompanhamento?icone("Transferir",()=>pessoa(c,true),"transferir"):null;
   botoes.append(menuCard(c,temAcompanhamento));
   if(c.acompanha)n.append(el("p","Acompanhar: "+c.acompanha+" · responsável: "+c.responsavel,"compact"));
   if(temAcompanhamento){
     const contato=[...c.t].reverse().find(x=>x.aceite&&(x.nome||x.tel));
     if(contato)n.append(el("p",[contato.nome,contato.tel].filter(Boolean).join(" · "),"contato"));
-    const a=el("div",null,"retorno-acoes");a.append(botao("Registrar retorno",()=>retorno(c),"primario"),botao("Transferir",()=>pessoa(c,true)));n.append(a);
+    faixa.insertBefore(transferir,faixa.lastChild);
+    faixa.classList.add("com-transferir");
+    const a=el("div",null,"retorno-acoes");a.append(botao("Registrar retorno",()=>retorno(c),"primario"));n.append(a);
   }
   const d=el("details",null,"history"), ul=el("ol");d.append(el("summary","Histórico · "+c.t.length+" tentativa(s)"),ul);
   for(const x of [...c.t].reverse()){
@@ -447,11 +511,39 @@ $("nova-rua").onclick=()=>{if(limpar(s.numero)){status("Marca o resultado deste 
 $("tentar").onclick=()=>{if(!proxima()||listaVolta().length)return;if(limpar(s.numero)){status("Marca o resultado deste número ou apaga o campo antes da próxima volta.");$("numero").focus();return}++s.volta;guardar();render();$("voltas").scrollIntoView({block:"nearest"});status("Mostrando apenas as casas que ficaram como Não em casa.")};
 $("enviar").onclick=()=>{if(limpar(s.numero)){status("Marca o resultado deste número ou apaga o campo antes de enviar.");$("numero").focus();return}salvarTurno()};
 $("aba-reg").onclick=()=>tela(false);$("aba-meus").onclick=()=>tela(true);
-$("ver-ativos").onclick=()=>{lixeira=false;mostrarMeus()};$("ver-lixeira").onclick=()=>{lixeira=true;mostrarMeus()};
+const funilMeus=icone("Filtros",()=>{const bloco=$("meus-opcoes");bloco.hidden=!bloco.hidden;funilMeus.setAttribute("aria-expanded",String(!bloco.hidden));},"funil");
+funilMeus.id="funil-meus";funilMeus.setAttribute("aria-expanded","false");funilMeus.setAttribute("aria-controls","meus-opcoes");
+const lixeiraMeus=icone("Lixeira",()=>{lixeira=!lixeira;mostrarMeus()},"lixeira");
+lixeiraMeus.id="lixeira-meus";lixeiraMeus.setAttribute("aria-pressed","false");
+document.querySelector(".meus-busca").append(funilMeus,lixeiraMeus);
+$("continuar-registro").onclick=()=>{tela(false);($("voltas").hidden?$("coleta"):$("voltas")).scrollIntoView({block:"nearest"})};
+function periodoMeus(p){
+  filtrosMeus.periodo=p;
+  document.querySelectorAll(".meus-periodos [data-periodo]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.periodo===p)));
+}
+function limparMeus(){
+  $("meus-busca").value=$("meus-territorio").value=$("meus-resultado").value=$("meus-de").value=$("meus-ate").value=filtrosMeus.de=filtrosMeus.ate="";
+  periodoMeus("todos");
+}
+document.querySelectorAll(".meus-periodos [data-periodo]").forEach(b=>b.onclick=()=>{periodoMeus(b.dataset.periodo);mostrarMeus()});
+for(const c of ["meus-territorio","meus-resultado"])$(c).onchange=mostrarMeus;
+$("meus-busca").oninput=mostrarMeus;
+$("meus-limpar").onclick=()=>{limparMeus();simulando="";$("simular").value="";mostrarMeus()};
+$("meus-aplicar-datas").onclick=()=>{
+  const de=$("meus-de"),ate=$("meus-ate");
+  ate.setCustomValidity(de.value&&ate.value&&de.value>ate.value?"A data final precisa ser depois da inicial.":"");
+  if(!ate.reportValidity())return;
+  filtrosMeus.de=de.value;filtrosMeus.ate=ate.value||de.value;
+  periodoMeus(filtrosMeus.de||filtrosMeus.ate?"datas":"todos");mostrarMeus();
+};
+$("meus-ate").oninput=()=>$("meus-ate").setCustomValidity("");
+$("meus-de").oninput=$("meus-ate").oninput;
+for(const [v,nome] of Object.entries(rot))$("meus-resultado").append(new Option(nome,v));
 for(const nome of equipe){const o=el("option",nome);o.value=nome;$("simular").append(o)}
 $("simular").onchange=e=>{simulando=e.target.value;lixeira=false;mostrarMeus()};
 const territorios=__PILOTO_TERRITORIOS__.map(String);
 for(const v of territorios){
+  $("meus-territorio").append(new Option(v,v));
   const b=botao(v,()=>{s.terr=v;mostraTerr=false;guardar();render();$("rua").focus()});
   b.dataset.terr=v;b.setAttribute("aria-label","Território "+v);$("terr-opcoes").append(b);
 }

@@ -2516,6 +2516,8 @@ function exibirRegistros(p) {
     if (visao === "piloto") marcarPeriodoRegistros("campanha");
   }
   escolherVisaoRegistros(visao);
+  regBusca.placeholder = visao === "piloto" ? "Buscar rua ou número" : "Buscar rua";
+  regBusca.setAttribute("aria-label", visao === "piloto" ? "Buscar rua ou número" : "Buscar rua nos registros");
   marcarFiltrosRegistros();
   verSinais("#sinais-busca", regVisao === "congregacao" ? regBusca.value : "", 0);
   carregarPublicadoresRegistros(); carregarRegistros();
