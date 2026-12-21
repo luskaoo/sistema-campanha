@@ -302,18 +302,33 @@ function painel(container){
       if(!l.ativa&&l.casas.some(x=>x.estado==="revisar"))ativos.append(card);else(l.ativa?ativos:arq).append(card);
     }
   }
+  const filtroNC=disponibilidade.filtro(desenharPresentes);
+  const opcoesPresentes=E("div");
+  opcoesPresentes.style.display="contents";
+  presentes.append(E("legend","Quem está presente?"),filtroNC.box,opcoesPresentes);
+  function desenharPresentes(){
+    if(!estado)return;
+    const selecionados=new Set([...opcoesPresentes.querySelectorAll("input:checked")].map(x=>Number(x.value)));
+    const data=filtroNC.data(), busca=filtroNC.busca();
+    opcoesPresentes.replaceChildren();
+    const lista=disponibilidade.ordenar(estado.usuarios,data);
+    for(const p of lista){
+      const chk=E("input");chk.type="checkbox";chk.value=p.id;chk.checked=selecionados.has(p.id);
+      const periodo=disponibilidade.periodo(p);
+      const lab=E("label");
+      lab.hidden=!chk.checked&&!disponibilidade.norm(p.nome).includes(busca);
+      if(lab.hidden)lab.style.display="none";
+      lab.append(chk,E("span",p.nome+(!p.entra?" · Pendente":"")+(periodo?" · "+periodo:"")));
+      opcoesPresentes.append(lab);
+    }
+  }
   async function carregar(){
-    const selecionados=new Set([...presentes.querySelectorAll("input:checked")].map(x=>Number(x.value)));
     const terr=territorio.value;
     estado=await api("/gestao");
     total.replaceChildren(metrica("Não em casa · total",estado.total),metrica("Disponíveis",estado.disponiveis));
     territorio.replaceChildren(opt("Todos",""),...Object.entries(estado.territorios).map(([n,q])=>opt("Território "+n+" ("+q+")",n)));
     if(Object.hasOwn(estado.territorios,terr))territorio.value=terr;
-    presentes.replaceChildren(E("legend","Quem está presente?"));
-    for(const p of estado.usuarios){
-      const chk=E("input");chk.type="checkbox";chk.value=p.id;chk.checked=selecionados.has(p.id);
-      const lab=E("label");lab.append(chk,E("span",p.nome+(!p.entra?" · Pendente":"")));presentes.append(lab);
-    }
+    desenharPresentes();
     render();
   }
   return carregar;

@@ -206,7 +206,7 @@ def registrar(app, db, exige, corpo, resumo, localizar_ruas, sugerir_ruas, terri
                 FROM rapido_relatorios r JOIN rapido_links t ON t.id=r.link_id
                 LEFT JOIN rapido_territorios rt ON rt.link_id=t.id
                 WHERE t.congregacao_id=? ORDER BY r.enviado DESC LIMIT 100""",(g.cong,))]
-            usuarios = [dict(r) for r in c.execute("""SELECT id,nome,tipo,senha='' AS pendente
+            usuarios = [dict(r) for r in c.execute("""SELECT id,nome,tipo,vinculo,privilegio,chegada,saida,senha='' AS pendente
                 FROM usuarios WHERE congregacao_id=? AND ativo=1 AND tipo IN ('publicador','dirigente','admin')
                 ORDER BY chave_nome""", (g.cong,))]
         return resposta({"usuarios": usuarios, "master":g.eu["tipo"]=="master", "congregacao": cong, "links": links, "envios": envios, "relatorios": relatorios,
@@ -406,9 +406,19 @@ def registrar(app, db, exige, corpo, resumo, localizar_ruas, sugerir_ruas, terri
         if corpo().get("encerrar") is not True:
             return resposta({"erro": "Pedido inválido."}, 400)
         with closing(db()) as c, c:
-            achou = c.execute("UPDATE rapido_links SET revogado=1 WHERE id=? AND congregacao_id=? AND (? OR autor_id=?)",
-                              (ident, g.cong, int(g.eu["tipo"]=="master"), g.eu["id"])).rowcount
-        return resposta({"ok": True}) if achou else resposta({"erro": "Link não encontrado."}, 404)
+            c.execute("BEGIN IMMEDIATE")
+            master = g.eu["tipo"] == "master"
+            alvo = c.execute("SELECT 1 FROM rapido_links WHERE id=? AND congregacao_id=? AND (? OR autor_id=?)",
+                             (ident, g.cong, int(master), g.eu["id"])).fetchone()
+            if not alvo:
+                return resposta({"erro": "Link não encontrado."}, 404)
+            pendente = c.execute("""SELECT 1 FROM rapido_rascunhos r WHERE r.link_id=? AND r.linhas<>'[]'
+                AND NOT EXISTS (SELECT 1 FROM rapido_lotes b WHERE b.link_id=r.link_id AND b.lote=r.lote) LIMIT 1""", (ident,)).fetchone()
+            if pendente:
+                instrucao = "Abra Visualizar e use Concluir turno." if master else "Peça ao publicador para enviar ou ao Master para concluir o turno."
+                return resposta({"erro": "Há anotações não enviadas. " + instrucao}, 409)
+            c.execute("UPDATE rapido_links SET revogado=1 WHERE id=?", (ident,))
+        return resposta({"ok": True})
 
     @app.post("/api/registro-rapido/master/<int:ident>/excluir")
     @exige("master")

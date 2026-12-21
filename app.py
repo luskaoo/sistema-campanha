@@ -162,7 +162,7 @@ NOVAS = {
     "acompanhamentos": (("bloco", "TEXT NOT NULL DEFAULT ''"), ("apto", "TEXT NOT NULL DEFAULT ''"), ("congregacao_id", "INTEGER"),
                         ("lixeira", "REAL"), ("lixeira_por", "INTEGER"), ("lixeira_por_nome", "TEXT NOT NULL DEFAULT ''"), ("aceito_dia", "TEXT NOT NULL DEFAULT ''")),
     # vinculo: '' (não informado), 'sarandi' ou 'fora'. Conta com senha '' é convite ainda não aceito. congregacao_id vazio: só o master (global)
-    "usuarios": (("vinculo", "TEXT NOT NULL DEFAULT ''"), ("ativo", "INTEGER NOT NULL DEFAULT 1"), ("congregacao_id", "INTEGER"), ("congregacao_origem", "TEXT NOT NULL DEFAULT ''")),
+    "usuarios": (("vinculo", "TEXT NOT NULL DEFAULT ''"), ("ativo", "INTEGER NOT NULL DEFAULT 1"), ("congregacao_id", "INTEGER"), ("congregacao_origem", "TEXT NOT NULL DEFAULT ''"), ("privilegio", "TEXT NOT NULL DEFAULT ''"), ("chegada", "TEXT NOT NULL DEFAULT ''"), ("saida", "TEXT NOT NULL DEFAULT ''"), ("telefone_revisar", "INTEGER NOT NULL DEFAULT 0")),
     "convites": (("usuario_id", "INTEGER"), ("congregacao_id", "INTEGER")),
     "publicadores": (("congregacao_id", "INTEGER"),),
     # congregacao_id da sessão: a que o master escolheu no seletor; login_id liga a sessão ao histórico de acesso
@@ -609,6 +609,28 @@ def origem_convidado(j, vinculo):
 
 
 VINCULOS = {"": "Não informado", "sarandi": "Voluntário (Sarandi)", "fora": "Convidado (Fora)"}  # classificação, não é perfil de acesso
+PRIVILEGIOS = ("", "anciao", "servo", "pioneiro", "publicador")
+CAMPOS_CONVIDADO = ("privilegio", "chegada", "saida")
+
+
+def dados_convidado(j, anterior=None):
+    valores = tuple(j.get(k, anterior[k] if anterior else "") for k in CAMPOS_CONVIDADO)
+    privilegio, chegada, saida = valores
+    if privilegio not in PRIVILEGIOS:
+        raise ValueError("Selecione um privilégio válido.")
+    for v in (chegada, saida):
+        if not isinstance(v, str) or (v and not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", v)):
+            raise ValueError("Confira as datas de chegada e saída.")
+        if v:
+            try:
+                __import__("datetime").date.fromisoformat(v)
+            except ValueError:
+                raise ValueError("Confira as datas de chegada e saída.") from None
+    if chegada and saida and chegada > saida:
+        raise ValueError("A saída não pode ser antes da chegada.")
+    return valores
+
+
 TEL = re.compile(r"[0-9 ()+-]{0,20}")
 
 
@@ -667,8 +689,10 @@ def usuarios():
         with closing(db()) as c:
             return jsonify([
                 {**{k: r[k] for k in ("id", "nome", "tipo", "vinculo", "convite_ate")},
+                 **{k: r[k] for k in CAMPOS_CONVIDADO},
+                 **({k:r[k] for k in ("telefone","telefone_revisar")} if r["vinculo"] == "fora" else {}),
                  "situacao": "inativo" if not r["ativo"] else "pendente" if not r["senha"] else "ativo"}
-                for r in c.execute("""SELECT u.id,u.nome,u.tipo,u.vinculo,u.ativo,u.senha,
+                for r in c.execute("""SELECT u.id,u.nome,u.tipo,u.vinculo,u.ativo,u.senha,u.privilegio,u.chegada,u.saida,u.telefone,u.telefone_revisar,
                        (SELECT MAX(v.expira) FROM convites v WHERE v.usuario_id=u.id AND v.usado=0 AND v.expira>?) AS convite_ate
                        FROM usuarios u WHERE u.tipo='publicador' AND u.congregacao_id=? ORDER BY u.chave_nome""",
                        (agora, g.eu["congregacao_id"]))
@@ -689,10 +713,10 @@ def usuarios():
         ultimo = dict(c.execute("SELECT usuario_id, MAX(entrou) FROM logins GROUP BY usuario_id").fetchall())
         congs = {r["id"]: r["nome"] for r in c.execute("SELECT id, nome FROM congregacoes")}
         return jsonify([
-            {**{k: r[k] for k in ("id", "nome", "telefone", "tipo", "vinculo", "congregacao_origem")},
+            {**{k: r[k] for k in ("id", "nome", "telefone", "tipo", "vinculo", "congregacao_origem", "telefone_revisar", *CAMPOS_CONVIDADO)},
              "situacao": "inativo" if not r["ativo"] else "pendente" if not r["senha"] else "ativo", "convite_ate": convites.get(r["id"]),
              "cadastrado_por": criadores.get(r["id"]), "convite_registrado_por": ultimos_convites.get(r["id"]) if r["id"] not in criadores else None,
-             "sessao_ativa": r["id"] in ativas, "ultimo_login": ultimo.get(r["id"]), "tem_whatsapp": bool(whatsapp(r["telefone"])),
+             "sessao_ativa": r["id"] in ativas, "ultimo_login": ultimo.get(r["id"]), "tem_whatsapp": bool(not r["telefone_revisar"] and whatsapp(r["telefone"])),
              "congregacao": {"id": r["congregacao_id"], "nome": congs.get(r["congregacao_id"], "")} if r["tipo"] != "master" and r["congregacao_id"] else None}
             for r in c.execute(f"SELECT * FROM usuarios WHERE {onde} ORDER BY chave_nome", args)
         ])
@@ -723,10 +747,10 @@ def novo_convite(c, uid, nome):
     token, agora = secrets.token_urlsafe(32), time.time()
     c.execute("DELETE FROM convites WHERE expira<?", (agora,))
     c.execute("UPDATE convites SET usado=1 WHERE usuario_id=? AND usado=0", (uid,))
-    u = c.execute("SELECT nome, tipo, congregacao_id FROM usuarios WHERE id=?", (uid,)).fetchone()
+    u = c.execute("SELECT nome, tipo, congregacao_id, telefone, telefone_revisar FROM usuarios WHERE id=?", (uid,)).fetchone()
     c.execute("INSERT INTO convites (token, nome, tipo, criado_por, expira, usuario_id, congregacao_id) VALUES (?,?,?,?,?,?,?)",
               (resumo(token), u["nome"], u["tipo"], g.eu["id"], agora + CONVITE, uid, u["congregacao_id"]))
-    return {"token": token, "nome": nome, "id": uid, "link": f"{PUBLIC_URL}/#convite={token}" if PUBLIC_URL else ""}
+    return {"token": token, "nome": nome, "id": uid, "whatsapp": None if u["telefone_revisar"] else whatsapp(u["telefone"]), "link": f"{PUBLIC_URL}/#convite={token}" if PUBLIC_URL else ""}
 
 
 # contas novas só nascem de convite (ou de "python app.py master" no servidor): o cadastro fica preparado, sem senha, até a pessoa aceitar.
@@ -747,6 +771,7 @@ def convidar():
         return jsonify(erro="Escolha o vínculo."), 400
     try:
         origem = origem_convidado(j, vinculo)
+        dados = dados_convidado(j)
     except ValueError as e:
         return jsonify(erro=str(e)), 400
     if origem and g.eu["tipo"] != "master":
@@ -760,8 +785,7 @@ def convidar():
             if type(cid) is not int or not c.execute(f"SELECT 1 FROM congregacoes WHERE id=? AND {CONG_ATIVA}", (cid,)).fetchone():
                 return jsonify(erro="Escolha uma congregação ativa."), 400
             u = inserir_usuario(c, nome, telefone, "", tipo, vinculo, cid)
-            if origem:
-                c.execute("UPDATE usuarios SET congregacao_origem=? WHERE id=?", (origem, u["id"]))
+            c.execute("UPDATE usuarios SET congregacao_origem=?,privilegio=?,chegada=?,saida=?,telefone_revisar=? WHERE id=?", (origem or "", *dados, int(bool(telefone) and vinculo == "fora" and not re.fullmatch(r"55[1-9][0-9]9[0-9]{8}", whatsapp(telefone) or "")), u["id"]))
             auditar(c, "novo_usuario", f"Cadastro #{u['id']}: {u['nome']} ({tipo.title()}, {VINCULOS[vinculo]}). Convite gerado.", cong=cid)
             return jsonify(novo_convite(c, u["id"], u["nome"])), 201
     except sqlite3.IntegrityError:
@@ -885,7 +909,7 @@ def gerar_redefinicao(uid):
         c.execute("DELETE FROM redefinicoes WHERE usuario_id=? OR expira<?", (uid, agora))  # o link anterior deixa de valer
         c.execute("INSERT INTO redefinicoes (token, usuario_id, criado_por, expira) VALUES (?,?,?,?)", (resumo(token), uid, g.eu["id"], agora + REDEFINICAO))
         auditar(c, "redefinir_link", f"Link de redefinição de senha gerado para {u['nome']} (vale 30 minutos, uso único).", cong=u["congregacao_id"])
-    return jsonify(token=token, nome=u["nome"], expira=agora + REDEFINICAO, whatsapp=whatsapp(u["telefone"]),
+    return jsonify(token=token, nome=u["nome"], expira=agora + REDEFINICAO, whatsapp=(None if u["telefone_revisar"] else whatsapp(u["telefone"])),
                    link=f"{PUBLIC_URL}/#redefinir={token}" if PUBLIC_URL else ""), 201
 
 
@@ -959,6 +983,35 @@ def historico_logins(uid):
     return jsonify(nome=u["nome"], itens=itens)
 
 
+@app.put("/api/usuarios/<int:uid>/disponibilidade")
+@exige("dirigente")
+def editar_disponibilidade(uid):
+    j = corpo()
+    with closing(db()) as c, c:
+        c.execute("BEGIN IMMEDIATE")
+        u = c.execute("""SELECT * FROM usuarios WHERE id=? AND congregacao_id=?
+            AND tipo='publicador' AND vinculo='fora'""", (uid, g.eu["congregacao_id"])).fetchone()
+        if not u:
+            return jsonify(erro="Convidado não encontrado."), 404
+        try:
+            dados = dados_convidado(j, u)
+        except ValueError as e:
+            return jsonify(erro=str(e)), 400
+        nome = " ".join(str(j.get("nome", u["nome"])).split())
+        telefone = " ".join(str(j.get("telefone", u["telefone"])).split())
+        if not 2 <= len(nome) <= 80 or not TEL.fullmatch(telefone):
+            return jsonify(erro="Confira o nome e o telefone."), 400
+        revisar = u["telefone_revisar"] if telefone == u["telefone"] else int(bool(telefone) and not re.fullmatch(r"55[1-9][0-9]9[0-9]{8}", whatsapp(telefone) or ""))
+        try:
+            c.execute("UPDATE usuarios SET nome=?,chave_nome=?,telefone=?,telefone_revisar=?,privilegio=?,chegada=?,saida=? WHERE id=?",
+                      (titulo_limpo(nome),chave_nome(nome),telefone,revisar,*dados,uid))
+        except sqlite3.IntegrityError:
+            return jsonify(erro="Já existe um usuário com esse nome."), 409
+        c.execute("UPDATE convites SET nome=? WHERE usuario_id=? AND usado=0", (titulo_limpo(nome),uid))
+        auditar(c, "editar_usuario", f"Cadastro #{uid}: disponibilidade atualizada.", cong=u["congregacao_id"])
+    return jsonify(ok=True)
+
+
 @app.put("/api/usuarios/<int:uid>")
 @exige(*GESTAO)
 def editar_usuario(uid):
@@ -993,7 +1046,13 @@ def editar_usuario(uid):
                 if j.get("confirmar") is not True:
                     return jsonify(erro=f"Mudar o perfil de {u['nome']} de {u['tipo'].title()} para {tipo.title()}? Vale na hora.", confirmar=True), 409
             novo_tel = u["telefone"] if telefone is None else telefone
-            mudou = [f"{rot}: {a or '—'} → {b or '—'}" for rot, a, b in (
+            try:
+                dados = dados_convidado(j, u)
+            except ValueError as e:
+                return jsonify(erro=str(e)), 400
+            revisar_tel = u["telefone_revisar"] if novo_tel == u["telefone"] else int(bool(novo_tel) and vinculo == "fora" and not re.fullmatch(r"55[1-9][0-9]9[0-9]{8}", whatsapp(novo_tel) or ""))
+            mudou = ["Dados da campanha atualizados"] if dados != tuple(u[k] for k in CAMPOS_CONVIDADO) else []
+            mudou += [f"{rot}: {a or '—'} → {b or '—'}" for rot, a, b in (
                 ("Nome", u["nome"], titulo_limpo(nome)), ("Perfil", u["tipo"].title(), tipo.title()), ("Vínculo", VINCULOS[u["vinculo"]], VINCULOS[vinculo])) if a != b]
             nova_origem = (u["congregacao_origem"] if origem is None else origem) if vinculo == "fora" else ""
             if nova_origem != u["congregacao_origem"]:
@@ -1002,7 +1061,7 @@ def editar_usuario(uid):
                 mudou.append("Telefone atualizado")  # o número não vai para a auditoria
             if not mudou:
                 return jsonify(ok=True)
-            c.execute("UPDATE usuarios SET nome=?, chave_nome=?, tipo=?, vinculo=?, telefone=?, congregacao_origem=? WHERE id=?", (titulo_limpo(nome), chave_nome(nome), tipo, vinculo, novo_tel, nova_origem, uid))
+            c.execute("UPDATE usuarios SET nome=?, chave_nome=?, tipo=?, vinculo=?, telefone=?, congregacao_origem=?,privilegio=?,chegada=?,saida=?,telefone_revisar=? WHERE id=?", (titulo_limpo(nome), chave_nome(nome), tipo, vinculo, novo_tel, nova_origem, *dados, revisar_tel, uid))
             c.execute("UPDATE convites SET nome=?, tipo=? WHERE usuario_id=? AND usado=0", (titulo_limpo(nome), tipo, uid))
             auditar(c, "editar_usuario", f"{u['nome']}: " + "; ".join(mudou), cong=u["congregacao_id"])
     except sqlite3.IntegrityError:

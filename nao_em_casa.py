@@ -41,7 +41,7 @@ def registrar(app, db, exige, corpo, resumo, candidatos, gravar):
         return type(x) is int and 0 < x < 2**63
 
     def membros(c):
-        return {x["id"]:dict(x) for x in c.execute("""SELECT id,nome,senha<>'' AS entra
+        return {x["id"]:dict(x) for x in c.execute("""SELECT id,nome,vinculo,privilegio,chegada,saida,senha<>'' AS entra
             FROM usuarios WHERE congregacao_id=? AND ativo=1 AND tipo IN ('publicador','dirigente','admin')
             ORDER BY chave_nome,id""",(g.cong,))}
 

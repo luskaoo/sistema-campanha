@@ -39,15 +39,31 @@ async function api(sufixo,dados,token=master?null:key){
 }
 
 let usuarios = [], gestorMaster = false;
-function escolhasUsuario(primeiro){
-  return [new Option(primeiro,""),...usuarios.map(u=>new Option(u.nome+(u.pendente?" (cadastro pendente)":""),u.id))];
+let filtroRR;
+function escolhasUsuario(primeiro,filtrar=false){
+  const data=filtroRR?.data()||disponibilidade.hoje(), busca=filtrar?filtroRR?.busca()||"":"";
+  const lista=disponibilidade.ordenar(usuarios.filter(u=>disponibilidade.norm(u.nome).includes(busca)),data);
+  const rotulo=u=>u.nome+(u.pendente?" · Pendente":"")+(u.vinculo==="fora"?" · "+disponibilidade.periodo(u):"");
+  const grupos=[["Disponíveis na data",true],["Outros usuários",false]].map(([nome,valor])=>{
+    const g=document.createElement("optgroup");g.label=nome;
+    g.append(...lista.filter(u=>disponibilidade.noDia(u,data)===valor).map(u=>new Option(rotulo(u),u.id)));
+    return g;
+  });
+  return [new Option(primeiro,""),...grupos.filter(g=>g.children.length)];
+}
+function desenharDestino(){
+  const pessoa=$("rr-usuario"), escolhida=pessoa.value;
+  pessoa.replaceChildren(...escolhasUsuario("Selecione o usuário",true));
+  if([...pessoa.options].some(u=>u.value===escolhida))pessoa.value=escolhida;
 }
 async function atualizarMaster(){
   const v=await api("/master");
   usuarios=v.usuarios;gestorMaster=v.master;
-  const pessoa=$("rr-usuario"), escolhida=pessoa.value;
-  pessoa.replaceChildren(...escolhasUsuario("Selecione o usuário"));
-  if(usuarios.some(u=>String(u.id)===escolhida))pessoa.value=escolhida;
+  if(!filtroRR){
+    filtroRR=disponibilidade.filtro(desenharDestino);
+    $("rr-disponibilidade").append(filtroRR.box);
+  }
+  desenharDestino();
   nomeCong(v.congregacao);
   const t=$("rr-territorio"), anterior=t.value;
   t.replaceChildren(new Option("Selecione",""),...v.territorios.map(n=>new Option("Território "+n,n)));
@@ -181,7 +197,7 @@ function criarUsuario(destino){
         const u=await api("/master/usuarios",{nome:limpa(campo.value)});
         if(!usuarios.some(x=>x.id===u.id))usuarios.push({...u,pendente:true});
         const pessoa=$("rr-usuario"), anterior=pessoa.value;
-        pessoa.replaceChildren(...escolhasUsuario("Selecione o usuário"));
+        pessoa.replaceChildren(...escolhasUsuario("Selecione o usuário",destino!=="link"));
         pessoa.value=destino==="link"?String(u.id):anterior;
         if(typeof destino==="function") await destino(u);
         return true;

@@ -1215,6 +1215,7 @@ nav {
           <input id="convite-link" readonly>
         </div>
         <button class="send" id="copiar" type="button">Copiar link</button>
+        <a class="ghost" id="convite-whatsapp" target="_blank" rel="noopener noreferrer" hidden>WhatsApp</a>
         <button class="ghost" id="qr-btn" type="button" aria-expanded="false" aria-controls="qr">Gerar QR Code</button>
         <div id="qr" role="img" aria-label="QR Code do convite" hidden></div>
         <p class="resumo">Envie para a pessoa. Vale por 48 horas e só funciona uma vez. A conta só ganha acesso quando ela aceitar.</p>
@@ -1277,6 +1278,7 @@ nav {
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
             <input id="u-busca" type="search" aria-label="Buscar por nome" placeholder="Buscar por nome" autocomplete="off">
           </div>
+          <span id="u-datas"></span><select id="fu-privilegio" aria-label="Filtrar por privilégio"></select>
           <select id="fu-tipo" aria-label="Filtrar por perfil"></select>
           <select id="fu-vinculo" aria-label="Filtrar por vínculo"></select>
           <select id="fu-situacao" aria-label="Filtrar por situação"></select>
@@ -1437,8 +1439,8 @@ nav {
 
 <nav aria-label="Páginas">
   <div class="mais-abas" id="mais-abas" hidden>
-    <button class="tab" data-p="nao-em-casa" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10 12 3l9 7M5 9v11h14V9M9 14h6"/></svg><span>Não em Casa</span></button>
     <div class="mais-links">
+      <button class="tab" data-p="nao-em-casa" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10 12 3l9 7M5 9v11h14V9M9 14h6"/></svg><span>Não em Casa</span></button>
       <button class="tab" type="button" data-p="agenda"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18M8 15h2m4 0h2"/></svg><span>Agenda</span></button>
       <button class="tab" type="button" data-p="dashboard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 4v16h16M8 16v-4m5 4V8m5 8v-6"/></svg><span>Dashboard</span></button>
       <button class="tab" type="button" data-p="admin"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s7-3 7-10V5l-7-3-7 3v7c0 7 7 10 7 10Z"/><path d="m9 12 2 2 4-4"/></svg><span>Admin</span></button>
@@ -1532,6 +1534,7 @@ nav {
   </div>
 </dialog>
 
+<script src="/disponibilidade.js?v=1"></script>
 <script>
 const $ = (s) => document.querySelector(s);
 const hoje = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
@@ -1666,7 +1669,12 @@ $("#rr-embutido").addEventListener("load",e=>{
   if("ResizeObserver" in window){rrResize=new ResizeObserver(ajustar);rrResize.observe(conteudo);}
 });
 function fecharMais() { $("#mais-abas").hidden = true; $("#tab-mais").setAttribute("aria-expanded", "false"); }
-$("#tab-mais").addEventListener("click", () => { const abrir = $("#mais-abas").hidden; $("#mais-abas").hidden = !abrir; $("#tab-mais").setAttribute("aria-expanded", String(abrir)); if (abrir) $("#mais-abas button:not([hidden])").focus({ preventScroll: true }); });
+function ordenarMais() {
+  const menu=$("#mais-abas .mais-links");
+  const nome = b => b.querySelector("span").textContent.trim();
+  menu.append(...[...menu.children].sort((a,b)=>nome(a).localeCompare(nome(b),"pt-BR")));
+}
+$("#tab-mais").addEventListener("click", () => { ordenarMais(); const abrir = $("#mais-abas").hidden; $("#mais-abas").hidden = !abrir; $("#tab-mais").setAttribute("aria-expanded", String(abrir)); if (abrir) $("#mais-abas button:not([hidden])").focus({ preventScroll: true }); });
 document.addEventListener("click", e => { if (!$("#mais-abas").contains(e.target) && !$("#tab-mais").contains(e.target)) fecharMais(); });
 document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("#mais-abas").hidden) { fecharMais(); $("#tab-mais").focus(); } });
 const paginaDoHash = () => { const p = location.hash.replace(/^#\/?/, ""); return ["registros", "meus", "agenda", "dashboard", "admin", "usuarios", "programacao", "territorios", "rapido", "nao-em-casa", "treinamento"].includes(p) ? p : "registrar"; };
@@ -3206,12 +3214,21 @@ function mostrarConvite(res) {
   mostrarQr(false);
   $("#convite-para").textContent = `Link do convite de ${res.nome}`;
   $("#convite-link").value = res.link || `${location.origin}/#convite=${res.token}`; // sem ANOTAR_PUBLIC_URL (no PC), vale o endereço aberto
+  const whats=$("#convite-whatsapp");
+  const valido=/^55[0-9]{10,11}$/.test(res.whatsapp||"");
+  whats.hidden=!valido;
+  if(valido) whats.href="https://wa.me/"+res.whatsapp+"?text="+encodeURIComponent("Olá! Segue teu convite para o Anotar: "+$("#convite-link").value);
+  else whats.removeAttribute("href");
   $("#convite-pronto").hidden = false;
   $("#convite-pronto").scrollIntoView({ block: "center", behavior: "smooth" });
 }
+const novosDados = camposCampanha({},"novo-cc");
+const campanhaNovo=el("details");
+campanhaNovo.append(el("summary","","Dados da campanha (opcional)"),...novosDados.campos);
+$("#m-novo").before(campanhaNovo);
 $("#novo").addEventListener("submit", async (e) => {
   e.preventDefault();
-  const corpo = { nome: $("#u-nome").value.trim(), tipo: $("#u-tipo").value, telefone: $("#u-tel").value.trim() }, m = $("#m-novo");
+  const corpo = { nome: $("#u-nome").value.trim(), tipo: $("#u-tipo").value, telefone: $("#u-tel").value.trim(), ...novosDados.valores() }, m = $("#m-novo");
   if (eu.tipo === "master") {
     corpo.vinculo = $("#u-vinculo").value; corpo.congregacao = +$("#u-cong").value;
     if (corpo.vinculo === "fora") corpo.congregacao_origem = $("#u-origem").value.trim();
@@ -3325,13 +3342,27 @@ $("#cg-form").addEventListener("submit", async (e) => {
 });
 const opcoes = (s, todos, mapa) => { const atual = s.value; s.replaceChildren(new Option(todos, ""), ...Object.entries(mapa).map(([v, t]) => new Option(t, v || "nao_informado"))); s.value = atual; };
 opcoes($("#fu-tipo"), "Todos os perfis", PERFIS); opcoes($("#fu-vinculo"), "Todos os vínculos", VINCULOS); opcoes($("#fu-situacao"), "Todas as situações", SITUACOES);
+const filtroDataU = disponibilidade.filtro(desenharUsuarios,false);
+$("#u-datas").append(filtroDataU.box);
+opcoes($("#fu-privilegio"), "Todos os privilégios", disponibilidade.privilegios);
+$("#fu-privilegio").addEventListener("change",desenharUsuarios);
+function camposCampanha(u={}, prefixo="cc") {
+  const pr=el("select");pr.id=prefixo+"-privilegio";
+  pr.append(new Option("Não informado",""),...Object.entries(disponibilidade.privilegios).map(([v,n])=>new Option(n,v)));
+  const chegada=el("input"), saida=el("input");
+  chegada.id=prefixo+"-chegada";saida.id=prefixo+"-saida";chegada.type=saida.type="date";
+  pr.value=u.privilegio||"";chegada.value=u.chegada||"";saida.value=u.saida||"";
+  const rotulo=(nome,controle)=>{const l=el("label","campo",nome);l.append(controle);return l;};
+  return {campos:[rotulo("Privilégio",pr),rotulo("Chegada",chegada),rotulo("Saída",saida)],
+    valores:()=>({privilegio:pr.value,chegada:chegada.value,saida:saida.value})};
+}
 function desenharUsuarios() {
   const lista = $("#usuarios-lista"), q = norm($("#u-busca").value.trim());
   const [ft, fv, fs, fc] = ["#fu-tipo", "#fu-vinculo", "#fu-situacao", "#fu-cong"].map((x) => $(x).value);
-  const itens = pessoas.filter((u) => norm(u.nome).includes(q) && (!ft || u.tipo === ft) && (!fv || (u.vinculo || "nao_informado") === fv) && (!fs || u.situacao === fs) && (!fc || String(u.congregacao?.id) === fc));
+  const itens = pessoas.filter((u) => (!$("#fu-privilegio").value || u.privilegio === $("#fu-privilegio").value) && norm(u.nome).includes(q) && (!ft || u.tipo === ft) && (!fv || (u.vinculo || "nao_informado") === fv) && (!fs || u.situacao === fs) && (!fc || String(u.congregacao?.id) === fc));
   $("#u-resumo").textContent = itens.length === pessoas.length ? `${pessoas.length} usuários` : `${itens.length} de ${pessoas.length} usuários`;
   if (!itens.length) { const tr = el("tr"), td = el("td", "", "Nenhum usuário encontrado."); td.colSpan = 6; tr.append(td); return lista.replaceChildren(tr); }
-  lista.replaceChildren(...itens.map(linhaUsuario));
+  lista.replaceChildren(...disponibilidade.ordenar(itens,filtroDataU.data()).map(linhaUsuario));
 }
 const autoriaCadastro = u => u.cadastrado_por ? "Cadastrado por: " + u.cadastrado_por : u.convite_registrado_por ? "Convite registrado por: " + u.convite_registrado_por : "Autor do cadastro não registrado";
 function linhaUsuario(u) {
@@ -3343,6 +3374,7 @@ function linhaUsuario(u) {
   if (u.sessao_ativa) { const sa = el("span", "pill sim", "Sessão ativa"); sa.title = "Há ao menos um aparelho com acesso válido. Não quer dizer que a pessoa está usando agora."; sit.append(sa); }
   const login = el("small", "u-login", conviteInfo || (u.ultimo_login ? `Último login: ${dh(u.ultimo_login)}` : "Sem login registrado"));
   const acoes = el("div", "u-acoes");
+  if (eu.tipo === "dirigente" && u.vinculo === "fora") acoes.append(botaoIcone("lapis", "Editar disponibilidade", () => editarDisponibilidade(u)));
   if (gestor) acoes.append(botaoIcone("lapis", `Editar ${u.nome}`, () => editarUsuario(u)));
   if (u.situacao === "pendente") acoes.append(botaoIcone("link", `Gerar e copiar convite de ${u.nome}`, () => gerarConvite(u)));
   if (u.situacao === "ativo") acoes.append(botaoIcone("chave", proprio ? "Trocar minha senha" : `Gerar link para redefinir a senha de ${u.nome}`, () => (proprio ? abrirSenha(u) : gerarRedefinicao(u))));
@@ -3351,7 +3383,7 @@ function linhaUsuario(u) {
     acoes.append(botaoIcone("liga", u.situacao === "inativo" ? `Reativar ${u.nome}` : `Inativar ${u.nome}`, () => alternarAtivo(u)));
     acoes.append(botaoIcone("lixo", `Excluir ${u.nome}`, () => excluirUsuario(u), "perigo"));
   }
-  tr.append(td("", "u-nome", u.nome, ...(proprio ? [el("small", "", " (você)")] : []), ...(gestor ? [el("small", "u-autoria", autoriaCadastro(u))] : [])), td("Congregação", "col-cong", u.congregacao ? u.congregacao.nome : "Todas (global)"), td("Perfil", "u-tipo", perfil), td("Vínculo", "u-vinculo", rotuloVinculo(u.vinculo, u.congregacao?.nome), ...(u.vinculo === "fora" && u.congregacao_origem ? [el("small", "u-autoria", "Origem: " + u.congregacao_origem)] : [])), sit, td("", "u-rodape", ...(gestor || conviteInfo ? [login] : []), acoes));
+  tr.append(td("", "u-nome", u.nome, ...(proprio ? [el("small", "", " (você)")] : []), ...(gestor ? [el("small", "u-autoria", autoriaCadastro(u))] : []), ...(u.privilegio || u.vinculo === "fora" ? [el("small","u-autoria",[disponibilidade.privilegios[u.privilegio],disponibilidade.periodo(u)].filter(Boolean).join(" · "))] : [])), td("Congregação", "col-cong", u.congregacao ? u.congregacao.nome : "Todas (global)"), td("Perfil", "u-tipo", perfil), td("Vínculo", "u-vinculo", rotuloVinculo(u.vinculo, u.congregacao?.nome), ...(u.vinculo === "fora" && u.congregacao_origem ? [el("small", "u-autoria", "Origem: " + u.congregacao_origem)] : [])), sit, td("", "u-rodape", ...(gestor || conviteInfo ? [login] : []), acoes));
   return tr;
 }
 let pedidoUsuarios = 0;
@@ -3372,6 +3404,21 @@ const dh = (t) => new Date(t * 1000).toLocaleString("pt-BR", { dateStyle: "short
 ["#u-busca", "#fu-tipo", "#fu-vinculo", "#fu-situacao", "#fu-cong"].forEach((x) => $(x).addEventListener(x === "#u-busca" ? "input" : "change", desenharUsuarios));
 const depoisDe = (res, txt) => { if (res.ok) { aviso(txt); carregarUsuarios(); return true; } return false; };
 
+function editarDisponibilidade(u) {
+  const c=$("#ficha-corpo"), t=el("h3","",u.nome), msg=el("p","msg"), extras=camposCampanha(u);
+  t.id="ficha-t";c.oninput=null;
+  const nome=el("input"), tel=el("input");
+  nome.id="dc-nome";nome.value=u.nome;nome.maxLength=80;
+  tel.id="dc-tel";tel.type="tel";tel.value=u.telefone||"";tel.maxLength=20;
+  c.replaceChildren(t,campo("Nome",nome),campo("WhatsApp (opcional)",tel),...(u.telefone_revisar?[el("p","data","Confira o DDD e os 9 dígitos.")]:[]),...extras.campos,msg,botao("Salvar","send",async b=>{
+    b.disabled=true;
+    const r=await chamar("PUT",`/api/usuarios/${u.id}/disponibilidade`,{...extras.valores(),nome:nome.value.trim(),telefone:tel.value.trim()});
+    b.disabled=false;
+    if(!r.ok){msg.textContent=r.rede?SEM_REDE:r.erro;return;}
+    fecharAnimado($("#ficha"));depoisDe(r,"Cadastro atualizado.");
+  }),botao("Cancelar","ghost",()=>fecharAnimado($("#ficha"))));
+  $("#ficha").showModal();
+}
 function editarUsuario(u) {
   const c = $("#ficha-corpo"), t = el("h3", "", `Editar ${u.nome}`), nome = el("input"), msg = el("p", "msg");
   t.id = "ficha-t"; c.oninput = null; nome.id = "eu-nome"; nome.maxLength = 80; nome.value = u.nome; msg.setAttribute("role", "alert");
@@ -3384,10 +3431,11 @@ function editarUsuario(u) {
   const origemCampo = campo("Congregação de origem (opcional)", origem);
   const verOrigem = () => { origemCampo.hidden = vinc.value !== "fora"; };
   vinc.addEventListener("change", verOrigem); verOrigem();
+  const extras = camposCampanha(u);
   const enviar = (corpo) => chamar("PUT", `/api/usuarios/${u.id}`, corpo);
-  c.replaceChildren(t, el("p", "data", autoriaCadastro(u)), campo("Nome", nome), campo("Perfil", tipo), ...(tipo.disabled ? [el("p", "data", "Você não pode mudar o seu próprio perfil.")] : []), campo("Vínculo", vinc), origemCampo, campo("WhatsApp (opcional)", tel), msg,
+  c.replaceChildren(t, el("p", "data", autoriaCadastro(u)), campo("Nome", nome), campo("Perfil", tipo), ...(tipo.disabled ? [el("p", "data", "Você não pode mudar o seu próprio perfil.")] : []), campo("Vínculo", vinc), origemCampo, campo("WhatsApp (opcional)", tel), ...(u.telefone_revisar ? [el("p","data","Confira o número com DDD e 9 dígitos antes de usar o WhatsApp.")] : []), ...extras.campos, msg,
     botao("Salvar", "send", async (b) => {
-      const corpo = { nome: nome.value.trim(), tipo: tipo.value, vinculo: vinc.value, telefone: tel.value.trim() };
+      const corpo = { nome: nome.value.trim(), tipo: tipo.value, vinculo: vinc.value, telefone: tel.value.trim(), ...extras.valores() };
       if (eu.tipo === "master" && vinc.value === "fora") corpo.congregacao_origem = origem.value.trim();
       if (corpo.nome.length < 2) { msg.textContent = "Digite o nome."; return; }
       if (corpo.tipo !== u.tipo) return confirmar({ // mudança de perfil sempre confirmada
@@ -3550,7 +3598,7 @@ $("#excluir").addEventListener("cancel", (e) => { e.preventDefault(); fecharAnim
 <script src="/qrcode.js"></script>
 <script src="/treinamento.js?v=1"></script>
 <script src="/campo-visivel.js?v=1"></script>
-<script src="/nao-em-casa.js?v=7"></script>
+<script src="/nao-em-casa.js?v=8"></script>
 <script src="/agenda.js?v=campanha-retornos-4"></script>
 </body>
 </html>
