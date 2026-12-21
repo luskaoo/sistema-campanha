@@ -1018,6 +1018,7 @@ nav {
               <label class="sn"><input type="checkbox" id="sem-numero"><span>Sem número</span></label>
             </div>
             <p class="msg" id="m-numero" role="alert"></p>
+            <p id="contato-recente" aria-live="polite" style="color:#684800;background:#fff6df;border-radius:8px;padding:.35rem .55rem;margin:.35rem 0;font-size:.9rem" hidden></p>
           </div>
         </div>
         <p class="resumo" id="modo-offline" role="status" hidden>Sem internet. Dá pra registrar: as visitas ficam neste aparelho até sincronizar.</p>
@@ -1864,7 +1865,7 @@ num.addEventListener("input", () => { num.value = num.value.replace(/\D/g, ""); 
 sem.addEventListener("change", () => { num.disabled = sem.checked; if (sem.checked) num.value = ""; else num.focus(); });
 
 function limparCampos() {
-  $("#ultima").hidden = true; ultimaChave = "";
+  $("#ultima").hidden = true; limparContatoRecente();
   verSinais("#sinais-form", fim.value, 1500); // o envio pode ter mudado a rua
   num.value = $("#complemento").value = $("#bloco").value = $("#apto").value = $("#obs").value = ""; $("#hora").value = emNome() ? "" : agora(); sem.checked = false; num.disabled = false; $("#data").value = hoje();
   limparExtras();
@@ -2061,23 +2062,39 @@ function verSinais(alvo, rua, ms = 600) {
 }
 
 /* ---------- última tentativa no mesmo local (só com sinal; sem ele, não aparece e não atrapalha) ---------- */
-let esperaUltima, ultimaChave = "";
+let esperaUltima, ultimaChave = "", ultimaConsulta = 0;
+function mostrarContatoRecente(dias) {
+  const aviso = $("#contato-recente");
+  aviso.hidden = !Number.isInteger(dias);
+  aviso.textContent = aviso.hidden ? "" : dias === 0 ? "Já houve um contato neste endereço hoje."
+    : "Já houve um contato neste endereço há " + (dias === 1 ? "1 dia." : dias + " dias.");
+}
+function limparContatoRecente() {
+  clearTimeout(esperaUltima); ultimaConsulta++; ultimaChave = ""; mostrarContatoRecente();
+}
+window.addEventListener("offline", limparContatoRecente);
 function verUltima() {
   verSinais("#sinais-form", fim.value);
+  const local = { endereco: fim.value.trim(), numero: sem.checked ? "S/N" : num.value.trim(), bloco: $("#bloco").value.trim(), apto: $("#apto").value.trim(), complemento: $("#complemento").value.trim() };
+  const c = JSON.stringify(local);
+  const conta = eu?.id, congregacao = eu?.congregacao?.id;
+  const chaveLocal = JSON.stringify([conta,congregacao,c]);
+  if (chaveLocal === ultimaChave) return;
   clearTimeout(esperaUltima);
+  ultimaChave = chaveLocal;
+  const consulta = ++ultimaConsulta;
+  mostrarContatoRecente();
   esperaUltima = setTimeout(async () => {
-    const local = { endereco: fim.value.trim(), numero: sem.checked ? "S/N" : num.value.trim(), bloco: $("#bloco").value.trim(), apto: $("#apto").value.trim(), complemento: $("#complemento").value.trim() };
-    const c = JSON.stringify(local);
-    if (c === ultimaChave) return;
-    ultimaChave = c;
     mostrarUltima({});
-    if (!local.endereco || !local.numero || !eu) return;
+    if (!local.endereco || !local.numero || !eu || !navigator.onLine) { ultimaChave = ""; return; }
     try {
       const r = await fetch("/api/ultima", { method: "POST", headers: { "Content-Type": "application/json" }, body: c });
       const u = r.ok ? await r.json() : {};
-      if (c !== ultimaChave) return;
+      if (consulta !== ultimaConsulta || conta !== eu?.id || congregacao !== eu?.congregacao?.id) return;
       mostrarUltima(u);
-    } catch { ultimaChave = ""; }
+      mostrarContatoRecente(u.dias_desde_contato);
+      if (!r.ok) ultimaChave = "";
+    } catch { if (consulta === ultimaConsulta) ultimaChave = ""; }
   }, 600);
 }
 [fim, num, $("#bloco"), $("#apto"), $("#complemento")].forEach((x) => x.addEventListener("input", verUltima));
@@ -2236,6 +2253,7 @@ function limparFiltrosRegistros() {
   $("#reg-datas").open = false; regDias.clear(); marcarPeriodoRegistros("hoje"); marcarFiltrosRegistros();
 }
 function limparListas() {
+  limparContatoRecente();
   clearTimeout(regEspera); regPedido++;
   regBrutos = []; regTotal = regTentativas = 0;
   regPronta = regBuscando = regTemMais = regAmpliada = false;

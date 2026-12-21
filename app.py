@@ -1786,6 +1786,51 @@ def conferir_local(todas, chave, fichas, meus_pubs, nova):
     return resp
 
 
+def dias_desde_contato(c, local, territorio=None):
+    """Sinal mínimo, por endereço exato; nunca retorna autor, tipo ou ficha."""
+    chave_local = ident(local)
+    if not chave_local or not int(local["numero"]):
+        return None
+    hoje = date.fromisoformat(hoje_pt())
+    inicio = hoje - timedelta(days=14)
+    limites = inicio.isoformat(), hoje.isoformat()
+    contato = None
+    def considerar(row):
+        nonlocal contato
+        if ident(row) == chave_local and (contato is None or row["data"] > contato):
+            contato = row["data"]
+
+    campos = "endereco,numero,complemento,bloco,apto"
+    for r in c.execute(f"""SELECT {campos}, data FROM vivas WHERE data BETWEEN ? AND ?
+              AND (? IS NULL OR territorio=?)
+              AND {RESULTADO_SQL} IN ('conversa','re','eb','sem_interesse','nao_visitar')""",
+              (*limites, territorio, str(territorio))):
+        considerar(r)
+    for r in c.execute("""SELECT f.endereco,f.numero,f.complemento,f.bloco,f.apto,e.dia AS data
+              FROM estudos e JOIN fichas_vivas f ON f.id=e.acomp_id
+              WHERE e.congregacao_id=cong() AND e.dia BETWEEN ? AND ?
+              AND (? IS NULL OR EXISTS(SELECT 1 FROM vivas v WHERE v.acomp_id=f.id AND v.territorio=?))""",
+              (*limites, territorio, str(territorio))):
+        considerar(r)
+    # A rua enviada já conta como contato, mesmo antes da revisão. Não lê rascunhos nem ressuscita exclusões.
+    tz = timezone(timedelta(hours=-3))
+    de, ate = (datetime.combine(d, datetime.min.time(), tz).timestamp() for d in (inicio, hoje + timedelta(days=1)))
+    for r in c.execute("""SELECT COALESCE(a.rua,b.rua) AS endereco, COALESCE(a.numero,v.numero) AS numero,
+                    COALESCE(a.bloco,'') AS bloco, COALESCE(a.apto,'') AS apto, COALESCE(a.complemento,'') AS complemento,
+                    v.anotado
+              FROM rapido_links t JOIN rapido_lotes b ON b.link_id=t.id
+              JOIN rapido_linhas v ON (v.link_id,v.lote)=(b.link_id,b.lote)
+              LEFT JOIN rapido_territorios rt ON rt.link_id=t.id
+              LEFT JOIN rapido_ajustes a ON (a.link_id,a.lote,a.ordem)=(v.link_id,v.lote,v.ordem)
+              WHERE t.congregacao_id=cong() AND v.resultado='atendeu' AND v.anotado>=? AND v.anotado<?
+                AND (? IS NULL OR COALESCE(a.territorio,rt.numero)=?)
+                AND NOT EXISTS(SELECT 1 FROM rapido_exclusoes e WHERE (e.link_id,e.lote,e.ordem)=(v.link_id,v.lote,v.ordem))
+                AND NOT EXISTS(SELECT 1 FROM rapido_transferencias e WHERE (e.link_id,e.lote,e.ordem)=(v.link_id,v.lote,v.ordem))""",
+              (de, ate, territorio, territorio)):
+        considerar(dict(r, data=datetime.fromtimestamp(r["anotado"],tz).date().isoformat()))
+    return (hoje - date.fromisoformat(contato)).days if contato else None
+
+
 @app.post("/api/ultima")  # POST: o endereço não fica no log do servidor
 @exige()
 def ultima():
@@ -1799,7 +1844,11 @@ def ultima():
         todas, chave = agrupador(c)
         meus_pubs = {r["id"] for r in c.execute("SELECT id FROM publicadores WHERE usuario_id=?", (g.eu["id"],))}
         fichas = c.execute("SELECT id, local, estado, responsavel_id FROM fichas_vivas WHERE estado<>'encerrado'").fetchall()
-    return jsonify(conferir_local(todas, chave, fichas, meus_pubs, nova))
+        dias = dias_desde_contato(c, nova)
+    resposta = conferir_local(todas, chave, fichas, meus_pubs, nova)
+    if dias is not None:
+        resposta["dias_desde_contato"] = dias
+    return mapa_privado(jsonify(resposta))
 
 
 # Controle global do tutorial para o Master; o arquivo continua fora de static e do Git.
@@ -3270,7 +3319,7 @@ def gravar_registros_rapidos(c, linhas, destino):
 
 
 registrar_rapido(app, db, exige, corpo, resumo, buscar_ruas_por_gps, sugerir_ruas_rapido, territorios_registro_rapido,
-                 preparar_registros_rapidos, gravar_registros_rapidos, equipe_registro_rapido, cadastrar_publicador_rapido)
+                 preparar_registros_rapidos, gravar_registros_rapidos, equipe_registro_rapido, cadastrar_publicador_rapido, dias_desde_contato, muitos_envios)
 
 
 def casas_nao_em_casa(c):

@@ -66,7 +66,7 @@ DDL = (
     "CREATE INDEX IF NOT EXISTS rapido_turno ON rapido_lotes(link_id, turno, rua_chave)",
 )
 
-def registrar(app, db, exige, corpo, resumo, localizar_ruas, sugerir_ruas, territorios_cong, preparar_registros, gravar_registros, equipe_liberada, novo_usuario):
+def registrar(app, db, exige, corpo, resumo, localizar_ruas, sugerir_ruas, territorios_cong, preparar_registros, gravar_registros, equipe_liberada, novo_usuario, dias_desde_contato, muitos_envios):
     def resposta(body, status=200):
         r = jsonify(body)
         r.status_code = status
@@ -114,7 +114,7 @@ def registrar(app, db, exige, corpo, resumo, localizar_ruas, sugerir_ruas, terri
                 chave = convite
         if not TOKEN.fullmatch(chave):
             return None
-        return c.execute("""SELECT l.id, l.criado, l.expira, l.revogado, d.nome AS destinatario, rt.numero AS territorio, c.nome AS congregacao FROM rapido_links l
+        return c.execute("""SELECT l.id, l.criado, l.expira, l.revogado, d.nome AS destinatario, rt.numero AS territorio, c.nome AS congregacao, l.congregacao_id FROM rapido_links l
                 LEFT JOIN rapido_territorios rt ON rt.link_id=l.id
                 LEFT JOIN rapido_destinatarios d ON d.link_id=l.id
                 JOIN congregacoes c ON c.id=l.congregacao_id JOIN usuarios u ON u.id=l.autor_id
@@ -544,6 +544,22 @@ def registrar(app, db, exige, corpo, resumo, localizar_ruas, sugerir_ruas, terri
                 return invalido()
         termo = texto(corpo().get("termo"), 80)
         return resposta({"ruas": sugerir_ruas(termo) if len(termo) >= 3 else []})
+
+    @app.post("/api/registro-rapido/contato-recente")
+    def rapido_contato_recente():
+        j = corpo()
+        rua, numero = texto(j.get("rua"), 150), texto(j.get("numero"), 8)
+        with closing(db()) as c:
+            ativo = link(c, time.time())
+            if not ativo:
+                return invalido()
+            if not rua or not ativo["territorio"] or not re.fullmatch(r"[0-9]{1,8}", numero):
+                return resposta({})
+            if muitos_envios(("rr-contato", ativo["id"]), 45):
+                return resposta({}, 429)
+            g.cong = ativo["congregacao_id"]
+            dias = dias_desde_contato(c, dict(endereco=rua, numero=numero, complemento="", bloco="", apto=""), ativo["territorio"])
+        return resposta({"dias_desde_contato": dias} if dias is not None else {})
 
     @app.post("/api/registro-rapido/relatorio")
     def rapido_relatorio():

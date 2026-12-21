@@ -516,18 +516,35 @@ function pintaLinhas(){
   s.linhas.forEach((l,i)=>{
     const row=texto("div","","numero"), n=document.createElement("input");
     n.inputMode="numeric";n.maxLength=11;n.placeholder="Nº";n.autocomplete="off";n.setAttribute("aria-label","Número da casa "+(i+1));n.value=l.numero;n.disabled=false;
-    n.addEventListener("input",()=>{l.numero=n.value;l.resultado="";l.quando=0;pintaResultado(row,l.resultado);salvar();pintaTentar()});
+    const contato=texto("p","","contato-recente");contato.hidden=true;contato.setAttribute("aria-live","polite");
+    let espera, consulta=0;
+    const verificar=()=>{
+      clearTimeout(espera);contato.hidden=true;contato.textContent="";
+      const rodada=++consulta, numero=n.value.trim(), rua=s.rua;
+      if(treino||!navigator.onLine||l.resultado||!/^\d{1,8}$/.test(numero))return;
+      espera=setTimeout(async()=>{
+        if(!n.isConnected||l.resultado||s.modo!=="casas")return;
+        try{
+          const r=await api("/contato-recente",{rua,numero});
+          const dias=r.dias_desde_contato;
+          if(!navigator.onLine||!n.isConnected||rodada!==consulta||l.resultado||s.modo!=="casas"||s.rua!==rua||!Number.isInteger(dias))return;
+          contato.hidden=false;
+          contato.textContent=dias===0?"Já houve um contato neste endereço hoje.":"Já houve um contato neste endereço há "+(dias===1?"1 dia.":dias+" dias.");
+        }catch{} // a consulta nunca atrapalha a anotação
+      },550);
+    };
+    n.addEventListener("input",()=>{l.numero=n.value;l.resultado="";l.quando=0;pintaResultado(row,l.resultado);salvar();pintaTentar();verificar()});
     row.append(n);
     for(const res of l.resultado==="nao_visitar"?["nc","atendeu","nao_visitar"]:["nc","atendeu"]){
       const b=botao(rotulo(res),()=>{
         if(l.resultado===res){
           l.resultado="";l.quando=0;pintaResultado(row,l.resultado);salvar();pintaTentar();
-          row.querySelector('button[data-res="nc"]').focus({preventScroll:true});return;
+          row.querySelector('button[data-res="nc"]').focus({preventScroll:true});verificar();return;
         }
         const num=limpa(n.value).toUpperCase();
         if(!/^[0-9]{1,10}[A-Z]?$/.test(num)){msg("Digite o número da casa primeiro.");n.focus();return}
         if(s.linhas.some((a,j)=>j!==i&&limpa(a.numero).toUpperCase()===num)){msg("Este número já está nesta rua.");n.focus();return}
-        l.numero=num;l.resultado=res;l.quando=Date.now();msg("");pintaTentar();
+        l.numero=num;l.resultado=res;l.quando=Date.now();msg("");pintaTentar();verificar();
         if(i===s.linhas.length-1&&s.linhas.length<80){
           s.linhas.push(linhaVazia());salvar();pintaLinhas();
           window.focarCampoAnotar($("linhas").children[i+1].querySelector("input"));
@@ -535,7 +552,7 @@ function pintaLinhas(){
       });
       b.dataset.res=res;if(res==="nao_visitar")b.classList.add("discreto");b.setAttribute("aria-pressed",String(l.resultado===res));row.append(b);
     }
-    pintaResultado(row,l.resultado);caixa.append(row);
+    pintaResultado(row,l.resultado);row.append(contato);caixa.append(row);if(l.numero&&!l.resultado)verificar();
   });
 }
 function pintaVolta(){
@@ -716,7 +733,7 @@ async function conferir(){
   }
 }
 addEventListener("online",conferir);
-addEventListener("offline",statusEnvio);
+addEventListener("offline",()=>{document.querySelectorAll("#linhas .contato-recente").forEach(el=>{el.hidden=true;el.textContent=""});statusEnvio()});
 if(s.validado||s.fim){pinta();if(!s.fim&&!s.encerrado&&s.nome)msg("Continuando teu turno neste celular.")}
 if(treino&&s.fim)pinta();
 else if(navigator.onLine)conferir();
