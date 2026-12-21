@@ -20,7 +20,7 @@ window.disponibilidade = (() => {
     }
     return {box,data:()=>dia.value||hoje(),busca:()=>norm(busca.value)};
   }
-  function calendario(raiz,mudou=()=>{}) {
+  function calendario(raiz,mudou=()=>{},{umDiaAoConfirmar=false}={}) {
     const doc=raiz.ownerDocument, q=s=>raiz.querySelector(s)||raiz.querySelector(s.replace("#fu-cal-","#rr-cal-"));
     const el=(tag,cls,txt)=>{const e=doc.createElement(tag);e.textContent=txt||"";return e;};
     let periodo=null,rascunho="",mes=hoje().slice(0,7);
@@ -34,7 +34,9 @@ function desenhar(foco="") {
   q("#fu-cal-mes").textContent=fmtMes.format(primeiro);
   q("#fu-cal-resumo").textContent=rascunho ? "Início: "+diaCurto(rascunho) : !periodo ? "Selecionar período" :
     periodo.inicio===periodo.fim ? "Dia "+diaCurto(periodo.inicio) : diaCurto(periodo.inicio)+" a "+diaCurto(periodo.fim);
-  q("#fu-cal-orienta").textContent=rascunho ? "Agora toque no último dia." : "Toque no primeiro e no último dia.";
+  q("#fu-cal-orienta").textContent=rascunho
+    ? (umDiaAoConfirmar ? "Um dia: toque em Ver resultados. Período: toque no último dia." : "Agora toque no último dia.")
+    : (umDiaAoConfirmar ? "Escolha um dia ou o início de um período." : "Toque no primeiro e no último dia.");
   const semana=["Domingo","Segunda","Terça","Quarta","Quinta","Sexta","Sábado"];
   grade.replaceChildren(...semana.map(nome=>{const d=el("abbr","",nome[0]);d.title=nome;return d;}));
   for(let i=0;i<primeiro.getUTCDay();i++)grade.append(el("span"));
@@ -72,7 +74,14 @@ function mudarMes(delta) {
       raiz.open=false;desenhar();
     }
     abrir();
-    return {abrir, valor:()=>periodo, limpar:()=>{abrir();mudou(null);}};
+    function confirmar() {
+      if (!rascunho) return;
+      periodo = {inicio: rascunho, fim: rascunho};
+      rascunho = "";
+      mudou(periodo);
+      desenhar();
+    }
+    return {abrir, valor:()=>periodo, confirmar, limpar:()=>{abrir();mudou(null);}};
   }
   return {privilegios,hoje,noDia,norm,ordenar,periodo,filtro,calendario};
 })();

@@ -357,9 +357,9 @@ form[hidden] { display: none; }
 .passo-n { position: absolute; left: 0; top: .1rem; width: 1.7rem; height: 1.7rem; border-radius: 99px; background: var(--orange); color: var(--ink); font-weight: 800; font-size: .9rem; display: grid; place-items: center; }
 .passo > .field { margin: 0; }
 .rotulo { font-weight: 700; font-size: .95rem; }
-.num-linha { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem .9rem; }
-.num-linha input { flex: 1 1 7rem; min-width: 0; }
-.num-linha .sn { margin: 0; white-space: nowrap; }
+.num-linha { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .6rem; }
+.num-linha > #numero { min-width: 0; width: 100%; }
+.num-linha > .sn { margin: 0; white-space: nowrap; }
 .terr-atual { display: flex; align-items: center; justify-content: space-between; gap: .6rem; min-height: 3rem; margin: 0; padding: .4rem .6rem .4rem .9rem; border-radius: 14px; background: var(--soft); font-weight: 700; }
 .mini { min-height: 2.5rem; padding: 0 .9rem; }
 .resultados { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; }
@@ -817,8 +817,6 @@ nav {
   .passo { margin-top: .75rem; padding-inline-start: 2rem; gap: .55rem; }
   .passo-n { width: 1.5rem; height: 1.5rem; }
   #res-rotulo { font-size: 1.08rem; }
-  .num-linha input { flex: 1 1 min(7rem, 100%); }
-  .num-linha .sn { white-space: normal; }
   .terr-atual { flex-wrap: wrap; }
   .terr-atual > * { min-inline-size: 0; overflow-wrap: anywhere; }
   .res-grande, .nao-visitar, .pessoa .send, .pessoa .ghost, .meus-filtros .ghost { min-block-size: 44px; line-height: 1.24; overflow-wrap: anywhere; }
@@ -1426,7 +1424,7 @@ nav {
     <div class="u-modal-campos">
       <details class="u-periodo" id="u-datas">
         <summary id="fu-cal-resumo">Selecionar período</summary>
-        <p id="fu-cal-orienta" aria-live="polite">Toque no primeiro e no último dia.</p>
+        <p id="fu-cal-orienta" aria-live="polite">Escolha um dia ou o início de um período.</p>
         <div class="u-cal-nav">
           <button id="fu-cal-anterior" type="button" aria-label="Mês anterior">‹</button>
           <strong id="fu-cal-mes" aria-live="polite"></strong>
@@ -1600,7 +1598,7 @@ nav {
   </div>
 </dialog>
 
-<script src="/disponibilidade.js?v=2"></script>
+<script src="/disponibilidade.js?v=3"></script>
 <script>
 const $ = (s) => document.querySelector(s);
 const hoje = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
@@ -3439,7 +3437,7 @@ $("#cg-form").addEventListener("submit", async (e) => {
 });
 const opcoes = (s, todos, mapa) => { const atual = s.value; s.replaceChildren(new Option(todos, ""), ...Object.entries(mapa).map(([v, t]) => new Option(t, v || "nao_informado"))); s.value = atual; };
 opcoes($("#fu-tipo"), "Todos os perfis", PERFIS); opcoes($("#fu-vinculo"), "Todos os vínculos", VINCULOS); opcoes($("#fu-situacao"), "Todas as situações", SITUACOES);
-const calendarioU = disponibilidade.calendario($("#u-datas"),desenharUsuarios);
+const calendarioU = disponibilidade.calendario($("#u-datas"),desenharUsuarios,{umDiaAoConfirmar:true});
 function noPeriodoUsuarios(u, periodo) {
   if (!periodo) return true;
   return u.situacao !== "inativo" &&
@@ -3452,7 +3450,10 @@ abrirFiltrosU.addEventListener("click", () => {
   calendarioU.abrir(calendarioU.valor());
   modalFiltrosU.showModal();
 });
-$("#u-ver-filtrados").addEventListener("click", () => modalFiltrosU.close());
+$("#u-ver-filtrados").addEventListener("click", () => {
+  calendarioU.confirmar();
+  modalFiltrosU.close();
+});
 modalFiltrosU.addEventListener("close", () => abrirFiltrosU.focus({ preventScroll: true }));
 $("#u-limpar-filtros").addEventListener("click", () => {
   idsFiltrosU.forEach(id => { $(id).value = ""; });
