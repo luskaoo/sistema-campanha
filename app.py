@@ -1993,7 +1993,7 @@ def tutorial_privado(resp):
 
 
 @app.get("/api/tutorial/status")
-@exige()
+@exige("master")
 def tutorial_status():
     with closing(db()) as c:
         _, estado = tutorial_estado(c)
@@ -2001,7 +2001,7 @@ def tutorial_status():
 
 
 @app.get("/api/tutorial")
-@exige()
+@exige("master")
 def tutorial():
     with closing(db()) as c:
         caminho, estado = tutorial_estado(c)

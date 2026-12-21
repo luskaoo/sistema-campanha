@@ -4,10 +4,22 @@
   const raiz = $("#v2-registrar");
   const rotulos = {nc:"Não em casa",conversa:"Atendeu",re:"Revisita",eb:"Estudo",nao_visitar:"Não visitar"};
   const selo = (r,txt) => el("span","pill v2-selo v2-"+r,txt || rotulos[r]);
-  const status = el("p","msg"); status.setAttribute("role","status");
+  const status = el("p","msg"); status.id="v2-status"; status.setAttribute("role","status");
   const rows = el("div","v2-ruas"), resultados = el("div","resultados v2-resultados");
-  const acoes = el("div","v2-acoes"), voltas = el("div","v2-voltas");
-  const linha = el("strong","","Informe o número e resultado"), nota = el("p","data","O campo aceita números, letras e complementos.");
+  const acoes = el("div","v2-acoes"), linhaAcoes=el("div","v2-linha-acoes"), voltas = el("div","v2-bloco v2-voltas");
+  const instrucao=el("p","v2-coleta-instrucao"), linha = el("strong","","Informe o número e resultado"), nota = el("small","v2-compact","O campo aceita números, letras");
+  instrucao.append(linha,nota);
+  const entrada=el("div","v2-bloco fields"), coleta=el("div","v2-bloco"), atualRua=el("div","v2-anotadas"), papel=el("div","par");
+  const numLinha=num.closest(".num-linha"), ruaCampo=fim.closest(".field"), terrBloco=$("#passo-territorio");
+  const avisoContato=$("#contato-recente"), slots=[num,ruaCampo,terrBloco,avisoContato].map(n=>{
+    const ponto=document.createComment("posição versão 1"); n.before(ponto);return [n,ponto];
+  });
+  let montada=false, ruaFixa="";
+  const confirmarRua=botao("Confirmar rua","v2-primario",()=>{
+    const r=fim.value.trim();
+    if(!terr.value||!r){status.textContent="Escolha o território e informe a rua.";fim.focus();return;}
+    ruaFixa=r; pintar(); window.focarCampoAnotar(num);
+  });
   let k="", estadoLido="", itens=[], modoVolta=false, feito=new Set(), ocupado=false;
   function contexto(){return "anotar-registro-v2:"+eu?.id+":"+eu?.congregacao?.id;}
   function confirmarEstado(novos) {
@@ -46,11 +58,24 @@
     return d;
   }
   function pintar() {
+    const escolhida=!!terr.value;
+    entrada.hidden=modoVolta;
+    ruaCampo.hidden=!escolhida;
+    $("#terr-atual").hidden=!escolhida;
+    $("#terr-rotulo").hidden=escolhida;
+    $("#terr-trocar").hidden=!!ruaFixa;
+    gpsBotao.disabled=!!ruaFixa;
+    confirmarRua.hidden=!escolhida||!fim.value.trim()||!!ruaFixa;
+    if(escolhida&&ruaFixa){fim.readOnly=true;fim.value=ruaFixa;}
+    else fim.readOnly=false;
+    coleta.hidden=!ruaFixa||!escolhida||modoVolta;
+    papel.hidden=!emNome()||coleta.hidden;
     const ruas=new Map();
     itens.forEach(v=>{if(!ruas.has(v.endereco))ruas.set(v.endereco,[]);ruas.get(v.endereco).push(v);});
-    rows.replaceChildren();
+    rows.replaceChildren(); atualRua.replaceChildren();
     for (const [r, lista] of ruas) {
-      const d=el("details","v2-rua"); d.open=r===fim.value.trim() && !modoVolta;
+      if(r===ruaFixa&&!modoVolta){atualRua.append(...lista.map(resumo));continue;}
+      const d=el("details","v2-bloco v2-rua");
       d.append(el("summary","",r+" · "+lista.length),...lista.map(resumo));
       rows.append(d);
     }
@@ -59,7 +84,7 @@
     const ausentes=[...casas].filter(([id,[v,n]])=>v.resultado==="nc"&&n<4);
     btnVolta.hidden=!ausentes.length;
     voltas.replaceChildren(); voltas.hidden=!modoVolta;
-    resultados.hidden=extra.hidden=linha.hidden=nota.hidden=modoVolta;
+    resultados.hidden=extra.hidden=modoVolta;
     if (modoVolta) {
       voltas.append(el("h3","","Tentar novamente"));
       const grupos=new Map();
@@ -72,12 +97,18 @@
         voltas.append(el("strong","",rua));
         for(const [v,n] of lista){
           const row=el("div","v2-linha v2-repetir");
+          const preparar=r=>({...v,casa:primeiro(v),continua_chave:v.chave,chave:novaChave(),data:hoje(),hora:agora(),resultado:r,
+            contato:"",contato_tel:"",consentiu:false,proximo_dia:"",proximo_hora:"",obs:"",estudo_aceito:false});
           row.append(el("span","",v.numero+" · "+(n+1)+"ª tentativa"),
             ...["nc","conversa"].map(r=>botao(rotulos[r],"v2-botao v2-"+r,()=>{
-              const nova={...v,casa:primeiro(v),continua_chave:v.chave,chave:novaChave(),data:hoje(),hora:agora(),resultado:r};
-              if(confirmarEstado([...itens,nova])){feito.add(primeiro(v));pintar();}
+              if(confirmarEstado([...itens,preparar(r)])){feito.add(primeiro(v));pintar();}
             })));
-          voltas.append(row);
+          const x=el("div","v2-extra-repetir"), y=el("div","v2-resultados v2-secundarios");
+          y.hidden=true;
+          const b=botao("Outros resultados","v2-botao v2-line-end",()=>{y.hidden=!y.hidden;b.setAttribute("aria-expanded",String(!y.hidden));});
+          b.setAttribute("aria-expanded","false");
+          y.append(...["re","eb","nao_visitar"].map(r=>botao(rotulos[r],"v2-botao v2-"+r,()=>complementar(preparar(r),false,primeiro(v)))));
+          x.append(b,y);voltas.append(row,x);
         }
       }
       if (!grupos.size) voltas.append(el("p","data","Volta concluída."));
@@ -85,6 +116,9 @@
     btnVolta.textContent=modoVolta?"Outra volta":"Tentar novamente";
     btnNova.textContent=modoVolta?"Voltar às ruas":"Nova rua";
     btnEnviar.disabled=ocupado||!itens.length;
+    btnEnviar.hidden=!itens.length;
+    btnNova.hidden=!ruaFixa&&!modoVolta;
+    acoes.hidden=btnEnviar.hidden&&btnNova.hidden&&btnVolta.hidden;
   }
   function campoV(id, tipo, value="", max){
     const x=el(tipo==="textarea"?"textarea":"input"); x.id="v2-"+id;
@@ -100,7 +134,7 @@
   }
   function base(res) {
     if(ocupado)return null;
-    const endereco=fim.value.trim(), numero=sem.checked?"S/N":num.value.trim(), territorio=terr.value;
+    const endereco=ruaFixa, numero=/^s\/?n$/i.test(num.value.trim())?"S/N":num.value.trim(), territorio=terr.value;
     if(!territorio){status.textContent="Escolha o território.";$("#terr-trocar").focus();return null;}
     if(!endereco){status.textContent="Informe a rua.";fim.focus();return null;}
     if(numero.length>60 || !numero || !/[\p{L}\p{N}]/u.test(numero)){status.textContent="Informe o número ou marque Sem número.";num.focus();return null;}
@@ -114,11 +148,11 @@
     if(!v.data){status.textContent="Informe a data da visita.";return false;}
     if(!confirmarEstado(ajustar?itens.map(x=>x.chave===v.chave?v:x):[...itens,v]))return false;
     status.textContent=rotulos[v.resultado]+" · "+v.numero+" anotado.";
-    if(!ajustar){num.value="";sem.checked=false;num.disabled=false;extra.open=false;}
+    if(!ajustar){num.value="";sem.checked=false;num.disabled=false;secundarios.hidden=true;outrosBtn.setAttribute("aria-expanded","false");}
     pintar(); if(!ajustar && !$("#ficha").open)window.focarCampoAnotar(num);
     return true;
   }
-  function complementar(v, ajustando=false){
+  function complementar(v, ajustando=false, voltaCasa=""){
     dialogo(ajustando?"Editar anotação":rotulos[v.resultado],(c,fechar)=>{
       const endereco=campoV("edit-rua","text",v.endereco,160), numero=campoV("edit-num","text",v.numero,60);
       const res=escolha("v2-edit-res",Object.entries(rotulos));res.value=v.resultado;
@@ -146,7 +180,7 @@
           contato:ident.hidden?"":nome.value.trim(),contato_tel:ident.hidden?"":tel.value.trim(),consentiu:!ident.hidden&&cons.checked,
           proximo_dia:ag.hidden?"":dia.value,proximo_hora:ag.hidden?"":hora.value,estudo_aceito:res.value==="eb",obs:obs.value.trim()};
         if(mudou){delete x.casa;delete x.continua_chave;}
-        if(registrar(x,ajustando)){fechar(); if(!ajustando)window.focarCampoAnotar(num);}
+        if(registrar(x,ajustando)){fechar(); if(voltaCasa){feito.add(voltaCasa);pintar();}else if(!ajustando)window.focarCampoAnotar(num);}
       }));
     });
   }
@@ -178,7 +212,7 @@
   const btnNova=botao("Nova rua","ghost",()=>{
     if(modoVolta){modoVolta=false;pintar();return;}
     if(num.value.trim()||sem.checked){status.textContent="Marque o resultado do número atual ou limpe o campo.";return;}
-    fim.value=""; num.value=""; fim.dispatchEvent(new Event("input",{bubbles:true})); pintar(); fim.focus();
+    ruaFixa=""; fim.readOnly=false; fim.value=""; num.value=""; fim.dispatchEvent(new Event("input",{bubbles:true})); pintar(); fim.focus();
   });
   const btnVolta=botao("Tentar novamente","ghost",()=>{
     if(num.value.trim()||sem.checked){status.textContent="Marque o resultado do número atual ou limpe o campo.";return;}
@@ -188,25 +222,61 @@
     if(num.value.trim()||sem.checked){status.textContent="Marque o resultado do número atual ou limpe o campo antes de enviar."; return;}
     confirmar({titulo:"Enviar e encerrar?",texto:itens.length+" anotações serão enviadas para Meus registros.",rotulo:"Enviar",acao:mandar});
   });
-  const extra=secao("Outros resultados");
-  const secundarios=el("div","resultados v2-resultados");
+  const extra=el("div","v2-outros");
+  const secundarios=el("div","v2-resultados v2-secundarios");
+  secundarios.hidden=true;
+  const outrosBtn=botao("Outros resultados","v2-botao v2-line-end",b=>{
+    secundarios.hidden=!secundarios.hidden; b.setAttribute("aria-expanded",String(!secundarios.hidden));
+  });
+  outrosBtn.setAttribute("aria-expanded","false");
+  extra.append(outrosBtn);
   ["re","eb","nao_visitar"].forEach(r=>secundarios.append(botao(rotulos[r],"v2-botao v2-"+r,()=>marcar(r))));
   extra.append(secundarios);
   ["nc","conversa"].forEach(r=>resultados.append(botao(rotulos[r],"res-grande v2-botao v2-"+r,()=>marcar(r))));
-  const papel=el("div","par"), pd=campoV("data-papel","date",hoje()), ph=campoV("hora-papel","time");
+  const pd=campoV("data-papel","date",hoje()), ph=campoV("hora-papel","time");
   papel.append(campo("Data",pd),campo("Hora (opcional)",ph));
   const completo=botao("Mais campos da visita","ghost mini",()=>{formularioV1=true;mostrarVersaoRegistrar();});
   const simples=botao("Voltar ao registro simplificado","ghost mini",()=>{formularioV1=false;mostrarVersaoRegistrar();api.abrir();});
   simples.id="v2-voltar-simples"; form.prepend(simples);
-  acoes.append(btnNova,btnVolta,btnEnviar); raiz.append(linha,nota,papel,resultados,extra,status,rows,voltas,acoes,completo);
-  $("#em-nome").addEventListener("change",()=>{papel.hidden=!emNome();});
-  fim.addEventListener("change",()=>{if(usarRegistroV2())pintar();});
-  $(".num-linha").before(linha,nota);
-  linha.classList.add("v2-somente"); nota.classList.add("v2-somente");
+  linhaAcoes.append(btnNova,btnVolta);acoes.append(linhaAcoes,btnEnviar);
+  coleta.append(instrucao,atualRua,papel,resultados,extra); raiz.append(entrada,coleta,voltas,acoes,status,completo);
+  api.layout=ativa=>{
+    if(ativa===montada)return;
+    montada=ativa;
+    if(ativa){
+      const t=$("#terr-rotulo"), at=$("#terr-atual");
+      t.after(at);
+      entrada.replaceChildren(terrBloco,rows,ruaCampo,confirmarRua);
+      resultados.prepend(num);
+      coleta.append(avisoContato);
+      num.placeholder="Número"; num.setAttribute("aria-label","Número");fim.placeholder="Digite ou use o pin";
+      fim.readOnly=!!ruaFixa;
+    }else{
+      for(const [no,slot] of slots)slot.after(no);
+      $("#terr-atual").hidden=false;$("#terr-rotulo").hidden=false;$("#terr-trocar").hidden=false;
+      gpsBotao.disabled=false;ruaCampo.hidden=false;
+      num.placeholder="123"; num.removeAttribute("aria-label");fim.placeholder="Nome da rua";
+      fim.readOnly=false;
+    }
+  };
+  $("#em-nome").addEventListener("change",()=>{if(montada)pintar();});
+  terr.addEventListener("change",()=>{if(montada)pintar();});
+  fim.addEventListener("input",e=>{
+    if(!montada||!usarRegistroV2()||formularioV1)return;
+    if(fim.value.trim()!==ruaFixa){ruaFixa="";fim.readOnly=false;}
+    pintar();
+  });
+  fim.addEventListener("keydown",e=>{if(montada&&e.key==="Enter"&&!confirmarRua.hidden){e.preventDefault();confirmarRua.click();}});
+  document.addEventListener("click",e=>{
+    if(!montada || !e.target.closest("#gps-opcoes button"))return;
+    if(terr.value && fim.classList.contains("rua-do-pin"))confirmarRua.click();
+  },false);
   api.abrir=()=>{
     simples.hidden=!usarRegistroV2()||!formularioV1;
     if(!usarRegistroV2()||formularioV1)return;
-    atualizarContexto();papel.hidden=!emNome();if(!fim.value&&itens.length && !modoVolta)fim.value=itens.at(-1).endereco;
+    const novo=k!==contexto();atualizarContexto();
+    if(novo){ruaFixa=itens.at(-1)?.endereco||""; if(ruaFixa)fim.value=ruaFixa;}
+    if(!terr.value)mostrarTerritorio(true);
     pintar();
   };
 
@@ -267,9 +337,128 @@
     bloco.append(botao("Ver histórico da ficha","ghost mini",()=>abrirFicha(f.id)));
     return bloco;
   }
-  api.fichasNoCard=(it,v)=>{
-    if(!agenda||!v.fichas?.length)return;
-    for(const f of [...agenda.minhas,...agenda.compartilhadas].filter(f=>v.fichas.includes(f.id)))it.append(miolo(f,false));
+  const desenhoV2={
+    lapis:'<path d="m4 16-1 5 5-1L20 8l-4-4L4 16Zm10-10 4 4"/>',
+    mais:'<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
+    transferir:'<path d="M4 8h15m-4-4 4 4-4 4M20 16H5m4-4-4 4 4 4"/>',
+    pessoa:'<circle cx="9" cy="7" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2m4-12v6m-3-3h6"/>',
+    unir:'<path d="M4 5v3a4 4 0 0 0 4 4h12m-4-4 4 4-4 4M4 19v-3a4 4 0 0 1 4-4"/>',
+    arquivar:'<path d="M4 8h16v12H4zM3 4h18v4H3zM10 12h4"/>',
+    lixeira:'<path d="M3 6h18M8 6V4h8v2m3 0-1 14H6L5 6m5 4v6m4-6v6"/>',
+    calendario:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18m-12 4h2m2 0h2"/>'
+  };
+  function desenho(tipo,n=20){
+    return '<svg width="'+n+'" height="'+n+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+desenhoV2[tipo]+'</svg>';
+  }
+  function iconeLivre(tipo,rotulo,acao){
+    const b=botao("","v2-icone-livre",acao);b.innerHTML=desenho(tipo);b.title=rotulo;b.setAttribute("aria-label",rotulo);return b;
+  }
+  let menuV2=null;
+  function fecharMenu(focar=false){
+    if(!menuV2)return;
+    const {painel,gatilho}=menuV2;menuV2=null;painel.hidden=true;gatilho.setAttribute("aria-expanded","false");
+    if(focar)gatilho.focus({preventScroll:true});
+  }
+  document.addEventListener("click",e=>{if(menuV2&&!menuV2.grupo.contains(e.target))fecharMenu();});
+  document.addEventListener("focusin",e=>{if(menuV2&&!menuV2.grupo.contains(e.target))fecharMenu();});
+  document.addEventListener("keydown",e=>{if(e.key==="Escape"&&menuV2){e.preventDefault();fecharMenu(true);}});
+  function menuVisual(opcoes){
+    const grupo=el("div","v2-menu-card"),painel=el("div","v2-popup-card");painel.hidden=true;
+    const gatilho=iconeLivre("mais","Mais ações deste endereço",()=>{
+      if(menuV2?.painel===painel)return fecharMenu(true);
+      fecharMenu();painel.hidden=false;gatilho.setAttribute("aria-expanded","true");painel.classList.remove("acima");
+      const limite=$("#tabs").getBoundingClientRect().top||innerHeight;
+      if(painel.getBoundingClientRect().bottom>limite && grupo.getBoundingClientRect().top>painel.offsetHeight+8)painel.classList.add("acima");
+      menuV2={grupo,painel,gatilho};
+    });
+    gatilho.setAttribute("aria-expanded","false");
+    for(const [titulo,tipo,acao,perigo] of opcoes){
+      const b=botao("",perigo?"perigo":"",()=>{fecharMenu(true);acao();});
+      b.innerHTML=desenho(tipo,16);b.append(el("span","",titulo));painel.append(b);
+    }
+    grupo.append(gatilho,painel);return grupo;
+  }
+  function statusDoCard(v) {
+    if(v.nao_visitar)return ["nao_visitar","Não visitar"];
+    if(v.estudo_aceito)return ["eb","Estudo aceito"];
+    const r=v.resultado||(v.falou?"conversa":"nc");
+    return [r,r==="eb"?"Interesse em estudo":r==="sem_interesse"?"Sem interesse":rotulos[r]];
+  }
+  function vinculos(v) {
+    return agenda && v.fichas?.length ? [...agenda.minhas,...agenda.compartilhadas].filter(f=>v.fichas.includes(f.id)) : [];
+  }
+  function escolherTentativa(v){
+    const minhas=[...v.tentativas].reverse().filter(t=>t.pode_corrigir);
+    if(minhas.length===1)return corrigirRegistro(minhas[0]);
+    dialogo("Editar tentativa",(a,b)=>{
+      const x=escolha("v2-escolher-correcao",minhas.map(t=>[t.id,br(t.data,t.hora)+" · "+(rotulos[t.resultado]||"Tentativa")]));
+      a.append(campo("Escolher a tentativa",x),botao("Abrir","send",()=>{
+        const t=minhas.find(t=>String(t.id)===x.value);if(!t)return;b();corrigirRegistro(t);
+      }));
+    });
+  }
+  function acrescentarCompromisso(c,f) {
+    if(!ativas(f)&&!f.dia)return;
+    const rotulo="Próxima visita: "+(f.dia?br(f.dia,f.hora):"a combinar");
+    if(f.dono&&ativas(f)){
+      const b=botao("","v2-compromisso",()=>abrirRemarcacao(f));b.innerHTML=desenho("calendario",18);b.append(el("span","",rotulo));c.append(b);
+    }else c.append(el("p","v2-compact",rotulo));
+  }
+  function nomeContato(c,f) {
+    if(!f?.contato&&!f?.telefone)return;
+    const linha=el("p","v2-compact v2-contato",f.contato||"");
+    if(f.telefone){
+      const t=f.telefone.replace(/\D/g,""), a=el("a","",f.telefone);
+      if(t.length>=10){a.href="https://wa.me/"+(t.length<=11?"55":"")+t;a.target="_blank";a.rel="noopener noreferrer";}
+      linha.append(document.createTextNode(f.contato?" · ":""),a);
+    }
+    c.append(linha);
+  }
+  api.cartao=(v,meus)=>{
+    const c=el("article","v2-bloco v2-card-registro"),cab=el("div","v2-card-head"),icons=el("div","v2-grupo-icones");
+    const fs=meus?vinculos(v):[];
+    const f=fs.find(ativas)||fs.find(x=>x.aceito_dia)||fs[0];
+    const extraAcoes=[];
+    if(v.pode_excluir)extraAcoes.push(["Unir endereços","unir",()=>unirCard(v)]);
+    if(f&&(f.dono||eu.tipo==="master")&&f.estado!=="nao_visitar")extraAcoes.push(["Mover ficha para lixeira","arquivar",()=>confirmarLixeiraAgenda(f),true]);
+    if(v.pode_excluir&&!v.nao_visitar)extraAcoes.push(["Excluir card","lixeira",()=>excluirCard(v),true]);
+    if(v.tentativas.some(x=>x.pode_corrigir)&&meus)icons.append(iconeLivre("lapis","Editar tentativa",()=>escolherTentativa(v)));
+    if(f?.dono&&ativas(f))icons.append(iconeLivre("pessoa","Acompanhar",()=>acompanharFicha(f)));
+    if(extraAcoes.length)icons.append(menuVisual(extraAcoes));
+    cab.append(el("strong","",v.endereco+", "+v.numero),icons);
+    const situacao=el("div","v2-situacao"), fim=[br(v.data,v.hora),v.tentativas.at(-1)?.territorio&&"Terr. "+v.tentativas.at(-1).territorio].filter(Boolean).join(" · ");
+    situacao.append(el("p","v2-compact",fim));
+    if(f?.dono&&(ativas(f)||f.aceito_dia))situacao.append(iconeLivre("transferir","Transferir",()=>transferir(f)));
+    const resultado=f&&ativas(f)&&v.resultado!=="eb"&&!v.nao_visitar?["re","Revisita"]:statusDoCard(v);
+    situacao.append(selo(...resultado));c.append(cab,situacao);
+    if(v.unidade)c.append(el("p","v2-compact",v.unidade));
+    if(!meus&&v.nomes.length)c.append(el("p","v2-compact",v.nomes.join(", ")));
+    if(v.tentativas.some(t=>t.registro_rapido))c.append(el("p","v2-compact","Registro rápido"));
+    if(f){
+      nomeContato(c,f);acrescentarCompromisso(c,f);
+      if(!f.dono)c.append(el("p","v2-compact","Acompanhando"+(f.responsavel?" · "+f.responsavel:"")));
+      if(f.dono&&ativas(f))c.append(botao("Registrar retorno","v2-primario v2-retorno",()=>abrirRetornoCampanha(f)));
+    }
+    const hist=el("details","v2-history"), lista=el("ol");
+    hist.append(el("summary","","Histórico · "+v.tentativas.length+(v.tentativas.length===1?" tentativa":" tentativas")),lista);
+    hist.open=abertos.has(v.chave);
+    hist.ontoggle=()=>{if(hist.open)abertos.add(v.chave);else abertos.delete(v.chave);};
+    for(const t of [...v.tentativas].reverse()){
+      const li=el("li"), row=el("div","v2-evento");
+      const r=t.resultado||(t.falou?"conversa":"nc");
+      row.append(el("span","v2-compact",br(t.data,t.hora)),selo(r,r==="eb"?"Estudo":rotulos[r]||rotuloResultado(t)));
+      if(t.pode_corrigir&&!meus)row.append(iconeLivre("lapis","Editar tentativa",()=>corrigirRegistro(t)));
+      if(t.pode_excluir&&!v.nao_visitar)row.append(iconeLivre("lixeira","Excluir esta tentativa",()=>excluirTentativa(t)));
+      li.append(row);
+      if(t.nomes?.length)li.append(el("p","v2-compact",t.nomes.join(", ")));
+      if(t.digitado_por)li.append(el("p","v2-compact","Digitado por "+t.digitado_por));
+      if(t.unidade!==v.unidade||t.endereco!==v.endereco||t.numero!==v.numero)li.append(el("p","v2-compact","Anotado como: "+t.endereco+", "+t.numero+(t.unidade?" · "+t.unidade:"")));
+      if(t.obs)li.append(el("p","v2-compact",t.obs));
+      for(const x of t.correcoes)li.append(el("p","v2-compact","Correção de "+x.autor+": "+x.texto));
+      lista.append(li);
+    }
+    for(const x of fs)hist.append(botao("Histórico do acompanhamento","v2-botao v2-ficha-historico",()=>abrirFicha(x.id)));
+    c.append(hist);return c;
   };
   let abertaGestao=false;
   api.painel=(area)=>{

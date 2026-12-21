@@ -38,8 +38,14 @@ def logar(nome, senha):
 master = logar("Master Teste", "Abcd1234")
 pub = logar("Publicador Teste", "1234")
 assert pub.get("/api/treinamento/video/rapido").status_code==403
-assert pub.get("/api/tutorial/status").json == {"ativo":True,"tem_video":True}
-r=pub.get("/api/tutorial", headers={"Range":"bytes=0-7"})
+for role in ("publicador","admin","dirigente"):
+    nome = "Conta " + role
+    app.salvar_usuario(nome, "", "1234", role)
+    conta = logar(nome,"1234")
+    assert conta.get("/api/tutorial/status").status_code == 403
+    assert conta.get("/api/tutorial", headers={"Range":"bytes=0-7"}).status_code == 403
+assert master.get("/api/tutorial/status").json == {"ativo":True,"tem_video":True}
+r=master.get("/api/tutorial", headers={"Range":"bytes=0-7"})
 assert r.status_code==206
 r.close()
 for tipo in ("nc","rapido"):
