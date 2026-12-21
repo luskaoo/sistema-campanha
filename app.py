@@ -1208,12 +1208,27 @@ def piloto_registro():
     """Piloto privado, sem endpoints de escrita ou acesso às fichas reais."""
     from pathlib import Path
 
+    from html import escape
+    from registro_rapido import MODELO as modelo_rapido
+
+    # Reutiliza o cabeçalho e estilos, sem carregar o JS de envio do Registro rápido.
+    layout, separador, _ = modelo_rapido.read_text(encoding="utf-8").partition("</header>")
+    if not separador or '<body class="rapido">' not in layout:
+        raise RuntimeError("Cabeçalho do Registro rápido não encontrado")
+    with closing(db()) as c:
+        congregacao = c.execute("SELECT nome FROM congregacoes WHERE id=?", (g.cong,)).fetchone()
+    layout = layout.replace(
+        "<title>Registro rápido | Anotar</title>", "<title>Piloto | Anotar</title>"
+    ).replace(
+        '<p class="cong" id="cong-nome" hidden></p>',
+        '<p class="cong" id="cong-nome">' + escape(congregacao["nome"] if congregacao else "") + "</p>",
+    )
     texto = Path(__file__).with_name("piloto_registro.html").read_text(encoding="utf-8")
     chave = f"{g.eu['id']}:{g.cong}"
     texto = texto.replace("__PILOTO_CHAVE__", chave).replace(
         "__PILOTO_TERRITORIOS__", json.dumps(territorios_registro_rapido(g.cong))
     )
-    return app.response_class(texto, mimetype="text/html", headers={"Cache-Control": "private, no-store"})
+    return app.response_class(texto.replace("__PILOTO_LAYOUT__", layout + separador), mimetype="text/html", headers={"Cache-Control": "private, no-store"})
 
 
 @app.get("/api/piloto-registro/ruas")

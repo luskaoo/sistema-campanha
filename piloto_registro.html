@@ -1,32 +1,62 @@
-<!doctype html>
-<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="color-scheme" content="light"><title>Piloto do Anotar</title>
+__PILOTO_LAYOUT__
+<main class="wrap" data-piloto="__PILOTO_CHAVE__">
 <style>
-:root{color-scheme:light;--ink:#342518;--muted:#68594e;--line:#e5d6c8;--bg:#faf4ec;--accent:#9b401b;--blue:#1b517a;font:100% system-ui,sans-serif;color:var(--ink);background:var(--bg)}*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0}main{max-width:42rem;margin:auto;padding:.8rem max(.75rem,env(safe-area-inset-left)) calc(2rem + env(safe-area-inset-bottom))}header{display:flex;align-items:center;gap:.65rem}header img{width:55px;height:55px;object-fit:contain;background:#f3e3d2;border-radius:50%}h1,h2,h3,p{margin:.2rem 0}h1{font-size:1.25rem}h2{font-size:1.16rem}h3{font-size:1.04rem}small,.muted{color:var(--muted)}p{overflow-wrap:anywhere}button,input,select,textarea{font:inherit;max-width:100%}button,input,select,textarea{min-height:44px;border-radius:.65rem;border:1px solid #aa9786;padding:.48rem .62rem;background:white;color:var(--ink)}button{cursor:pointer;font-weight:650}button:disabled{opacity:.55;cursor:default}button:focus-visible,a:focus-visible{outline:3px solid var(--blue);outline-offset:2px}input,select,textarea{width:100%;min-width:0}textarea{resize:vertical}button,input{touch-action:manipulation}label{display:grid;gap:.24rem;font-size:.9rem;font-weight:650}a{color:var(--blue)}.nav,.actions,.street,.card-head{display:flex;align-items:center;gap:.45rem;flex-wrap:wrap}.nav{margin:.85rem 0}.nav button{flex:1}.nav button[aria-pressed=true],.primary{background:var(--blue);border-color:var(--blue);color:white}.box{background:white;border:1px solid var(--line);border-radius:.85rem;padding:.72rem;margin:.62rem 0}.marker{background:#f9e7c4;padding:.45rem .65rem;border-radius:.55rem;font-size:.87rem}.fields{display:grid;gap:.6rem}.street{flex-wrap:nowrap}.street>input{flex:1}.street>button{flex:none}.pin svg{width:19px;height:22px;vertical-align:middle}.row{display:grid;grid-template-columns:minmax(3.5rem,1fr) auto auto;gap:.3rem;align-items:center}.row button{font-size:.84rem;padding:.36rem .47rem}.line-end{grid-column:1/-1;justify-self:end}.link{background:none;border:0;color:var(--blue);text-decoration:underline}.ok{background:#e6efdc;color:#294b20}.nc{background:#fff0d2;color:#604215}.re{background:#e6eff8;color:#17446c}.eb{background:#d8eedc;color:#194629}.nv,.stop{background:#fbe3dd;color:#833525}.tag{display:inline-block;border-radius:100px;padding:.25rem .56rem;font-size:.82rem;font-weight:700}.done{padding:.5rem 0;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:.35rem}.done:last-child{border:0}.done span:first-child{min-width:0;overflow-wrap:anywhere}.foot{margin:1.35rem 0 .5rem;padding-top:.85rem;border-top:1px solid var(--line)}#status{min-height:1.4em;font-size:.9rem;color:var(--blue)}.found{background:#e5f4dc}.card-head{justify-content:space-between}.card-head>strong{min-width:0;overflow-wrap:anywhere}.icon{padding:.3rem .55rem;min-width:44px}.compact{color:var(--muted);font-size:.86rem}.group{display:flex;gap:.3rem;flex-wrap:wrap}.check{display:flex;align-items:center;gap:.38rem}.check input{width:auto;min-height:0}.warning{margin-top:.6rem;background:#fff1d6;padding:.45rem;border-radius:.4rem}details{margin:.46rem 0}summary{min-height:38px;display:list-item;padding:.5rem 0;cursor:pointer;color:var(--blue)}ol{padding-left:1.35rem;margin:.4rem 0}.history li{margin:.45rem 0}dialog{margin:auto;width:min(calc(100% - 1.25rem),33rem);max-height:88dvh;overflow:auto;border:1px solid var(--line);border-radius:1rem;color:var(--ink);padding:.82rem}dialog::backdrop{background:#1c160f98}dialog h2{margin-bottom:.6rem}.dialog-actions{margin-top:.72rem}
-</style></head>
-<body><main data-piloto="__PILOTO_CHAVE__">
-<header><img src="/img/chiminha_e_berguinha.webp" alt=""><div><h1>Piloto do Anotar</h1><small>Teste exclusivo do Master</small></div></header>
-<p class="marker">Use dados fictícios. Este piloto não grava no Anotar nem envia WhatsApp.</p>
-<nav class="nav" aria-label="Telas do piloto"><button id="aba-reg" type="button" aria-pressed="true">Registrar (teste)</button><button id="aba-meus" type="button" aria-pressed="false">Meus registros (teste)</button></nav>
-<p id="status" role="status" aria-live="polite"></p>
+[data-piloto] .piloto-nav{margin-bottom:.8rem}
+[data-piloto] button[aria-pressed=true]{background:var(--orange);border-color:#ac5200}
+[data-piloto] .fields{display:grid;gap:.6rem}
+[data-piloto] .group,[data-piloto] .card-head{display:flex;align-items:center;gap:.35rem;flex-wrap:wrap}
+[data-piloto] .card-head{justify-content:space-between}
+[data-piloto] .card-head strong,[data-piloto] .done span:first-child,[data-piloto] .piloto-tentativa strong{overflow-wrap:anywhere;min-width:0}
+[data-piloto] .pin{padding:0}
+[data-piloto] .pin svg{width:24px;height:24px}
+[data-piloto] .numero button.line-end{grid-column:1/-1;justify-self:end}
+[data-piloto] button.link{background:none;border-color:transparent;text-decoration:underline;text-underline-offset:.18em;font-size:.92rem}
+[data-piloto] button.found{background:var(--green-soft);border-color:#659d72;color:#176525}
+[data-piloto] #enviar{display:grid;width:100%;margin-top:.7rem;background:#e8f1fa;color:#15446d;border-color:#82a5c7}
+[data-piloto] #coleta-opcoes{margin-top:.4rem}
+[data-piloto] .done{display:grid;grid-template-columns:minmax(0,1fr) minmax(min-content,7.25rem) 44px;align-items:center;gap:.35rem;padding:.35rem 0;border-bottom:1px solid var(--line)}
+[data-piloto] .icon{padding:.25rem;min-width:44px}
+[data-piloto] .tag{display:inline-grid;place-items:center;width:7.25rem;max-width:100%;min-height:32px;padding:.25rem .4rem;font-weight:700;font-size:.88rem;text-align:center;line-height:1.15;border-radius:999px}
+[data-piloto] .tag.nc{background:var(--soft);color:#8a4500}
+[data-piloto] .tag.ok,[data-piloto] .tag.eb,[data-piloto] button.eb{background:var(--green-soft);color:#00700f;border-color:#97c59f}
+[data-piloto] .tag.re,[data-piloto] button.re{background:#e8f1fa;color:#15446d;border-color:#82a5c7}
+[data-piloto] .tag.nv,[data-piloto] .tag.stop,[data-piloto] button.nv{background:#fdecea;color:#a1222c;border-color:#c95d5d}
+[data-piloto] .compact{color:var(--muted);font-size:.9rem}
+[data-piloto] .check{display:flex;align-items:center;gap:.5rem}
+[data-piloto] .check input{width:22px;height:22px;min-height:0;flex:none}
+[data-piloto] .warning{background:#fff6df;color:#684800;padding:.35rem .55rem;border-radius:.5rem;margin:.35rem 0}
+[data-piloto] details{margin:.45rem 0}
+[data-piloto] summary{min-height:44px;padding:.5rem 0;cursor:pointer;font-weight:700}
+[data-piloto] .history ol{padding-left:1.25rem}
+[data-piloto] .history li{margin:.4rem 0}
+[data-piloto] dialog textarea{font:inherit;width:100%;min-height:5rem;border:1px solid #9c8b79;border-radius:.72rem;padding:.45rem .6rem;resize:vertical}
+[data-piloto] #erro:empty{display:none}
+[data-piloto] #erro{color:#a1222c}
+</style>
+
+<h2 id="piloto-titulo">Registrar</h2>
+<p class="treino-aviso"><strong>Piloto do Master.</strong> Use dados fictícios. Nada será salvo na campanha.</p>
+<nav class="acoes piloto-nav" aria-label="Telas do piloto"><button id="aba-reg" type="button" aria-pressed="true">Registrar</button><button id="aba-meus" type="button" aria-pressed="false">Meus registros</button></nav>
+<p id="mensagem" role="status" aria-live="polite"></p>
 <section id="reg">
-  <div class="box fields">
+  <div class="bloco fields" id="piloto-entrada">
     <label for="terr">Território <select id="terr"><option value="">Selecionar território</option></select></label>
-    <div id="selecionar-rua"><label for="rua">Rua</label><div class="street"><input id="rua" maxlength="150" autocomplete="off" placeholder="Digite ou use o pin"><button type="button" id="pin" class="pin" aria-label="Localizar minha rua" title="Localizar minha rua"><svg viewBox="0 0 24 28" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 10c0 7-9 15-9 15S3 17 3 10a9 9 0 0 1 18 0Z"/><circle cx="12" cy="10" r="3"/></svg></button></div><div class="group" id="opcoes" aria-label="Sugestões de rua"></div><button id="confirmar-rua" type="button" class="primary">Usar esta rua</button></div>
-    <div class="card-head" id="rua-fixa" hidden><strong id="rua-atual"></strong></div>
+    <div id="selecionar-rua"><label for="rua">Rua</label><div class="rua"><input id="rua" maxlength="150" autocomplete="off" placeholder="Digite ou use o pin"><button type="button" id="pin" class="pin" aria-label="Localizar minha rua" title="Localizar minha rua"><svg viewBox="0 0 24 28" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 10c0 7-9 15-9 15S3 17 3 10a9 9 0 0 1 18 0Z"/><circle cx="12" cy="10" r="3"/></svg></button></div><div class="acoes" id="opcoes" aria-label="Sugestões de rua"></div><div class="acoes"><button id="confirmar-rua" type="button" class="primario">Confirmar rua</button></div></div>
+
   </div>
-  <div id="coleta" class="box" hidden>
-    <h2>Casas desta rua</h2><div id="anotadas"></div>
-    <div class="row"><label for="numero">Número <input id="numero" type="text" maxlength="60" autocomplete="off" autocapitalize="off" placeholder="Ex.: 925 ac 3. 25"></label><button type="button" class="nc" id="marcar-nc">Não em casa</button><button type="button" class="ok" id="marcar-ok">Atendeu</button><button type="button" class="link line-end" id="outros">Outros resultados</button></div>
+  <div id="coleta" class="bloco" hidden>
+    <h3 id="rua-atual"></h3><p class="sub">Digite o número e marque o resultado.</p><div id="anotadas"></div>
+    <div class="numero"><input aria-label="Número" id="numero" type="text" maxlength="60" autocomplete="off" autocapitalize="off" placeholder="Número" title="Ex.: 925 ac 3. 25"><button type="button" data-res="nc" id="marcar-nc">Não em casa</button><button type="button" data-res="atendeu" id="marcar-ok">Atendeu</button><button type="button" class="link line-end" id="outros">Outros resultados</button></div>
     <div id="coleta-opcoes" class="group" hidden><button id="sem-num" type="button">S/N</button><button id="compl" type="button">Complemento</button></div>
     <p id="alerta" class="warning" hidden></p>
   </div>
-  <div id="voltas" class="box" hidden><h2 id="titulo-volta"></h2><div id="pendentes"></div></div>
-  <div class="foot actions"><button id="nova-rua" type="button">Nova rua</button><button id="tentar" type="button">Tentar de novo</button><button id="enviar" type="button" class="primary">Enviar e encerrar</button></div>
+  <div id="voltas" class="bloco" hidden><h2 id="titulo-volta"></h2><div id="pendentes"></div></div>
+  <div id="publico-acoes"><div class="acoes"><button id="nova-rua" type="button">Nova rua</button><button id="tentar" type="button">Tentar de novo</button></div><button id="enviar" type="button">Enviar e encerrar</button></div>
   <p class="compact" id="rascunho"></p>
 </section>
-<section id="meus" hidden><h2>Meus registros (teste)</h2><div class="actions"><button type="button" id="ver-ativos" aria-pressed="true">Em uso</button><button type="button" id="ver-lixeira" aria-pressed="false">Lixeira</button></div><label for="simular">Simular a visão de <select id="simular"><option value="">Master</option></select></label><div id="registros"></div></section>
-<p class="foot"><a href="/">Voltar ao Anotar atual</a></p>
-<dialog id="dialogo" aria-labelledby="dialogo-titulo"><form id="editor" method="dialog" class="fields"><h2 id="dialogo-titulo"></h2><div id="dialogo-dados" class="fields"></div><div class="actions dialog-actions"><button id="cancelar" type="button">Voltar</button><button id="aplicar" type="submit" class="primary">Salvar</button></div><p id="erro" role="alert"></p></form></dialog>
+<section id="meus" hidden><div class="acoes"><button type="button" id="ver-ativos" aria-pressed="true">Em uso</button><button type="button" id="ver-lixeira" aria-pressed="false">Lixeira</button></div><label for="simular">Simular a visão de <select id="simular"><option value="">Master</option></select></label><div id="registros"></div></section>
+<p><a class="voltar" href="/">‹ Voltar ao Anotar</a></p>
+<dialog id="dialogo" class="nc-modal" aria-labelledby="dialogo-titulo"><form id="editor" method="dialog" class="fields"><h2 id="dialogo-titulo"></h2><div id="dialogo-dados" class="fields"></div><div class="acoes"><button id="cancelar" type="button">Voltar</button><button id="aplicar" type="submit" class="primario">Salvar</button></div><p id="erro" role="alert"></p></form></dialog>
 <script>
 "use strict";
 const $=id=>document.getElementById(id), rot={nc:"Não em casa",ok:"Atendeu",re:"Revisita",eb:"Estudo",nv:"Não visitar",stop:"Encerrou"};
@@ -43,10 +73,11 @@ const casa=t=>[t.terr,chave(t.rua),chave(t.numero),chave(t.comp)].join("|")+(cha
 const hora=t=>new Intl.DateTimeFormat("pt-BR",{dateStyle:"short",timeStyle:"short",timeZone:"America/Sao_Paulo"}).format(new Date(t));
 function el(tag,text,cls){const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n}
 function botao(label,fn,cls){const b=el("button",label,cls);b.type="button";b.addEventListener("click",fn);return b}
+function resultado(texto,acao,res){const b=botao(texto,acao);b.dataset.res=res;return b}
 function selo(res,text){return el("span",text||rot[res]||res,"tag "+res)}
-function status(msg){$("status").textContent=msg}
+function status(msg){$("mensagem").textContent=msg}
 function guardar(){try{localStorage.setItem(K,JSON.stringify(s));return true}catch{status("O aparelho não conseguiu guardar o teste. Não feche a página.");return false}}
-function tela(meus){$("reg").hidden=meus;$("meus").hidden=!meus;$("aba-reg").setAttribute("aria-pressed",String(!meus));$("aba-meus").setAttribute("aria-pressed",String(meus));if(meus)mostrarMeus();window.scrollTo(0,0)}
+function tela(meus){$("piloto-titulo").textContent=meus?"Meus registros":"Registrar";$("reg").hidden=meus;$("meus").hidden=!meus;$("aba-reg").setAttribute("aria-pressed",String(!meus));$("aba-meus").setAttribute("aria-pressed",String(meus));if(meus)mostrarMeus();window.scrollTo(0,0)}
 function modal(titulo,campos,acao,rotulo="Salvar"){
   $("aplicar").hidden=false;$("dialogo-titulo").textContent=titulo;$("dialogo-dados").replaceChildren(...campos);
   $("aplicar").textContent=rotulo;$("erro").textContent="";escolher=acao;
@@ -73,8 +104,8 @@ function travado(t){
 function listaVolta(){return voltaAtual().filter(t=>t.res==="nc"&&t.volta===s.volta-1&&!travado(t))}
 function proxima(){return s.volta<4&&voltaAtual().some(t=>t.res==="nc"&&t.volta===s.volta&&!travado(t))}
 function render(){
-  $("coleta").hidden=!s.rua||s.volta>1;$("selecionar-rua").hidden=!!s.rua||s.volta>1;$("rua-fixa").hidden=!s.rua||s.volta>1;
-  $("rua-atual").textContent=s.rua;$("voltas").hidden=s.volta===1;$("terr").disabled=s.volta>1||!!s.rua;
+  $("coleta").hidden=!s.rua||s.volta>1;$("selecionar-rua").hidden=!!s.rua||s.volta>1;$("piloto-entrada").hidden=!!s.rua||s.volta>1;
+  $("rua-atual").textContent=s.rua;$("rua-atual").classList.toggle("rua-do-pin",!!s.peloPin);$("voltas").hidden=s.volta===1;$("terr").disabled=s.volta>1||!!s.rua;
   $("pin").hidden=!modoGeoloc;$("nova-rua").hidden=s.volta>1;
   $("nova-rua").disabled=!s.rua;$("enviar").disabled=!s.rascunho.length;
   $("numero").value=s.numero;$("terr").value=s.terr;
@@ -93,7 +124,7 @@ function render(){
   let rua="";
   for(const t of esperando){
     if(t.rua!==rua){rua=t.rua;$("pendentes").append(el("h3",rua))}
-    const n=el("div",null,"row done");n.append(el("strong",t.numero+(t.comp?" · "+t.comp:"")),botao("Não em casa",()=>anotar("nc",t),"nc"),botao("Atendeu",()=>anotar("ok",t),"ok"),botao("Outros resultados",()=>outros(t),"link line-end"));$("pendentes").append(n);
+    const n=el("div",null,"numero piloto-tentativa");n.append(el("strong",t.numero+(t.comp?" · "+t.comp:"")),resultado("Não em casa",()=>anotar("nc",t),"nc"),resultado("Atendeu",()=>anotar("ok",t),"atendeu"),botao("Outros resultados",()=>outros(t),"link line-end"));$("pendentes").append(n);
   }
   $("rascunho").textContent=s.rascunho.length?s.rascunho.length+" anotação(ões) no rascunho deste aparelho.":"Nenhum registro pendente de envio.";
   alerta();
@@ -220,7 +251,7 @@ function mostrarMeus(){
   $("registros").replaceChildren(...(cards.length?cards.map(card):[el("p",lixeira?"Lixeira vazia.":"Ainda não há registros neste piloto.")]));
 }
 function card(c){
-  const t=c.t.at(-1),n=el("article",null,"box"),h=el("div",null,"card-head"),botoes=el("div",null,"group");
+  const t=c.t.at(-1),n=el("article",null,"bloco"),h=el("div",null,"card-head"),botoes=el("div",null,"group");
   h.append(el("strong",t.rua+", "+t.numero),botoes);
   n.append(h,el("p",hora(t.quando)+" · Território "+t.terr,"compact"));
   if(t.comp)n.append(el("p",t.comp,"compact"));
@@ -237,7 +268,7 @@ function card(c){
   if(!c.arquivado&&["re","eb"].includes(c.estado)){
     const contato=[...c.t].reverse().find(x=>x.aceite&&(x.nome||x.tel));
     if(contato)n.append(el("p",[contato.nome,contato.tel].filter(Boolean).join(" · ")));
-    const a=el("div",null,"actions");a.append(botao("Registrar retorno",()=>retorno(c),"primary"),botao("Acompanhar",()=>pessoa(c,false)),botao("Transferir",()=>pessoa(c,true)),botao("Lixeira",()=>remover(c,true)));n.append(a);
+    const a=el("div",null,"acoes");a.append(botao("Registrar retorno",()=>retorno(c),"primario"),botao("Acompanhar",()=>pessoa(c,false)),botao("Transferir",()=>pessoa(c,true)),botao("Lixeira",()=>remover(c,true)));n.append(a);
   }
   const d=el("details",null,"history"), ul=el("ol");d.append(el("summary","Histórico · "+c.t.length+" tentativa(s)"),ul);
   for(const x of [...c.t].reverse()){
@@ -245,13 +276,13 @@ function card(c){
     if(x.obs)li.append(el("p",x.obs,"compact"));ul.append(li);
   }n.append(d);return n;
 }
-function usarRua(rua){
+function usarRua(rua,peloPin=false){
   if(!$("terr").value){status("Escolha primeiro o território.");$("terr").focus();return}
   rua=limpar(rua);if(!rua){status("Informe a rua.");$("rua").focus();return}
-  ++gpsVez;s.terr=$("terr").value;s.rua=rua;guardar();render();status("Rua confirmada: "+rua);$("numero").focus();
+  ++gpsVez;s.terr=$("terr").value;s.rua=rua;s.peloPin=peloPin;guardar();render();status("Rua confirmada: "+rua);$("numero").focus();
 }
 function opcoes(ruas,realce=false){
-  $("opcoes").replaceChildren(...ruas.map(r=>botao(r,()=>usarRua(r),realce?"found":"")));
+  $("opcoes").replaceChildren(...ruas.map(r=>botao(r,()=>usarRua(r,realce),realce?"found":"")));
 }
 $("rua").oninput=()=>{
   clearTimeout(timerRua);const q=limpar($("rua").value);opcoes([]);
