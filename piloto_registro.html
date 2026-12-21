@@ -14,8 +14,31 @@ __PILOTO_ESTILO_RODAPE__
 [data-piloto] .card-head strong,[data-piloto] .done span:first-child,[data-piloto] .piloto-tentativa strong{overflow-wrap:anywhere;min-width:0}
 [data-piloto] .pin{padding:0}
 [data-piloto] .pin svg{width:24px;height:24px}
-[data-piloto] .numero button.line-end{grid-column:1/-1;justify-self:end}
-[data-piloto] button.link{background:none;border-color:transparent;text-decoration:underline;text-underline-offset:.18em;font-size:.92rem}
+[data-piloto] .numero button.line-end{grid-column:1/-1;width:100%;font-size:.92rem}
+[data-piloto] .terr-atual{display:flex;justify-content:space-between;gap:.4rem;align-items:center}
+[data-piloto] #terr-opcoes{display:grid;grid-template-columns:repeat(auto-fill,minmax(2.75rem,1fr));gap:.35rem;max-height:14rem;overflow:auto;padding:.45rem;border:1px solid var(--line);border-radius:.85rem}
+[data-piloto] #terr-opcoes button{height:2.75rem;min-height:2.75rem;min-width:0;padding:0;border:1px solid var(--line);border-radius:.55rem;background:#fff}
+[data-piloto] #terr-opcoes button:hover,[data-piloto] #terr-opcoes button[aria-pressed=true]{background:var(--soft);border-color:var(--orange)}
+[data-piloto] #selecionar-rua{min-width:0}
+[data-piloto] #confirmar-rua[hidden]{display:none}
+[data-piloto] #selecionar-rua .acoes:empty,[data-piloto] #seletor-rua:has(#confirmar-rua[hidden]){display:none}
+[data-piloto] #ruas-anotadas summary{overflow-wrap:anywhere}
+[data-piloto] #ruas-anotadas .bloco{padding-top:.3rem;padding-bottom:.3rem}
+[data-piloto] .registro-ficha{display:grid;gap:.32rem}
+[data-piloto] .registro-ficha .card-head{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:.3rem}
+[data-piloto] .registro-ficha .card-head strong{padding-top:.55rem;line-height:1.32}
+[data-piloto] .registro-ficha .grupo-icones{display:flex;flex-wrap:nowrap;gap:0;align-items:center}
+[data-piloto] button.icone-livre{background:transparent;border:0;width:44px;min-width:44px;min-height:44px;padding:0;color:var(--muted)}
+[data-piloto] button.icone-livre:hover{background:var(--soft);color:var(--ink)}
+[data-piloto] button.icone-livre.perigo{color:#a1222c}
+[data-piloto] .registro-ficha .situacao{display:flex;align-items:center;justify-content:space-between;gap:.4rem;flex-wrap:wrap}
+[data-piloto] .registro-ficha .retorno-acoes{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:.5rem;margin-top:.3rem}
+[data-piloto] .registro-ficha .retorno-acoes button{padding-inline:.3rem}
+[data-piloto] .registro-ficha .history{border-top:1px solid var(--line);margin:0;margin-top:.35rem}
+[data-piloto] .registro-ficha .contato{overflow-wrap:anywhere}
+[data-piloto] #meus .meus-filtros{display:grid;gap:.55rem;margin:.7rem 0}
+[data-piloto] #meus .meus-filtros .acoes{margin:0}
+[data-piloto] #meus .meus-filtros label{margin:0}
 [data-piloto] button.found{background:var(--green-soft);border-color:#659d72;color:#176525}
 [data-piloto] #enviar{display:grid;width:100%;margin-top:.7rem;background:#e8f1fa;color:#15446d;border-color:#82a5c7}
 [data-piloto] #coleta-opcoes{margin-top:.4rem}
@@ -44,21 +67,22 @@ __PILOTO_ESTILO_RODAPE__
 <p id="mensagem" role="status" aria-live="polite"></p>
 <section id="reg">
   <div class="bloco fields" id="piloto-entrada">
-    <label for="terr">Território <select id="terr"><option value="">Selecionar território</option></select></label>
-    <div id="selecionar-rua"><label for="rua">Rua</label><div class="rua"><input id="rua" maxlength="150" autocomplete="off" placeholder="Digite ou use o pin"><button type="button" id="pin" class="pin" aria-label="Localizar minha rua" title="Localizar minha rua"><svg viewBox="0 0 24 28" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 10c0 7-9 15-9 15S3 17 3 10a9 9 0 0 1 18 0Z"/><circle cx="12" cy="10" r="3"/></svg></button></div><div class="acoes" id="opcoes" aria-label="Sugestões de rua"></div><div class="acoes"><button id="confirmar-rua" type="button" class="primario">Confirmar rua</button></div></div>
+    <div class="terr-atual"><strong id="terr-rotulo">Território</strong><button id="trocar-terr" type="button" aria-controls="terr-opcoes" aria-expanded="false" hidden>Trocar</button></div>
+    <div id="terr-opcoes" role="group" aria-label="Selecionar território"></div>
+    <div id="ruas-anotadas"></div>
+    <div id="selecionar-rua"><label for="rua">Rua</label><div class="rua"><input id="rua" maxlength="150" autocomplete="off" placeholder="Digite ou use o pin"><button type="button" id="pin" class="pin" aria-label="Localizar minha rua" title="Localizar minha rua"><svg viewBox="0 0 24 28" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 10c0 7-9 15-9 15S3 17 3 10a9 9 0 0 1 18 0Z"/><circle cx="12" cy="10" r="3"/></svg></button></div><div class="acoes" id="opcoes" aria-label="Sugestões de rua"></div><div class="acoes" id="seletor-rua"><button id="confirmar-rua" type="button" class="primario">Confirmar rua</button></div></div>
 
   </div>
   <div id="coleta" class="bloco" hidden>
-    <h3 id="rua-atual"></h3><p class="sub">Digite o número e marque o resultado.</p><div id="anotadas"></div>
-    <div class="numero"><input aria-label="Número" id="numero" type="text" maxlength="60" autocomplete="off" autocapitalize="off" placeholder="Número" title="Ex.: 925 ac 3. 25"><button type="button" data-res="nc" id="marcar-nc">Não em casa</button><button type="button" data-res="atendeu" id="marcar-ok">Atendeu</button><button type="button" class="link line-end" id="outros">Outros resultados</button></div>
-    <div id="coleta-opcoes" class="group" hidden><button id="sem-num" type="button">S/N</button><button id="compl" type="button">Complemento</button></div>
+    <p class="sub">Digite o número e marque o resultado. Use S/N se não houver número.</p><div id="anotadas"></div>
+    <div class="numero"><input aria-label="Número" id="numero" type="text" maxlength="60" autocomplete="off" autocapitalize="off" placeholder="Número" title="Ex.: 925 ac 3. 25 ou S/N"><button type="button" data-res="nc" id="marcar-nc">Não em casa</button><button type="button" data-res="atendeu" id="marcar-ok">Atendeu</button><button type="button" class="line-end" id="outros">Outros resultados</button></div>
     <p id="alerta" class="warning" hidden></p>
   </div>
   <div id="voltas" class="bloco" hidden><h2 id="titulo-volta"></h2><div id="pendentes"></div></div>
   <div id="publico-acoes"><div class="acoes"><button id="nova-rua" type="button">Nova rua</button><button id="tentar" type="button">Tentar de novo</button></div><button id="enviar" type="button">Enviar e encerrar</button></div>
   <p class="compact" id="rascunho"></p>
 </section>
-<section id="meus" hidden><div class="acoes"><button type="button" id="ver-ativos" aria-pressed="true">Em uso</button><button type="button" id="ver-lixeira" aria-pressed="false">Lixeira</button></div><label for="simular">Simular a visão de <select id="simular"><option value="">Master</option></select></label><div id="registros"></div></section>
+<section id="meus" hidden><div class="meus-filtros"><div class="acoes"><button type="button" id="ver-ativos" aria-pressed="true">Em uso</button><button type="button" id="ver-lixeira" aria-pressed="false">Lixeira</button></div><label for="simular">Simular a visão de <select id="simular"><option value="">Master</option></select></label></div><div id="registros"></div></section>
 <dialog id="dialogo" class="nc-modal" aria-labelledby="dialogo-titulo"><form id="editor" method="dialog" class="fields"><h2 id="dialogo-titulo"></h2><div id="dialogo-dados" class="fields"></div><div class="acoes"><button id="cancelar" type="button">Voltar</button><button id="aplicar" type="submit" class="primario">Salvar</button></div><p id="erro" role="alert"></p></form></dialog>
 </main>
 <nav class="piloto-tabs" aria-label="Navegação do piloto">
@@ -74,12 +98,12 @@ const equipe=["Publicador de teste A","Publicador de teste B","Voluntário local
 const K="anotar-piloto-v1:"+document.querySelector("main").dataset.piloto;
 const modoGeoloc=Boolean(navigator.geolocation);
 const vazio=()=>({terr:"",rua:"",numero:"",comp:"",volta:1,rascunho:[],cards:[]});
-let s=vazio(), lixeira=false, simulando="", escolher=null, gpsVez=0,timerRua;
+let s=vazio(), lixeira=false, simulando="", escolher=null, gpsVez=0,timerRua,mostraTerr=false;
 try{const x=JSON.parse(localStorage.getItem(K)||"null");if(x&&Array.isArray(x.cards)&&Array.isArray(x.rascunho))s={...s,...x};}catch{}
 const id=()=>globalThis.crypto?.randomUUID?.()||Date.now()+"-"+Math.random();
 const limpar=t=>String(t||"").trim().replace(/\s+/g," ");
 const chave=t=>limpar(t).normalize("NFD").replace(/\p{M}/gu,"").toLocaleLowerCase("pt-BR");
-const casa=t=>[t.terr,chave(t.rua),chave(t.numero),chave(t.comp)].join("|")+(chave(t.numero)==="s/n"&&!limpar(t.comp)?"|"+t.id:"");
+const casa=t=>JSON.stringify([t.terr,chave(t.rua),chave(t.numero),chave(t.comp),chave(t.numero)==="s/n"&&!limpar(t.comp)?t.casaId||t.id:null]);
 const hora=t=>new Intl.DateTimeFormat("pt-BR",{dateStyle:"short",timeStyle:"short",timeZone:"America/Sao_Paulo"}).format(new Date(t));
 function el(tag,text,cls){const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n}
 function botao(label,fn,cls){const b=el("button",label,cls);b.type="button";b.addEventListener("click",fn);return b}
@@ -103,7 +127,7 @@ function fechar(){if($("dialogo").open)$("dialogo").close();escolher=null}
 $("cancelar").onclick=fechar;
 $("editor").onsubmit=e=>{e.preventDefault();if(!escolher)return;const msg=escolher();if(msg===true)fechar();else if(typeof msg==="string")$("erro").textContent=msg};
 function confirma(t,msg,acao,rotulo="Confirmar"){modal(t,[el("p",msg)],()=>{acao();return true},rotulo)}
-const validNum=n=>n.length<=60&&(/^[\p{L}\p{N}][\p{L}\p{N} .,/º°ª#()_-]*$/u.test(n)||n.toUpperCase()==="S/N");
+const validNum=n=>n.length>0&&n.length<=60&&/[\p{L}\p{N}]/u.test(n)&&!/[\p{Cc}\p{Cf}]/u.test(n);
 function voltaAtual(){
   const m=new Map();for(const t of s.rascunho)m.set(casa(t),t);return [...m.values()];
 }
@@ -113,16 +137,41 @@ function travado(t){
 }
 function listaVolta(){return voltaAtual().filter(t=>t.res==="nc"&&t.volta===s.volta-1&&!travado(t))}
 function proxima(){return s.volta<4&&voltaAtual().some(t=>t.res==="nc"&&t.volta===s.volta&&!travado(t))}
-function render(){
-  $("coleta").hidden=!s.rua||s.volta>1;$("selecionar-rua").hidden=!!s.rua||s.volta>1;$("piloto-entrada").hidden=!!s.rua||s.volta>1;
-  $("rua-atual").textContent=s.rua;$("rua-atual").classList.toggle("rua-do-pin",!!s.peloPin);$("voltas").hidden=s.volta===1;$("terr").disabled=s.volta>1||!!s.rua;
-  $("pin").hidden=!modoGeoloc;$("nova-rua").hidden=s.volta>1;
-  $("nova-rua").disabled=!s.rua;$("enviar").disabled=!s.rascunho.length;
-  $("numero").value=s.numero;$("terr").value=s.terr;
-  const vis=s.rascunho.filter(t=>t.rua===s.rua&&t.terr===s.terr&&t.volta===1);
-  $("anotadas").replaceChildren(...vis.map(t=>{
-    const n=el("div",null,"done");n.append(el("span",t.numero+(t.comp?" · "+t.comp:"")),selo(t.res),botao("✎",()=>editar(t,null),"icon"));n.lastChild.setAttribute("aria-label","Corrigir "+t.numero);return n;
+function ruaAnterior(){
+  const grupos=new Map();
+  for(const t of s.rascunho){
+    if(t.volta!==1||(t.terr===s.terr&&chave(t.rua)===chave(s.rua)))continue;
+    const k=JSON.stringify([t.terr,chave(t.rua)]);
+    if(!grupos.has(k))grupos.set(k,[]);
+    grupos.get(k).push(t);
+  }
+  const area=$("ruas-anotadas");
+  area.replaceChildren(...Array.from(grupos.values(),itens=>{
+    const d=el("details",null,"bloco"),t=itens[0],n=itens.length;
+    d.append(el("summary",t.rua+" · "+n+(n===1?" casa":" casas")),...itens.map(linhaAnotada));
+    return d;
   }));
+  area.hidden=!grupos.size;
+}
+function linhaAnotada(t){
+  const n=el("div",null,"done");
+  n.append(el("span",t.numero+(t.comp?" · "+t.comp:"")),selo(t.res),icone("Editar "+t.numero,()=>editar(t,null),"lapis"));
+  return n;
+}
+function render(){
+  const escolhido=!!s.terr, ruaFixa=!!s.rua;
+  $("coleta").hidden=!ruaFixa||s.volta>1;$("selecionar-rua").hidden=!escolhido;$("piloto-entrada").hidden=s.volta>1;
+  $("terr-rotulo").textContent=escolhido?"Território "+s.terr:"Território";
+  $("terr-opcoes").hidden=escolhido&&!(mostraTerr&&!ruaFixa);
+  $("trocar-terr").hidden=!escolhido||ruaFixa;$("trocar-terr").setAttribute("aria-expanded",String(!$("terr-opcoes").hidden));
+  for(const btn of $("terr-opcoes").children)btn.setAttribute("aria-pressed",String(btn.dataset.terr===s.terr));
+  $("rua").classList.toggle("rua-do-pin",ruaFixa&&!!s.peloPin);
+  $("rua").readOnly=ruaFixa;if(ruaFixa)$("rua").value=s.rua;
+  $("confirmar-rua").hidden=ruaFixa;$("pin").hidden=!modoGeoloc;$("pin").disabled=ruaFixa;
+  $("opcoes").hidden=ruaFixa;$("voltas").hidden=s.volta===1;$("nova-rua").hidden=s.volta>1||!ruaFixa;
+  $("enviar").hidden=!s.rascunho.length;$("numero").value=s.numero;
+  const vis=s.rascunho.filter(t=>chave(t.rua)===chave(s.rua)&&t.terr===s.terr&&t.volta===1);
+  $("anotadas").replaceChildren(...vis.map(linhaAnotada));if(s.volta===1)ruaAnterior();
   const esperando=listaVolta(), tem=proxima();
   $("tentar").hidden=!s.rascunho.length||(!tem&&s.volta===1);
   $("tentar").disabled=!tem||!!esperando.length;
@@ -134,9 +183,9 @@ function render(){
   let rua="";
   for(const t of esperando){
     if(t.rua!==rua){rua=t.rua;$("pendentes").append(el("h3",rua))}
-    const n=el("div",null,"numero piloto-tentativa");n.append(el("strong",t.numero+(t.comp?" · "+t.comp:"")),resultado("Não em casa",()=>anotar("nc",t),"nc"),resultado("Atendeu",()=>anotar("ok",t),"atendeu"),botao("Outros resultados",()=>outros(t),"link line-end"));$("pendentes").append(n);
+    const n=el("div",null,"numero piloto-tentativa");n.append(el("strong",t.numero+(t.comp?" · "+t.comp:"")),resultado("Não em casa",()=>anotar("nc",t),"nc"),resultado("Atendeu",()=>anotar("ok",t),"atendeu"),botao("Outros resultados",()=>outros(t),"line-end"));$("pendentes").append(n);
   }
-  $("rascunho").textContent=s.rascunho.length?s.rascunho.length+" anotação(ões) no rascunho deste aparelho.":"Nenhum registro pendente de envio.";
+  $("rascunho").textContent=s.rascunho.length?s.rascunho.length+" anotação(ões) no rascunho deste aparelho.":"";
   alerta();
 }
 function alerta(){
@@ -147,8 +196,8 @@ function alerta(){
 }
 function anotar(res,anterior=null,dados={}){
   const numero=anterior?anterior.numero:limpar($("numero").value);
-  if(!validNum(numero)){status("Digite um número válido. Pode incluir letras, espaços e ponto.");$("numero").focus();return false}
-  const t={id:id(),terr:anterior?.terr||s.terr,rua:anterior?.rua||s.rua,numero,comp:anterior?.comp||s.comp,res,volta:s.volta,quando:Date.now(),...dados};
+  if(!validNum(numero)){status("Digite o número, com letras ou complemento se precisar. Use S/N se não houver número.");$("numero").focus();return false}
+  const t={id:id(),...(anterior?{casaId:anterior.casaId||anterior.id}:{}),terr:anterior?.terr||s.terr,rua:anterior?.rua||s.rua,numero,comp:anterior?.comp||s.comp,res,volta:s.volta,quando:Date.now(),...dados};
   if(!t.rua||!t.terr)return false;
   if(!anterior&&s.rascunho.some(a=>casa(t)===casa(a))){status("Essa casa já foi anotada. Para uma nova tentativa, usa Tentar de novo.");return false}
   s.rascunho.push(t);s.numero="";s.comp="";
@@ -260,25 +309,38 @@ function mostrarMeus(){
   $("ver-ativos").setAttribute("aria-pressed",String(!lixeira));$("ver-lixeira").setAttribute("aria-pressed",String(lixeira));
   $("registros").replaceChildren(...(cards.length?cards.map(card):[el("p",lixeira?"Lixeira vazia.":"Ainda não há registros neste piloto.")]));
 }
+const trilhas={
+  lapis:'<path d="m4 16-1 5 5-1L20 8l-4-4L4 16Zm10-10 4 4"/>',
+  mais:'<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
+  pessoa:'<circle cx="9" cy="7" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2m4-12v6m-3-3h6"/>',
+  lixeira:'<path d="M3 6h18M8 6V4h8v2m3 0-1 14H6L5 6m5 4v6m4-6v6"/>'
+};
+function icone(rotulo,acao,tipo){
+  const b=botao(null,acao,"icone-livre"+(tipo==="lixeira"?" perigo":""));
+  b.setAttribute("aria-label",rotulo);b.title=rotulo;
+  b.innerHTML='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+trilhas[tipo]+'</svg>';
+  return b;
+}
 function card(c){
-  const t=c.t.at(-1),n=el("article",null,"bloco"),h=el("div",null,"card-head"),botoes=el("div",null,"group");
+  const t=c.t.at(-1),n=el("article",null,"bloco registro-ficha"),h=el("div",null,"card-head"),botoes=el("div",null,"grupo-icones");
   h.append(el("strong",t.rua+", "+t.numero),botoes);
   n.append(h,el("p",hora(t.quando)+" · Território "+t.terr,"compact"));
   if(t.comp)n.append(el("p",t.comp,"compact"));
   const atual=c.arquivado?t.res:c.estado||t.res;
-  n.append(selo(atual,c.arquivado?"Acompanhamento na lixeira":null));
+  const faixa=el("div",null,"situacao");faixa.append(selo(atual,c.arquivado?"Acompanhamento na lixeira":null));n.append(faixa);
   if(lixeira){botoes.append(botao("Restaurar",()=>{c.apagado=false;c.arquivado=false;if(guardar())status("Restaurado no teste.");mostrarMeus()}));return n}
-  const bt=botao("✎",()=>{
+  const bt=icone("Editar tentativa",()=>{
     if(c.t.length===1)return editar(t,c);
     const [w,j]=campo("Escolher a tentativa",t.id,{lista:c.t.map(x=>[x.id,hora(x.quando)+" · "+rot[x.res]])});
     modalComBotao("Editar tentativa",[w],()=>{editar(c.t.find(x=>x.id===j.value),c)},"Abrir");
-  },"icon");bt.setAttribute("aria-label","Editar tentativa");
-  const ms=botao("⋯",()=>{const a=el("div",null,"group");a.append(botao("Unir",()=>unir(c)),botao("Excluir",()=>remover(c,false)));modalComBotao("Ações deste endereço",[a],null);$("aplicar").hidden=true},"icon");ms.setAttribute("aria-label","Mais ações deste endereço");botoes.append(bt,ms);
+  },"lapis");
+  const ms=icone("Mais ações deste endereço",()=>{const a=el("div",null,"group");a.append(botao("Unir",()=>unir(c)),botao("Excluir",()=>remover(c,false)));modalComBotao("Ações deste endereço",[a],null);$("aplicar").hidden=true},"mais");botoes.append(bt,ms);
   if(c.acompanha)n.append(selo("re","Acompanhar"),el("p",c.acompanha+" · responsável: "+c.responsavel,"compact"));
   if(!c.arquivado&&["re","eb"].includes(c.estado)){
     const contato=[...c.t].reverse().find(x=>x.aceite&&(x.nome||x.tel));
-    if(contato)n.append(el("p",[contato.nome,contato.tel].filter(Boolean).join(" · ")));
-    const a=el("div",null,"acoes");a.append(botao("Registrar retorno",()=>retorno(c),"primario"),botao("Acompanhar",()=>pessoa(c,false)),botao("Transferir",()=>pessoa(c,true)),botao("Lixeira",()=>remover(c,true)));n.append(a);
+    if(contato)n.append(el("p",[contato.nome,contato.tel].filter(Boolean).join(" · "),"contato"));
+    const i=el("div",null,"grupo-icones");i.append(icone("Acompanhar",()=>pessoa(c,false),"pessoa"),icone("Lixeira",()=>remover(c,true),"lixeira"));faixa.append(i);
+    const a=el("div",null,"retorno-acoes");a.append(botao("Registrar retorno",()=>retorno(c),"primario"),botao("Transferir",()=>pessoa(c,true)));n.append(a);
   }
   const d=el("details",null,"history"), ul=el("ol");d.append(el("summary","Histórico · "+c.t.length+" tentativa(s)"),ul);
   for(const x of [...c.t].reverse()){
@@ -287,9 +349,9 @@ function card(c){
   }n.append(d);return n;
 }
 function usarRua(rua,peloPin=false){
-  if(!$("terr").value){status("Escolha primeiro o território.");$("terr").focus();return}
+  if(!s.terr||s.rua)return;
   rua=limpar(rua);if(!rua){status("Informe a rua.");$("rua").focus();return}
-  ++gpsVez;s.terr=$("terr").value;s.rua=rua;s.peloPin=peloPin;guardar();render();status("Rua confirmada: "+rua);$("numero").focus();
+  ++gpsVez;s.rua=rua;s.peloPin=peloPin;guardar();render();status("");$("numero").focus();
 }
 function opcoes(ruas,realce=false){
   $("opcoes").replaceChildren(...ruas.map(r=>botao(r,()=>usarRua(r,realce),realce?"found":"")));
@@ -304,7 +366,7 @@ $("rua").oninput=()=>{
   },300);
 };
 $("pin").onclick=()=>{
-  if(!$("terr").value){status("Escolha primeiro o território.");$("terr").focus();return}
+  if(!s.terr||s.rua)return;
   if(!navigator.onLine){status("Sem internet. Digita o nome da rua.");return}
   const vez=++gpsVez;status("Buscando ruas próximas…");
   navigator.geolocation.getCurrentPosition(async p=>{
@@ -319,13 +381,10 @@ $("pin").onclick=()=>{
 };
 $("confirmar-rua").onclick=()=>usarRua($("rua").value);
 $("rua").onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();usarRua($("rua").value)}};
-$("terr").onchange=()=>{s.terr=$("terr").value;guardar()};
+$("trocar-terr").onclick=()=>{mostraTerr=!mostraTerr;render();if(mostraTerr)$("terr-opcoes").querySelector("[aria-pressed=true]")?.focus()};
 $("numero").oninput=e=>{s.numero=e.target.value;guardar();alerta()};
 $("numero").onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();$("marcar-nc").focus()}};
 $("marcar-nc").onclick=()=>anotar("nc");$("marcar-ok").onclick=()=>anotar("ok");$("outros").onclick=()=>outros();
-$("sem-num").onclick=()=>{$("numero").value=s.numero="S/N";guardar();$("numero").focus()};
-$("compl").onclick=()=>{const [w,i]=campo("Complemento (opcional)",s.comp,{max:70});modalComBotao("Detalhes do endereço",[w],()=>{s.comp=limpar(i.value);guardar();alerta();return true})};
-$("numero").addEventListener("focus",()=>$("coleta-opcoes").hidden=false);
 $("nova-rua").onclick=()=>{if(limpar(s.numero)){status("Marca o resultado deste número ou apaga o campo antes de trocar de rua.");$("numero").focus();return}++gpsVez;s.rua="";s.comp="";$("rua").value="";opcoes([]);guardar();render();$("rua").focus();status("Escolhe a próxima rua.");};
 $("tentar").onclick=()=>{if(!proxima()||listaVolta().length)return;if(limpar(s.numero)){status("Marca o resultado deste número ou apaga o campo antes da próxima volta.");$("numero").focus();return}++s.volta;guardar();render();$("voltas").scrollIntoView({block:"nearest"});status("Mostrando apenas as casas que ficaram como Não em casa.")};
 $("enviar").onclick=()=>{if(limpar(s.numero)){status("Marca o resultado deste número ou apaga o campo antes de enviar.");$("numero").focus();return}salvarTurno()};
@@ -333,6 +392,11 @@ $("aba-reg").onclick=()=>tela(false);$("aba-meus").onclick=()=>tela(true);
 $("ver-ativos").onclick=()=>{lixeira=false;mostrarMeus()};$("ver-lixeira").onclick=()=>{lixeira=true;mostrarMeus()};
 for(const nome of equipe){const o=el("option",nome);o.value=nome;$("simular").append(o)}
 $("simular").onchange=e=>{simulando=e.target.value;lixeira=false;mostrarMeus()};
-for(const v of __PILOTO_TERRITORIOS__){const o=el("option",String(v));o.value=String(v);$("terr").append(o)}
+const territorios=__PILOTO_TERRITORIOS__.map(String);
+for(const v of territorios){
+  const b=botao(v,()=>{s.terr=v;mostraTerr=false;guardar();render();$("rua").focus()});
+  b.dataset.terr=v;b.setAttribute("aria-label","Território "+v);$("terr-opcoes").append(b);
+}
+if(!territorios.length)$("terr-opcoes").append(el("p","Nenhum território disponível.","sub"));
 render();
 </script></body></html>
