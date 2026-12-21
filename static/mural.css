@@ -94,3 +94,13 @@ body:has(#mural:not([hidden]))>.app{padding-top:env(safe-area-inset-top,0px)}
 .mural-visual-btn{display:inline-flex;align-items:center;justify-content:center;gap:.35rem;min-height:44px;min-width:44px;padding:.45rem .75rem;border:1px solid #77736e;border-radius:.65rem;background:#272522;color:#fff;font:inherit;font-weight:700;text-decoration:none}
 .mural-visual-btn:disabled{opacity:.75}
 #mural [hidden],.mural-dialogo [hidden],.mural-viewer [hidden]{display:none!important}
+
+.mural-album{min-width:0}
+.mural-album-faixa{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}
+.mural-album-faixa::-webkit-scrollbar{display:none}
+.mural-album-faixa .mural-preview{flex:0 0 100%;min-width:0;aspect-ratio:4/3;max-height:62dvh;scroll-snap-align:start}
+.mural-album-faixa .mural-preview img{width:100%;height:100%;max-height:none;object-fit:contain}
+.mural-album-controle,.mural-viewer-controle{display:flex;align-items:center;justify-content:center;gap:.4rem;font-size:.8rem}
+.mural-album-controle .mural-icone{font-size:1.3rem;min-height:44px}
+.mural-album-controle .mural-icone:disabled,.mural-viewer-controle button:disabled{opacity:.35}
+.mural-viewer-controle{width:100%;gap:.6rem}

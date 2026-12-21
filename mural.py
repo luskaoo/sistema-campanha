@@ -21,6 +21,8 @@ REACOES_ANTIGAS = {"estrela", "abraco"}
 COTA = 160 * 1024**2
 RESTANTE_MINIMO = 256 * 1024**2
 PROCESSANDO_MAX = 180
+MAX_FOTOS = 5
+MAX_ENVIO_ALBUM = 20 * 1024**2
 DDL = (
     """CREATE TABLE IF NOT EXISTS mural_posts (
        id INTEGER PRIMARY KEY AUTOINCREMENT, congregacao_id INTEGER NOT NULL,
@@ -28,6 +30,8 @@ DDL = (
        arquivo TEXT NOT NULL UNIQUE, estado TEXT NOT NULL DEFAULT 'processando',
        erro TEXT NOT NULL DEFAULT '', bytes INTEGER NOT NULL DEFAULT 0,
        oculto INTEGER NOT NULL DEFAULT 0, compartilhamentos INTEGER NOT NULL DEFAULT 0)""",
+    """CREATE TABLE IF NOT EXISTS mural_albuns (
+       post_id INTEGER PRIMARY KEY REFERENCES mural_posts(id), fotos INTEGER NOT NULL CHECK(fotos BETWEEN 2 AND 5))""",
     "CREATE INDEX IF NOT EXISTS ix_mural_feed ON mural_posts(congregacao_id, id)",
     """CREATE TABLE IF NOT EXISTS mural_reacoes (
        post_id INTEGER NOT NULL, usuario_id INTEGER NOT NULL, reacao TEXT NOT NULL,
@@ -88,40 +92,54 @@ def registrar(app, db, exige, corpo, chave_nome, db_path, auditar, muitos_envios
             except OSError:
                 app.logger.warning("Não foi possível limpar mídia temporária do mural.")
 
+    def arquivos_do_post(pasta, chave, tipo, quantidade):
+        return [caminhos(pasta, chave if i == 1 else f"{chave}-{i}", tipo)
+                for i in range(1, quantidade+1)]
+
     def expire(c):
-        # Evita que uma reinicialização deixe o piloto bloqueado. Não mexe em mídia publicada.
+        # Não mexe em mídia publicada.
         limite = time.time() - PROCESSANDO_MAX
-        antigas = c.execute("SELECT id,congregacao_id,arquivo,tipo FROM mural_posts WHERE estado='processando' AND criado<?", (limite,)).fetchall()
+        antigas = c.execute("""SELECT p.id,p.congregacao_id,p.arquivo,p.tipo,COALESCE(a.fotos,1) AS fotos
+                   FROM mural_posts p LEFT JOIN mural_albuns a ON a.post_id=p.id
+                   WHERE p.estado='processando' AND p.criado<?""", (limite,)).fetchall()
         for p in antigas:
             feitos = c.execute("UPDATE mural_posts SET estado='falhou',erro=? WHERE id=? AND estado='processando'",
                                ("O processamento foi interrompido. Tenta enviar de novo.", p["id"]))
             if feitos.rowcount:
-                apagar(*caminhos(area(False, p["congregacao_id"]), p["arquivo"], p["tipo"]))
+                for trio in arquivos_do_post(area(False, p["congregacao_id"]), p["arquivo"], p["tipo"], p["fotos"]):
+                    apagar(*trio)
 
-    def processar(pid, caminho, midia, miniatura, tipo):
+    def processar(pid, arquivos, tipo):
         estado, msg, total = "falhou", "", 0
+        i = 1
         try:
-            compactar(caminho, tipo, midia, miniatura)
-            total = midia.stat().st_size + miniatura.stat().st_size
+            for i, (caminho, midia, miniatura) in enumerate(arquivos, 1):
+                compactar(caminho, tipo, midia, miniatura)
+                total += midia.stat().st_size + miniatura.stat().st_size
+                apagar(caminho)
             estado = "pronto"
         except ErroMidia as exc:
-            msg = str(exc)
+            msg = ("Foto " + str(i) + ": " if len(arquivos) > 1 else "") + str(exc)
         except Exception:
             app.logger.warning("Falha ao processar mídia do Mural.", exc_info=True)
             msg = "Não consegui processar este arquivo. Tenta outro."
         finally:
-            apagar(caminho)
+            for caminho, _, _ in arquivos:
+                apagar(caminho)
         with app.app_context(), closing(db()) as c, c:
             c.execute("BEGIN IMMEDIATE")
             atual = c.execute("SELECT estado FROM mural_posts WHERE id=?", (pid,)).fetchone()
             if not atual or atual["estado"] != "processando":
-                apagar(midia, miniatura)
+                for _, midia, miniatura in arquivos:
+                    apagar(midia, miniatura)
                 return
             salvos = c.execute("SELECT COALESCE(SUM(bytes),0) FROM mural_posts WHERE estado='pronto'").fetchone()[0]
             if estado == "pronto" and total + salvos > COTA:
-                estado, msg, total = "falhou", "O limite de espaço do Mural foi atingido.", 0
+                estado, msg = "falhou", "O limite de espaço do Mural foi atingido."
             if estado != "pronto":
-                apagar(midia, miniatura)
+                total = 0
+                for _, midia, miniatura in arquivos:
+                    apagar(midia, miniatura)
             c.execute("UPDATE mural_posts SET estado=?,erro=?,bytes=? WHERE id=?", (estado,msg,total,pid))
 
     @app.after_request
@@ -190,13 +208,14 @@ def registrar(app, db, exige, corpo, chave_nome, db_path, auditar, muitos_envios
                        WHERE d.post_id=p.id AND d.resolvido=0) OR EXISTS(
                            SELECT 1 FROM mural_comentarios mc WHERE mc.post_id=p.id AND mc.oculto=1))""" if modo else "p.oculto=0"
             rows = c.execute(
-                f"""SELECT p.id,p.criado,p.tipo,p.estado,p.erro,p.oculto,
+                f"""SELECT p.id,p.criado,p.tipo,p.estado,p.erro,p.oculto,COALESCE(a.fotos,1) AS fotos,
                    p.compartilhamentos,COALESCE(u.nome,'Conta removida') AS autor,
                    (SELECT COUNT(*) FROM mural_visualizacoes v WHERE v.post_id=p.id) AS visualizacoes,
                    (SELECT COUNT(*) FROM mural_comentarios m WHERE m.post_id=p.id AND m.oculto=0) AS comentarios,
                    (SELECT COUNT(*) FROM mural_denuncias d WHERE d.post_id=p.id AND d.resolvido=0) AS denuncias,
                    (SELECT r.reacao FROM mural_reacoes r WHERE r.post_id=p.id AND r.usuario_id=?) AS reacao
                    FROM mural_posts p LEFT JOIN usuarios u ON u.id=p.usuario_id
+                   LEFT JOIN mural_albuns a ON a.post_id=p.id
                    WHERE p.congregacao_id=? AND p.id<? AND {cond}
                    ORDER BY p.id DESC LIMIT 13""", (g.eu["id"], g.cong, cursor)
             ).fetchall()
@@ -226,8 +245,20 @@ def registrar(app, db, exige, corpo, chave_nome, db_path, auditar, muitos_envios
             return erro("Vídeos indisponíveis no momento.", 503)
         if tamanho is None:
             return erro("Não consegui confirmar o tamanho do arquivo.", 411)
-        if tamanho <= 0 or tamanho > TAM_MAX[tipo]:
-            return erro("Arquivo muito grande. Escolha uma foto de até 12 MB ou vídeo de até 30 MB.", 413)
+        partes = request.headers.get("X-Mural-Fotos")
+        teto = TAM_MAX[tipo]
+        tamanhos = [tamanho]
+        if partes is not None:
+            itens = partes.split(",")
+            if (tipo != "foto" or not 2 <= len(itens) <= MAX_FOTOS or
+                    any(not x.isascii() or not x.isdigit() or not 1 <= len(x) <= 8 for x in itens)):
+                return erro("Escolha de 2 a 5 fotos ou um vídeo separado.", 400)
+            tamanhos = [int(x) for x in itens]
+            if sum(tamanhos) != tamanho:
+                return erro("Não consegui confirmar o tamanho das fotos.", 400)
+            teto = MAX_ENVIO_ALBUM
+        if tamanho <= 0 or tamanho > teto or any(not 0 < z <= TAM_MAX[tipo] for z in tamanhos):
+            return erro("Limite: 12 MB por foto, 20 MB por álbum ou 30 MB por vídeo.", 413)
         if muitos_envios(f"mural:envio:{g.eu['id']}", 10):
             return erro("Aguarde um pouco e tente de novo.", 429)
         chave = secrets.token_hex(16)
@@ -255,22 +286,23 @@ def registrar(app, db, exige, corpo, chave_nome, db_path, auditar, muitos_envios
                 "INSERT INTO mural_posts(congregacao_id,usuario_id,criado,tipo,arquivo) VALUES (?,?,?,?,?)",
                 (g.cong, g.eu["id"], time.time(), tipo, chave)
             ).lastrowid
-        original, midia, miniatura = caminhos(pasta, chave, tipo)
+            if len(tamanhos) > 1:
+                c.execute("INSERT INTO mural_albuns(post_id,fotos) VALUES (?,?)", (pid,len(tamanhos)))
+        arquivos = arquivos_do_post(pasta, chave, tipo, len(tamanhos))
         try:
-            # O teto do app para JSON continua inalterado; só esta rota autorizada
-            # lê o binário, limitado por Content-Length e pelo teto do tipo de mídia.
-            stream = get_input_stream(request.environ, max_content_length=TAM_MAX[tipo])
-            with os.fdopen(os.open(original, os.O_WRONLY|os.O_CREAT|os.O_EXCL, 0o600), "wb") as dest:
-                restante = tamanho
-                while restante:
-                    bloco = stream.read(min(restante, 64*1024))
-                    if not bloco:
-                        raise BadRequest()
-                    dest.write(bloco)
-                    restante -= len(bloco)
-            Thread(target=processar, args=(pid, original, midia, miniatura, tipo), daemon=True).start()
+            stream = get_input_stream(request.environ, max_content_length=teto)
+            for restante, (original, _, _) in zip(tamanhos, arquivos):
+                with os.fdopen(os.open(original, os.O_WRONLY|os.O_CREAT|os.O_EXCL, 0o600), "wb") as dest:
+                    while restante:
+                        bloco = stream.read(min(restante, 64*1024))
+                        if not bloco:
+                            raise BadRequest()
+                        dest.write(bloco)
+                        restante -= len(bloco)
+            Thread(target=processar, args=(pid, arquivos, tipo), daemon=True).start()
         except (OSError, BadRequest, RequestEntityTooLarge, RuntimeError):
-            apagar(original)
+            for trio in arquivos:
+                apagar(*trio)
             with closing(db()) as c, c:
                 c.execute("UPDATE mural_posts SET estado='falhou',erro=? WHERE id=?",
                           ("Não consegui receber o arquivo inteiro. Tenta de novo.", pid))
@@ -288,12 +320,21 @@ def registrar(app, db, exige, corpo, chave_nome, db_path, auditar, muitos_envios
             p = buscar(c, pid, ocultos=moderacao())
             if not p:
                 return erro("Mídia indisponível.", 404)
-        _, midia, miniatura = caminhos(area(False, p["congregacao_id"]), p["arquivo"], p["tipo"])
+            q = request.args.get("foto","1")
+            if q not in ("1","2","3","4","5"):
+                return erro("Mídia indisponível.", 404)
+            foto = int(q)
+            if foto > 1:
+                album = c.execute("SELECT fotos FROM mural_albuns WHERE post_id=?", (pid,)).fetchone()
+                if p["tipo"] != "foto" or not album or foto > album["fotos"]:
+                    return erro("Mídia indisponível.", 404)
+        chave = p["arquivo"] if foto == 1 else f"{p['arquivo']}-{foto}"
+        _, midia, miniatura = caminhos(area(False, p["congregacao_id"]), chave, p["tipo"])
         arquivo = miniatura if mini else midia
         if not arquivo.is_file() or arquivo.is_symlink():
             return erro("Mídia indisponível.", 404)
         mime = FOTO_MIME if mini or p["tipo"] == "foto" else VIDEO_MIME
-        nome = f"anotar-mural-{pid}" + (".jpg" if mime == FOTO_MIME else ".mp4")
+        nome = f"anotar-mural-{pid}" + (f"-foto-{foto}" if foto > 1 else "") + (".jpg" if mime == FOTO_MIME else ".mp4")
         return send_file(arquivo, mimetype=mime, conditional=True, etag=False,
                          as_attachment=request.args.get("baixar")=="1", download_name=nome)
 

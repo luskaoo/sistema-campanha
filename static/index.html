@@ -917,7 +917,7 @@ nav {
 .nc-modal .nc-acoes{margin-top:.8rem}
 .nc-qr{display:block;width:min(100%,15rem);height:auto;margin:.4rem auto;image-rendering:pixelated}
 </style>
-<link rel="stylesheet" href="/mural.css?v=5">
+<link rel="stylesheet" href="/mural.css?v=6">
 </head>
 <body>
 <header class="top">
@@ -1697,9 +1697,9 @@ nav {
 <dialog id="mural-envio" class="mural-dialogo" aria-labelledby="mural-envio-t">
   <form id="mural-form" class="mural-dialogo-corpo">
     <div class="mural-linha-titulo"><h3 id="mural-envio-t">Nova publicação</h3><button class="ghost" type="button" data-mural-fechar aria-label="Fechar nova publicação">×</button></div>
-    <p>Escolhe uma foto ou um vídeo de até 30 segundos.</p>
+    <p>Escolhe até 5 fotos para um carrossel ou um vídeo de até 30 segundos.</p>
     <p>Publica só imagens autorizadas, sem moradores ou endereços identificáveis. O arquivo pode ser baixado e compartilhado fora do Anotar.</p>
-    <label class="mural-arquivo-rotulo">Mídia <input id="mural-arquivo" required type="file" accept="image/*,video/*,.heic,.heif"></label>
+    <label class="mural-arquivo-rotulo">Mídia <input id="mural-arquivo" required type="file" multiple accept="image/*,video/*,.heic,.heif"></label>
     <p id="mural-envio-status" role="status"></p>
     <button class="send" id="mural-enviar" type="submit">Publicar</button>
   </form>
@@ -1708,6 +1708,11 @@ nav {
   <header class="mural-viewer-topo"><h3 id="mural-viewer-t">Publicação</h3><button class="mural-visual-btn" type="button" data-mural-fechar aria-label="Fechar mídia" autofocus>×</button></header>
   <div class="mural-viewer-midia" id="mural-viewer-midia"></div>
   <footer class="mural-viewer-acoes">
+    <div id="mural-viewer-controle" class="mural-viewer-controle" hidden>
+      <button id="mural-viewer-anterior" class="mural-visual-btn" type="button" aria-label="Foto anterior">‹</button>
+      <span id="mural-viewer-pos" aria-live="polite"></span>
+      <button id="mural-viewer-proxima" class="mural-visual-btn" type="button" aria-label="Próxima foto">›</button>
+    </div>
     <button class="mural-visual-btn" id="mural-compartilhar" type="button" aria-label="Compartilhar no WhatsApp"><span aria-hidden="true">↗</span> WhatsApp</button>
     <a class="mural-visual-btn" id="mural-baixar" download><span aria-hidden="true">↓</span> Baixar</a>
     <p id="mural-viewer-status" role="status"></p>
@@ -3874,7 +3879,7 @@ $("#excluir").addEventListener("cancel", (e) => { e.preventDefault(); fecharAnim
 <script src="/treinamento.js?v=1"></script>
 <script src="/campo-visivel.js?v=1"></script>
 <script src="/nao-em-casa.js?v=9"></script>
-<script src="/mural.js?v=5"></script>
+<script src="/mural.js?v=6"></script>
 <script src="/agenda.js?v=campanha-retornos-4"></script>
 </body>
 </html>
