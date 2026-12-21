@@ -514,6 +514,20 @@ input:focus, textarea:focus, select:focus { scroll-margin: 6rem 0 10rem; }
 .filtros-u { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: .6rem; margin-top: .9rem; }
 .filtros-u .busca { margin: 0; grid-column: 1 / -1; }
 .filtros-u select { min-height: 2.9rem; padding-block: .4rem; font-size: .95rem; }
+.u-barra-busca { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .5rem; align-items: center; margin-top: .9rem; }
+.u-barra-busca .busca { margin: 0; min-width: 0; }
+.u-barra-busca .busca input { min-width: 0; }
+.u-link-filtros { min-height: 44px; padding-inline: .35rem; color: var(--ink); font-weight: 700; text-decoration: underline; text-underline-offset: .2em; white-space: nowrap; }
+#u-modal-filtros { position: fixed; inset: 0; margin: auto; width: min(27rem, calc(100% - 1.5rem)); max-height: calc(100dvh - 2rem - env(safe-area-inset-top) - env(safe-area-inset-bottom)); overflow: auto; color: var(--ink); background: #fff; border: 1px solid var(--line); border-radius: 18px; box-shadow: var(--sombra-m); padding: 0; }
+#u-modal-filtros::backdrop { background: rgba(28, 26, 23, .55); }
+.u-modal-campos { display: grid; gap: .65rem; margin-top: .8rem; }
+.u-modal-campos label { display: block; font-weight: 700; }
+.u-modal-campos label:has(> select[hidden]) { display: none; }
+.u-modal-campos :is(input, select) { display: block; width: 100%; min-width: 0; min-height: 44px; margin-top: .25rem; padding: .4rem .6rem; font-size: 1rem; }
+.u-modal-campos [hidden] { display: none; }
+.u-modal-campos #u-datas > div { display: block !important; margin: 0 !important; }
+.u-modal-acoes { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); gap: .5rem; margin-top: .85rem; }
+.u-modal-acoes button { min-width: 0; min-height: 44px; }
 .tabela-u { width: 100%; border-collapse: collapse; margin-top: .5rem; font-size: .95rem; }
 .tabela-u th { text-align: left; font-size: .8rem; font-weight: 700; color: var(--muted); padding: .5rem .6rem; border-bottom: 1.5px solid var(--line); }
 .tabela-u td { padding: .45rem .6rem; border-bottom: 1px solid var(--line); vertical-align: middle; overflow-wrap: anywhere; }
@@ -1273,16 +1287,12 @@ nav {
     <section class="page" id="usuarios" aria-labelledby="t-usuarios" hidden>
       <div id="pessoas">
         <h2 id="t-usuarios">Usuários</h2>
-        <div class="filtros-u" role="group" aria-label="Buscar e filtrar usuários">
+        <div class="u-barra-busca" role="group" aria-label="Buscar e filtrar usuários">
           <div class="busca">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
             <input id="u-busca" type="search" aria-label="Buscar por nome" placeholder="Buscar por nome" autocomplete="off">
           </div>
-          <span id="u-datas"></span><select id="fu-privilegio" aria-label="Filtrar por privilégio"></select>
-          <select id="fu-tipo" aria-label="Filtrar por perfil"></select>
-          <select id="fu-vinculo" aria-label="Filtrar por vínculo"></select>
-          <select id="fu-situacao" aria-label="Filtrar por situação"></select>
-          <select id="fu-cong" aria-label="Filtrar por congregação" hidden></select>
+          <button class="u-link-filtros" id="u-abrir-filtros" type="button" aria-haspopup="dialog" aria-controls="u-modal-filtros">Filtros</button>
         </div>
         <p class="resumo" id="u-resumo" aria-live="polite"></p>
         <table class="tabela-u sem-cong">
@@ -1380,6 +1390,23 @@ nav {
   </main>
 </div>
 
+<dialog id="u-modal-filtros" aria-labelledby="u-t-filtros">
+  <div class="conf-corpo">
+    <h3 id="u-t-filtros">Filtros de usuários</h3>
+    <div class="u-modal-campos">
+      <div id="u-datas"></div>
+      <label>Privilégio <select id="fu-privilegio"></select></label>
+      <label>Perfil <select id="fu-tipo"></select></label>
+      <label>Vínculo <select id="fu-vinculo"></select></label>
+      <label>Situação <select id="fu-situacao"></select></label>
+      <label>Congregação <select id="fu-cong" hidden></select></label>
+    </div>
+    <div class="u-modal-acoes">
+      <button class="ghost" id="u-limpar-filtros" type="button">Limpar</button>
+      <button class="send" id="u-ver-filtrados" type="button" autofocus>Ver resultados</button>
+    </div>
+  </div>
+</dialog>
 <dialog id="ficha" aria-labelledby="ficha-t">
   <div class="conf-corpo" id="ficha-corpo"></div>
 </dialog>
@@ -3344,6 +3371,16 @@ const opcoes = (s, todos, mapa) => { const atual = s.value; s.replaceChildren(ne
 opcoes($("#fu-tipo"), "Todos os perfis", PERFIS); opcoes($("#fu-vinculo"), "Todos os vínculos", VINCULOS); opcoes($("#fu-situacao"), "Todas as situações", SITUACOES);
 const filtroDataU = disponibilidade.filtro(desenharUsuarios,false);
 $("#u-datas").append(filtroDataU.box);
+const modalFiltrosU = $("#u-modal-filtros"), abrirFiltrosU = $("#u-abrir-filtros");
+const idsFiltrosU = ["#fu-privilegio", "#fu-tipo", "#fu-vinculo", "#fu-situacao", "#fu-cong"];
+abrirFiltrosU.addEventListener("click", () => { if (!modalFiltrosU.open) modalFiltrosU.showModal(); });
+$("#u-ver-filtrados").addEventListener("click", () => modalFiltrosU.close());
+modalFiltrosU.addEventListener("close", () => abrirFiltrosU.focus({ preventScroll: true }));
+$("#u-limpar-filtros").addEventListener("click", () => {
+  idsFiltrosU.forEach(id => { $(id).value = ""; });
+  $("#u-datas input[type=date]").value = disponibilidade.hoje();
+  desenharUsuarios();
+});
 opcoes($("#fu-privilegio"), "Todos os privilégios", disponibilidade.privilegios);
 $("#fu-privilegio").addEventListener("change",desenharUsuarios);
 function camposCampanha(u={}, prefixo="cc") {
@@ -3358,6 +3395,8 @@ function camposCampanha(u={}, prefixo="cc") {
 }
 function desenharUsuarios() {
   const lista = $("#usuarios-lista"), q = norm($("#u-busca").value.trim());
+  const n = idsFiltrosU.filter(id => $(id).value).length + Number(filtroDataU.data() !== disponibilidade.hoje());
+  abrirFiltrosU.textContent = n ? `Filtros (${n})` : "Filtros";
   const [ft, fv, fs, fc] = ["#fu-tipo", "#fu-vinculo", "#fu-situacao", "#fu-cong"].map((x) => $(x).value);
   const itens = pessoas.filter((u) => (!$("#fu-privilegio").value || u.privilegio === $("#fu-privilegio").value) && norm(u.nome).includes(q) && (!ft || u.tipo === ft) && (!fv || (u.vinculo || "nao_informado") === fv) && (!fs || u.situacao === fs) && (!fc || String(u.congregacao?.id) === fc));
   $("#u-resumo").textContent = itens.length === pessoas.length ? `${pessoas.length} usuários` : `${itens.length} de ${pessoas.length} usuários`;

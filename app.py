@@ -705,7 +705,7 @@ def usuarios():
         convites = dict(c.execute("SELECT usuario_id, MAX(expira) FROM convites WHERE usado=0 AND expira>? AND usuario_id IS NOT NULL GROUP BY usuario_id", (agora,)).fetchall())
         criadores = {int(r["uid"]): r["autor"] for r in c.execute(
             """SELECT CAST(substr(detalhe,11) AS INTEGER) AS uid, autor FROM auditoria
-               WHERE acao='novo_usuario' AND detalhe LIKE 'Cadastro #%:%' ORDER BY id""")}
+               WHERE acao IN ('novo_usuario','atribuir_autoria_importada') AND detalhe LIKE 'Cadastro #%:%' ORDER BY id""")}
         ultimos_convites = dict(c.execute(
             """SELECT v.usuario_id, u.nome FROM convites v JOIN usuarios u ON u.id=v.criado_por
                WHERE v.usuario_id IS NOT NULL ORDER BY v.expira"""))
