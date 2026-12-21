@@ -39,30 +39,52 @@ async function api(sufixo,dados,token=master?null:key){
 }
 
 let usuarios = [], gestorMaster = false;
-let filtroRR;
+let periodoRR = null;
 function escolhasUsuario(primeiro,filtrar=false){
-  const data=filtroRR?.data()||disponibilidade.hoje(), busca=filtrar?filtroRR?.busca()||"":"";
-  const lista=disponibilidade.ordenar(usuarios.filter(u=>disponibilidade.norm(u.nome).includes(busca)),data);
-  const rotulo=u=>u.nome+(u.pendente?" · Pendente":"")+(u.vinculo==="fora"?" · "+disponibilidade.periodo(u):"");
-  const grupos=[["Disponíveis na data",true],["Outros usuários",false]].map(([nome,valor])=>{
+  const data=periodoRR?.inicio||disponibilidade.hoje();
+  const lista=filtrar?usuariosDaBusca():disponibilidade.ordenar(usuarios,data);
+  if(filtrar&&periodoRR)return [new Option(primeiro,""),...lista.map(u=>new Option(rotuloUsuarioRR(u),u.id))];
+  const rotulo=rotuloUsuarioRR;
+  const grupos=[["Disponíveis hoje",true],["Outros usuários",false]].map(([nome,valor])=>{
     const g=document.createElement("optgroup");g.label=nome;
     g.append(...lista.filter(u=>disponibilidade.noDia(u,data)===valor).map(u=>new Option(rotulo(u),u.id)));
     return g;
   });
   return [new Option(primeiro,""),...grupos.filter(g=>g.children.length)];
 }
-function desenharDestino(){
-  const pessoa=$("rr-usuario"), escolhida=pessoa.value;
-  pessoa.replaceChildren(...escolhasUsuario("Selecione o usuário",true));
+const rotuloUsuarioRR=u=>u.nome+(u.pendente?" · Pendente":"")+(u.vinculo==="fora"?" · "+disponibilidade.periodo(u):"");
+function usuariosDaBusca(){
+  const busca=disponibilidade.norm($("rr-busca").value);
+  const disponivel=u=>!periodoRR||u.vinculo!=="fora"||(u.chegada&&u.saida&&u.chegada<=periodoRR.fim&&u.saida>=periodoRR.inicio);
+  return disponibilidade.ordenar(usuarios.filter(u=>disponivel(u)&&disponibilidade.norm(u.nome).includes(busca)),periodoRR?.inicio||disponibilidade.hoje());
+}
+function desenharDestino(sugerir=false){
+  const pessoa=$("rr-usuario"), escolhida=pessoa.value, lista=usuariosDaBusca(), achados=$("rr-achados");
+  pessoa.replaceChildren(...escolhasUsuario(lista.length?"Selecione o usuário":"Nenhum usuário encontrado",true));
   if([...pessoa.options].some(u=>u.value===escolhida))pessoa.value=escolhida;
+  achados.hidden=!sugerir||!$("rr-busca").value.trim();
+  if(achados.hidden){achados.replaceChildren();return;}
+  if(!lista.length){achados.replaceChildren(texto("p","Nenhum usuário encontrado.","sub"));return;}
+  achados.replaceChildren(...lista.slice(0,8).map(u=>botao(rotuloUsuarioRR(u),()=>{
+    $("rr-busca").value="";desenharDestino();pessoa.value=String(u.id);pessoa.focus({preventScroll:true});
+  })));
+  if(lista.length>8)achados.append(texto("p","Continue digitando para refinar a busca.","sub"));
+}
+function filtrarPessoasRR(){
+  const extra=texto("div",""), box=$("rr-calendario-template").content.firstElementChild.cloneNode(true);
+  const cal=disponibilidade.calendario(box);
+  cal.abrir(periodoRR);box.open=true;
+  const limpar=botao("Limpar período",()=>{cal.limpar();box.open=true;});limpar.className="rr-limpar-periodo";
+  extra.append(box,limpar);
+  pedirConfirmacao("Filtrar usuários","Selecione o período de disponibilidade.","Aplicar",()=>{
+    periodoRR=cal.valor();$("rr-filtro-indicador").hidden=!periodoRR;
+    $("rr-filtro-pessoas").setAttribute("aria-label",periodoRR?"Filtrar usuários: período selecionado":"Filtrar usuários");
+    desenharDestino(true);return true;
+  },extra);
 }
 async function atualizarMaster(){
   const v=await api("/master");
   usuarios=v.usuarios;gestorMaster=v.master;
-  if(!filtroRR){
-    filtroRR=disponibilidade.filtro(desenharDestino);
-    $("rr-disponibilidade").append(filtroRR.box);
-  }
   desenharDestino();
   nomeCong(v.congregacao);
   const t=$("rr-territorio"), anterior=t.value;
@@ -197,7 +219,8 @@ function criarUsuario(destino){
         const u=await api("/master/usuarios",{nome:limpa(campo.value)});
         if(!usuarios.some(x=>x.id===u.id))usuarios.push({...u,pendente:true});
         const pessoa=$("rr-usuario"), anterior=pessoa.value;
-        pessoa.replaceChildren(...escolhasUsuario("Selecione o usuário",destino!=="link"));
+        if(destino==="link")$("rr-busca").value="";
+        desenharDestino();
         pessoa.value=destino==="link"?String(u.id):anterior;
         if(typeof destino==="function") await destino(u);
         return true;
@@ -359,6 +382,9 @@ if(master){
   const embutido=window.self!==window.top;
   document.body.classList.toggle("embutido",embutido);
   $("nav-master").hidden=embutido;$("master").hidden=false;
+  $("rr-busca").addEventListener("input",()=>desenharDestino(true));
+  $("rr-usuario").addEventListener("change",()=>{ $("rr-busca").value="";desenharDestino(); });
+  $("rr-filtro-pessoas").onclick=filtrarPessoasRR;
   $("rr-novo-usuario").onclick=()=>criarUsuario("link");
   $("atualizar").onclick=()=>atualizarMaster().then(()=>msg("Envios atualizados.")).catch(e=>msg(e.message));
   $("mostrar-qr").onclick=()=>{

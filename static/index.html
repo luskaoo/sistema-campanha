@@ -33,6 +33,7 @@
 }
 * { box-sizing: border-box; margin: 0; }
 html { -webkit-text-size-adjust: 100%; overflow-x: clip; }
+html:has(#rapido:not([hidden])) { overflow-anchor: none; }
 body {
   background: var(--bg); color: var(--ink);
   font: 400 1rem/1.5 var(--body);
@@ -536,7 +537,7 @@ input:focus, textarea:focus, select:focus { scroll-margin: 6rem 0 10rem; }
 .u-cal-grade button[aria-current="date"] { box-shadow: inset 0 0 0 1px var(--ink); }
 .u-cal-grade button[aria-pressed="true"] { background: var(--soft); }
 .u-cal-grade button[data-ponta] { background: var(--orange); font-weight: 800; }
-#fu-cal-orienta { color: var(--muted); font-size: .82rem; margin-bottom: .25rem; }
+:is(#fu-cal-orienta,#rr-cal-orienta) { color: var(--muted); font-size: .82rem; margin-bottom: .25rem; }
 
 .u-modal-acoes { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); gap: .5rem; margin-top: .85rem; }
 .u-modal-acoes button { min-width: 0; min-height: 44px; }
@@ -1582,7 +1583,7 @@ nav {
   </div>
 </dialog>
 
-<script src="/disponibilidade.js?v=1"></script>
+<script src="/disponibilidade.js?v=2"></script>
 <script>
 const $ = (s) => document.querySelector(s);
 const hoje = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
@@ -3390,50 +3391,7 @@ $("#cg-form").addEventListener("submit", async (e) => {
 });
 const opcoes = (s, todos, mapa) => { const atual = s.value; s.replaceChildren(new Option(todos, ""), ...Object.entries(mapa).map(([v, t]) => new Option(t, v || "nao_informado"))); s.value = atual; };
 opcoes($("#fu-tipo"), "Todos os perfis", PERFIS); opcoes($("#fu-vinculo"), "Todos os vínculos", VINCULOS); opcoes($("#fu-situacao"), "Todas as situações", SITUACOES);
-let periodoU = null, inicioRascunhoU = "", mesCalendarioU = disponibilidade.hoje().slice(0,7);
-const fmtMesU = new Intl.DateTimeFormat("pt-BR",{month:"long",year:"numeric",timeZone:"UTC"});
-const fmtDiaU = new Intl.DateTimeFormat("pt-BR",{dateStyle:"full",timeZone:"UTC"});
-const jsDataU = dia => new Date(dia+"T00:00:00Z");
-const diaCurtoU = dia => dia.split("-").reverse().join("/");
-function desenharCalendarioU(foco="") {
-  const primeiro = jsDataU(mesCalendarioU+"-01"), grade=$("#fu-cal-grade"), hoje=disponibilidade.hoje();
-  const ano=primeiro.getUTCFullYear(), mes=primeiro.getUTCMonth();
-  $("#fu-cal-mes").textContent=fmtMesU.format(primeiro);
-  $("#fu-cal-resumo").textContent=inicioRascunhoU ? "Início: "+diaCurtoU(inicioRascunhoU) : !periodoU ? "Selecionar período" :
-    periodoU.inicio===periodoU.fim ? "Dia "+diaCurtoU(periodoU.inicio) : diaCurtoU(periodoU.inicio)+" a "+diaCurtoU(periodoU.fim);
-  $("#fu-cal-orienta").textContent=inicioRascunhoU ? "Agora toque no último dia." : "Toque no primeiro e no último dia.";
-  const semana=["Domingo","Segunda","Terça","Quarta","Quinta","Sexta","Sábado"];
-  grade.replaceChildren(...semana.map(nome=>{const d=el("abbr","",nome[0]);d.title=nome;return d;}));
-  for(let i=0;i<primeiro.getUTCDay();i++)grade.append(el("span"));
-  let ref;
-  const total=new Date(Date.UTC(ano,mes+1,0)).getUTCDate();
-  for(let i=1;i<=total;i++){
-    const dia=mesCalendarioU+"-"+String(i).padStart(2,"0"), botao=el("button","",String(i));botao.type="button";
-    const dentro=inicioRascunhoU ? dia===inicioRascunhoU : Boolean(periodoU && dia>=periodoU.inicio && dia<=periodoU.fim);
-    botao.dataset.dia=dia;botao.setAttribute("aria-pressed",String(dentro));botao.setAttribute("aria-label",fmtDiaU.format(jsDataU(dia)));
-    if(dia===hoje)botao.setAttribute("aria-current","date");
-    if(dentro&&(dia===inicioRascunhoU||dia===periodoU?.inicio||dia===periodoU?.fim))botao.dataset.ponta="";
-    botao.addEventListener("click",()=>{
-      if(!inicioRascunhoU)inicioRascunhoU=dia;
-      else {
-        const [inicio,fim]=[inicioRascunhoU,dia].sort();
-        periodoU={inicio,fim};inicioRascunhoU="";desenharUsuarios();
-      }
-      desenharCalendarioU(dia);
-    });
-    if(foco===dia)ref=botao;
-    grade.append(botao);
-  }
-  ref?.focus({preventScroll:true});
-}
-function mudarMesU(delta) {
-  const primeiro=jsDataU(mesCalendarioU+"-01");
-  primeiro.setUTCMonth(primeiro.getUTCMonth()+delta);
-  mesCalendarioU=primeiro.toISOString().slice(0,7);
-  desenharCalendarioU();
-}
-$("#fu-cal-anterior").addEventListener("click",()=>mudarMesU(-1));
-$("#fu-cal-proximo").addEventListener("click",()=>mudarMesU(1));
+const calendarioU = disponibilidade.calendario($("#u-datas"),desenharUsuarios);
 function noPeriodoUsuarios(u, periodo) {
   if (!periodo) return true;
   return u.situacao !== "inativo" &&
@@ -3443,18 +3401,14 @@ const modalFiltrosU = $("#u-modal-filtros"), abrirFiltrosU = $("#u-abrir-filtros
 const idsFiltrosU = ["#fu-privilegio", "#fu-tipo", "#fu-vinculo", "#fu-situacao", "#fu-cong"];
 abrirFiltrosU.addEventListener("click", () => {
   if (modalFiltrosU.open) return;
-  inicioRascunhoU="";
-  mesCalendarioU=(periodoU?.inicio || disponibilidade.hoje()).slice(0,7);
-  $("#u-datas").open=false;
-  desenharCalendarioU();
+  calendarioU.abrir(calendarioU.valor());
   modalFiltrosU.showModal();
 });
 $("#u-ver-filtrados").addEventListener("click", () => modalFiltrosU.close());
 modalFiltrosU.addEventListener("close", () => abrirFiltrosU.focus({ preventScroll: true }));
 $("#u-limpar-filtros").addEventListener("click", () => {
   idsFiltrosU.forEach(id => { $(id).value = ""; });
-  periodoU=null;inicioRascunhoU="";mesCalendarioU=disponibilidade.hoje().slice(0,7);
-  desenharCalendarioU();desenharUsuarios();
+  calendarioU.limpar();
 });
 opcoes($("#fu-privilegio"), "Todos os privilégios", disponibilidade.privilegios);
 $("#fu-privilegio").addEventListener("change",desenharUsuarios);
@@ -3470,7 +3424,7 @@ function camposCampanha(u={}, prefixo="cc") {
 }
 function desenharUsuarios() {
   const lista = $("#usuarios-lista"), q = norm($("#u-busca").value.trim());
-  const periodo = periodoU;
+  const periodo = calendarioU.valor();
   const n = idsFiltrosU.filter(id => $(id).value).length + Number(Boolean(periodo));
   abrirFiltrosU.textContent = n ? `Filtros (${n})` : "Filtros";
   const [ft, fv, fs, fc] = ["#fu-tipo", "#fu-vinculo", "#fu-situacao", "#fu-cong"].map((x) => $(x).value);
