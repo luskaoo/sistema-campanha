@@ -537,7 +537,7 @@ input:focus, textarea:focus, select:focus { scroll-margin: 6rem 0 10rem; }
 .u-cal-grade button[aria-current="date"] { box-shadow: inset 0 0 0 1px var(--ink); }
 .u-cal-grade button[aria-pressed="true"] { background: var(--soft); }
 .u-cal-grade button[data-ponta] { background: var(--orange); font-weight: 800; }
-:is(#fu-cal-orienta,#rr-cal-orienta) { color: var(--muted); font-size: .82rem; margin-bottom: .25rem; }
+:is(#fu-cal-orienta,#rr-cal-orienta,#ag-cal-orienta) { color: var(--muted); font-size: .82rem; margin-bottom: .25rem; }
 
 .u-modal-acoes { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); gap: .5rem; margin-top: .85rem; }
 .u-modal-acoes button { min-width: 0; min-height: 44px; }
@@ -845,7 +845,7 @@ nav {
 .ag-dialog .ag-sair { min-width: 44px; min-height: 44px; line-height: 1; padding: 0 .5rem; font-size: 1.5rem; }
 .ag-form { display: grid; gap: .7rem; padding: .75rem 0; }
 .ag-form label { min-width: 0; display: grid; gap: .3rem; font-weight: 700; }
-.ag-datas { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr)); gap: .55rem; }
+.ag-periodo { margin: 0; }
 .ag-form input, .ag-form select { width: 100%; min-width: 0; }
 .ag-acoes { display: flex; flex-wrap: wrap; gap: .45rem; align-items: center; }
 .ag-acoes > button { min-height: 44px; max-width: 100%; white-space: normal; }
@@ -1460,10 +1460,16 @@ nav {
     <p>Gere um QR temporário para convidados que ainda não criaram senha. Não redefine senhas existentes.</p>
     <form class="ag-form" id="ag-form">
       <label>Congregação <select id="ag-cong" required></select></label>
-      <div class="ag-datas">
-        <label>Dia inicial <input id="ag-inicio" type="date" required></label>
-        <label>Dia final (opcional) <input id="ag-fim" type="date"></label>
-      </div>
+      <details id="ag-datas" class="u-periodo ag-periodo">
+        <summary id="ag-cal-resumo">Selecionar dia ou período</summary>
+        <p id="ag-cal-orienta" aria-live="polite">Escolha um dia ou o início de um período.</p>
+        <div class="u-cal-nav">
+          <button id="ag-cal-anterior" type="button" aria-label="Mês anterior">‹</button>
+          <strong id="ag-cal-mes" aria-live="polite"></strong>
+          <button id="ag-cal-proximo" type="button" aria-label="Próximo mês">›</button>
+        </div>
+        <div id="ag-cal-grade" class="u-cal-grade" role="group" aria-label="Dias do mês"></div>
+      </details>
       <div class="ag-acoes">
         <button class="ghost" id="ag-prever" type="submit">Conferir participantes</button>
         <button class="send" id="ag-gerar" type="button" disabled>Gerar QR Code</button>
@@ -1691,7 +1697,7 @@ nav {
   </div>
 </dialog>
 
-<script src="/disponibilidade.js?v=3"></script>
+<script src="/disponibilidade.js?v=4"></script>
 <script>
 const $ = (s) => document.querySelector(s);
 const hoje = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
@@ -3813,7 +3819,7 @@ $("#excluir").addEventListener("cancel", (e) => { e.preventDefault(); fecharAnim
 
 </script>
 <script src="/qrcode.js"></script>
-<script src="/ativacao_grupo_master.js?v=1"></script>
+<script src="/ativacao_grupo_master.js?v=2"></script>
 <script src="/treinamento.js?v=1"></script>
 <script src="/campo-visivel.js?v=1"></script>
 <script src="/nao-em-casa.js?v=9"></script>

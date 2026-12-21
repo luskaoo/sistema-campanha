@@ -3,7 +3,10 @@
   const el = id => document.getElementById(id);
   const modal = el("ag-modal"), tv = el("ag-tv"), confirma = el("ag-confirma");
   const entrada = el("ag-abrir"), form = el("ag-form"), cong = el("ag-cong");
-  const inicio = el("ag-inicio"), fim = el("ag-fim"), previa = el("ag-previa"), status = el("ag-status");
+  const datas = el("ag-datas"), previa = el("ag-previa"), status = el("ag-status");
+  const calendario = disponibilidade.calendario(datas, invalidarPrevia, {
+    prefixo:"ag-cal", umDiaAoConfirmar:true, textoConfirmar:"Conferir participantes", aoIniciar:invalidarPrevia
+  });
   const prever = el("ag-prever"), gerar = el("ag-gerar"), grupos = el("ag-grupos");
   const pedidos = el("ag-pedidos"), liberar = el("ag-liberar"), atualizar = el("ag-atualizar");
   const projetar = el("ag-projetar"), encerrar = el("ag-encerrar"), confirmar = el("ag-conf-encerrar");
@@ -48,11 +51,13 @@
     return r;
   }
   function dadosFormulario() {
-    return {congregacao_id:Number(cong.value), inicio:inicio.value, fim:fim.value || inicio.value};
+    const dia = disponibilidade.hoje();
+    const {inicio,fim} = calendario.valor() || {inicio:dia,fim:dia};
+    return {congregacao_id:Number(cong.value), inicio, fim};
   }
   function atualizarAcoes() {
     prever.disabled = ocupado;
-    gerar.disabled = ocupado || !preview?.total || preview.chave !== JSON.stringify(dadosFormulario());
+    gerar.disabled = ocupado || calendario.pendente() || !preview?.total || preview.chave !== JSON.stringify(dadosFormulario());
     liberar.disabled = ocupado || !ativo || selecao.size === 0;
     liberar.textContent = selecao.size ? "Liberar selecionados (" + selecao.size + ")" : "Liberar selecionados";
     atualizar.disabled = ocupado;
@@ -64,7 +69,6 @@
   }
   function invalidarPrevia() {
     preview = null; previa.textContent = "";
-    fim.min = inicio.value;
     atualizarAcoes();
   }
   function linha(txt, tag="span") { const n = document.createElement(tag); n.textContent = txt; return n; }
@@ -172,7 +176,7 @@
     cong.replaceChildren(...(conta.congregacoes||[]).map(c=>new Option(c.nome,String(c.id))));
     if (conta.congregacao?.id) cong.value = String(conta.congregacao.id);
     if (!cong.value && cong.options.length) cong.selectedIndex = 0;
-    inicio.value = disponibilidade.hoje(); fim.value = ""; invalidarPrevia();
+    const dia = disponibilidade.hoje(); calendario.abrir({inicio:dia,fim:dia}); invalidarPrevia();
     atualizarGrupos([]); marcarAtivo(null); mensagem("Buscando ativações abertas…");
     modal.showModal();
     try { await listar(null,etapa); if (vigentes() && etapa === versao && status.textContent === "Buscando ativações abertas…") mensagem(""); }
@@ -189,14 +193,15 @@
     if (!entrada.hidden) entrada.focus({preventScroll:true});
   });
   el("ag-fechar").addEventListener("click",()=>modal.close());
-  [cong,inicio,fim].forEach(c=>c.addEventListener("input",invalidarPrevia));
+  cong.addEventListener("input",invalidarPrevia);
   form.addEventListener("submit",e=>{
     e.preventDefault();
     if (!form.reportValidity()) return;
+    calendario.confirmar(); datas.open = false;
     const dados = dadosFormulario(), chave = JSON.stringify(dados);
     mutar(async atual=>{
       const r = await api("POST","/prever",dados);
-      if (!atual() || chave !== JSON.stringify(dadosFormulario())) return;
+      if (!atual() || calendario.pendente() || chave !== JSON.stringify(dadosFormulario())) return;
       const total = Number(r.total) || 0;
       preview = {total,chave};
       previa.textContent = total === 1 ? "1 convidado com cadastro pendente neste período." :
