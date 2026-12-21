@@ -121,10 +121,10 @@ html.anotar-telas-v2 #reg-layout .busca-linha:has(#v2-lixeira-meus:not([hidden])
 .v2-situacao .v2-icone-livre {justify-self:end}
 #ficha.v2-editar[open] {
   display:block;max-height:min(calc(100dvh - 1.5rem),calc(100dvh - var(--anotar-teclado,0px) - 1.5rem));
-  overflow:hidden;height:auto;overscroll-behavior:contain;inset:0 0 var(--anotar-teclado,0px);
+  overflow:hidden;height:32rem;overscroll-behavior:contain;inset:0 0 var(--anotar-teclado,0px);
 }
 html:has(#ficha.v2-editar[open]) {overflow-y:hidden}
-#ficha.v2-editar #ficha-corpo {display:grid;grid-template-rows:auto minmax(0,1fr) auto;max-height:inherit;padding:0;gap:0}
+#ficha.v2-editar #ficha-corpo {display:grid;grid-template-rows:auto minmax(0,1fr) auto;height:100%;max-height:inherit;padding:0;gap:0}
 #ficha.v2-editar .v2-editar-topo {display:flex;justify-content:space-between;align-items:center;gap:.5rem;padding:.65rem .85rem;border-bottom:1px solid var(--line)}
 #ficha.v2-editar .v2-editar-topo h3 {margin:0}
 #ficha.v2-editar .v2-editar-corpo {overflow:auto;overscroll-behavior:contain;display:grid;gap:.55rem;padding:.7rem .85rem;min-height:0;scroll-padding-block:.5rem}

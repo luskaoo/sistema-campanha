@@ -255,7 +255,10 @@ def web(app,day):
                 p.locator("#ficha").get_by_role("button",name="Abrir",exact=True).click()
                 expect(editor.get_by_role("textbox",name="Rua",exact=True)).to_have_value("Rua Tela 390")
                 editor.get_by_role("textbox",name="Rua",exact=True).fill("Rua Corrigida QA")
-                editor.get_by_role("button",name="Salvar correção").click()
+                expect(editor.get_by_role("button",name="Rua Sugestao QA")).to_be_visible()
+                with p.expect_response(lambda r:r.request.method=="PUT" and "/api/visitas/" in r.url,timeout=6000) as salvo:
+                    editor.get_by_role("button",name="Salvar correção").click()
+                assert salvo.value.ok, (salvo.value.status, salvo.value.text())
                 expect(editor).to_be_hidden()
                 expect(p.locator("#lista").get_by_text("Rua Corrigida QA, 925 ac 3. 25")).to_be_visible()
                 p.locator("#abrir-filtros").click()
