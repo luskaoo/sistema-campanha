@@ -317,6 +317,7 @@
     const modoBtn=$m("mural-modo"), nome=congregacao?.trim()||"Congregação Sarandi";
     const nomeCompleto=/^congregação\s/i.test(nome)?nome:"Congregação "+nome;
     $m("mural-titulo").textContent=moderacao?"Moderação":nomeCompleto;
+    modoBtn.hidden = !podeModerar;
     modoBtn.setAttribute("aria-pressed",String(moderacao));
     modoBtn.title=moderacao?"Voltar ao mural":"Moderação";
     modoBtn.setAttribute("aria-label",modoBtn.title);
@@ -336,6 +337,7 @@
   };
   mais.addEventListener("click",()=>carregar(false));
   $m("mural-modo").addEventListener("click",()=>{
+    if(!podeModerar)return;
     moderacao=!moderacao;sessao(true);feed.replaceChildren();mais.hidden=publicar.hidden=true;
     topo();
     aviso("Carregando…");carregar(true);

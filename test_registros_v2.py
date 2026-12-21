@@ -1,0 +1,160 @@
+"""Production v2 regression on an isolated database, never on live records."""
+import os
+from contextlib import closing
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from datetime import date, timedelta
+from unittest.mock import patch
+from threading import Thread
+
+def run(browser=False):
+    with TemporaryDirectory(prefix="anotar-v2-") as tmp:
+        os.environ["DB_PATH"] = str(Path(tmp)/"isolado.db")
+        import app
+        import mural
+        date0 = app.hoje_pt()
+        day = (date.fromisoformat(date0)+timedelta(days=1)).isoformat()
+        if not app.CAMPANHA_INICIO <= date0 < app.CAMPANHA_FIM:
+            day = "2027-01-03"
+            app.hoje_pt = lambda: "2027-01-02"
+            date0 = app.hoje_pt()
+        with closing(app.db()) as c,c:
+            outra = c.execute("INSERT INTO congregacoes(nome,chave_nome,criado) VALUES ('Outra V2','outra v2',0)").lastrowid
+        def conta(nome, papel, cid=1):
+            assert app.salvar_usuario(nome,"","9876",papel,cid)
+            cl=app.app.test_client()
+            ok(cl.post("/api/entrar",json={"nome":nome,"senha":"9876"}))
+            return cl
+        def ok(r,status=200):
+            assert r.status_code==status,(r.request.path,r.status_code,r.json)
+            return r.json
+        master=conta("Master Vdois","master")
+        lider=conta("Lider Vdois","dirigente")
+        admin=conta("Admin Vdois","admin")
+        a=conta("Autor Vdois","publicador")
+        b=conta("Colega Vdois","publicador")
+        d=conta("Distante Vdois","publicador",outra)
+        uid=ok(b.get("/api/eu"))["id"]
+        velho={"data":date0,"hora":"09:00","endereco":"Rua Ficticia","numero":"901","territorio":"4","resultado":"re","proximo_dia":day,"proximo_hora":"10:45","contato":"Morador de teste","consentiu":True}
+        salvo=ok(a.post("/api/visitas",json=velho),201)["id"]
+        f=ok(a.get("/api/agenda"))["minhas"][0]
+        assert f["dia"]==day and f["hora"]=="10:45"
+        ep="/api/acompanhamentos/"+str(f["id"])
+        ok(a.post(ep+"/acesso",json={"usuario":uid,"pode":True}))
+        ok(a.post(ep+"/transferir",json={"para":uid,"campanha":True}))
+        assert ok(b.get("/api/agenda"))["pedidos"]
+        assert ok(b.get("/api/agenda"))["compartilhadas"][0]["id"]==f["id"]
+        ok(b.post(ep+"/agendar",json={"dia":day}),404)
+        ok(d.get(ep),404)
+        assert ok(a.get("/api/visitas?agrupar=1&aparelho=test"))[0]["fichas"]==[f["id"]]
+        ok(a.get("/api/visitas"),403)
+        assert ok(lider.get("/api/visitas?agrupar=1"))[0]["id"]==salvo
+        assert ok(d.get("/api/visitas?agrupar=1&aparelho=test"))==[]
+        novo={**velho,"numero":"925 ac 3. 25","numero_livre":True,"contato":"","proximo_dia":"","proximo_hora":"","resultado":"nc","chave":"anotar-v2-925-1"}
+        assert ok(a.post("/api/visitas",json=novo),201)["visita"]==1
+        tent={**novo,"chave":"anotar-v2-925-2","continua_chave":novo["chave"],"resultado":"conversa"}
+        assert ok(a.post("/api/visitas",json=tent),201)["visita"]==2
+        assert ok(a.post("/api/visitas",json=tent))["visita"]==2
+        assert "dias_desde_contato" in ok(a.post("/api/ultima",json=novo))
+        estudo={**novo,"numero":"925 ac 3. 26","chave":"anotar-v2-925-3","resultado":"eb","estudo_aceito":True}
+        ok(a.post("/api/visitas",json=estudo),201)
+        fa=next(x for x in ok(a.get("/api/agenda"))["minhas"] if x["numero"]==estudo["numero"])
+        assert fa["estado"]=="aceito" and not fa["dia"]
+        assert ok(a.post("/api/ultima",json=estudo))["estudo_aceito"]
+        assert len([v for v in ok(a.get("/api/visitas?agrupar=1&aparelho=test")) if v["numero"].startswith("925")])==2
+        rr=ok(a.post(ep+"/retorno-campanha",json={"chave":"retorno-v2-teste-0","resultado":"ocupada","obs":"A combinar"}),201)
+        assert next(x for x in ok(a.get("/api/agenda"))["minhas"] if x["id"]==f["id"])["dia"]==day
+        assert any(t["id"]==rr["id"] and t["obs"]=="A combinar" for x in ok(a.get("/api/visitas?agrupar=1&aparelho=test")) for t in x["tentativas"])
+        assert any(x["id"]==f["id"] and x["dia"]==day for x in ok(a.get("/api/agenda"))["minhas"])
+        with patch.object(mural,"somente_leitura",return_value=False):
+            from io import BytesIO
+            from PIL import Image
+            import time
+            ar=BytesIO();Image.new("RGB",(64,64),"red").save(ar,format="JPEG")
+            pid=ok(a.post("/api/mural",data=ar.getvalue(),content_type="application/octet-stream",headers={"X-Mural-Tipo":"foto"}),201)["id"]
+            for _ in range(120):
+                post=ok(b.get("/api/mural"))["posts"][0]
+                if post["estado"]!="processando":break
+                time.sleep(.05)
+            assert post["estado"]=="pronto",post
+            url=f"/api/mural/{pid}"
+            assert ok(d.get("/api/mural"))["posts"]==[]
+            assert d.get(url+"/midia").status_code==404
+            assert app.app.test_client().get(url+"/midia").status_code==401
+            assert a.get(url+"/midia").status_code==200
+            ok(b.post(url+"/reacao",json={"reacao":"coracao"}))
+            ok(b.post(url+"/comentarios",json={"texto":"Teste"}),201)
+            for cl in (a,b,admin,lider):
+                ok(cl.post(url+"/moderacao",json={"oculto":True}),403)
+            ok(master.post(url+"/moderacao",json={"oculto":True}))
+            for cl in (a,b,admin,lider):
+                assert ok(cl.get("/api/mural?modo=moderacao"))["posts"]==[]
+                assert cl.get(url+"/midia?modo=moderacao").status_code==404
+                ok(cl.get(url+"/comentarios?modo=moderacao"),404)
+            assert master.get(url+"/midia?modo=moderacao").status_code==200
+        if browser:
+            web(app,day)
+    print("REGISTROS_V2_BASE_E_MURAL_OK")
+
+def web(app,day):
+    from playwright.sync_api import sync_playwright, expect
+    from werkzeug.serving import make_server
+    srv=make_server("127.0.0.1",0,app.app,threaded=True)
+    Thread(target=srv.serve_forever,daemon=True).start()
+    url=f"http://127.0.0.1:{srv.server_port}"
+    with sync_playwright() as pw:
+        b=pw.chromium.launch(channel="msedge",headless=True)
+        for w,nome in [(320,"Autor Vdois"),(390,"Master Vdois"),(768,"Lider Vdois")]:
+            ctx=b.new_context(viewport={"width":w,"height":850},is_mobile=w<400,has_touch=w<400)
+            p=ctx.new_page();p.set_default_timeout(6000)
+            erros=[];p.on("pageerror",lambda e:erros.append(str(e)))
+            assert p.request.post(url+"/api/entrar",data={"nome":nome,"senha":"9876"}).ok
+            p.goto(url)
+            expect(p.locator("#v2-registrar")).to_be_visible()
+            p.locator("#terr-trocar").click()
+            p.locator("#terr-opcoes [data-terr='4']").click()
+            p.locator("#endereco").fill("Rua Tela "+str(w))
+            p.locator("#numero").fill("925 ac 3. 25")
+            expect(p.locator("#numero")).to_have_value("925 ac 3. 25")
+            p.locator("#v2-registrar .v2-resultados button.v2-nc").click()
+            p.locator("#v2-registrar .v2-acoes").get_by_text("Tentar novamente").click()
+            p.locator(".v2-repetir").get_by_text("Atendeu").click()
+            p.locator("#v2-registrar .v2-acoes").get_by_text("Enviar e encerrar").click()
+            p.locator("#excluir-ok").click()
+            expect(p.locator("#v2-registrar [role=status]")).to_have_text("Enviado!")
+            p.locator('#tabs [data-p="meus"]').click()
+            expect(p.locator("#lista details.dia")).to_have_count(1)
+            p.locator("#lista details.dia > summary").first.click()
+            expect(p.locator("#lista")).to_contain_text("Rua Tela "+str(w))
+            if w==320:
+                p.locator("#v2-meus-acomp").get_by_text("Revisitas pendentes").click()
+                expect(p.locator("#v2-meus-acomp")).to_contain_text("Rua Ficticia")
+                p.locator("#v2-meus-acomp").get_by_text("Próxima visita:").click()
+                expect(p.locator("#fi-dia")).to_have_value(day)
+                p.locator("#ficha").get_by_text("Fechar",exact=True).click()
+            p.locator("#tab-mais").click()
+            expect(p.locator('#mais-abas [data-p="mural"]')).to_be_visible()
+            expect(p.locator('#mais-abas [data-p="agenda"]')).to_be_hidden()
+            p.locator('#mais-abas [data-p="mural"]').click()
+            expect(p.locator("#mural")).to_be_visible()
+            if w==390:
+                expect(p.locator("#mural-modo")).to_be_visible()
+            else:
+                expect(p.locator("#mural-modo")).to_be_hidden()
+            if w==390:
+                p.locator("#tab-mais").click()
+                p.locator("#versao1-anotar").click()
+                p.locator("#excluir-ok").click()
+                expect(p.locator("#v2-registrar")).to_be_hidden()
+                p.locator("#tab-mais").click()
+                expect(p.locator('#mais-abas [data-p="agenda"]')).to_be_visible()
+            assert p.evaluate("document.documentElement.scrollWidth <= innerWidth"), w
+            assert not erros,erros
+            ctx.close()
+        b.close()
+    srv.shutdown()
+    print("INTERFACE_V2_320_390_768_OK")
+
+if __name__ == "__main__":
+    import sys
+    run("--browser" in sys.argv)

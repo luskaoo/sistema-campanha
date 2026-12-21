@@ -100,13 +100,14 @@ function mostrarUltima(u) {
   else {
     if (u.existe) txt.push("Este endereço já está cadastrado.");
     if (u.data) txt.push(`Última tentativa: ${br(u.data, u.hora)} · ${u.falou ? "Atendido" : "Não atendido"}`);
-    if (u.acompanhado) txt.push(u.meu ? "Está na sua agenda" : "Já tem acompanhamento");
+    if (u.estudo_aceito) txt.push("Este endereço já tem um estudo.");
+    else if (u.acompanhado) txt.push(u.meu ? (usarRegistroV2()?"Revisita em Meus registros":"Está na sua agenda") : "Já tem acompanhamento");
   }
   if (txt.length) p.append(el("p", "", txt.join(" · ")));
   const acoes = el("div", "acoes");
   if (u.existe && !u.nao_visitar) {
     if (eu.tipo !== "publicador" || u.existe.meu) acoes.append(botao("Abrir registro", "ghost", abrirRegistro)); // publicador só abre os próprios
-    if (u.existe.pode_tentar) {
+    if (u.existe.pode_tentar && (!usarRegistroV2() || formularioV1)) {
       const marcado = "✓ Nova tentativa neste card";
       acoes.append(botao(continua === u.existe.id ? marcado : "Nova tentativa", "ghost", (b) => {
         continua = u.existe.id; acompFicha = u.meu || null; b.textContent = marcado; ajustarForm();
@@ -283,7 +284,8 @@ async function carregarAgenda() {
   }
   const n = agenda.pedidos.length;
   $("#agenda-rotulo").textContent = n ? "Agenda (" + n + ")" : "Agenda";
-  desenharAgenda();
+  if (!usarRegistroV2()) desenharAgenda();
+  else if (!$("#meus").hidden && regPronta) desenharRegistros();
 }
 
 function limparAgenda() {
@@ -303,14 +305,16 @@ function abrirRetornoCampanha(f) {
   dia.type = "date"; dia.id = "retorno-dia"; dia.min = hojePT(); dia.max = agenda?.campanha_fim || "2027-01-31";
   msg.setAttribute("role", "alert");
   let selecionado = "", chaveRetorno = novaChave();
+  const observacao = el("textarea"); observacao.id = "retorno-obs"; observacao.maxLength = 1000;
+  const campoObs = campo("Observações (opcional)", observacao);
   const campoDia = campo("Próxima visita (opcional)", dia);
   const salvar = botao("Salvar retorno", "send", async b => {
     if (!selecionado || b.disabled) return;
     const resultado = selecionado;
     b.disabled = true;
     lista.querySelectorAll("button").forEach(x => { x.disabled = true; });
-    const r = await chamar("POST", "/api/acompanhamentos/" + f.id + "/retorno-campanha", { resultado, dia: campoDia.hidden ? "" : dia.value, chave: chaveRetorno });
-    if (r.ok) carregarAgenda();
+    const r = await chamar("POST", "/api/acompanhamentos/" + f.id + "/retorno-campanha", { resultado, dia: campoDia.hidden ? "" : dia.value, chave: chaveRetorno, obs: observacao.value.trim() });
+    if (r.ok) recarregar();
     if (!dlg.open || !t.isConnected) return;
     b.disabled = false;
     lista.querySelectorAll("button").forEach(x => { x.disabled = false; });
@@ -323,7 +327,7 @@ function abrirRetornoCampanha(f) {
   });
   campoDia.hidden = rodape.hidden = true;
   salvar.classList.add("retorno-salvar");
-  rodape.append(campoDia, msg, salvar);
+  rodape.append(campoDia, campoObs, msg, salvar);
   for (const [id, texto] of opcoes) lista.append(botao(texto, id === "aceitou" ? "chip retorno-aceitou" : "chip", b => {
     if (selecionado !== id) chaveRetorno = novaChave();
     selecionado = id;
@@ -396,6 +400,7 @@ async function acaoFicha(nome, corpo, feito) {
 
 /* preenche o formulário com o local; o resultado quem escolhe é a pessoa */
 function abrirTentativa(local) {
+  formularioV1 = true;
   ir("registrar", true);
   limparCampos(); $("#em-nome").checked = false;
   fim.value = local.endereco; guardar("endereco", local.endereco);
@@ -440,7 +445,7 @@ function corrigirRegistro(t) {
     const corpo = Object.fromEntries(Object.entries(campos).map(([k, x]) => [k, x.value.trim()]));
     if (/^s\/?n$/i.test(corpo.numero)) corpo.numero = "S/N";
     b.disabled = true;
-    const res = await chamar("PUT", `/api/visitas/${t.id}`, { ...corpo, confirmar });
+    const res = await chamar("PUT", `/api/visitas/${t.id}`, { ...corpo, confirmar, numero_livre: usarRegistroV2() });
     b.disabled = false;
     if (res.status === 409) { confirmar = true; msg.textContent = res.erro; b.textContent = "Confirmar correção"; return; }
     if (!res.ok) { msg.textContent = res.rede ? "Sem conexão: a correção precisa de sinal." : res.erro; return; }
@@ -612,7 +617,7 @@ async function abrirFicha(id) {
   const situacao = f.aceito_dia ? "Estudo aceito em " + br(f.aceito_dia) : f.estado === "nao_visitar" ? "Pediu para não receber visitas" : f.estado === "encerrado" ? "Encerrado" : f.campanha_aberta ? "A revisitar · " + compromisso(f) : "Não concluído na campanha";
   c.replaceChildren(titulo, el("p", "", situacao), el("p", "data", `Responsável: ${f.responsavel}`));
   if (f.contato || f.telefone) c.append(el("p", "comp", [f.contato, f.telefone].filter(Boolean).join(" · ")));
-  if (f.dono && (ativo || f.aceito_dia)) {
+  if (f.dono && (ativo || f.aceito_dia) && !usarRegistroV2()) {
     if (ativo && f.campanha_aberta) {
       c.append(botao("Registrar retorno", "send", () => abrirRetornoCampanha(f)));
       c.append(botao("Remarcar", "ghost", () => abrirRemarcacao(f)));
@@ -631,7 +636,7 @@ async function abrirFicha(id) {
       c.append(compartilhar);
     }
   }
-  if ((f.dono || eu.tipo === "master") && f.estado !== "nao_visitar") c.append(secao("Lixeira",
+  if (!usarRegistroV2() && (f.dono || eu.tipo === "master") && f.estado !== "nao_visitar") c.append(secao("Lixeira",
     botao("Enviar para a lixeira", "ghost perigo", () => confirmarLixeiraAgenda(f))));
   const hist = el("ul", "historico");
   for (const h of f.historico) {
@@ -639,7 +644,7 @@ async function abrirFicha(id) {
     li.append(el("small", "", `${new Date(h.quando * 1000).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })} · ${h.autor}`), el("span", "", h.texto));
     hist.append(li);
   }
-  c.append(el("h4", "grupo", "Histórico"), hist, botao("Fechar", "ghost", () => fecharAnimado($("#ficha"))));
+  c.append(secao("Histórico", hist), botao("Fechar", "ghost", () => fecharAnimado($("#ficha"))));
   if (!$("#ficha").open) $("#ficha").showModal();
 }
 $("#ficha").addEventListener("cancel", (e) => { e.preventDefault(); fecharAnimado($("#ficha")); });

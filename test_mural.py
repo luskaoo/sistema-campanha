@@ -38,10 +38,12 @@ def run():
                       logar("Dirigente Mural","dirigente"), logar("Publicador Mural","publicador")]
         assert expect(master.get("/api/eu"),200)["congregacao"]["nome"].casefold() in {"sarandi", "congregação sarandi"}
         assert expect(master.get(API),200)["posts"] == []
-        for cli, status in zip(visitantes,(401,403,403,403)):
-            expect(cli.get(API),status)
-            expect(envio(cli,b"imagem"),status)
-            expect(cli.get(API+"/1/midia"),status)
+        expect(visitantes[0].get(API),401)
+        expect(envio(visitantes[0],b"imagem"),401)
+        for cli in visitantes[1:]:
+            assert expect(cli.get(API),200)["posts"] == []
+            expect(cli.post(API+"/1/moderacao",json={"oculto":True}),403)
+            expect(cli.get(API+"/1/midia"),404)
         with closing(app.db()) as c,c:
             outra=c.execute("INSERT INTO congregacoes(nome,chave_nome,criado) VALUES (?,?,0)",("Outra Mural","outra mural")).lastrowid
 
@@ -72,9 +74,9 @@ def run():
             assert not list(Path(tmp).rglob("*.original"))
             assert final["curtidas"]==final["visualizacoes"]==final["compartilhamentos"]==0
             expect(master.post("/api/congregacao/selecionar",json={"id":outra}),200)
-            expect(master.get(API),403); expect(master.get(final["midia"]),404)
+            assert expect(master.get(API),200)["posts"] == []; expect(master.get(final["midia"]),404)
             expect(master.post("/api/congregacao/selecionar",json={"id":1}),200)
-            for cli, status in zip(visitantes,(401,403,403,403)):
+            for cli, status in zip(visitantes,(401,200,200,200)):
                 expect(cli.get(final["midia"]),status)
             for _ in range(2):
                 assert expect(master.post(url+"/visualizar",json={}),200)["visualizacoes"]==1
@@ -124,6 +126,11 @@ def run():
             assert expect(master.get(API),200)["posts"]==[]
             expect(master.get(final["midia"]),404)
             assert master.get(final["midia"]+"?modo=moderacao").status_code==200
+            for cli in visitantes[1:]:
+                assert expect(cli.get(API+"?modo=moderacao"),200)["posts"]==[]
+                expect(cli.get(final["midia"]+"?modo=moderacao"),404)
+                expect(cli.get(url+"/reacoes?modo=moderacao"),404)
+                expect(cli.get(url+"/comentarios?modo=moderacao"),404)
             expect(master.get(url+"/reacoes"),404)
             expect(master.get(url+"/reacoes?modo=moderacao"),200)
             expect(master.post(url+"/moderacao",json={"oculto":False}),200)

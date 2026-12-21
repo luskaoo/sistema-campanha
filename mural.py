@@ -65,10 +65,7 @@ def registrar(app, db, exige, corpo, chave_nome, db_path, auditar, muitos_envios
         return jsonify(erro=mensagem), status
 
     def tem_acesso(c):
-        # O convite à campanha não concede acesso ao piloto. O contexto do Master
-        # precisa ser Sarandi, mesmo para mídias, links antigos e requisições diretas.
-        cong = c.execute("SELECT nome FROM congregacoes WHERE id=?", (g.cong,)).fetchone()
-        return bool(cong and chave_nome(cong["nome"]) in {"sarandi", "congregacao sarandi"})
+        return bool(c.execute("SELECT 1 FROM congregacoes WHERE id=?", (g.cong,)).fetchone())
 
     def area(criar, cid):
         pasta = Path(db_path()).resolve().parent / "mural-privado" / str(cid)
@@ -152,7 +149,7 @@ def registrar(app, db, exige, corpo, chave_nome, db_path, auditar, muitos_envios
         return r
 
     def moderacao():
-        return request.args.get("modo") == "moderacao"
+        return g.eu["tipo"] == "master" and request.args.get("modo") == "moderacao"
 
     def buscar(c, pid, *, ocultos=False, pronto=True):
         if not id_valido(pid):
@@ -183,7 +180,7 @@ def registrar(app, db, exige, corpo, chave_nome, db_path, auditar, muitos_envios
 
     def limiar_json(c, limite, *, interacao=True):
         if not tem_acesso(c):
-            return erro("O piloto do Mural está disponível somente na Sarandi.", 403)
+            return erro("Selecione uma congregação para abrir o Mural.", 403)
         if interacao and somente_leitura():
             return erro("A campanha terminou. O Mural fica aberto só para consulta.", 409)
         if not request.is_json:
@@ -193,7 +190,7 @@ def registrar(app, db, exige, corpo, chave_nome, db_path, auditar, muitos_envios
         return None
 
     @app.get(BASE)
-    @exige("master")
+    @exige()
     def mural_listar():
         modo = moderacao()
         bruto = request.args.get("antes", "")
@@ -235,7 +232,7 @@ def registrar(app, db, exige, corpo, chave_nome, db_path, auditar, muitos_envios
                            somente_leitura=somente_leitura(), video=aceita_video())
 
     @app.post(BASE)
-    @exige("master")
+    @exige()
     def mural_publicar():
         tipo = request.headers.get("X-Mural-Tipo", "")
         tamanho = request.content_length
@@ -311,7 +308,7 @@ def registrar(app, db, exige, corpo, chave_nome, db_path, auditar, muitos_envios
 
     @app.get(BASE + "/<int:pid>/midia")
     @app.get(BASE + "/<int:pid>/miniatura")
-    @exige("master")
+    @exige()
     def mural_midia(pid):
         mini = request.path.endswith("/miniatura")
         with closing(db()) as c:
@@ -339,7 +336,7 @@ def registrar(app, db, exige, corpo, chave_nome, db_path, auditar, muitos_envios
                          as_attachment=request.args.get("baixar")=="1", download_name=nome)
 
     @app.get(BASE + "/<int:pid>/reacoes")
-    @exige("master")
+    @exige()
     def mural_listar_reacoes(pid):
         with closing(db()) as c, c:
             if not tem_acesso(c) or not buscar(c,pid,ocultos=moderacao()):
@@ -353,7 +350,7 @@ def registrar(app, db, exige, corpo, chave_nome, db_path, auditar, muitos_envios
                                      if r["reacao"] in REACOES or r["reacao"] in REACOES_ANTIGAS])
 
     @app.post(BASE + "/<int:pid>/reacao")
-    @exige("master")
+    @exige()
     def mural_reagir(pid):
         j = corpo()
         r = j.get("reacao")
@@ -376,7 +373,7 @@ def registrar(app, db, exige, corpo, chave_nome, db_path, auditar, muitos_envios
 
     @app.post(BASE + "/<int:pid>/visualizar")
     @app.post(BASE + "/<int:pid>/compartilhar")
-    @exige("master")
+    @exige()
     def mural_contar(pid):
         with closing(db()) as c,c:
             problema = limiar_json(c, 90, interacao=False)
@@ -394,7 +391,7 @@ def registrar(app, db, exige, corpo, chave_nome, db_path, auditar, muitos_envios
 
     @app.get(BASE + "/<int:pid>/comentarios")
     @app.post(BASE + "/<int:pid>/comentarios")
-    @exige("master")
+    @exige()
     def mural_comentar(pid):
         escrita = request.method == "POST"
         modo = moderacao() and not escrita

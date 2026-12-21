@@ -920,6 +920,7 @@ nav {
 .nc-qr{display:block;width:min(100%,15rem);height:auto;margin:.4rem auto;image-rendering:pixelated}
 </style>
 <link rel="stylesheet" href="/mural.css?v=8">
+<link rel="stylesheet" href="/registros-v2.css?v=1">
 </head>
 <body>
 <header class="top">
@@ -1051,6 +1052,7 @@ nav {
               <label class="sn"><input type="checkbox" id="sem-numero"><span>Sem número</span></label>
             </div>
             <p class="msg" id="m-numero" role="alert"></p>
+            <div id="v2-registrar" hidden></div>
             <p id="contato-recente" aria-live="polite" style="color:#684800;background:#fff6df;border-radius:8px;padding:.35rem .55rem;margin:.35rem 0;font-size:.9rem" hidden></p>
           </div>
         </div>
@@ -1159,7 +1161,8 @@ nav {
     <section id="registros" class="page reg-pagina" aria-labelledby="t-registros" hidden>
       <h2 id="t-registros">Registros</h2>
       <div id="reg-layout">
-        <div class="chips" id="meus-periodos" role="group" aria-label="Período dos registros">
+        <div id="v2-meus-acomp" hidden></div>
+      <div class="chips" id="meus-periodos" role="group" aria-label="Período dos registros">
           <button class="chip" type="button" data-periodo="hoje" aria-pressed="true">Hoje</button>
           <button class="chip" type="button" data-periodo="ontem" aria-pressed="false">Ontem</button>
           <button class="chip" type="button" data-periodo="campanha" aria-pressed="false">Todos</button>
@@ -1632,6 +1635,7 @@ nav {
       <button class="tab" type="button" data-p="admin"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s7-3 7-10V5l-7-3-7 3v7c0 7 7 10 7 10Z"/><path d="m9 12 2 2 4-4"/></svg><span>Admin</span></button>
       <button class="tab" type="button" data-p="usuarios"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="9" cy="7" r="3"/><path d="M3 20v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2M16 4a3 3 0 0 1 0 6m5 10v-2a4 4 0 0 0-3-4"/></svg><span>Usuários</span></button>
       <button class="tab" data-p="programacao" type="button" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18m-13 5 2 2 4-4"/></svg><span>Programação</span></button>
+      <button class="tab" id="versao1-anotar" type="button" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 7h14v13H6zm0 0V4h11v3M9 11h8m-8 4h6"/></svg><span>Versão 1</span></button>
       <button class="tab" id="piloto-registro-abrir" type="button" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M9 3h6m-5 0v7l-5 8a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-8V3M8 15h8"/></svg><span>Piloto: Registrar e Meus registros</span></button>
       <button class="tab" data-p="piloto-registros" type="button" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M9 3h6m-5 0v7l-5 8a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-8V3M8 15h8"/></svg><span>Piloto: Registros</span></button>
       <button class="tab" data-p="mural" type="button" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m3 16 5-5 4 4 3-3 6 6"/><circle cx="16.5" cy="8.5" r="1.5"/></svg><span>Mural</span></button>
@@ -1824,9 +1828,12 @@ const tokenDoLink = () => (location.hash.match(/^#convite=([\w-]+)/) || [])[1] |
 let convite = tokenDoLink(); // enquanto houver convite, a tela é a de aceitar, mesmo com alguém logado
 const tokenRedef = () => (location.hash.match(/^#redefinir=([\w-]+)/) || [])[1] || ""; // link de redefinição de senha: "/#redefinir=TOKEN"
 let redefinicao = tokenRedef();
-const permiteMural = () => eu?.tipo === "master" && ["sarandi","congregacao sarandi"].includes(norm(eu.congregacao?.nome || "").trim());
-const permitePilotoRegistros = () => ["master", "admin", "dirigente"].includes(eu?.tipo);
-const permitidas = () => (!convite && !redefinicao && eu && (navigator.onLine ? [...PAGINAS[eu.tipo], ...(permitePilotoRegistros() ? ["piloto-registros"] : []), ...(permiteMural() ? ["mural"] : []), ...(eu.tipo!=="master" && eu.registro_rapido && ["admin","dirigente"].includes(eu.tipo) ? ["rapido"] : [])] : (eu.tipo!=="master"?["registrar","nao-em-casa"]:["registrar"]))) || ["entrar"];
+const permiteMural = () => !!eu?.congregacao?.id;
+const versaoUm = () => eu?.tipo === "master" && ler("anotar-versao:"+eu.id) === "1";
+const usarRegistroV2 = () => !!eu && !versaoUm();
+let formularioV1 = false;
+const permitePilotoRegistros = () => versaoUm();
+const permitidas = () => (!convite && !redefinicao && eu && (navigator.onLine ? [...PAGINAS[eu.tipo].filter(p => p !== "agenda" || versaoUm()), ...(permitePilotoRegistros() ? ["piloto-registros"] : []), ...(permiteMural() ? ["mural"] : []), ...(eu.tipo!=="master" && eu.registro_rapido && ["admin","dirigente"].includes(eu.tipo) ? ["rapido"] : [])] : (eu.tipo!=="master"?["registrar","nao-em-casa"]:["registrar"]))) || ["entrar"];
 // código anônimo deste aparelho: vai junto com cada registro enviado e alimenta "Meus registros"
 let aparelho = ler("aparelho");
 if (!aparelho) { aparelho = crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2); guardar("aparelho", aparelho); }
@@ -1864,6 +1871,7 @@ function observarResultados() {
   observadorResultados.observe(bloco);
 }
 function ir(p, empilhar = false) {
+  if (p === "agenda" && usarRegistroV2()) p = "meus";
   if (p === "admin" && ["admin", "dirigente"].includes(eu?.tipo)) p = "usuarios";
   if (!permitidas().includes(p)) p = permitidas()[0]; // endereço digitado não abre aba que a conta não tem
   document.querySelectorAll(".page").forEach((s) => (s.hidden = s.id !== p));
@@ -1872,7 +1880,11 @@ function ir(p, empilhar = false) {
   const diretas = abasDiretas();
   const idx = diretas.indexOf(p);
   mostrarTerritorio();
-  if (p === "registrar") observarResultados(); else limparGps();
+  if (p === "registrar") {
+    mostrarVersaoRegistrar();
+    window.AnRegistroV2?.abrir();
+    if (!usarRegistroV2() || formularioV1) observarResultados();
+  } else { limparGps(); formularioV1 = false; }
   $("#tabs").style.setProperty("--on", Math.max(0, idx < 0 && !$("#tab-mais").hidden ? diretas.length : idx));
   if (idx < 0 && !$("#tab-mais").hidden) $("#tab-mais").setAttribute("aria-current", "page");
   if (!convite && !redefinicao) history[empilhar ? "pushState" : "replaceState"](null, "", "#/" + p); // Voltar do celular volta de aba, não sai do site; "#/" não coincide com nenhum id, então o navegador não rola sozinho
@@ -1909,6 +1921,24 @@ $("#rr-embutido").addEventListener("load",e=>{
   const ajustar=()=>{f.style.height=Math.max(250,Math.ceil(conteudo.offsetTop+conteudo.getBoundingClientRect().height+16))+"px";};
   ajustar();
   if("ResizeObserver" in window){rrResize=new ResizeObserver(ajustar);rrResize.observe(conteudo);}
+});
+function mostrarVersaoRegistrar() {
+  const ativa = usarRegistroV2() && !formularioV1;
+  form.classList.toggle("form-v2", ativa);
+  $("#v2-registrar").hidden = !ativa;
+  const b=$("#v2-voltar-simples"); if(b)b.hidden=!usarRegistroV2()||!formularioV1;
+  num.maxLength = ativa ? 60 : 8;
+  num.inputMode = ativa ? "text" : "numeric";
+  if (ativa) num.removeAttribute("pattern"); else num.pattern = "[0-9]*";
+}
+$("#versao1-anotar").addEventListener("click", () => {
+  if (eu?.tipo !== "master") return;
+  fecharMais();
+  const voltar = versaoUm();
+  confirmar({titulo: voltar ? "Voltar à Versão 2?" : "Abrir a Versão 1?", rotulo: voltar ? "Usar Versão 2" : "Usar Versão 1",
+    texto: "A troca vale neste aparelho para tua conta. As duas versões usam os mesmos dados.",
+    acao: async () => { if (!guardar("anotar-versao:"+eu.id,voltar?"2":"1")) return false;
+      limparListas(); aplicarConta("registrar"); return true; }});
 });
 $("#piloto-registro-abrir").addEventListener("click", () => location.assign("/piloto-registro"));
 function fecharMais() { $("#mais-abas").hidden = true; $("#tab-mais").setAttribute("aria-expanded", "false"); }
@@ -2045,7 +2075,7 @@ $("#resultado").addEventListener("change", sincronizarResultado);
 
 
 // número: só dígitos; "Sem número" desliga a caixa e envia S/N
-num.addEventListener("input", () => { num.value = num.value.replace(/\D/g, ""); });
+num.addEventListener("input", () => { if (!usarRegistroV2() || formularioV1) num.value = num.value.replace(/\D/g, ""); });
 sem.addEventListener("change", () => { num.disabled = sem.checked; if (sem.checked) num.value = ""; else num.focus(); });
 
 function limparCampos() {
@@ -2173,6 +2203,7 @@ const conf = $("#conf");
 form.addEventListener("submit", (e) => { // primeiro a revisão; o envio só acontece em "Confirmar"
   e.preventDefault();
   erro.textContent = "";
+  if (usarRegistroV2() && !formularioV1) return;
   const corpo = coletar(), faltam = conferir(corpo);
   if (faltam.length) { mostrarErros(faltam); return; }
   const linhas = [["Data e hora", br(corpo.data, corpo.hora) + (corpo.hora ? "" : " · Hora não informada")], ["Território", corpo.territorio], ["Endereço", `${titulo(corpo.endereco.replace(/\bavenida\b/gi, "Av."))}, ${corpo.numero === "S/N" ? "sem número" : corpo.numero}`], ["Resultado", RESULTADOS[corpo.resultado]], ["Tentativa", "Número atribuído ao sincronizar"]];
@@ -2349,6 +2380,7 @@ const abertos = new Set(); // cards com o histórico aberto continuam abertos qu
 const RESULTADO_CURTO = { nc: "Não em casa", conversa: "Atendeu", re: "Revisitar", eb: "Interesse em estudo", sem_interesse: "Sem interesse", nao_visitar: "Não visitar" };
 const rotuloResultado = (v) => RESULTADOS[v.resultado] || (v.falou ? "Atendido" : "NC · Não em casa");
 function cartao(v, n, novo) {
+  const v2 = usarRegistroV2(), meus = regVisao === "meus";
   const it = el("article", "item" + (novo ? " novo" : ""));
   it.style.setProperty("--i", Math.min(n, 12));
   const topo = el("div", "item-topo"), end = el("div", "fim"), lado = el("div", "lado");
@@ -2357,8 +2389,13 @@ function cartao(v, n, novo) {
   if (v.tentativas.some(t=>t.registro_rapido)) end.append(el("span", "tag", "Registro rápido"));
   const ntent = v.tentativas.length; // o cartão mostra quantas tentativas e o último resultado, sem abrir o histórico
   end.append(el("p", "data", [br(v.data, v.hora) + (v.hora ? "" : " · Hora não informada"), ntent > 1 ? `${ntent} tentativas` : "", RESULTADO_CURTO[v.resultado] || (v.falou ? "Atendido" : "Não em casa")].filter(Boolean).join(" · ")));
+  if (v2 && meus) {
+    const t = [...v.tentativas].reverse().find(t => t.pode_corrigir);
+    if (t) lado.append(botaoIcone("lapis", "Editar última tentativa própria", () => corrigirRegistro(t)));
+  }
   if (v.pode_excluir) lado.append(menu("Mais ações deste endereço", [["Unir com outro card…", () => unirCard(v)], [`Excluir todas as tentativas deste endereço/unidade (${v.n_total})`, () => excluirCard(v), "perigo"]]));
-  lado.append(el("span", "pill " + (v.falou ? "sim" : "nao"), v.falou ? "Atendido" : "Não atendido"));
+  if (v2) lado.append(el("span", "pill v2-selo v2-" + (v.resultado || (v.falou ? "conversa" : "nc")), v.nao_visitar ? "Não visitar" : v.estudo_aceito ? "Estudo aceito" : RESULTADO_CURTO[v.resultado] || (v.falou ? "Atendeu" : "Não em casa")));
+  else lado.append(el("span", "pill " + (v.falou ? "sim" : "nao"), v.falou ? "Atendido" : "Não atendido"));
   topo.append(end, lado);
   const nomes = el("ul", "nomes");
   for (const nome of v.nomes) { const li = el("li"); li.append(icone(v.autor_tipo), el("span", "", nome)); nomes.append(li); }
@@ -2391,7 +2428,8 @@ function cartao(v, n, novo) {
     lista.append(li);
   }
   it.append(d);
-  if (v.pode_tentar) { const b = el("button", "send", "Nova tentativa"); b.type = "button"; b.onclick = () => novaTentativa(v); it.append(b); }
+  if (v2 && meus) window.AnRegistroV2?.fichasNoCard(it,v);
+  if (!v2 && v.pode_tentar) { const b = el("button", "send", "Nova tentativa"); b.type = "button"; b.onclick = () => novaTentativa(v); it.append(b); }
   return it;
 }
 
@@ -2442,7 +2480,7 @@ function limparListas() {
   regBrutos = []; regTotal = regTentativas = 0;
   regPronta = regBuscando = regTemMais = regAmpliada = false;
   regEquipeContexto = ""; regPub.replaceChildren(new Option("Todos", ""));
-  limparAgenda(); escolherVisaoRegistros("meus"); limparFiltrosRegistros(); abrirFiltrosRegistros(false); abertos.clear();
+  limparAgenda(); if(window.AnRegistroV2)window.AnRegistroV2.pendentes=false; escolherVisaoRegistros("meus"); limparFiltrosRegistros(); abrirFiltrosRegistros(false); abertos.clear();
   for (const x of ["#sinais-form", "#sinais-busca"]) verSinais(x, "");
   $("#lista").replaceChildren(); $("#resumo").textContent = "";
 }
@@ -2453,10 +2491,13 @@ function buscaCasa(v, busca) {
 }
 function desenharRegistros() {
   const lista = $("#lista"), mine = regVisao === "meus", q = norm(regBusca.value.trim());
+  const painel = $("#v2-meus-acomp");
+  if (painel) { painel.hidden = !usarRegistroV2() || !mine; if (!painel.hidden) window.AnRegistroV2?.painel(painel); }
   const dados = mine ? regBrutos.filter(v => (!q || buscaCasa(v, q))
     && (!regTerr.value || v.tentativas.some(t => t.territorio && +t.territorio === +regTerr.value))
     && (!regRes.value || Boolean(v.falou) === (regRes.value === "sim"))
     && (!regNC.checked || v.nc_hoje)) : regBrutos;
+  if (usarRegistroV2() && mine && window.AnRegistroV2?.pendentes) { lista.replaceChildren(); $("#resumo").textContent=""; return; }
   const total = mine ? dados.length : regTotal;
   const n = mine ? dados.reduce((t, v) => t + v.tentativas.length, 0) : regTentativas;
   $("#resumo").textContent = total ? locais(total) + " · " + nTentativas(n) : "";
@@ -2508,6 +2549,7 @@ async function carregarPublicadoresRegistros() {
 function paginaRegistrosAberta() { return ["#registros", "#meus", "#piloto-registros"].some(s => !$(s).hidden); }
 function exibirRegistros(p) {
   regDias.clear();
+  if (p !== "meus" && window.AnRegistroV2) window.AnRegistroV2.pendentes = false;
   const layout = $("#reg-layout"), pagina = document.getElementById(p);
   if (layout.parentElement !== pagina) pagina.append(layout);
   const visao = p === "meus" ? "meus" : p === "piloto-registros" ? "piloto" : "congregacao";
@@ -2516,11 +2558,12 @@ function exibirRegistros(p) {
     if (visao === "piloto") marcarPeriodoRegistros("campanha");
   }
   escolherVisaoRegistros(visao);
-  regBusca.placeholder = visao === "piloto" ? "Buscar rua ou número" : "Buscar rua";
-  regBusca.setAttribute("aria-label", visao === "piloto" ? "Buscar rua ou número" : "Buscar rua nos registros");
+  regBusca.placeholder = (usarRegistroV2() || visao === "piloto") ? "Buscar rua ou número" : "Buscar rua";
+  regBusca.setAttribute("aria-label", (usarRegistroV2() || visao === "piloto") ? "Buscar rua ou número" : "Buscar rua nos registros");
   marcarFiltrosRegistros();
   verSinais("#sinais-busca", regVisao === "congregacao" ? regBusca.value : "", 0);
   carregarPublicadoresRegistros(); carregarRegistros();
+  if (usarRegistroV2() && visao === "meus") carregarAgenda();
 }
 async function carregarRegistros(modo = "novo") {
   clearTimeout(regEspera);
@@ -2739,7 +2782,9 @@ function aplicarConta(pagina) {
   $('#mais-abas [data-p="usuarios"] span').textContent = $("#t-usuarios").textContent = soPublicadores ? "Publicadores" : "Usuários";
   $("#fu-tipo").hidden = soPublicadores;
   $("#fu-tipo").value = "";
-  $("#piloto-registro-abrir").hidden = fora || !master;
+  $("#piloto-registro-abrir").hidden = fora || !versaoUm();
+  $("#versao1-anotar").hidden = fora || !master || !navigator.onLine;
+  $("#versao1-anotar span").textContent = versaoUm() ? "Voltar à Versão 2" : "Versão 1";
   $("#tab-mais").hidden = fora;
   window.anotarAtivacaoGrupo?.definirConta(fora ? null : eu);
   $("#rapido-abrir").hidden = !pode.includes("rapido") || fora || !navigator.onLine;
@@ -3909,7 +3954,8 @@ $("#excluir").addEventListener("cancel", (e) => { e.preventDefault(); fecharAnim
 <script src="/treinamento.js?v=1"></script>
 <script src="/campo-visivel.js?v=1"></script>
 <script src="/nao-em-casa.js?v=9"></script>
-<script src="/mural.js?v=8"></script>
-<script src="/agenda.js?v=campanha-retornos-4"></script>
+<script src="/mural.js?v=9"></script>
+<script src="/agenda.js?v=campanha-retornos-5"></script>
+<script src="/registros-v2.js?v=1"></script>
 </body>
 </html>

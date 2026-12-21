@@ -51,7 +51,8 @@ def run():
 
         with patch.object(mural,"somente_leitura",return_value=False):
             assert enviar(anon,[primeira,segunda]).status_code == 401
-            assert enviar(publicador,[primeira,segunda]).status_code == 403
+            assert publicador.get(BASE).status_code == 200
+            assert publicador.post(BASE+"/1/moderacao",json={"oculto":True}).status_code == 403
             assert enviar(master,[primeira,segunda],"video").status_code == 400
             assert enviar(master,[primeira]*6).status_code == 400
             assert master.post(BASE,data=primeira,headers={"X-Mural-Tipo":"foto","X-Mural-Fotos":"1,1"}).status_code == 400
@@ -69,7 +70,7 @@ def run():
             with master.get(pronto["miniatura"]+"?foto=2") as r:
                 assert r.status_code==200
             assert master.get(url+"?foto=3").status_code==404
-            assert publicador.get(url+"?foto=2").status_code==403
+            assert publicador.get(url+"?foto=2").status_code==200
             assert anon.get(url+"?foto=2").status_code==401
             with closing(app.db()) as c,c:
                 outra=c.execute("INSERT INTO congregacoes(nome,chave_nome,criado) VALUES (?,?,0)",("Outra Álbum","outra album")).lastrowid
@@ -78,6 +79,7 @@ def run():
             assert master.post("/api/congregacao/selecionar",json={"id":1}).status_code==200
             assert master.post(f"{BASE}/{pid}/moderacao",json={"oculto":True}).status_code==200
             assert master.get(url+"?foto=2").status_code==404
+            assert publicador.get(url+"?foto=2&modo=moderacao").status_code==404
             with master.get(url+"?foto=2&modo=moderacao") as r:
                 assert r.status_code==200
             falha=enviar(master,[primeira,b"nao e uma foto"]).get_json()["id"]

@@ -283,7 +283,20 @@ def rua_limpa(txt):
     return titulo_limpo(re.sub(r"\bavenida\b", "Av.", txt, flags=re.I))
 
 
-def validar(j, nome, sem_hora=False):
+def numero_normalizado(numero):
+    n = " ".join(str(numero or "").strip().split())
+    if n.upper() in ("S/N", "SN"):
+        return "S/N"
+    if not 1 <= len(n) <= 60 or not any(ch.isalnum() for ch in n):
+        return ""
+    if not all(ch.isalnum() or ch in " .,/\\#-ºª()+&'" for ch in n):
+        return ""
+    if n.isascii() and n.isdigit() and len(n) > 8:
+        return ""
+    return n
+
+
+def validar(j, nome, sem_hora=False, numero_livre=False):
     """Confere o corpo do pedido. Devolve (valores prontos para o banco, None) ou (None, mensagem de erro)."""
     campos = {k: str(j.get(k, "")).strip() for k in ("data", "hora", "endereco", "numero", "obs")}
     try:
@@ -297,8 +310,11 @@ def validar(j, nome, sem_hora=False):
         return None, "Informe a hora da tentativa."
     if not campos["endereco"] or not campos["numero"]:
         return None, "Preencha endereço e número."
-    if campos["numero"] != "S/N" and not re.fullmatch(r"\d{1,8}", campos["numero"], re.ASCII):
+    if not numero_livre and campos["numero"] != "S/N" and not re.fullmatch(r"\d{1,8}", campos["numero"], re.ASCII):
         return None, "Número inválido: use só números ou marque Sem número."
+    campos["numero"] = numero_normalizado(campos["numero"])
+    if not campos["numero"]:
+        return None, "Confira o número ou use S/N."
     if not isinstance(j.get("falou"), bool):
         return None, "Marque se conseguiu falar com o morador."
     if len(campos["endereco"]) > 160 or len(campos["obs"]) > 1000:
@@ -1365,11 +1381,12 @@ def situacao(fichas, rows, meus_pubs, local=""):
     locais = ({ident(r) for r in rows} | {local}) - {""}
     doc = [f for f in fichas if f["id"] in ids or f["local"] in locais]
     minhas = [f["id"] for f in doc if f["estado"] == "ativo" and f["responsavel_id"] == g.eu["id"]]
+    estudo_aceito = any(f["estado"] == "aceito" for f in doc)
     nao = any(f["estado"] == "nao_visitar" for f in doc)
     acomp = any(f["estado"] == "ativo" for f in doc)
     e_meu = any(r["usuario_id"] == g.eu["id"] or r["publicador_id"] in meus_pubs for r in rows)
     return {
-        "nao_visitar": nao, "acompanhado": acomp, "acomp": minhas[0] if minhas else None,
+        "nao_visitar": nao, "acompanhado": acomp, "estudo_aceito": estudo_aceito, "acomp": minhas[0] if minhas else None,
         # o servidor confere de novo no envio: o card pode estar desatualizado
         "pode_tentar": not nao and (not acomp or bool(minhas)) and (e_meu or not (rows and rows[-1]["falou"])),
     }
@@ -1563,6 +1580,9 @@ def cards(meu, item, *, piloto=False):
             mais, lista = len(lista) > limite, lista[:limite]
 
         master = g.eu["tipo"] == "master"
+        libero_ids = {r[0] for r in c.execute(
+            "SELECT a.id FROM fichas_vivas a WHERE a.responsavel_id=? OR EXISTS (SELECT 1 FROM acessos x WHERE x.acomp_id=a.id AND x.usuario_id=?)",
+            (g.eu["id"],g.eu["id"]))} if meu else set()
         saida = []
         for _, k, rows, todos in lista:
             itens = [{**item(r), **detalhes(c, r, correcoes, meus_pubs)} for r in rows]
@@ -1577,6 +1597,7 @@ def cards(meu, item, *, piloto=False):
                 **s,
                 "chave": k,
                 "tentativas": itens,
+                **({"fichas": sorted({r["acomp_id"] for r in todos if r["acomp_id"] in libero_ids})} if meu else {}),
                 # só diz se o NC continua aberto; quem resolveu e como, não
                 "nc_hoje": meu and not s["nao_visitar"] and not todos[-1]["falou"] and any(r["data"] == hoje_dele for r in rows),
                 # o que a exclusão do card inteiro atinge, mesmo com filtro ou em "Meus registros"
@@ -1623,7 +1644,7 @@ def corrigir(vid):
             return jsonify(erro="Registro não encontrado."), 404
         if str(j.get("territorio", "")).strip() == r["territorio"]:
             j.pop("territorio", None)  # não mudou: não confere (registro antigo pode estar vazio ou fora de 1 a 30)
-        v, erro = validar(j, r["nome"], sem_hora=not r["hora"])  # ficha de papel continua podendo ficar sem hora
+        v, erro = validar(j, r["nome"], sem_hora=not r["hora"], numero_livre=j.get("numero_livre") is True or j.get("numero") == r["numero"])  # ficha de papel continua podendo ficar sem hora
         if erro:
             return jsonify(erro=erro), 400
         v["resultado"], v["visita"] = res, r["visita"]  # o número da tentativa é o original
@@ -1781,10 +1802,14 @@ def partes(r):
 
 def ident(r):
     """Identidade da casa: rua|número|bloco|apto|resto. Vazia sem número: aí não dá para ter certeza de qual casa é."""
-    numero = str(r["numero"]).strip()
-    if not str(r["endereco"]).strip() or not re.fullmatch(r"\d{1,8}", numero, re.ASCII):
+    numero = numero_normalizado(r["numero"])
+    if not str(r["endereco"]).strip() or not numero or numero == "S/N":
         return ""
-    return "|".join((plano(r["endereco"]), numero.lstrip("0"), *partes(r)))
+    if re.fullmatch(r"\d{1,8}", numero, re.ASCII):
+        numero = numero.lstrip("0")
+    else:
+        numero = numero.casefold()
+    return "|".join((plano(r["endereco"]), numero, *partes(r)))
 
 
 def rotulo_unidade(r):
@@ -1854,6 +1879,8 @@ def conferir_local(todas, chave, fichas, meus_pubs, nova):
             resp["dica"] = "“ao” parece erro de digitação de “ap” (apartamento)? Confira antes de salvar."
     if s["nao_visitar"]:
         resp["nao_visitar"] = True
+    if s["estudo_aceito"] and not s["nao_visitar"]:
+        resp["estudo_aceito"] = True
     if s["acompanhado"]:
         resp["acompanhado"] = True
         if s["acomp"]:
@@ -1864,7 +1891,7 @@ def conferir_local(todas, chave, fichas, meus_pubs, nova):
 def dias_desde_contato(c, local, territorio=None):
     """Sinal mínimo, por endereço exato; nunca retorna autor, tipo ou ficha."""
     chave_local = ident(local)
-    if not chave_local or not int(local["numero"]):
+    if not chave_local or str(local["numero"]).strip().strip("0") == "":
         return None
     hoje = date.fromisoformat(hoje_pt())
     inicio = hoje - timedelta(days=14)
@@ -2498,6 +2525,20 @@ def acompanhar(c, j, v, autor_conta, responsavel, fichas):
         anotar(c, aid, quem)
         return aid, None
 
+    if res == "eb" and j.get("estudo_aceito") is True:
+        if f and f["responsavel_id"] not in donos:
+            return f["id"], "Esse endereço já tem acompanhamento com outro publicador."
+        ja_aceito = next((x for x in fichas if x["estado"] == "aceito"), None)
+        if not f and ja_aceito:
+            return ja_aceito["id"], "Já havia um estudo aceito para este endereço."
+        aid = f["id"] if f else abrir_ficha(c, v, "eb", responsavel)
+        nome, tel = ler_contato(j)
+        c.execute("""UPDATE acompanhamentos SET tipo='eb',estado='aceito',aceito_dia=?,dia='',hora='',
+                     contato=COALESCE(NULLIF(?,''),contato),telefone=COALESCE(NULLIF(?,''),telefone) WHERE id=?""",
+                  (v["data"], nome, tel, aid))
+        anotar(c, aid, quem + ". Estudo aceito.")
+        return aid, None
+
     if not f:
         if res not in ("re", "eb"):
             return None, None
@@ -2555,6 +2596,7 @@ NAO_ACHOU = "Acompanhamento não encontrado."
 @exige()
 def agenda():
     with closing(db()) as c:
+        nomes = dict(c.execute("SELECT id,nome FROM usuarios WHERE congregacao_id=? OR tipo='master'", (g.cong,)))
         minhas = c.execute("SELECT * FROM fichas_vivas WHERE responsavel_id=? ORDER BY dia, hora, id", (g.eu["id"],)).fetchall()
         outras = c.execute("SELECT a.* FROM fichas_vivas a JOIN acessos x ON x.acomp_id=a.id WHERE x.usuario_id=? ORDER BY a.dia, a.hora", (g.eu["id"],)).fetchall()
         pedidos = c.execute(
@@ -2563,8 +2605,8 @@ def agenda():
         ).fetchall()
     return jsonify(
         campanha_fim=CAMPANHA_FIM, campanha_aberta=CAMPANHA_INICIO <= hoje_pt() <= CAMPANHA_FIM,
-        minhas=[resumo_ficha(f) for f in minhas],
-        compartilhadas=[resumo_ficha(f) for f in outras],
+        minhas=[{**resumo_ficha(f), "dono": True} for f in minhas],
+        compartilhadas=[{**resumo_ficha(f), "dono": False, "responsavel": nomes.get(f["responsavel_id"], "")} for f in outras],
         pedidos=[{**resumo_ficha(p, completo=False), "pedido": p["pedido"], "de": p["de_nome"]} for p in pedidos],
     )
 
@@ -2623,6 +2665,9 @@ def agendar(aid):
 def retorno_campanha(aid):
     j = corpo()
     opcao = j.get("resultado")
+    obs = j.get("obs", "")
+    if not isinstance(obs, str) or len(obs) > 1000:
+        return jsonify(erro="Observações devem ter até 1000 caracteres."), 400
     codigo = j.get("chave", "")
     if not isinstance(opcao, str) or opcao not in RETORNOS_CAMPANHA or not isinstance(codigo, str) or not re.fullmatch(r"[a-zA-Z0-9-]{15,60}", codigo):
         return jsonify(erro="Escolha o resultado do retorno."), 400
@@ -2670,10 +2715,10 @@ def retorno_campanha(aid):
             if dia or (f["dia"] and f["dia"] <= hoje):
                 marcar(c, f, dia, hora)
         v = c.execute("""INSERT INTO visitas (data,hora,nome,endereco,numero,bloco,apto,complemento,falou,resultado,chave,visita,
-          usuario_id,digitado_por,acomp_id,congregacao_id,territorio,card,retorno_campanha)
-          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1)""",
+          usuario_id,digitado_por,acomp_id,congregacao_id,territorio,card,obs,retorno_campanha)
+          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1)""",
           (hoje,hora_visita,g.eu["nome"],f["endereco"],f["numero"],f["bloco"],f["apto"],f["complemento"],int(resultado!="nc"),resultado,cod,
-           tentativa,g.eu["id"],g.eu["id"],aid,g.cong,territorio,chave_card)).lastrowid
+           tentativa,g.eu["id"],g.eu["id"],aid,g.cong,territorio,chave_card,obs.strip())).lastrowid
     return jsonify(ok=True, id=v, visita=tentativa), 201
 
 
@@ -3074,7 +3119,7 @@ def criar():
     em_nome = str(j.get("em_nome") or "")  # "id:N" (tem conta) ou "pub:N" (sem acesso): ficha de papel
     if em_nome and g.eu["tipo"] not in LIDERANCA:
         return jsonify(erro="Sua conta não pode registrar em nome de outra pessoa."), 403
-    v, erro = validar(j, g.eu["nome"], sem_hora=bool(em_nome))
+    v, erro = validar(j, g.eu["nome"], sem_hora=bool(em_nome), numero_livre=j.get("numero_livre") is True)
     if erro:
         return jsonify(erro=erro), 400
     try:
@@ -3111,6 +3156,14 @@ def criar():
         nova = {**v, "id": 0, "grupo": None, "card": None}
         casa = lambda r: (plano(r["endereco"]), r["numero"].lstrip("0"), partes(r))
         alvo = type(j.get("continua")) is int and not em_nome and next((r for r in todas if r["id"] == j["continua"]), None)
+        anterior_chave = j.get("continua_chave")
+        if not alvo and not em_nome and isinstance(anterior_chave, str) and 1 <= len(anterior_chave) <= 64:
+            anterior = c.execute("SELECT id FROM vivas WHERE chave=? AND usuario_id=? AND resultado='nc'", (anterior_chave, g.eu["id"])).fetchone()
+            if not anterior:
+                return jsonify(erro="A primeira tentativa ainda não foi enviada. Confira a fila."), 409
+            alvo = next((r for r in todas if r["id"] == anterior["id"]), None)
+            if alvo and casa(alvo) != casa(nova):
+                return jsonify(erro="Confira o endereço desta nova tentativa."), 400
         do_card = bool(alvo)
         if not alvo and not em_nome and type(j.get("acomp")) is int:  # veio da agenda: casa sem número continua no card da ficha
             daficha = {x[0] for x in c.execute("SELECT v.id FROM vivas v JOIN fichas_vivas a ON a.id=v.acomp_id WHERE a.id=? AND a.responsavel_id=?", (j["acomp"], g.eu["id"]))}
@@ -3452,7 +3505,7 @@ def casas_nao_em_casa(c):
         r = rows[-1]
         locais = {ident(t) for t in rows}
         local = ident(r)
-        if not local or not int(r["numero"]):
+        if not local or str(r["numero"]).strip().strip("0") == "":
             continue
         # Um endereço que aparece em mais de um card não é distribuído automaticamente.
         if local in vistos:

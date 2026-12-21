@@ -1,0 +1,28 @@
+
+#form.form-v2 > .passo:not(#passo-territorio):not(:has(#endereco)),
+#form.form-v2 > .field,#form.form-v2 > #seguimento,#form.form-v2 > #mais,
+#form.form-v2 > #erro,#form.form-v2 > button[type=submit],#form.form-v2 > #v2-voltar-simples {display:none}
+#form:not(.form-v2) .v2-somente,#v2-registrar[hidden] {display:none}
+#form.form-v2 .v2-somente {margin:.25rem 0}
+#v2-registrar {min-width:0}
+.v2-resultados {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.4rem;margin:.45rem 0}
+.v2-resultados button,.v2-linha button {min-width:0;min-height:42px;white-space:normal}
+.v2-acoes {display:flex;flex-wrap:wrap;gap:.5rem;border-top:1px solid #d5dbeb;padding-top:1rem;margin-top:1.15rem;padding-bottom:.45rem}
+.v2-acoes .send {flex:1 1 100%;background:#2f5f9a;color:#fff}
+.v2-ruas,.v2-voltas,.v2-ficha {display:grid;gap:.4rem}
+.v2-ruas:empty {display:none}
+.v2-rua,.v2-ficha {border:1px solid #dbe1ef;border-radius:.75rem;padding:.55rem .65rem;margin:.35rem 0;min-width:0}
+.v2-rua summary,.v2-calendario {font-weight:650}
+.v2-linha {display:flex;flex-wrap:wrap;align-items:center;gap:.35rem;min-width:0}
+.v2-linha > span:first-child {overflow-wrap:anywhere}
+.v2-repetir {display:grid;grid-template-columns:minmax(0,1fr) repeat(2,minmax(0,.85fr))}
+.v2-retorno {justify-self:start}
+#v2-meus-acomp:not([hidden]) {margin-bottom:.65rem}
+#v2-meus-acomp[hidden] {display:none}
+.v2-botao,.v2-selo {border:1px solid transparent;border-radius:.6rem;padding:.35rem .5rem;color:var(--v2-fg,#203552);background:var(--v2-bg,#eaf0fa)}
+.v2-nc {--v2-bg:#f3e9d0;--v2-fg:#5b4514}
+.v2-conversa {--v2-bg:#e1f2e4;--v2-fg:#225b34}
+.v2-re {--v2-bg:#e4edff;--v2-fg:#244b81}
+.v2-eb {--v2-bg:#dcefe8;--v2-fg:#215940}
+button.v2-eb {--v2-bg:#e4edff;--v2-fg:#244b81}
+.v2-nao_visitar {--v2-bg:#fce4e4;--v2-fg:#852e30}
