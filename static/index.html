@@ -917,7 +917,7 @@ nav {
 .nc-modal .nc-acoes{margin-top:.8rem}
 .nc-qr{display:block;width:min(100%,15rem);height:auto;margin:.4rem auto;image-rendering:pixelated}
 </style>
-<link rel="stylesheet" href="/mural.css?v=1">
+<link rel="stylesheet" href="/mural.css?v=2">
 </head>
 <body>
 <header class="top">
@@ -1340,13 +1340,16 @@ nav {
     </section>
     <section class="page" id="mural" aria-labelledby="mural-titulo" hidden>
       <header class="mural-topo">
-        <div><h2 id="mural-titulo">Mural da campanha</h2><p>Sarandi · Piloto Master</p></div>
-        <button class="send" id="mural-publicar" type="button" hidden>+ Publicar</button>
+        <div class="mural-identidade">
+          <span class="mural-mascotes"><img src="/img/chiminha_e_berguinha.webp" alt="" width="616" height="640"></span>
+          <div><h2 id="mural-titulo">Congregação Sarandi</h2><p>Campanha de pregação de Porto Alegre 2026</p></div>
+        </div>
+        <div class="mural-topo-acoes">
+          <button class="mural-icone" id="mural-modo" type="button" aria-pressed="false">Moderação</button>
+          <button class="mural-icone" id="mural-publicar" type="button" hidden>Publicar</button>
+        </div>
       </header>
-      <div class="mural-barra">
-        <button class="ghost" id="mural-modo" type="button" aria-pressed="false">Moderação</button>
-        <p id="mural-arquivo-aviso" hidden>Mural da campanha encerrada: só para consulta.</p>
-      </div>
+      <p id="mural-arquivo-aviso" class="mural-recado" hidden>Mural da campanha encerrada: só para consulta.</p>
       <p id="mural-status" class="mural-recado" role="status"></p>
       <div id="mural-feed"></div>
       <button class="ghost mural-mais" id="mural-mais" type="button" hidden>Ver mais publicações</button>
@@ -3871,7 +3874,7 @@ $("#excluir").addEventListener("cancel", (e) => { e.preventDefault(); fecharAnim
 <script src="/treinamento.js?v=1"></script>
 <script src="/campo-visivel.js?v=1"></script>
 <script src="/nao-em-casa.js?v=9"></script>
-<script src="/mural.js?v=1"></script>
+<script src="/mural.js?v=2"></script>
 <script src="/agenda.js?v=campanha-retornos-4"></script>
 </body>
 </html>
