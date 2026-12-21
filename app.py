@@ -1,5 +1,6 @@
 import getpass
 import hashlib
+import json
 import mimetypes
 import os
 import re
@@ -1199,6 +1200,27 @@ def criar_master():
 @app.get("/")
 def home():
     return app.send_static_file("index.html")
+
+
+@app.get("/piloto-registro")
+@exige("master")
+def piloto_registro():
+    """Piloto privado, sem endpoints de escrita ou acesso às fichas reais."""
+    from pathlib import Path
+
+    texto = Path(__file__).with_name("piloto_registro.html").read_text(encoding="utf-8")
+    chave = f"{g.eu['id']}:{g.cong}"
+    texto = texto.replace("__PILOTO_CHAVE__", chave).replace(
+        "__PILOTO_TERRITORIOS__", json.dumps(territorios_registro_rapido(g.cong))
+    )
+    return app.response_class(texto, mimetype="text/html", headers={"Cache-Control": "private, no-store"})
+
+
+@app.get("/api/piloto-registro/ruas")
+@exige("master")
+def piloto_ruas():
+    busca = (request.args.get("q") or "").strip()[:80]
+    return jsonify(ruas=sugerir_ruas_rapido(busca)[:5] if len(busca) >= 3 else [])
 
 
 COLUNAS = "id, data, nome, endereco, numero, falou, obs, visita, hora, complemento, bloco, apto, card, usuario_id, publicador_id, digitado_por, acomp_id, resultado, grupo, territorio"

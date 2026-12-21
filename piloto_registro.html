@@ -1,0 +1,297 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="color-scheme" content="light"><title>Piloto do Anotar</title>
+<style>
+:root{color-scheme:light;--ink:#342518;--muted:#68594e;--line:#e5d6c8;--bg:#faf4ec;--accent:#9b401b;--blue:#1b517a;font:100% system-ui,sans-serif;color:var(--ink);background:var(--bg)}*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0}main{max-width:42rem;margin:auto;padding:.8rem max(.75rem,env(safe-area-inset-left)) calc(2rem + env(safe-area-inset-bottom))}header{display:flex;align-items:center;gap:.65rem}header img{width:55px;height:55px;object-fit:contain;background:#f3e3d2;border-radius:50%}h1,h2,h3,p{margin:.2rem 0}h1{font-size:1.25rem}h2{font-size:1.16rem}h3{font-size:1.04rem}small,.muted{color:var(--muted)}p{overflow-wrap:anywhere}button,input,select,textarea{font:inherit;max-width:100%}button,input,select,textarea{min-height:44px;border-radius:.65rem;border:1px solid #aa9786;padding:.48rem .62rem;background:white;color:var(--ink)}button{cursor:pointer;font-weight:650}button:disabled{opacity:.55;cursor:default}button:focus-visible,a:focus-visible{outline:3px solid var(--blue);outline-offset:2px}input,select,textarea{width:100%;min-width:0}textarea{resize:vertical}button,input{touch-action:manipulation}label{display:grid;gap:.24rem;font-size:.9rem;font-weight:650}a{color:var(--blue)}.nav,.actions,.street,.card-head{display:flex;align-items:center;gap:.45rem;flex-wrap:wrap}.nav{margin:.85rem 0}.nav button{flex:1}.nav button[aria-pressed=true],.primary{background:var(--blue);border-color:var(--blue);color:white}.box{background:white;border:1px solid var(--line);border-radius:.85rem;padding:.72rem;margin:.62rem 0}.marker{background:#f9e7c4;padding:.45rem .65rem;border-radius:.55rem;font-size:.87rem}.fields{display:grid;gap:.6rem}.street{flex-wrap:nowrap}.street>input{flex:1}.street>button{flex:none}.pin svg{width:19px;height:22px;vertical-align:middle}.row{display:grid;grid-template-columns:minmax(3.5rem,1fr) auto auto;gap:.3rem;align-items:center}.row button{font-size:.84rem;padding:.36rem .47rem}.line-end{grid-column:1/-1;justify-self:end}.link{background:none;border:0;color:var(--blue);text-decoration:underline}.ok{background:#e6efdc;color:#294b20}.nc{background:#fff0d2;color:#604215}.re{background:#e6eff8;color:#17446c}.eb{background:#d8eedc;color:#194629}.nv,.stop{background:#fbe3dd;color:#833525}.tag{display:inline-block;border-radius:100px;padding:.25rem .56rem;font-size:.82rem;font-weight:700}.done{padding:.5rem 0;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:.35rem}.done:last-child{border:0}.done span:first-child{min-width:0;overflow-wrap:anywhere}.foot{margin:1.35rem 0 .5rem;padding-top:.85rem;border-top:1px solid var(--line)}#status{min-height:1.4em;font-size:.9rem;color:var(--blue)}.found{background:#e5f4dc}.card-head{justify-content:space-between}.card-head>strong{min-width:0;overflow-wrap:anywhere}.icon{padding:.3rem .55rem;min-width:44px}.compact{color:var(--muted);font-size:.86rem}.group{display:flex;gap:.3rem;flex-wrap:wrap}.check{display:flex;align-items:center;gap:.38rem}.check input{width:auto;min-height:0}.warning{margin-top:.6rem;background:#fff1d6;padding:.45rem;border-radius:.4rem}details{margin:.46rem 0}summary{min-height:38px;display:list-item;padding:.5rem 0;cursor:pointer;color:var(--blue)}ol{padding-left:1.35rem;margin:.4rem 0}.history li{margin:.45rem 0}dialog{margin:auto;width:min(calc(100% - 1.25rem),33rem);max-height:88dvh;overflow:auto;border:1px solid var(--line);border-radius:1rem;color:var(--ink);padding:.82rem}dialog::backdrop{background:#1c160f98}dialog h2{margin-bottom:.6rem}.dialog-actions{margin-top:.72rem}
+</style></head>
+<body><main data-piloto="__PILOTO_CHAVE__">
+<header><img src="/img/chiminha_e_berguinha.webp" alt=""><div><h1>Piloto do Anotar</h1><small>Teste exclusivo do Master</small></div></header>
+<p class="marker">Use dados fictícios. Este piloto não grava no Anotar nem envia WhatsApp.</p>
+<nav class="nav" aria-label="Telas do piloto"><button id="aba-reg" type="button" aria-pressed="true">Registrar (teste)</button><button id="aba-meus" type="button" aria-pressed="false">Meus registros (teste)</button></nav>
+<p id="status" role="status" aria-live="polite"></p>
+<section id="reg">
+  <div class="box fields">
+    <label for="terr">Território <select id="terr"><option value="">Selecionar território</option></select></label>
+    <div id="selecionar-rua"><label for="rua">Rua</label><div class="street"><input id="rua" maxlength="150" autocomplete="off" placeholder="Digite ou use o pin"><button type="button" id="pin" class="pin" aria-label="Localizar minha rua" title="Localizar minha rua"><svg viewBox="0 0 24 28" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 10c0 7-9 15-9 15S3 17 3 10a9 9 0 0 1 18 0Z"/><circle cx="12" cy="10" r="3"/></svg></button></div><div class="group" id="opcoes" aria-label="Sugestões de rua"></div><button id="confirmar-rua" type="button" class="primary">Usar esta rua</button></div>
+    <div class="card-head" id="rua-fixa" hidden><strong id="rua-atual"></strong></div>
+  </div>
+  <div id="coleta" class="box" hidden>
+    <h2>Casas desta rua</h2><div id="anotadas"></div>
+    <div class="row"><label for="numero">Número <input id="numero" type="text" maxlength="60" autocomplete="off" autocapitalize="off" placeholder="Ex.: 925 ac 3. 25"></label><button type="button" class="nc" id="marcar-nc">Não em casa</button><button type="button" class="ok" id="marcar-ok">Atendeu</button><button type="button" class="link line-end" id="outros">Outros resultados</button></div>
+    <div id="coleta-opcoes" class="group" hidden><button id="sem-num" type="button">S/N</button><button id="compl" type="button">Complemento</button></div>
+    <p id="alerta" class="warning" hidden></p>
+  </div>
+  <div id="voltas" class="box" hidden><h2 id="titulo-volta"></h2><div id="pendentes"></div></div>
+  <div class="foot actions"><button id="nova-rua" type="button">Nova rua</button><button id="tentar" type="button">Tentar de novo</button><button id="enviar" type="button" class="primary">Enviar e encerrar</button></div>
+  <p class="compact" id="rascunho"></p>
+</section>
+<section id="meus" hidden><h2>Meus registros (teste)</h2><div class="actions"><button type="button" id="ver-ativos" aria-pressed="true">Em uso</button><button type="button" id="ver-lixeira" aria-pressed="false">Lixeira</button></div><label for="simular">Simular a visão de <select id="simular"><option value="">Master</option></select></label><div id="registros"></div></section>
+<p class="foot"><a href="/">Voltar ao Anotar atual</a></p>
+<dialog id="dialogo" aria-labelledby="dialogo-titulo"><form id="editor" method="dialog" class="fields"><h2 id="dialogo-titulo"></h2><div id="dialogo-dados" class="fields"></div><div class="actions dialog-actions"><button id="cancelar" type="button">Voltar</button><button id="aplicar" type="submit" class="primary">Salvar</button></div><p id="erro" role="alert"></p></form></dialog>
+<script>
+"use strict";
+const $=id=>document.getElementById(id), rot={nc:"Não em casa",ok:"Atendeu",re:"Revisita",eb:"Estudo",nv:"Não visitar",stop:"Encerrou"};
+const equipe=["Publicador de teste A","Publicador de teste B","Voluntário local de teste"];
+const K="anotar-piloto-v1:"+document.querySelector("main").dataset.piloto;
+const modoGeoloc=Boolean(navigator.geolocation);
+const vazio=()=>({terr:"",rua:"",numero:"",comp:"",volta:1,rascunho:[],cards:[]});
+let s=vazio(), lixeira=false, simulando="", escolher=null, gpsVez=0,timerRua;
+try{const x=JSON.parse(localStorage.getItem(K)||"null");if(x&&Array.isArray(x.cards)&&Array.isArray(x.rascunho))s={...s,...x};}catch{}
+const id=()=>globalThis.crypto?.randomUUID?.()||Date.now()+"-"+Math.random();
+const limpar=t=>String(t||"").trim().replace(/\s+/g," ");
+const chave=t=>limpar(t).normalize("NFD").replace(/\p{M}/gu,"").toLocaleLowerCase("pt-BR");
+const casa=t=>[t.terr,chave(t.rua),chave(t.numero),chave(t.comp)].join("|")+(chave(t.numero)==="s/n"&&!limpar(t.comp)?"|"+t.id:"");
+const hora=t=>new Intl.DateTimeFormat("pt-BR",{dateStyle:"short",timeStyle:"short",timeZone:"America/Sao_Paulo"}).format(new Date(t));
+function el(tag,text,cls){const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n}
+function botao(label,fn,cls){const b=el("button",label,cls);b.type="button";b.addEventListener("click",fn);return b}
+function selo(res,text){return el("span",text||rot[res]||res,"tag "+res)}
+function status(msg){$("status").textContent=msg}
+function guardar(){try{localStorage.setItem(K,JSON.stringify(s));return true}catch{status("O aparelho não conseguiu guardar o teste. Não feche a página.");return false}}
+function tela(meus){$("reg").hidden=meus;$("meus").hidden=!meus;$("aba-reg").setAttribute("aria-pressed",String(!meus));$("aba-meus").setAttribute("aria-pressed",String(meus));if(meus)mostrarMeus();window.scrollTo(0,0)}
+function modal(titulo,campos,acao,rotulo="Salvar"){
+  $("aplicar").hidden=false;$("dialogo-titulo").textContent=titulo;$("dialogo-dados").replaceChildren(...campos);
+  $("aplicar").textContent=rotulo;$("erro").textContent="";escolher=acao;
+  if(!$("dialogo").open)$("dialogo").showModal();
+}
+function campo(label,valor="",op={}){
+  const w=el("label",label), i=el(op.lista?"select":op.area?"textarea":"input");
+  if(op.lista)for(const [v,t] of op.lista){const opt=el("option",t);opt.value=v;i.append(opt)}
+  else if(!op.area){i.type=op.tipo||"text";i.maxLength=op.max||150;i.autocomplete="off"}
+  i.value=valor||"";i.required=!!op.req;w.append(i);return [w,i];
+}
+function fechar(){if($("dialogo").open)$("dialogo").close();escolher=null}
+$("cancelar").onclick=fechar;
+$("editor").onsubmit=e=>{e.preventDefault();if(!escolher)return;const msg=escolher();if(msg===true)fechar();else if(typeof msg==="string")$("erro").textContent=msg};
+function confirma(t,msg,acao,rotulo="Confirmar"){modal(t,[el("p",msg)],()=>{acao();return true},rotulo)}
+const validNum=n=>n.length<=60&&(/^[\p{L}\p{N}][\p{L}\p{N} .,/º°ª#()_-]*$/u.test(n)||n.toUpperCase()==="S/N");
+function voltaAtual(){
+  const m=new Map();for(const t of s.rascunho)m.set(casa(t),t);return [...m.values()];
+}
+function travado(t){
+  const c=s.cards.find(c=>c.t.some(x=>casa(x)===casa(t))&&!c.apagado);
+  return c&&(c.estado==="eb"||c.estado==="nv"||c.t.at(-1).res==="nv");
+}
+function listaVolta(){return voltaAtual().filter(t=>t.res==="nc"&&t.volta===s.volta-1&&!travado(t))}
+function proxima(){return s.volta<4&&voltaAtual().some(t=>t.res==="nc"&&t.volta===s.volta&&!travado(t))}
+function render(){
+  $("coleta").hidden=!s.rua||s.volta>1;$("selecionar-rua").hidden=!!s.rua||s.volta>1;$("rua-fixa").hidden=!s.rua||s.volta>1;
+  $("rua-atual").textContent=s.rua;$("voltas").hidden=s.volta===1;$("terr").disabled=s.volta>1||!!s.rua;
+  $("pin").hidden=!modoGeoloc;$("nova-rua").hidden=s.volta>1;
+  $("nova-rua").disabled=!s.rua;$("enviar").disabled=!s.rascunho.length;
+  $("numero").value=s.numero;$("terr").value=s.terr;
+  const vis=s.rascunho.filter(t=>t.rua===s.rua&&t.terr===s.terr&&t.volta===1);
+  $("anotadas").replaceChildren(...vis.map(t=>{
+    const n=el("div",null,"done");n.append(el("span",t.numero+(t.comp?" · "+t.comp:"")),selo(t.res),botao("✎",()=>editar(t,null),"icon"));n.lastChild.setAttribute("aria-label","Corrigir "+t.numero);return n;
+  }));
+  const esperando=listaVolta(), tem=proxima();
+  $("tentar").hidden=!s.rascunho.length||(!tem&&s.volta===1);
+  $("tentar").disabled=!tem||!!esperando.length;
+  $("tentar").textContent=s.volta===1?"Tentar de novo":"Começar "+(s.volta+1)+"ª volta";
+  if(s.volta===4)$("tentar").hidden=true;
+  $("titulo-volta").textContent=s.volta+"ª volta";
+  $("pendentes").replaceChildren();
+  if(!esperando.length)$("pendentes").append(el("p",s.volta===4?"Última volta concluída.":tem?"Volta concluída. Podes iniciar a próxima.":"Nenhuma casa pendente nesta volta."));
+  let rua="";
+  for(const t of esperando){
+    if(t.rua!==rua){rua=t.rua;$("pendentes").append(el("h3",rua))}
+    const n=el("div",null,"row done");n.append(el("strong",t.numero+(t.comp?" · "+t.comp:"")),botao("Não em casa",()=>anotar("nc",t),"nc"),botao("Atendeu",()=>anotar("ok",t),"ok"),botao("Outros resultados",()=>outros(t),"link line-end"));$("pendentes").append(n);
+  }
+  $("rascunho").textContent=s.rascunho.length?s.rascunho.length+" anotação(ões) no rascunho deste aparelho.":"Nenhum registro pendente de envio.";
+  alerta();
+}
+function alerta(){
+  const t={id:"novo",terr:s.terr,rua:s.rua,numero:limpar($("numero").value),comp:s.comp};
+  const c=s.cards.find(c=>!c.apagado&&c.t.some(x=>casa(x)===casa(t)));
+  const text= c?.estado==="eb"?"Já existe um estudo neste endereço.":c?.estado==="nv"||c?.t.at(-1)?.res==="nv"?"Pediu para não receber visitas.":c?.estado==="re"?"Já existe um acompanhamento neste endereço.":"";
+  $("alerta").hidden=!text;$("alerta").textContent=text;
+}
+function anotar(res,anterior=null,dados={}){
+  const numero=anterior?anterior.numero:limpar($("numero").value);
+  if(!validNum(numero)){status("Digite um número válido. Pode incluir letras, espaços e ponto.");$("numero").focus();return false}
+  const t={id:id(),terr:anterior?.terr||s.terr,rua:anterior?.rua||s.rua,numero,comp:anterior?.comp||s.comp,res,volta:s.volta,quando:Date.now(),...dados};
+  if(!t.rua||!t.terr)return false;
+  if(!anterior&&s.rascunho.some(a=>casa(t)===casa(a))){status("Essa casa já foi anotada. Para uma nova tentativa, usa Tentar de novo.");return false}
+  s.rascunho.push(t);s.numero="";s.comp="";
+  if(guardar())status(rot[res]+" guardado no rascunho de teste.");
+  render();if(s.volta===1)$("numero").focus();
+  return true;
+}
+function contatoCampos(nome="",tel="",obs="",aceite=false){
+  const [wn,n]=campo("Nome (opcional)",nome,{max:80}),[wt,t]=campo("WhatsApp (opcional)",tel,{tipo:"tel",max:30}),[wo,o]=campo("Observações",obs,{area:true});
+  const w=el("label",null,"check"), c=el("input");c.type="checkbox";c.checked=!!aceite;w.append(c,el("span","A pessoa concordou em guardar o contato"));
+  return {campos:[wn,wt,w,wo],ler:()=>({nome:limpar(n.value),tel:limpar(t.value),obs:o.value.trim().slice(0,500),aceite:c.checked}),val(x){return (x.nome||x.tel)&&!x.aceite?"Confirme que a pessoa concordou em guardar o contato.":null}};
+}
+function outros(anterior=null){
+  if(!anterior&&!validNum(limpar($("numero").value))){status("Digite primeiro o número da casa.");$("numero").focus();return}
+  const a=el("div",null,"group");
+  for(const res of ["re","eb","nv"])a.append(botao(rot[res],()=>{
+    if(res==="nv"){
+      modal("Não visitar",[el("p","Confirme que a pessoa pediu para não receber visitas.")],()=>anotar("nv",anterior)||"Não foi possível anotar. Confira o número.","Confirmar");
+    }else{
+      const c=contatoCampos();
+      modal(rot[res],c.campos,()=>{const x=c.ler();return c.val(x)||anotar(res,anterior,x)||"Não foi possível anotar. Confira o número."},"Guardar");
+    }
+  },res));
+  modal("Outros resultados", [a],null);$("aplicar").hidden=true;
+}
+$("dialogo").addEventListener("close",()=>{$("aplicar").hidden=false});
+const modalComBotao=modal;
+function salvarTurno(){
+  const at=s.rascunho.length;
+  confirma("Enviar e encerrar?",at+" anotação(ões) vão para Meus registros (teste), só neste aparelho.",()=>{
+    for(const t of s.rascunho){
+      let c=s.cards.find(c=>!c.apagado&&c.t.some(x=>casa(x)===casa(t)));
+      if(!c){c={id:id(),t:[],estado:"",responsavel:"Master (teste)",acompanha:"",apagado:false};s.cards.unshift(c)}
+      c.t.push(t);
+      if(["eb","re","nv"].includes(t.res))c.estado=t.res;
+    }
+    s.rascunho=[];s.volta=1;s.rua="";s.numero="";s.comp="";$("rua").value="";$("opcoes").replaceChildren();
+    const ok=guardar();
+    if(ok)status("Teste encerrado. "+at+" anotação(ões) guardadas neste aparelho.");
+    render();tela(true);
+  },"Enviar teste");
+}
+function atualizarEstado(c){
+  c.estado="";
+  for(const t of c.t)if(["eb","re","nv","stop"].includes(t.res))c.estado=t.res;
+}
+function editar(t,c){
+  const [wr,r]=campo("Rua",t.rua,{req:true}),[wn,n]=campo("Número",t.numero,{req:true,max:60}),[wc,co]=campo("Complemento (opcional)",t.comp,{max:70});
+  const [ws,rs]=campo("Resultado",t.res,{lista:Object.entries(rot).filter(([k])=>k!=="stop"||t.res==="stop")});
+  const d=contatoCampos(t.nome,t.tel,t.obs,t.aceite),det=el("details");
+  det.append(el("summary","Observações e contato"),...d.campos);
+  if(["re","eb"].includes(t.res)||t.obs)det.open=true;
+  modalComBotao("Editar tentativa",[wr,wn,wc,ws,det],()=>{
+    const rua=limpar(r.value),numero=limpar(n.value),res=rs.value,comp=limpar(co.value),dados=d.ler();
+    if(!rua||!validNum(numero))return "Confira a rua e o número.";
+    if(!["re","eb"].includes(res)){dados.nome="";dados.tel="";dados.aceite=false}
+    const err=d.val(dados);if(err)return err;
+    const novo={...t,rua,numero,comp,res,...dados};
+    if(t.retorno&&casa(t)!==casa(novo))return "Para mudar o endereço deste acompanhamento, corrija a visita de origem.";
+    const outra=c&&s.cards.find(x=>x!==c&&!x.apagado&&x.t.some(y=>casa(y)===casa(novo)));
+    if(outra)return "Já existe um card nesse endereço. Usa Unir para confirmar a mudança.";
+    if(!c&&s.rascunho.some(x=>x!==t&&x.volta===novo.volta&&casa(x)===casa(novo)))return "Essa casa já está nesta volta.";
+    if(c&&c.t.length>1&&!t.retorno&&casa(t)!==casa(novo)){
+      c.t=c.t.filter(x=>x!==t);atualizarEstado(c);
+      const dest={...c,id:id(),t:[novo],apagado:false};atualizarEstado(dest);s.cards.unshift(dest);
+    }else{Object.assign(t,novo);if(c)atualizarEstado(c)}
+    if(guardar())status("Tentativa corrigida, sem mudar data ou hora.");render();if(c)mostrarMeus();return true;
+  });
+}
+function retorno(c){
+  const [w,r]=campo("Resultado do retorno","eb",{lista:[["eb","Aceitou estudo"],["re","Voltar depois"],["stop","Encerrou"]]});
+  const [wo,o]=campo("Observações (opcional)","",{area:true});
+  modalComBotao("Registrar retorno",[w,wo],()=>{
+    const t=c.t.at(-1);
+    c.t.push({...t,id:id(),res:r.value,quando:Date.now(),obs:o.value.trim().slice(0,500),retorno:true});c.estado=r.value;
+    if(guardar())status("Retorno guardado no histórico de teste.");mostrarMeus();return true;
+  });
+}
+function pessoa(c,transferir){
+  const [w,n]=campo("Pessoa da congregação (fictícia)","",{lista:[["","Selecionar"],...equipe.map(x=>[x,x])],req:true});
+  modalComBotao(transferir?"Transferir responsabilidade":"Acompanhar",[w,el("p",transferir?"No piloto, a aceitação é simulada.":"A pessoa acompanha o card sem mudar o responsável.")],()=>{
+    if(!n.value)return "Seleciona uma pessoa.";
+    if(transferir)c.responsavel=n.value;else c.acompanha=n.value;
+    if(guardar())status(transferir?"Transferência simulada.":"Acompanhante incluído no teste.");mostrarMeus();return true;
+  },transferir?"Simular aceite":"Compartilhar no teste");
+}
+function unir(c){
+  const [w,d]=campo("Card de destino","",{lista:[["","Selecionar"],...s.cards.filter(x=>x!==c&&!x.apagado).map(x=>[x.id,x.t.at(-1).rua+", "+x.t.at(-1).numero])],req:true});
+  modalComBotao("Unir endereços",[w,el("p","As tentativas serão reunidas no card escolhido. Confira se é a mesma casa.")],()=>{
+    const alvo=s.cards.find(x=>x.id===d.value&&!x.apagado);
+    if(!alvo||alvo===c)return "Selecione outro card.";
+    if(c.estado==="nv"||alvo.estado==="nv"||alvo.t.at(-1).terr!==c.t.at(-1).terr||((c.estado==="eb"||c.estado==="re")&&(alvo.estado==="eb"||alvo.estado==="re")))return "O piloto não une territórios diferentes, acompanhamentos ativos entre si ou pedidos de não visitar.";
+    alvo.t=[...alvo.t,...c.t].sort((x,y)=>x.quando-y.quando);
+    if(["re","eb"].includes(c.estado)){alvo.responsavel=c.responsavel;alvo.acompanha=c.acompanha}
+    atualizarEstado(alvo);s.cards=s.cards.filter(x=>x!==c);
+    if(guardar())status("Históricos reunidos no teste.");mostrarMeus();return true;
+  },"Unir");
+}
+function remover(c,soAcomp){
+  if(c.estado==="nv"){status("O pedido para não receber visitas é preservado.");return}
+  confirma(soAcomp?"Mover acompanhamento para a lixeira?":"Mover card para a lixeira?",
+    soAcomp?"As tentativas continuam em Meus registros.":"Podes restaurar este card na Lixeira.",()=>{
+      if(soAcomp)c.arquivado=true;else c.apagado=true;
+      if(guardar())status("Movido para a lixeira de teste.");mostrarMeus();
+    },"Mover para lixeira");
+}
+function mostrarMeus(){
+  const cards=s.cards.filter(c=>lixeira?(c.apagado||c.arquivado):!c.apagado&&(!simulando||[c.acompanha,c.responsavel].includes(simulando)));
+  $("ver-ativos").setAttribute("aria-pressed",String(!lixeira));$("ver-lixeira").setAttribute("aria-pressed",String(lixeira));
+  $("registros").replaceChildren(...(cards.length?cards.map(card):[el("p",lixeira?"Lixeira vazia.":"Ainda não há registros neste piloto.")]));
+}
+function card(c){
+  const t=c.t.at(-1),n=el("article",null,"box"),h=el("div",null,"card-head"),botoes=el("div",null,"group");
+  h.append(el("strong",t.rua+", "+t.numero),botoes);
+  n.append(h,el("p",hora(t.quando)+" · Território "+t.terr,"compact"));
+  if(t.comp)n.append(el("p",t.comp,"compact"));
+  const atual=c.arquivado?t.res:c.estado||t.res;
+  n.append(selo(atual,c.arquivado?"Acompanhamento na lixeira":null));
+  if(lixeira){botoes.append(botao("Restaurar",()=>{c.apagado=false;c.arquivado=false;if(guardar())status("Restaurado no teste.");mostrarMeus()}));return n}
+  const bt=botao("✎",()=>{
+    if(c.t.length===1)return editar(t,c);
+    const [w,j]=campo("Escolher a tentativa",t.id,{lista:c.t.map(x=>[x.id,hora(x.quando)+" · "+rot[x.res]])});
+    modalComBotao("Editar tentativa",[w],()=>{editar(c.t.find(x=>x.id===j.value),c)},"Abrir");
+  },"icon");bt.setAttribute("aria-label","Editar tentativa");
+  const ms=botao("⋯",()=>{const a=el("div",null,"group");a.append(botao("Unir",()=>unir(c)),botao("Excluir",()=>remover(c,false)));modalComBotao("Ações deste endereço",[a],null);$("aplicar").hidden=true},"icon");ms.setAttribute("aria-label","Mais ações deste endereço");botoes.append(bt,ms);
+  if(c.acompanha)n.append(selo("re","Acompanhar"),el("p",c.acompanha+" · responsável: "+c.responsavel,"compact"));
+  if(!c.arquivado&&["re","eb"].includes(c.estado)){
+    const contato=[...c.t].reverse().find(x=>x.aceite&&(x.nome||x.tel));
+    if(contato)n.append(el("p",[contato.nome,contato.tel].filter(Boolean).join(" · ")));
+    const a=el("div",null,"actions");a.append(botao("Registrar retorno",()=>retorno(c),"primary"),botao("Acompanhar",()=>pessoa(c,false)),botao("Transferir",()=>pessoa(c,true)),botao("Lixeira",()=>remover(c,true)));n.append(a);
+  }
+  const d=el("details",null,"history"), ul=el("ol");d.append(el("summary","Histórico · "+c.t.length+" tentativa(s)"),ul);
+  for(const x of [...c.t].reverse()){
+    const li=el("li");li.append(el("span",hora(x.quando)+" · "),selo(x.res));
+    if(x.obs)li.append(el("p",x.obs,"compact"));ul.append(li);
+  }n.append(d);return n;
+}
+function usarRua(rua){
+  if(!$("terr").value){status("Escolha primeiro o território.");$("terr").focus();return}
+  rua=limpar(rua);if(!rua){status("Informe a rua.");$("rua").focus();return}
+  ++gpsVez;s.terr=$("terr").value;s.rua=rua;guardar();render();status("Rua confirmada: "+rua);$("numero").focus();
+}
+function opcoes(ruas,realce=false){
+  $("opcoes").replaceChildren(...ruas.map(r=>botao(r,()=>usarRua(r),realce?"found":"")));
+}
+$("rua").oninput=()=>{
+  clearTimeout(timerRua);const q=limpar($("rua").value);opcoes([]);
+  if(q.length<3||!navigator.onLine)return;
+  timerRua=setTimeout(async()=>{
+    try{const r=await fetch("/api/piloto-registro/ruas?q="+encodeURIComponent(q),{cache:"no-store"}), d=await r.json();
+      if(r.ok&&!s.rua&&limpar($("rua").value)===q&&Array.isArray(d.ruas))opcoes(d.ruas.slice(0,5));
+    }catch{}
+  },300);
+};
+$("pin").onclick=()=>{
+  if(!$("terr").value){status("Escolha primeiro o território.");$("terr").focus();return}
+  if(!navigator.onLine){status("Sem internet. Digita o nome da rua.");return}
+  const vez=++gpsVez;status("Buscando ruas próximas…");
+  navigator.geolocation.getCurrentPosition(async p=>{
+    if(vez!==gpsVez)return;
+    try{const {latitude,longitude,accuracy}=p.coords;
+      const r=await fetch("/api/ruas/localizar",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({latitude,longitude,precisao:accuracy}),cache:"no-store"});
+      const d=await r.json();if(vez!==gpsVez)return;
+      if(!r.ok||!d.ruas?.length){status(d.erro||"Nenhuma rua encontrada. Digita o nome.");return}
+      opcoes(d.ruas.slice(0,3),true);status("Toca na rua certa.");
+    }catch{if(vez===gpsVez)status("Não consegui buscar a rua. Digita o nome.")}
+  },()=>{if(vez===gpsVez)status("Não consegui usar a localização. Digita o nome da rua.")},{enableHighAccuracy:true,timeout:12000,maximumAge:15000});
+};
+$("confirmar-rua").onclick=()=>usarRua($("rua").value);
+$("rua").onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();usarRua($("rua").value)}};
+$("terr").onchange=()=>{s.terr=$("terr").value;guardar()};
+$("numero").oninput=e=>{s.numero=e.target.value;guardar();alerta()};
+$("numero").onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();$("marcar-nc").focus()}};
+$("marcar-nc").onclick=()=>anotar("nc");$("marcar-ok").onclick=()=>anotar("ok");$("outros").onclick=()=>outros();
+$("sem-num").onclick=()=>{$("numero").value=s.numero="S/N";guardar();$("numero").focus()};
+$("compl").onclick=()=>{const [w,i]=campo("Complemento (opcional)",s.comp,{max:70});modalComBotao("Detalhes do endereço",[w],()=>{s.comp=limpar(i.value);guardar();alerta();return true})};
+$("numero").addEventListener("focus",()=>$("coleta-opcoes").hidden=false);
+$("nova-rua").onclick=()=>{if(limpar(s.numero)){status("Marca o resultado deste número ou apaga o campo antes de trocar de rua.");$("numero").focus();return}++gpsVez;s.rua="";s.comp="";$("rua").value="";opcoes([]);guardar();render();$("rua").focus();status("Escolhe a próxima rua.");};
+$("tentar").onclick=()=>{if(!proxima()||listaVolta().length)return;if(limpar(s.numero)){status("Marca o resultado deste número ou apaga o campo antes da próxima volta.");$("numero").focus();return}++s.volta;guardar();render();$("voltas").scrollIntoView({block:"nearest"});status("Mostrando apenas as casas que ficaram como Não em casa.")};
+$("enviar").onclick=()=>{if(limpar(s.numero)){status("Marca o resultado deste número ou apaga o campo antes de enviar.");$("numero").focus();return}salvarTurno()};
+$("aba-reg").onclick=()=>tela(false);$("aba-meus").onclick=()=>tela(true);
+$("ver-ativos").onclick=()=>{lixeira=false;mostrarMeus()};$("ver-lixeira").onclick=()=>{lixeira=true;mostrarMeus()};
+for(const nome of equipe){const o=el("option",nome);o.value=nome;$("simular").append(o)}
+$("simular").onchange=e=>{simulando=e.target.value;lixeira=false;mostrarMeus()};
+for(const v of __PILOTO_TERRITORIOS__){const o=el("option",String(v));o.value=String(v);$("terr").append(o)}
+render();
+</script></main></body></html>

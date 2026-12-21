@@ -631,6 +631,8 @@ nav {
 .conta-identidade > div { min-width: 0; }
 #conta-nome { display: block; white-space: normal; overflow: visible; overflow-wrap: anywhere; }
 #novo-card > #novo, #novo-card > #convite-pronto { max-width: none; }
+#novo-card > summary { min-height: 34px; cursor: pointer; font-weight: 750; }
+#novo-card[open] > summary { margin-bottom: .8rem; }
 #novo-card > #convite-pronto { padding-top: .85rem; border-top: 1px solid var(--line); }
 .conta-acoes { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; }
 .conta-acoes .ghost, .conta-acoes select { min-height: 2.75rem; }
@@ -1245,50 +1247,6 @@ nav {
     </section>
     <section id="admin" class="page" aria-labelledby="t-admin" hidden>
       <h2 id="t-admin">Área administrativa</h2>
-      <div id="novo-card">
-      <form id="novo" novalidate autocomplete="off">
-        <h3 class="grupo" id="novo-t">Novo usuário</h3>
-        <div class="field">
-          <label for="u-nome">Nome e sobrenome</label>
-          <input id="u-nome" maxlength="80" required>
-        </div>
-        <div class="par">
-          <div class="field">
-            <label for="u-tipo">Perfil</label>
-            <select id="u-tipo"></select>
-          </div>
-          <div class="field" id="u-vinculo-campo">
-            <label for="u-vinculo">Vínculo</label>
-            <select id="u-vinculo"></select>
-          </div>
-          <div class="field" id="u-origem-campo" hidden>
-            <label for="u-origem">Congregação de origem (opcional)</label>
-            <input id="u-origem" maxlength="100" autocomplete="organization">
-          </div>
-        </div>
-        <div class="field" id="u-cong-campo" hidden>
-          <label for="u-cong">Congregação</label>
-          <select id="u-cong"></select>
-        </div>
-        <div class="field">
-          <label for="u-tel">WhatsApp (opcional)</label>
-          <input id="u-tel" type="tel" inputmode="tel" maxlength="20" placeholder="(51) 99999-0000" autocomplete="off">
-        </div>
-        <p class="erro" id="m-novo" role="alert"></p>
-        <button class="send" type="submit">Preparar cadastro e gerar convite</button>
-      </form>
-      <div id="convite-pronto" hidden>
-        <div class="field">
-          <label for="convite-link" id="convite-para"></label>
-          <input id="convite-link" readonly>
-        </div>
-        <button class="send" id="copiar" type="button">Copiar link</button>
-        <a class="ghost" id="convite-whatsapp" target="_blank" rel="noopener noreferrer" hidden>WhatsApp</a>
-        <button class="ghost" id="qr-btn" type="button" aria-expanded="false" aria-controls="qr">Gerar QR Code</button>
-        <div id="qr" role="img" aria-label="QR Code do convite" hidden></div>
-        <p class="resumo">Envie para a pessoa. Vale por 48 horas e só funciona uma vez. A conta só ganha acesso quando ela aceitar.</p>
-      </div>
-      </div>
       <div id="congregacoes" hidden>
         <h3 class="grupo">Congregações</h3>
         <div id="congregacoes-lista" class="dia-cards"></div>
@@ -1357,6 +1315,50 @@ nav {
     <section class="page" id="usuarios" aria-labelledby="t-usuarios" hidden>
       <div id="pessoas">
         <h2 id="t-usuarios">Usuários</h2>
+      <details id="novo-card">
+        <summary id="novo-t">Novo usuário</summary>
+      <form id="novo" novalidate autocomplete="off">
+        <div class="field">
+          <label for="u-nome">Nome e sobrenome</label>
+          <input id="u-nome" maxlength="80" required>
+        </div>
+        <div class="par">
+          <div class="field">
+            <label for="u-tipo">Perfil</label>
+            <select id="u-tipo"></select>
+          </div>
+          <div class="field" id="u-vinculo-campo">
+            <label for="u-vinculo">Vínculo</label>
+            <select id="u-vinculo"></select>
+          </div>
+          <div class="field" id="u-origem-campo" hidden>
+            <label for="u-origem">Congregação de origem (opcional)</label>
+            <input id="u-origem" maxlength="100" autocomplete="organization">
+          </div>
+        </div>
+        <div class="field" id="u-cong-campo" hidden>
+          <label for="u-cong">Congregação</label>
+          <select id="u-cong"></select>
+        </div>
+        <div class="field">
+          <label for="u-tel">WhatsApp (opcional)</label>
+          <input id="u-tel" type="tel" inputmode="tel" maxlength="20" placeholder="(51) 99999-0000" autocomplete="off">
+        </div>
+        <p class="erro" id="m-novo" role="alert"></p>
+        <button class="send" type="submit">Gerar convite</button>
+      </form>
+      <div id="convite-pronto" hidden>
+        <div class="field">
+          <label for="convite-link" id="convite-para"></label>
+          <input id="convite-link" readonly>
+        </div>
+        <button class="send" id="copiar" type="button">Copiar link</button>
+        <a class="ghost" id="convite-whatsapp" target="_blank" rel="noopener noreferrer" hidden>WhatsApp</a>
+        <button class="ghost" id="qr-btn" type="button" aria-expanded="false" aria-controls="qr">Gerar QR Code</button>
+        <div id="qr" role="img" aria-label="QR Code do convite" hidden></div>
+        <p class="resumo">Convite válido por 48 horas e para um único uso.</p>
+      </div>
+      </details>
         <button class="ghost ag-entrada" id="ag-abrir" type="button" aria-haspopup="dialog" aria-controls="ag-modal" hidden>Ativação em grupo</button>
         <div class="u-barra-busca" role="group" aria-label="Buscar e filtrar usuários">
           <div class="busca">
@@ -1626,6 +1628,7 @@ nav {
       <button class="tab" type="button" data-p="admin"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s7-3 7-10V5l-7-3-7 3v7c0 7 7 10 7 10Z"/><path d="m9 12 2 2 4-4"/></svg><span>Admin</span></button>
       <button class="tab" type="button" data-p="usuarios"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="9" cy="7" r="3"/><path d="M3 20v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2M16 4a3 3 0 0 1 0 6m5 10v-2a4 4 0 0 0-3-4"/></svg><span>Usuários</span></button>
       <button class="tab" data-p="programacao" type="button" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18m-13 5 2 2 4-4"/></svg><span>Programação</span></button>
+      <button class="tab" id="piloto-registro-abrir" type="button" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M9 3h6m-5 0v7l-5 8a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-8V3M8 15h8"/></svg><span>Piloto: Registrar e Meus registros</span></button>
       <button class="tab" data-p="mural" type="button" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m3 16 5-5 4 4 3-3 6 6"/><circle cx="16.5" cy="8.5" r="1.5"/></svg><span>Mural</span></button>
       <button class="tab" data-p="territorios" type="button" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3V6zm6-3v15m6-12v15"/></svg><span>Territórios</span></button>
       <button id="rapido-abrir" class="tab" type="button" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m13 2-9 12h7l-1 8 10-12h-8l1-8Z"/></svg><span>Registro rápido</span></button>
@@ -1810,7 +1813,7 @@ if (location.hash === "#ativacao-concluida") {
 } else {
   try { eu = JSON.parse(ler("eu")); } catch {}
 }
-const PAGINAS = { master: ["registrar", "treinamento", "rapido", "nao-em-casa", "registros", "meus", "agenda", "dashboard", "admin", "usuarios", "territorios", "programacao"], admin: ["registrar", "nao-em-casa", "registros", "meus", "agenda", "admin", "usuarios", "territorios", "programacao"], dirigente: ["registrar", "nao-em-casa", "registros", "meus", "agenda", "admin", "usuarios", "territorios", "programacao"], publicador: ["registrar", "nao-em-casa", "meus", "agenda"] }; // publicador só vê os próprios registros
+const PAGINAS = { master: ["registrar", "treinamento", "rapido", "nao-em-casa", "registros", "meus", "agenda", "dashboard", "admin", "usuarios", "territorios", "programacao"], admin: ["registrar", "nao-em-casa", "registros", "meus", "agenda", "usuarios", "territorios", "programacao"], dirigente: ["registrar", "nao-em-casa", "registros", "meus", "agenda", "usuarios", "territorios", "programacao"], publicador: ["registrar", "nao-em-casa", "meus", "agenda"] }; // publicador só vê os próprios registros
 // link de convite: "/#convite=TOKEN" (depois do # o token não vai para o log do servidor)
 const tokenDoLink = () => (location.hash.match(/^#convite=([\w-]+)/) || [])[1] || "";
 let convite = tokenDoLink(); // enquanto houver convite, a tela é a de aceitar, mesmo com alguém logado
@@ -1855,6 +1858,7 @@ function observarResultados() {
   observadorResultados.observe(bloco);
 }
 function ir(p, empilhar = false) {
+  if (p === "admin" && ["admin", "dirigente"].includes(eu?.tipo)) p = "usuarios";
   if (!permitidas().includes(p)) p = permitidas()[0]; // endereço digitado não abre aba que a conta não tem
   document.querySelectorAll(".page").forEach((s) => (s.hidden = s.id !== p));
   document.querySelectorAll(".tab").forEach((t) => (t.dataset.p === p ? t.setAttribute("aria-current", "page") : t.removeAttribute("aria-current")));
@@ -1900,6 +1904,7 @@ $("#rr-embutido").addEventListener("load",e=>{
   ajustar();
   if("ResizeObserver" in window){rrResize=new ResizeObserver(ajustar);rrResize.observe(conteudo);}
 });
+$("#piloto-registro-abrir").addEventListener("click", () => location.assign("/piloto-registro"));
 function fecharMais() { $("#mais-abas").hidden = true; $("#tab-mais").setAttribute("aria-expanded", "false"); }
 function ordenarMais() {
   const menu=$("#mais-abas .mais-links");
@@ -2708,7 +2713,7 @@ const TIPOS = PERFIS;
 function aplicarConta(pagina) {
   const pode = permitidas(), master = eu?.tipo === "master", gestor = master || eu?.tipo === "admin", fora = !eu || !!convite || !!redefinicao;
   document.body.classList.toggle("deslogado", fora);
-  $("#convite-pronto").hidden = true; $("#convite-link").value = ""; mostrarQr(false);
+  $("#novo-card").open = false; $("#convite-pronto").hidden = true; $("#convite-link").value = ""; mostrarQr(false);
   const diretas = abasDiretas();
   fecharMais();
   document.querySelectorAll("#tabs .tab[data-p]").forEach(t => { t.hidden = !diretas.includes(t.dataset.p); });
@@ -2721,6 +2726,7 @@ function aplicarConta(pagina) {
   $('#mais-abas [data-p="usuarios"] span').textContent = $("#t-usuarios").textContent = soPublicadores ? "Publicadores" : "Usuários";
   $("#fu-tipo").hidden = soPublicadores;
   $("#fu-tipo").value = "";
+  $("#piloto-registro-abrir").hidden = fora || !master;
   $("#tab-mais").hidden = fora;
   window.anotarAtivacaoGrupo?.definirConta(fora ? null : eu);
   $("#rapido-abrir").hidden = !pode.includes("rapido") || fora || !navigator.onLine;
@@ -2731,7 +2737,8 @@ function aplicarConta(pagina) {
     $("#conta-nome").textContent = eu.nome;
     $("#admin-rotulo").textContent = master ? "Admin" : "Usuários";
     $("#t-admin").textContent = gestor ? "Área administrativa" : "Convidar publicador";
-    $("#novo-t").textContent = gestor ? "Novo usuário" : "Convite";
+    $("#novo-t").textContent = gestor ? "Novo usuário" : "Novo publicador";
+    $("#u-tipo").closest(".field").hidden = eu.tipo === "dirigente";
     $("#u-vinculo-campo").hidden = !master;
     $("#auditoria-bloco").hidden = $("#lixeira").hidden = !master;
     document.querySelector(".tabela-u").classList.toggle("sem-cong", !master);
@@ -3474,7 +3481,8 @@ function mostrarQr(sim) {
 }
 $("#qr-btn").addEventListener("click", () => mostrarQr($("#qr").hidden));
 function mostrarConvite(res) {
-  if ($(".page:not([hidden])").id === "usuarios") ir("admin", true);
+  if ($(".page:not([hidden])").id !== "usuarios") ir("usuarios", true);
+  $("#novo-card").open = true;
   mostrarQr(false);
   $("#convite-para").textContent = `Link do convite de ${res.nome}`;
   $("#convite-link").value = res.link || `${location.origin}/#convite=${res.token}`; // sem ANOTAR_PUBLIC_URL (no PC), vale o endereço aberto
@@ -3504,7 +3512,7 @@ $("#novo").addEventListener("submit", async (e) => {
   if (!res.ok) { m.textContent = res.rede ? SEM_REDE : res.erro; return; }
   e.target.reset(); $("#u-cong").value = eu.congregacao?.id ?? ""; atualizarVinculoConvite();
   mostrarConvite(res);
-  if (["master", "admin"].includes(eu.tipo)) carregarUsuarios();
+  if (permitidas().includes("usuarios")) carregarUsuarios();
 });
 $("#copiar").addEventListener("click", async () => {
   const campo = $("#convite-link");
@@ -3528,6 +3536,7 @@ function preencherCongregacoes() {
 }
 /* ---------- congregações (Admin, só Master) ---------- */
 function convidarAdmin(c) { // o convite é o mesmo de sempre: perfil e congregação ficam gravados no servidor
+  ir("usuarios", true); $("#novo-card").open = true;
   $("#u-tipo").value = "admin"; $("#u-cong").value = c.id; atualizarVinculoConvite(); $("#convite-pronto").hidden = true;
   $("#novo").scrollIntoView({ block: "start", behavior: "smooth" }); $("#u-nome").focus({ preventScroll: true });
 }
