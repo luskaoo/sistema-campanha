@@ -302,25 +302,39 @@ function painel(container){
       if(!l.ativa&&l.casas.some(x=>x.estado==="revisar"))ativos.append(card);else(l.ativa?ativos:arq).append(card);
     }
   }
-  const filtroNC=disponibilidade.filtro(desenharPresentes);
-  const opcoesPresentes=E("div");
-  opcoesPresentes.style.display="contents";
-  presentes.append(E("legend","Quem está presente?"),filtroNC.box,opcoesPresentes);
-  function desenharPresentes(){
-    if(!estado)return;
+  const filtroNC=disponibilidade.filtro(()=>desenharPresentes(true));
+  filtroNC.box.classList.add("nc-filtro-presentes");
+  const opcoesPresentes=E("div","","nc-lista-presentes"), contagem=E("p","","nc-presentes-contagem");
+  opcoesPresentes.tabIndex=0;
+  opcoesPresentes.setAttribute("role","group");
+  opcoesPresentes.setAttribute("aria-label","Lista de participantes");
+  contagem.setAttribute("role","status");
+  function contarPresentes(){
+    const n=opcoesPresentes.querySelectorAll("input:checked").length;
+    contagem.textContent=n===1?"1 pessoa selecionada":n+" pessoas selecionadas";
+  }
+  opcoesPresentes.addEventListener("change",contarPresentes);
+  presentes.append(E("legend","Quem está presente?"),filtroNC.box,opcoesPresentes,contagem);
+  function desenharPresentes(reiniciar=false){
+    if(!Array.isArray(estado.usuarios))return;
+    const topo=opcoesPresentes.scrollTop;
     const selecionados=new Set([...opcoesPresentes.querySelectorAll("input:checked")].map(x=>Number(x.value)));
     const data=filtroNC.data(), busca=filtroNC.busca();
     opcoesPresentes.replaceChildren();
     const lista=disponibilidade.ordenar(estado.usuarios,data);
+    let visiveis=0;
     for(const p of lista){
       const chk=E("input");chk.type="checkbox";chk.value=p.id;chk.checked=selecionados.has(p.id);
       const periodo=disponibilidade.periodo(p);
       const lab=E("label");
       lab.hidden=!chk.checked&&!disponibilidade.norm(p.nome).includes(busca);
-      if(lab.hidden)lab.style.display="none";
+      if(lab.hidden)lab.style.display="none";else visiveis++;
       lab.append(chk,E("span",p.nome+(!p.entra?" · Pendente":"")+(periodo?" · "+periodo:"")));
       opcoesPresentes.append(lab);
     }
+    if(!visiveis)opcoesPresentes.append(E("p","Nenhum nome encontrado.","nc-presentes-vazia"));
+    opcoesPresentes.scrollTop=reiniciar?0:topo;
+    contarPresentes();
   }
   async function carregar(){
     const terr=territorio.value;
