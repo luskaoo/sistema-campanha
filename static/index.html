@@ -525,7 +525,8 @@ input:focus, textarea:focus, select:focus { scroll-margin: 6rem 0 10rem; }
 .u-modal-campos label:has(> select[hidden]) { display: none; }
 .u-modal-campos :is(input, select) { display: block; width: 100%; min-width: 0; min-height: 44px; margin-top: .25rem; padding: .4rem .6rem; font-size: 1rem; }
 .u-modal-campos [hidden] { display: none; }
-.u-modal-campos #u-datas > div { display: block !important; margin: 0 !important; }
+.u-periodo { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .45rem; }
+.u-periodo input { box-sizing: border-box; appearance: none; text-align: start; }
 .u-modal-acoes { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); gap: .5rem; margin-top: .85rem; }
 .u-modal-acoes button { min-width: 0; min-height: 44px; }
 .tabela-u { width: 100%; border-collapse: collapse; margin-top: .5rem; font-size: .95rem; }
@@ -1394,7 +1395,10 @@ nav {
   <div class="conf-corpo">
     <h3 id="u-t-filtros">Filtros de usuários</h3>
     <div class="u-modal-campos">
-      <div id="u-datas"></div>
+      <div class="u-periodo" id="u-datas" role="group" aria-label="Período de disponibilidade">
+        <label>Data inicial <input id="fu-inicio" type="date"></label>
+        <label>Data final <input id="fu-fim" type="date"></label>
+      </div>
       <label>Privilégio <select id="fu-privilegio"></select></label>
       <label>Perfil <select id="fu-tipo"></select></label>
       <label>Vínculo <select id="fu-vinculo"></select></label>
@@ -3369,8 +3373,23 @@ $("#cg-form").addEventListener("submit", async (e) => {
 });
 const opcoes = (s, todos, mapa) => { const atual = s.value; s.replaceChildren(new Option(todos, ""), ...Object.entries(mapa).map(([v, t]) => new Option(t, v || "nao_informado"))); s.value = atual; };
 opcoes($("#fu-tipo"), "Todos os perfis", PERFIS); opcoes($("#fu-vinculo"), "Todos os vínculos", VINCULOS); opcoes($("#fu-situacao"), "Todas as situações", SITUACOES);
-const filtroDataU = disponibilidade.filtro(desenharUsuarios,false);
-$("#u-datas").append(filtroDataU.box);
+const dataIniU=$("#fu-inicio"), dataFimU=$("#fu-fim");
+function periodoUsuarios() {
+  const inicio = dataIniU.value || dataFimU.value;
+  const fim = dataFimU.value || dataIniU.value;
+  return inicio ? {inicio, fim} : null;
+}
+function ajustarPeriodoU() {
+  dataIniU.max = dataFimU.value;
+  dataFimU.min = dataIniU.value;
+  desenharUsuarios();
+}
+[dataIniU,dataFimU].forEach(campo=>campo.addEventListener("input",ajustarPeriodoU));
+function noPeriodoUsuarios(u, periodo) {
+  if (!periodo) return true;
+  return u.situacao !== "inativo" &&
+    (u.vinculo !== "fora" || (u.chegada && u.saida && u.chegada <= periodo.fim && u.saida >= periodo.inicio));
+}
 const modalFiltrosU = $("#u-modal-filtros"), abrirFiltrosU = $("#u-abrir-filtros");
 const idsFiltrosU = ["#fu-privilegio", "#fu-tipo", "#fu-vinculo", "#fu-situacao", "#fu-cong"];
 abrirFiltrosU.addEventListener("click", () => { if (!modalFiltrosU.open) modalFiltrosU.showModal(); });
@@ -3378,8 +3397,8 @@ $("#u-ver-filtrados").addEventListener("click", () => modalFiltrosU.close());
 modalFiltrosU.addEventListener("close", () => abrirFiltrosU.focus({ preventScroll: true }));
 $("#u-limpar-filtros").addEventListener("click", () => {
   idsFiltrosU.forEach(id => { $(id).value = ""; });
-  $("#u-datas input[type=date]").value = disponibilidade.hoje();
-  desenharUsuarios();
+  dataIniU.value = dataFimU.value = "";
+  ajustarPeriodoU();
 });
 opcoes($("#fu-privilegio"), "Todos os privilégios", disponibilidade.privilegios);
 $("#fu-privilegio").addEventListener("change",desenharUsuarios);
@@ -3395,13 +3414,17 @@ function camposCampanha(u={}, prefixo="cc") {
 }
 function desenharUsuarios() {
   const lista = $("#usuarios-lista"), q = norm($("#u-busca").value.trim());
-  const n = idsFiltrosU.filter(id => $(id).value).length + Number(filtroDataU.data() !== disponibilidade.hoje());
+  const periodo = periodoUsuarios();
+  const n = idsFiltrosU.filter(id => $(id).value).length + Number(Boolean(periodo));
+  const invalido = Boolean(periodo && periodo.inicio > periodo.fim);
+  dataFimU.setCustomValidity(invalido ? "A data final deve ser igual ou posterior à inicial." : "");
+  $("#u-ver-filtrados").disabled = invalido;
   abrirFiltrosU.textContent = n ? `Filtros (${n})` : "Filtros";
   const [ft, fv, fs, fc] = ["#fu-tipo", "#fu-vinculo", "#fu-situacao", "#fu-cong"].map((x) => $(x).value);
-  const itens = pessoas.filter((u) => (!$("#fu-privilegio").value || u.privilegio === $("#fu-privilegio").value) && norm(u.nome).includes(q) && (!ft || u.tipo === ft) && (!fv || (u.vinculo || "nao_informado") === fv) && (!fs || u.situacao === fs) && (!fc || String(u.congregacao?.id) === fc));
+  const itens = pessoas.filter((u) => !invalido && noPeriodoUsuarios(u, periodo) && (!$("#fu-privilegio").value || u.privilegio === $("#fu-privilegio").value) && norm(u.nome).includes(q) && (!ft || u.tipo === ft) && (!fv || (u.vinculo || "nao_informado") === fv) && (!fs || u.situacao === fs) && (!fc || String(u.congregacao?.id) === fc));
   $("#u-resumo").textContent = itens.length === pessoas.length ? `${pessoas.length} usuários` : `${itens.length} de ${pessoas.length} usuários`;
   if (!itens.length) { const tr = el("tr"), td = el("td", "", "Nenhum usuário encontrado."); td.colSpan = 6; tr.append(td); return lista.replaceChildren(tr); }
-  lista.replaceChildren(...disponibilidade.ordenar(itens,filtroDataU.data()).map(linhaUsuario));
+  lista.replaceChildren(...disponibilidade.ordenar(itens,periodo?.inicio || disponibilidade.hoje()).map(linhaUsuario));
 }
 const autoriaCadastro = u => u.cadastrado_por ? "Cadastrado por: " + u.cadastrado_por : u.convite_registrado_por ? "Convite registrado por: " + u.convite_registrado_por : "Autor do cadastro não registrado";
 function linhaUsuario(u) {
