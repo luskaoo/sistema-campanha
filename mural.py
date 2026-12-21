@@ -338,6 +338,20 @@ def registrar(app, db, exige, corpo, chave_nome, db_path, auditar, muitos_envios
         return send_file(arquivo, mimetype=mime, conditional=True, etag=False,
                          as_attachment=request.args.get("baixar")=="1", download_name=nome)
 
+    @app.get(BASE + "/<int:pid>/reacoes")
+    @exige("master")
+    def mural_listar_reacoes(pid):
+        with closing(db()) as c, c:
+            if not tem_acesso(c) or not buscar(c,pid,ocultos=moderacao()):
+                return erro("Publicação indisponível.",404)
+            rows=c.execute(
+                """SELECT COALESCE(u.nome,'Conta removida') AS nome,r.reacao
+                   FROM mural_reacoes r LEFT JOIN usuarios u ON u.id=r.usuario_id
+                   WHERE r.post_id=? ORDER BY LOWER(nome),r.usuario_id""",(pid,)
+            )
+            return jsonify(reacoes=[dict(r) for r in rows
+                                     if r["reacao"] in REACOES or r["reacao"] in REACOES_ANTIGAS])
+
     @app.post(BASE + "/<int:pid>/reacao")
     @exige("master")
     def mural_reagir(pid):

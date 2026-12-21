@@ -91,12 +91,21 @@ def run():
                 antigo=lig.execute("SELECT id FROM usuarios WHERE nome=?", ("Master Mural",)).fetchone()[0]
                 lig.execute("UPDATE mural_reacoes SET reacao='estrela' WHERE post_id=? AND usuario_id=?", (pid,antigo))
             assert expect(master.get(API),200)["posts"][0]["reacoes"]=={"estrela":1}
+            assert expect(master.get(url+"/reacoes"),200)["reacoes"]==[{"nome":"Master Mural","reacao":"estrela"}]
             outro_master = logar("Outro Master Mural", "master")
             terceiro_master = logar("Terceiro Master Mural", "master")
             for cli, reacao in ((master,"coracao"),(outro_master,"coracao"),(terceiro_master,"palmas")):
                 expect(cli.post(url+"/reacao",json={"reacao":reacao}),200)
             agregado=expect(master.get(API),200)["posts"][0]
             assert agregado["curtidas"]==3 and agregado["reacoes"]=={"coracao":2,"palmas":1}
+            lista=expect(master.get(url+"/reacoes"),200)["reacoes"]
+            assert lista==[{"nome":"Master Mural","reacao":"coracao"},
+                           {"nome":"Outro Master Mural","reacao":"coracao"},
+                           {"nome":"Terceiro Master Mural","reacao":"palmas"}], lista
+            assert "no-store" in master.get(url+"/reacoes").headers["Cache-Control"]
+            expect(master.post("/api/congregacao/selecionar",json={"id":outra}),200)
+            expect(master.get(url+"/reacoes?modo=moderacao"),404)
+            expect(master.post("/api/congregacao/selecionar",json={"id":1}),200)
             mudou=expect(outro_master.post(url+"/reacao",json={"reacao":"palmas"}),200)
             assert mudou["curtidas"]==3 and mudou["reacoes"]=={"coracao":1,"palmas":2}
             for cli in (master,outro_master,terceiro_master):
@@ -115,6 +124,8 @@ def run():
             assert expect(master.get(API),200)["posts"]==[]
             expect(master.get(final["midia"]),404)
             assert master.get(final["midia"]+"?modo=moderacao").status_code==200
+            expect(master.get(url+"/reacoes"),404)
+            expect(master.get(url+"/reacoes?modo=moderacao"),200)
             expect(master.post(url+"/moderacao",json={"oculto":False}),200)
 
             # Exercita o mesmo caminho do navegador, incluindo dados binários e Range.
@@ -141,6 +152,7 @@ def run():
             expect(envio(master,raw),409)
             expect(master.post(url+"/comentarios",json={"texto":"Não publica"}),409)
             expect(master.post(url+"/reacao",json={"reacao":"joinha"}),409)
+            expect(master.get(url+"/reacoes"),200)
             assert expect(master.post(url+"/compartilhar",json={}),200)["compartilhamentos"]==2
             assert master.get(final["midia"]).status_code==200
     print("MURAL_OK isolamento, mídia, contadores, moderação e arquivo")

@@ -3,6 +3,8 @@
   const $m = id => document.getElementById(id);
   const feed = $m("mural-feed"), status = $m("mural-status"), publicar = $m("mural-publicar"), mais = $m("mural-mais");
   const viewer = $m("mural-viewer"), visual = $m("mural-viewer-midia"), share = $m("mural-compartilhar"), download = $m("mural-baixar");
+  const painelReacoes=$m("mural-reacoes-detalhes"), filtrosReacoes=$m("mural-reacoes-filtros"), pessoasReacoes=$m("mural-reacoes-pessoas"), avisoReacoes=$m("mural-reacoes-aviso");
+  let pedidoReacoes=0,reacoesDe=null;
   const envio = $m("mural-envio"), conversa = $m("mural-conversa"), arquivo = $m("mural-arquivo");
   const BASE = "/api/mural", MB = 1024 * 1024, MAX_FOTOS=5;
   const novasReacoes = {coracao:["❤️","Coração"], palmas:["👏","Palmas"], alegria:["😄","Sorriso"],
@@ -210,21 +212,22 @@
       atualizarRotulo();
       const enviar=acaoIcone("enviar",()=>{abrirMidia(p,enviar);if(viewer.open&&!share.disabled)share.focus();});
       enviar.disabled=!urlMidia(p);
-      const vistas=el("span",null,"mural-vistas"), resumo=el("div",null,"mural-resumo-reacoes");
-      resumo.setAttribute("role","group");resumo.setAttribute("aria-label","Contagem por reação");
+      const vistas=el("span",null,"mural-vistas"), resumo=btn(null,()=>abrirReacoes(p,resumo),"mural-resumo-reacoes");
+      resumo.setAttribute("aria-haspopup","dialog");resumo.setAttribute("aria-controls",painelReacoes.id);
       p.atualizarContadores=()=>{
-        iconeContador(reagir,p.curtidas,(!p.oculto&&!somente?"Reagir · ":"")+contar(p.curtidas,"curtida","curtidas"));
+        reagir.setAttribute("aria-label",p.oculto||somente?"Reações":"Reagir");
+        reagir.title=p.oculto||somente?"Reações":"Reagir";
         reagir.classList.toggle("mural-curtiu",!!p.reacao);
         reagir.dataset.reacao=p.reacao||"";
         p.esconderReacaoAntiga?.();
         const chaves=Object.keys(reacoes).filter(k=>Number(p.reacoes?.[k])>0);
         resumo.hidden=!chaves.length;
-        resumo.replaceChildren(...chaves.map(k=>{
-          const [emoji,nome]=reacoes[k], quantidade=Number(p.reacoes[k]), item=el("span",null,"mural-reacao-contada");
-          const visual=el("span",emoji+" "+quantidade);visual.setAttribute("aria-hidden","true");
-          item.append(visual,el("span",nome+": "+quantidade,"mural-sr"));
-          return item;
-        }));
+        const total=contar(p.curtidas,"reação","reações");
+        resumo.setAttribute("aria-label","Ver "+total);
+        const icones=el("span",null,"mural-resumo-icones");
+        icones.setAttribute("aria-hidden","true");
+        for(const k of chaves)icones.append(el("span",reacoes[k][0]));
+        resumo.replaceChildren(icones,el("span",total));
         iconeContador(enviar,p.compartilhamentos,"Compartilhar · "+contar(p.compartilhamentos,"compartilhamento","compartilhamentos"));
         const texto=contar(p.visualizacoes,"visualização","visualizações");
         const num=el("span",String(Number(p.visualizacoes||0)));num.setAttribute("aria-hidden","true");
@@ -289,7 +292,7 @@
   };
   window.muralFechar = () => {
     if(!ativo)return;
-    sessao(false);[viewer,envio,conversa].forEach(d=>{if(d.open)d.close();});
+    sessao(false);[viewer,envio,conversa,painelReacoes].forEach(d=>{if(d.open)d.close();});
     feed.replaceChildren();aviso("");
   };
   mais.addEventListener("click",()=>carregar(false));
@@ -432,6 +435,44 @@
     prepara?.abort();prepara=null;midiaArquivo=null;atual=null;download.removeAttribute("href");
     const v=visual.querySelector("video");if(v){v.pause();v.removeAttribute("src");v.load();}
     visual.replaceChildren();aviso("",$m("mural-viewer-status"));abrirDe?.focus({preventScroll:true});abrirDe=null;
+  });
+  async function abrirReacoes(p,gatilho){
+    if(painelReacoes.open)return;
+    const pedido=++pedidoReacoes;reacoesDe=gatilho;
+    filtrosReacoes.replaceChildren();pessoasReacoes.replaceChildren();aviso("Carregando reações…",avisoReacoes);
+    painelReacoes.showModal();
+    try{
+      const r=await api("GET",idUrl(p)+"/reacoes"+modo());
+      if(pedido!==pedidoReacoes||!painelReacoes.open)return;
+      const lista=(Array.isArray(r.reacoes)?r.reacoes:[]).filter(x=>Object.hasOwn(reacoes,x.reacao));
+      const totais={};
+      for(const x of lista)totais[x.reacao]=(totais[x.reacao]||0)+1;
+      p.reacoes=totais;p.curtidas=lista.length;p.atualizarContadores?.();
+      const acoes=new Map();
+      function mostrar(chave){
+        for(const [k,b] of acoes)b.setAttribute("aria-pressed",String(k===chave));
+        const visiveis=chave?lista.filter(x=>x.reacao===chave):lista;
+        pessoasReacoes.replaceChildren(...visiveis.map(x=>{
+          const linha=el("li"), tipo=el("span",reacoes[x.reacao][0]);
+          tipo.setAttribute("role","img");tipo.setAttribute("aria-label",reacoes[x.reacao][1]);
+          linha.append(el("span",x.nome||"Conta removida"),tipo);return linha;
+        }));
+        aviso(!lista.length?"Ainda não há reações.":contar(visiveis.length,"reação","reações"),avisoReacoes);
+      }
+      if(lista.length){
+        const opcoes=[["","Todas",lista.length],...Object.keys(reacoes).filter(k=>totais[k]).map(k=>[k,reacoes[k][0],totais[k]])];
+        for(const [k,rotulo,total] of opcoes){
+          const b=btn(rotulo+" "+total,()=>mostrar(k),"mural-filtro-reacao");
+          b.setAttribute("aria-label",(k?reacoes[k][1]:"Todas")+": "+total);acoes.set(k,b);filtrosReacoes.append(b);
+        }
+      }
+      mostrar("");
+    }catch(e){if(pedido===pedidoReacoes&&painelReacoes.open)aviso(e.message,avisoReacoes);}
+  }
+  painelReacoes.addEventListener("close",()=>{
+    pedidoReacoes++;filtrosReacoes.replaceChildren();pessoasReacoes.replaceChildren();aviso("",avisoReacoes);
+    const foco=reacoesDe;reacoesDe=null;
+    if(ativo&&foco?.isConnected){if(!foco.hidden)foco.focus({preventScroll:true});else publicar.focus({preventScroll:true});}
   });
   async function listarComentarios(p) {
     const destino=$m("mural-comentarios"), msg=$m("mural-conversa-status");
