@@ -1382,10 +1382,23 @@ def quem_e_quem(c):
     return lambda r: tipos.get(r["usuario_id"] or pub.get(r["publicador_id"]), "publicador")  # sem conta: pasta
 
 
+@app.get("/api/piloto-registros")
+@exige(*LIDERANCA)
+def piloto_registros():
+    """Consulta de teste, somente leitura e sempre limitada à congregação da sessão."""
+    resposta = app.make_response(listar_visitas(piloto=True))
+    resposta.headers["Cache-Control"] = "private, no-store"
+    return resposta
+
+
 @app.get("/api/visitas")
 @exige()
 def listar():
-    meu = "aparelho" in request.args
+    return listar_visitas()
+
+
+def listar_visitas(*, piloto=False):
+    meu = not piloto and "aparelho" in request.args
     if not meu and g.eu["tipo"] not in LIDERANCA:
         return jsonify(erro="Registros da congregação disponíveis só para a liderança."), 403
     mais = False
@@ -1458,15 +1471,15 @@ def listar():
             d["registro_rapido"] = True
         return d
 
-    if request.args.get("agrupar"):
-        return cards(meu, item)
+    if piloto or request.args.get("agrupar"):
+        return cards(meu, item, piloto=piloto)
     resp = jsonify([item(r) for r in rows])
     # totais reais do que foi filtrado, mesmo com a lista em páginas
     resp.headers["X-Total"], resp.headers["X-Atendidos"], resp.headers["X-Mais"] = str(total), str(atendidos), str(int(mais))
     return resp
 
 
-def cards(meu, item):
+def cards(meu, item, *, piloto=False):
     """shortcut: lê todas as visitas a cada pedido; serve para alguns milhares. Se crescer, gravar a chave do card numa coluna."""
     a = request.args
     with closing(db()) as c:
@@ -1555,6 +1568,10 @@ def cards(meu, item):
             itens = [{**item(r), **detalhes(c, r, correcoes, meus_pubs)} for r in rows]
             ultima = itens[-1]
             s = situacao(fichas, todos, meus_pubs)
+            if piloto:
+                s["pode_tentar"] = False
+                for tentativa in itens:
+                    tentativa.update(pode_corrigir=False, pode_excluir=False)
             saida.append({
                 **{x: ultima[x] for x in ("id", "data", "hora", "endereco", "numero", "complemento", "bloco", "apto", "unidade", "falou", "resultado", "nomes", "autor_tipo", "visita")},
                 **s,
@@ -1564,7 +1581,7 @@ def cards(meu, item):
                 "nc_hoje": meu and not s["nao_visitar"] and not todos[-1]["falou"] and any(r["data"] == hoje_dele for r in rows),
                 # o que a exclusão do card inteiro atinge, mesmo com filtro ou em "Meus registros"
                 "n_total": len(todos) if master else len(rows),
-                "pode_excluir": master,
+                "pode_excluir": master and not piloto,
             })
     resp = jsonify(saida)
     resp.headers["X-Total"], resp.headers["X-Tentativas"] = str(total), str(tentativas)
