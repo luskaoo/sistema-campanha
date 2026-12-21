@@ -917,6 +917,7 @@ nav {
 .nc-modal .nc-acoes{margin-top:.8rem}
 .nc-qr{display:block;width:min(100%,15rem);height:auto;margin:.4rem auto;image-rendering:pixelated}
 </style>
+<link rel="stylesheet" href="/mural.css?v=1">
 </head>
 <body>
 <header class="top">
@@ -1337,6 +1338,19 @@ nav {
         <div id="lixeira-lista" class="dia-cards"></div>
       </div>
     </section>
+    <section class="page" id="mural" aria-labelledby="mural-titulo" hidden>
+      <header class="mural-topo">
+        <div><h2 id="mural-titulo">Mural da campanha</h2><p>Sarandi · Piloto Master</p></div>
+        <button class="send" id="mural-publicar" type="button" hidden>+ Publicar</button>
+      </header>
+      <div class="mural-barra">
+        <button class="ghost" id="mural-modo" type="button" aria-pressed="false">Moderação</button>
+        <p id="mural-arquivo-aviso" hidden>Mural da campanha encerrada: só para consulta.</p>
+      </div>
+      <p id="mural-status" class="mural-recado" role="status"></p>
+      <div id="mural-feed"></div>
+      <button class="ghost mural-mais" id="mural-mais" type="button" hidden>Ver mais publicações</button>
+    </section>
     <section class="page" id="usuarios" aria-labelledby="t-usuarios" hidden>
       <div id="pessoas">
         <h2 id="t-usuarios">Usuários</h2>
@@ -1609,6 +1623,7 @@ nav {
       <button class="tab" type="button" data-p="admin"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s7-3 7-10V5l-7-3-7 3v7c0 7 7 10 7 10Z"/><path d="m9 12 2 2 4-4"/></svg><span>Admin</span></button>
       <button class="tab" type="button" data-p="usuarios"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="9" cy="7" r="3"/><path d="M3 20v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2M16 4a3 3 0 0 1 0 6m5 10v-2a4 4 0 0 0-3-4"/></svg><span>Usuários</span></button>
       <button class="tab" data-p="programacao" type="button" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18m-13 5 2 2 4-4"/></svg><span>Programação</span></button>
+      <button class="tab" data-p="mural" type="button" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m3 16 5-5 4 4 3-3 6 6"/><circle cx="16.5" cy="8.5" r="1.5"/></svg><span>Mural</span></button>
       <button class="tab" data-p="territorios" type="button" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3V6zm6-3v15m6-12v15"/></svg><span>Territórios</span></button>
       <button id="rapido-abrir" class="tab" type="button" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m13 2-9 12h7l-1 8 10-12h-8l1-8Z"/></svg><span>Registro rápido</span></button>
       <button id="tut-abrir" class="tab atalho-tutorial" type="button" aria-haspopup="dialog" hidden><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M2 9 12 4l10 5-10 5L2 9Z"/><path d="M6 11v5c3 3 9 3 12 0v-5m4-2v7"/></svg><span>Tutorial</span></button>
@@ -1674,6 +1689,37 @@ nav {
       <button type="button" id="mapa-compartilhar" disabled>Compartilhar no WhatsApp</button>
       <p id="mapa-compartilhar-dica" role="status" hidden><button type="button" id="mapa-baixar">Salvar imagem</button> e anexar pelo <a href="https://web.whatsapp.com/" target="_blank" rel="noopener noreferrer">WhatsApp Web</a>.</p>
     </div>
+  </div>
+</dialog>
+<dialog id="mural-envio" class="mural-dialogo" aria-labelledby="mural-envio-t">
+  <form id="mural-form" class="mural-dialogo-corpo">
+    <div class="mural-linha-titulo"><h3 id="mural-envio-t">Nova publicação</h3><button class="ghost" type="button" data-mural-fechar aria-label="Fechar nova publicação">×</button></div>
+    <p>Escolhe uma foto ou um vídeo de até 30 segundos.</p>
+    <p>Publica só imagens autorizadas, sem moradores ou endereços identificáveis. O arquivo pode ser baixado e compartilhado fora do Anotar.</p>
+    <label class="mural-arquivo-rotulo">Mídia <input id="mural-arquivo" required type="file" accept="image/*,video/*,.heic,.heif"></label>
+    <p id="mural-envio-status" role="status"></p>
+    <button class="send" id="mural-enviar" type="submit">Publicar</button>
+  </form>
+</dialog>
+<dialog id="mural-viewer" class="mural-viewer" aria-labelledby="mural-viewer-t">
+  <header class="mural-viewer-topo"><h3 id="mural-viewer-t">Publicação</h3><button class="mural-visual-btn" type="button" data-mural-fechar aria-label="Fechar mídia" autofocus>×</button></header>
+  <div class="mural-viewer-midia" id="mural-viewer-midia"></div>
+  <footer class="mural-viewer-acoes">
+    <button class="mural-visual-btn" id="mural-compartilhar" type="button" aria-label="Compartilhar no WhatsApp"><span aria-hidden="true">↗</span> WhatsApp</button>
+    <a class="mural-visual-btn" id="mural-baixar" download><span aria-hidden="true">↓</span> Baixar</a>
+    <p id="mural-viewer-status" role="status"></p>
+  </footer>
+</dialog>
+<dialog id="mural-conversa" class="mural-dialogo" aria-labelledby="mural-conversa-t">
+  <div class="mural-dialogo-corpo">
+    <div class="mural-linha-titulo"><h3 id="mural-conversa-t">Comentários</h3><button class="ghost" type="button" data-mural-fechar aria-label="Fechar comentários">×</button></div>
+    <p id="mural-conversa-status" role="status"></p>
+    <div id="mural-comentarios"></div>
+    <form id="mural-comentar">
+      <label for="mural-texto">Escreve um comentário</label>
+      <textarea id="mural-texto" maxlength="500" rows="2" required></textarea>
+      <button class="send" type="submit">Comentar</button>
+    </form>
   </div>
 </dialog>
 <dialog id="tutorial" aria-labelledby="tut-t">
@@ -1754,7 +1800,8 @@ const tokenDoLink = () => (location.hash.match(/^#convite=([\w-]+)/) || [])[1] |
 let convite = tokenDoLink(); // enquanto houver convite, a tela é a de aceitar, mesmo com alguém logado
 const tokenRedef = () => (location.hash.match(/^#redefinir=([\w-]+)/) || [])[1] || ""; // link de redefinição de senha: "/#redefinir=TOKEN"
 let redefinicao = tokenRedef();
-const permitidas = () => (!convite && !redefinicao && eu && (navigator.onLine ? [...PAGINAS[eu.tipo], ...(eu.tipo!=="master" && eu.registro_rapido && ["admin","dirigente"].includes(eu.tipo) ? ["rapido"] : [])] : (eu.tipo!=="master"?["registrar","nao-em-casa"]:["registrar"]))) || ["entrar"];
+const permiteMural = () => eu?.tipo === "master" && ["sarandi","congregacao sarandi"].includes(norm(eu.congregacao?.nome || "").trim());
+const permitidas = () => (!convite && !redefinicao && eu && (navigator.onLine ? [...PAGINAS[eu.tipo], ...(permiteMural() ? ["mural"] : []), ...(eu.tipo!=="master" && eu.registro_rapido && ["admin","dirigente"].includes(eu.tipo) ? ["rapido"] : [])] : (eu.tipo!=="master"?["registrar","nao-em-casa"]:["registrar"]))) || ["entrar"];
 // código anônimo deste aparelho: vai junto com cada registro enviado e alimenta "Meus registros"
 let aparelho = ler("aparelho");
 if (!aparelho) { aparelho = crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2); guardar("aparelho", aparelho); }
@@ -1806,6 +1853,7 @@ function ir(p, empilhar = false) {
   window.scrollTo(0, 0);
   if (p === "registros" || p === "meus") exibirRegistros(p);
   if (p === "treinamento") window.abrirTreinamento?.();
+  if (p === "mural") window.muralAbrir?.(eu); else window.muralFechar?.();
   if (p === "nao-em-casa") window.ncAbrir?.(eu);
   if (p === "registrar") verSinais("#sinais-form", fim.value, 0);
   if (p === "agenda") carregarAgenda();
@@ -1845,7 +1893,7 @@ function ordenarMais() {
 $("#tab-mais").addEventListener("click", () => { ordenarMais(); const abrir = $("#mais-abas").hidden; $("#mais-abas").hidden = !abrir; $("#tab-mais").setAttribute("aria-expanded", String(abrir)); if (abrir) $("#mais-abas button:not([hidden])").focus({ preventScroll: true }); });
 document.addEventListener("click", e => { if (!$("#mais-abas").contains(e.target) && !$("#tab-mais").contains(e.target)) fecharMais(); });
 document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("#mais-abas").hidden) { fecharMais(); $("#tab-mais").focus(); } });
-const paginaDoHash = () => { const p = location.hash.replace(/^#\/?/, ""); return ["registros", "meus", "agenda", "dashboard", "admin", "usuarios", "programacao", "territorios", "rapido", "nao-em-casa", "treinamento"].includes(p) ? p : "registrar"; };
+const paginaDoHash = () => { const p = location.hash.replace(/^#\/?/, ""); return ["registros", "meus", "agenda", "dashboard", "admin", "usuarios", "programacao", "territorios", "rapido", "nao-em-casa", "treinamento", "mural"].includes(p) ? p : "registrar"; };
 window.addEventListener("popstate", () => (tokenDoLink() || tokenRedef() ? location.reload() : ir(paginaDoHash()))); // link de convite colado na aba já aberta
 
 // mesma regra do servidor: inicial maiúscula em cada palavra, exceto de/da/do/das/dos/e (o servidor ainda confere ao salvar)
@@ -3823,6 +3871,7 @@ $("#excluir").addEventListener("cancel", (e) => { e.preventDefault(); fecharAnim
 <script src="/treinamento.js?v=1"></script>
 <script src="/campo-visivel.js?v=1"></script>
 <script src="/nao-em-casa.js?v=9"></script>
+<script src="/mural.js?v=1"></script>
 <script src="/agenda.js?v=campanha-retornos-4"></script>
 </body>
 </html>

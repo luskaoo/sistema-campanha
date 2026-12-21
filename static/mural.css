@@ -1,0 +1,57 @@
+.mural-topo,.mural-barra,.mural-linha-titulo,.mural-card header,.mural-acoes,.mural-contadores{display:flex;align-items:center;gap:.55rem;flex-wrap:wrap}
+.mural-topo,.mural-linha-titulo{justify-content:space-between}
+.mural-topo h2,.mural-topo p{margin:.05rem 0}
+.mural-topo p,.mural-barra p,.mural-contadores,.mural-card time{font-size:.87rem;color:var(--muted)}
+.mural-barra{margin:.75rem 0}
+#mural-feed{display:grid;gap:1rem;max-width:38rem;margin-inline:auto}
+.mural-card{min-width:0;overflow:hidden;background:#fff;border:1px solid var(--line);border-radius:1.05rem;box-shadow:var(--sombra-s)}
+.mural-card header,.mural-contadores,.mural-acoes,.mural-card>p,.mural-reacoes{padding:.55rem .75rem;margin:0}
+.mural-card header{padding-block:.75rem;font-weight:750}
+.mural-card time{font-weight:400;margin-left:auto}
+.mural-preview{display:grid;place-items:center;position:relative;width:100%;padding:0;border:0;border-radius:0;background:#252321;color:#fff;aspect-ratio:4/3;overflow:hidden;cursor:pointer}
+.mural-preview img{width:100%;height:100%;object-fit:contain}
+.mural-play{position:absolute;padding:.5rem .85rem;border-radius:2rem;background:#111d;color:white}
+.mural-acoes button,.mural-barra button,.mural-mais,.mural-topo button{min-height:44px;padding:.35rem .7rem;white-space:normal}
+.mural-acoes{border-top:1px solid #eee5da;padding-top:.25rem}
+.mural-contadores{column-gap:.85rem;padding-block:.55rem}
+.mural-card [data-mural-oculto]{color:#6f3c00;background:var(--soft)}
+.mural-recado{margin:.6rem 0;min-height:.2rem}
+.mural-mais{display:block;margin:1rem auto}
+.mural-reacoes{display:flex;flex-wrap:wrap;gap:.35rem;padding-top:0}
+.mural-reacoes button{min-height:44px;padding:.25rem .45rem;background:#fff;border:1px solid var(--line);border-radius:.65rem;cursor:pointer}
+.mural-reacoes button[aria-pressed="true"]{background:var(--soft);border-color:var(--orange)}
+.mural-reacoes span{font-size:1.55rem;display:inline-block;line-height:1}
+.mural-reacoes .mural-anima span{animation:mu-pulso .40s ease-out}
+.mural-reacoes [data-reacao="palmas"].mural-anima span{animation-name:mu-palmas}
+.mural-reacoes [data-reacao="estrela"].mural-anima span{animation-name:mu-giro}
+.mural-reacoes [data-reacao="alegria"].mural-anima span{animation-name:mu-salto}
+.mural-reacoes [data-reacao="abraco"].mural-anima span{animation-name:mu-abraco}
+@keyframes mu-pulso{50%{transform:scale(1.4)}}
+@keyframes mu-palmas{25%,75%{transform:rotate(18deg)}50%{transform:rotate(-16deg)}}
+@keyframes mu-giro{65%{transform:rotate(28deg) scale(1.3)}}
+@keyframes mu-salto{50%{transform:translateY(-.35rem)}}
+@keyframes mu-abraco{50%{transform:scaleX(1.27) scaleY(.86)}}
+@media(prefers-reduced-motion:reduce){.mural-reacoes .mural-anima span{animation:none!important}}
+.mural-dialogo{width:min(92vw,35rem);max-height:88dvh;margin:auto;padding:0;border:1px solid var(--line);border-radius:1rem;background:white;color:var(--ink);overflow:auto}
+.mural-dialogo::backdrop,.mural-viewer::backdrop{background:#0c0b0ae6}
+.mural-dialogo-corpo{display:grid;gap:.65rem;padding:1rem;overflow-wrap:anywhere}
+.mural-dialogo-corpo p,.mural-linha-titulo h3{margin:0}
+.mural-linha-titulo button{min-width:44px;min-height:44px}
+.mural-arquivo-rotulo,#mural-comentar{display:grid;gap:.35rem}
+.mural-arquivo-rotulo input{width:100%;min-width:0}
+#mural-comentarios{display:grid;gap:.55rem}
+.mural-comentario{padding:.65rem;border-radius:.65rem;background:#f7f3ee}
+.mural-comentario p{margin:.25rem 0;white-space:pre-wrap}
+.mural-comentario button{min-height:44px;margin:.25rem .2rem 0 0}
+.mural-viewer{width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:#121110;color:white}
+.mural-viewer[open]{display:grid;grid-template-rows:auto minmax(0,1fr) auto}
+.mural-viewer-topo,.mural-viewer-acoes{display:flex;align-items:center;justify-content:space-between;gap:.55rem;flex-wrap:wrap;padding:.55rem max(1rem,env(safe-area-inset-right)) .55rem max(1rem,env(safe-area-inset-left))}
+.mural-viewer-topo{padding-top:max(.55rem,env(safe-area-inset-top))}
+.mural-viewer-acoes{justify-content:center;padding-bottom:max(.75rem,env(safe-area-inset-bottom))}
+.mural-viewer-topo h3{font-size:1rem;margin:0;max-width:82%;overflow-wrap:anywhere}
+.mural-viewer-acoes p{width:100%;text-align:center;font-size:.87rem;margin:0}
+.mural-viewer-midia{display:grid;place-items:center;min-height:0;overflow:hidden}
+.mural-viewer-midia img,.mural-viewer-midia video{width:100%;height:100%;max-height:100%;object-fit:contain}
+.mural-visual-btn{display:inline-flex;align-items:center;justify-content:center;gap:.35rem;min-height:44px;min-width:44px;padding:.45rem .75rem;border:1px solid #77736e;border-radius:.65rem;background:#272522;color:#fff;font:inherit;font-weight:700;text-decoration:none}
+.mural-visual-btn:disabled{opacity:.75}
+#mural [hidden],.mural-dialogo [hidden],.mural-viewer [hidden]{display:none!important}

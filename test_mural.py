@@ -1,0 +1,129 @@
+"""Mural: isolamento, mídia comprimida, contadores, moderação e pós-campanha."""
+import os
+import subprocess
+import time
+from contextlib import closing
+from io import BytesIO
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+
+from PIL import Image
+
+API = "/api/mural"
+
+
+def expect(r, status):
+    assert r.status_code == status, (r.request.path, r.status_code, r.get_json(silent=True))
+    return r.get_json(silent=True)
+
+
+def run():
+    with TemporaryDirectory(prefix="mural-isolado-") as tmp:
+        os.environ["DB_PATH"] = str(Path(tmp) / "teste.db")
+        import app
+        import mural
+
+        def logar(nome, tipo, cong=1):
+            app.salvar_usuario(nome, "", "1234", tipo, cong)
+            cli = app.app.test_client()
+            expect(cli.post("/api/entrar", json={"nome":nome,"senha":"1234"}),200)
+            return cli
+
+        def envio(cli, dados, tipo="foto"):
+            return cli.post(API,data=dados,content_type="application/octet-stream",headers={"X-Mural-Tipo":tipo})
+
+        master = logar("Master Mural", "master")
+        visitantes = [app.app.test_client(), logar("Admin Mural","admin"),
+                      logar("Dirigente Mural","dirigente"), logar("Publicador Mural","publicador")]
+        assert expect(master.get("/api/eu"),200)["congregacao"]["nome"].casefold() in {"sarandi", "congregação sarandi"}
+        assert expect(master.get(API),200)["posts"] == []
+        for cli, status in zip(visitantes,(401,403,403,403)):
+            expect(cli.get(API),status)
+            expect(envio(cli,b"imagem"),status)
+            expect(cli.get(API+"/1/midia"),status)
+        with closing(app.db()) as c,c:
+            outra=c.execute("INSERT INTO congregacoes(nome,chave_nome,criado) VALUES (?,?,0)",("Outra Mural","outra mural")).lastrowid
+
+        with patch.object(mural,"somente_leitura",return_value=False):
+            original=BytesIO()
+            im=Image.effect_noise((1550,850),80).convert("RGB")
+            meta=im.getexif();meta[315]="Nome de exemplo removido"
+            im.save(original,format="JPEG",exif=meta)
+            raw=original.getvalue()
+            assert len(raw)>20000
+            p=expect(envio(master,raw),201)
+            assert p["estado"]=="processando"
+            pid=p["id"]; url=API+"/"+str(pid)
+            for _ in range(160):
+                final=expect(master.get(API),200)["posts"][0]
+                if final["estado"]!="processando":
+                    break
+                time.sleep(.05)
+            assert final["estado"]=="pronto", final
+            assert final["tipo"]=="foto" and final["miniatura"] and final["midia"]
+            arquivo=master.get(final["midia"])
+            assert arquivo.status_code==200 and arquivo.mimetype=="image/jpeg"
+            assert "no-store" in arquivo.headers["Cache-Control"]
+            assert "attachment" in master.get(final["midia"]+"?baixar=1").headers["Content-Disposition"]
+            img=Image.open(BytesIO(arquivo.data)); assert max(img.size)<=1440 and not img.getexif()
+            thumb=Image.open(BytesIO(master.get(final["miniatura"]).data)); assert max(thumb.size)<=480
+            assert not list(Path(tmp).rglob("*.original"))
+            assert final["curtidas"]==final["visualizacoes"]==final["compartilhamentos"]==0
+            expect(master.post("/api/congregacao/selecionar",json={"id":outra}),200)
+            expect(master.get(API),403); expect(master.get(final["midia"]),404)
+            expect(master.post("/api/congregacao/selecionar",json={"id":1}),200)
+            for cli, status in zip(visitantes,(401,403,403,403)):
+                expect(cli.get(final["midia"]),status)
+            for _ in range(2):
+                assert expect(master.post(url+"/visualizar",json={}),200)["visualizacoes"]==1
+            assert expect(master.post(url+"/compartilhar",json={}),200)["compartilhamentos"]==1
+            for reacao in ("palmas","coracao"):
+                resp=expect(master.post(url+"/reacao",json={"reacao":reacao}),200)
+                assert resp=={"curtidas":1,"reacao":reacao}
+            assert expect(master.post(url+"/reacao",json={"reacao":None}),200)["curtidas"]==0
+            expect(master.post(url+"/comentarios",json={"texto":"Comentário de teste"}),201)
+            c=expect(master.get(url+"/comentarios"),200)["comentarios"][0]
+            comentario=url+"/comentarios/"+str(c["id"])
+            expect(master.post(comentario+"/denunciar",json={}),200)
+            assert expect(master.get(API+"?modo=moderacao"),200)["posts"][0]["denuncias"]==1
+            expect(master.post(comentario+"/moderacao",json={"oculto":True}),200)
+            assert expect(master.get(url+"/comentarios"),200)["comentarios"]==[]
+            assert expect(master.get(url+"/comentarios?modo=moderacao"),200)["comentarios"][0]["oculto"]==1
+            expect(master.post(comentario+"/moderacao",json={"oculto":False}),200)
+            expect(master.post(url+"/moderacao",json={"oculto":True}),200)
+            assert expect(master.get(API),200)["posts"]==[]
+            expect(master.get(final["midia"]),404)
+            assert master.get(final["midia"]+"?modo=moderacao").status_code==200
+            expect(master.post(url+"/moderacao",json={"oculto":False}),200)
+
+            # Exercita o mesmo caminho do navegador, incluindo dados binários e Range.
+            from mural_midia import _ffmpeg
+            ff = _ffmpeg()
+            if ff:
+                clipe = Path(tmp) / "teste.mp4"
+                subprocess.run([ff, "-hide_banner", "-loglevel", "error", "-f","lavfi",
+                                "-i","color=c=blue:s=320x240:d=1","-c:v","libx264",
+                                "-threads","1",str(clipe)],check=True,timeout=12)
+                vid = expect(envio(master,clipe.read_bytes(),"video"),201)
+                for _ in range(200):
+                    pronto = expect(master.get(API),200)["posts"][0]
+                    if pronto["estado"]!="processando":
+                        break
+                    time.sleep(.065)
+                assert pronto["id"]==vid["id"] and pronto["estado"]=="pronto",pronto
+                parcial=master.get(pronto["midia"],headers={"Range":"bytes=0-99"})
+                assert parcial.status_code==206 and len(parcial.data)==100 and parcial.mimetype=="video/mp4"
+
+        with patch.object(mural,"somente_leitura",return_value=True):
+            assert expect(master.get(API),200)["somente_leitura"]
+            expect(envio(master,raw),409)
+            expect(master.post(url+"/comentarios",json={"texto":"Não publica"}),409)
+            expect(master.post(url+"/reacao",json={"reacao":"abraco"}),409)
+            assert expect(master.post(url+"/compartilhar",json={}),200)["compartilhamentos"]==2
+            assert master.get(final["midia"]).status_code==200
+    print("MURAL_OK isolamento, mídia, contadores, moderação e arquivo")
+
+
+if __name__ == "__main__":
+    run()

@@ -1,0 +1,391 @@
+"""Piloto privado do Mural da campanha: somente Master, no contexto de Sarandi."""
+import os
+import secrets
+import shutil
+import time
+from contextlib import closing
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+from threading import Thread
+
+from flask import g, jsonify, request, send_file
+from werkzeug.exceptions import BadRequest, RequestEntityTooLarge
+from werkzeug.wsgi import get_input_stream
+
+from mural_midia import ErroMidia, TAM_MAX, aceita_video, compactar
+
+BASE = "/api/mural"
+ATE = date(2027, 1, 31)
+REACOES = {"coracao", "palmas", "estrela", "alegria", "abraco"}
+COTA = 160 * 1024**2
+RESTANTE_MINIMO = 256 * 1024**2
+PROCESSANDO_MAX = 180
+DDL = (
+    """CREATE TABLE IF NOT EXISTS mural_posts (
+       id INTEGER PRIMARY KEY AUTOINCREMENT, congregacao_id INTEGER NOT NULL,
+       usuario_id INTEGER NOT NULL, criado REAL NOT NULL, tipo TEXT NOT NULL,
+       arquivo TEXT NOT NULL UNIQUE, estado TEXT NOT NULL DEFAULT 'processando',
+       erro TEXT NOT NULL DEFAULT '', bytes INTEGER NOT NULL DEFAULT 0,
+       oculto INTEGER NOT NULL DEFAULT 0, compartilhamentos INTEGER NOT NULL DEFAULT 0)""",
+    "CREATE INDEX IF NOT EXISTS ix_mural_feed ON mural_posts(congregacao_id, id)",
+    """CREATE TABLE IF NOT EXISTS mural_reacoes (
+       post_id INTEGER NOT NULL, usuario_id INTEGER NOT NULL, reacao TEXT NOT NULL,
+       PRIMARY KEY(post_id,usuario_id))""",
+    """CREATE TABLE IF NOT EXISTS mural_visualizacoes (
+       post_id INTEGER NOT NULL, usuario_id INTEGER NOT NULL, PRIMARY KEY(post_id,usuario_id))""",
+    """CREATE TABLE IF NOT EXISTS mural_comentarios (
+       id INTEGER PRIMARY KEY AUTOINCREMENT, post_id INTEGER NOT NULL,
+       usuario_id INTEGER NOT NULL, criado REAL NOT NULL, texto TEXT NOT NULL,
+       oculto INTEGER NOT NULL DEFAULT 0)""",
+    "CREATE INDEX IF NOT EXISTS ix_mural_com_post ON mural_comentarios(post_id,id)",
+    """CREATE TABLE IF NOT EXISTS mural_denuncias (
+       post_id INTEGER NOT NULL, comentario_id INTEGER NOT NULL DEFAULT 0,
+       usuario_id INTEGER NOT NULL, criado REAL NOT NULL, resolvido INTEGER NOT NULL DEFAULT 0,
+       PRIMARY KEY(post_id,comentario_id,usuario_id))""",
+)
+FOTO_MIME = "image/jpeg"
+VIDEO_MIME = "video/mp4"
+
+
+def somente_leitura():
+    return datetime.now(timezone(timedelta(hours=-3))).date() > ATE
+
+
+def id_valido(pid):
+    return type(pid) is int and 0 < pid < 2**63
+
+
+def registrar(app, db, exige, corpo, chave_nome, db_path, auditar, muitos_envios):
+    def erro(mensagem, status):
+        return jsonify(erro=mensagem), status
+
+    def tem_acesso(c):
+        # O convite à campanha não concede acesso ao piloto. O contexto do Master
+        # precisa ser Sarandi, mesmo para mídias, links antigos e requisições diretas.
+        cong = c.execute("SELECT nome FROM congregacoes WHERE id=?", (g.cong,)).fetchone()
+        return bool(cong and chave_nome(cong["nome"]) in {"sarandi", "congregacao sarandi"})
+
+    def area(criar, cid):
+        pasta = Path(db_path()).resolve().parent / "mural-privado" / str(cid)
+        if criar:
+            pasta.parent.mkdir(mode=0o700, exist_ok=True)
+            pasta.mkdir(mode=0o700, exist_ok=True)
+        if pasta.is_symlink() or pasta.parent.is_symlink():
+            raise OSError("Pasta de mídia inválida")
+        return pasta
+
+    def caminhos(pasta, chave, tipo):
+        ext = ".jpg" if tipo == "foto" else ".mp4"
+        return pasta / (chave + ".original"), pasta / (chave + ext), pasta / (chave + ".mini.jpg")
+
+    def apagar(*arquivos):
+        for f in arquivos:
+            try:
+                f.unlink()
+            except FileNotFoundError:
+                pass
+            except OSError:
+                app.logger.warning("Não foi possível limpar mídia temporária do mural.")
+
+    def expire(c):
+        # Evita que uma reinicialização deixe o piloto bloqueado. Não mexe em mídia publicada.
+        limite = time.time() - PROCESSANDO_MAX
+        antigas = c.execute("SELECT id,congregacao_id,arquivo,tipo FROM mural_posts WHERE estado='processando' AND criado<?", (limite,)).fetchall()
+        for p in antigas:
+            feitos = c.execute("UPDATE mural_posts SET estado='falhou',erro=? WHERE id=? AND estado='processando'",
+                               ("O processamento foi interrompido. Tenta enviar de novo.", p["id"]))
+            if feitos.rowcount:
+                apagar(*caminhos(area(False, p["congregacao_id"]), p["arquivo"], p["tipo"]))
+
+    def processar(pid, caminho, midia, miniatura, tipo):
+        estado, msg, total = "falhou", "", 0
+        try:
+            compactar(caminho, tipo, midia, miniatura)
+            total = midia.stat().st_size + miniatura.stat().st_size
+            estado = "pronto"
+        except ErroMidia as exc:
+            msg = str(exc)
+        except Exception:
+            app.logger.warning("Falha ao processar mídia do Mural.", exc_info=True)
+            msg = "Não consegui processar este arquivo. Tenta outro."
+        finally:
+            apagar(caminho)
+        with app.app_context(), closing(db()) as c, c:
+            c.execute("BEGIN IMMEDIATE")
+            atual = c.execute("SELECT estado FROM mural_posts WHERE id=?", (pid,)).fetchone()
+            if not atual or atual["estado"] != "processando":
+                apagar(midia, miniatura)
+                return
+            salvos = c.execute("SELECT COALESCE(SUM(bytes),0) FROM mural_posts WHERE estado='pronto'").fetchone()[0]
+            if estado == "pronto" and total + salvos > COTA:
+                estado, msg, total = "falhou", "O limite de espaço do Mural foi atingido.", 0
+            if estado != "pronto":
+                apagar(midia, miniatura)
+            c.execute("UPDATE mural_posts SET estado=?,erro=?,bytes=? WHERE id=?", (estado,msg,total,pid))
+
+    @app.after_request
+    def privado(r):
+        if request.path == BASE or request.path.startswith(BASE + "/"):
+            r.headers["Cache-Control"] = "no-store, private"
+            r.headers["X-Content-Type-Options"] = "nosniff"
+            r.headers["Vary"] = "Cookie"
+            r.headers["Cross-Origin-Resource-Policy"] = "same-origin"
+        return r
+
+    def moderacao():
+        return request.args.get("modo") == "moderacao"
+
+    def buscar(c, pid, *, ocultos=False, pronto=True):
+        if not id_valido(pid):
+            return None
+        sql = "SELECT * FROM mural_posts WHERE id=? AND congregacao_id=?"
+        if pronto:
+            sql += " AND estado='pronto'"
+        if not ocultos:
+            sql += " AND oculto=0"
+        return c.execute(sql, (pid, g.cong)).fetchone()
+
+    def contagem(c, tabela, pid):
+        return c.execute(f"SELECT COUNT(*) FROM {tabela} WHERE post_id=?", (pid,)).fetchone()[0]
+
+    def limiar_json(c, limite, *, interacao=True):
+        if not tem_acesso(c):
+            return erro("O piloto do Mural está disponível somente na Sarandi.", 403)
+        if interacao and somente_leitura():
+            return erro("A campanha terminou. O Mural fica aberto só para consulta.", 409)
+        if not request.is_json:
+            return erro("Pedido inválido.", 400)
+        if muitos_envios(f"mural:{limite}:{g.eu['id']}", limite):
+            return erro("Aguarde um pouco e tente de novo.", 429)
+        return None
+
+    @app.get(BASE)
+    @exige("master")
+    def mural_listar():
+        modo = moderacao()
+        bruto = request.args.get("antes", "")
+        if bruto and (not bruto.isascii() or not bruto.isdigit() or len(bruto) > 19 or not id_valido(int(bruto))):
+            return erro("Continuação inválida.", 400)
+        cursor = int(bruto) if bruto else 2**63 - 1
+        with closing(db()) as c, c:
+            if not tem_acesso(c):
+                return erro("O piloto do Mural está disponível somente na Sarandi.", 403)
+            expire(c)
+            cond = """(p.oculto=1 OR EXISTS(SELECT 1 FROM mural_denuncias d
+                       WHERE d.post_id=p.id AND d.resolvido=0) OR EXISTS(
+                           SELECT 1 FROM mural_comentarios mc WHERE mc.post_id=p.id AND mc.oculto=1))""" if modo else "p.oculto=0"
+            rows = c.execute(
+                f"""SELECT p.id,p.criado,p.tipo,p.estado,p.erro,p.oculto,
+                   p.compartilhamentos,COALESCE(u.nome,'Conta removida') AS autor,
+                   (SELECT COUNT(*) FROM mural_reacoes r WHERE r.post_id=p.id) AS curtidas,
+                   (SELECT COUNT(*) FROM mural_visualizacoes v WHERE v.post_id=p.id) AS visualizacoes,
+                   (SELECT COUNT(*) FROM mural_comentarios m WHERE m.post_id=p.id AND m.oculto=0) AS comentarios,
+                   (SELECT COUNT(*) FROM mural_denuncias d WHERE d.post_id=p.id AND d.resolvido=0) AS denuncias,
+                   (SELECT r.reacao FROM mural_reacoes r WHERE r.post_id=p.id AND r.usuario_id=?) AS reacao
+                   FROM mural_posts p LEFT JOIN usuarios u ON u.id=p.usuario_id
+                   WHERE p.congregacao_id=? AND p.id<? AND {cond}
+                   ORDER BY p.id DESC LIMIT 13""", (g.eu["id"], g.cong, cursor)
+            ).fetchall()
+            posts = []
+            for r in rows[:12]:
+                p = dict(r)
+                p["oculto"] = bool(p["oculto"])
+                suffix = "?modo=moderacao" if modo else ""
+                for campo in ("midia","miniatura"):
+                    p[campo] = f"{BASE}/{p['id']}/{campo}{suffix}" if p["estado"] == "pronto" else None
+                posts.append(p)
+            return jsonify(posts=posts, proximo=posts[-1]["id"] if len(rows)>12 else None,
+                           somente_leitura=somente_leitura(), video=aceita_video())
+
+    @app.post(BASE)
+    @exige("master")
+    def mural_publicar():
+        tipo = request.headers.get("X-Mural-Tipo", "")
+        tamanho = request.content_length
+        if tipo not in TAM_MAX:
+            return erro("Escolha uma foto ou um vídeo.", 400)
+        if tipo == "video" and not aceita_video():
+            return erro("Vídeos indisponíveis no momento.", 503)
+        if tamanho is None:
+            return erro("Não consegui confirmar o tamanho do arquivo.", 411)
+        if tamanho <= 0 or tamanho > TAM_MAX[tipo]:
+            return erro("Arquivo muito grande. Escolha uma foto de até 12 MB ou vídeo de até 30 MB.", 413)
+        if muitos_envios(f"mural:envio:{g.eu['id']}", 10):
+            return erro("Aguarde um pouco e tente de novo.", 429)
+        chave = secrets.token_hex(16)
+        with closing(db()) as c, c:
+            if not tem_acesso(c):
+                return erro("O piloto do Mural está disponível somente na Sarandi.", 403)
+            if somente_leitura():
+                return erro("A campanha terminou. O Mural fica aberto só para consulta.", 409)
+            c.execute("BEGIN IMMEDIATE")
+            expire(c)
+            if c.execute("SELECT 1 FROM mural_posts WHERE estado='processando'").fetchone():
+                return erro("Outra mídia está sendo preparada. Aguarde e tente de novo.", 409)
+            if c.execute("SELECT COUNT(*) FROM mural_posts WHERE usuario_id=? AND criado>?", (g.eu["id"], time.time()-86400)).fetchone()[0] >= 12:
+                return erro("O limite de 12 envios por dia foi atingido.", 429)
+            usados = c.execute("SELECT COALESCE(SUM(bytes),0) FROM mural_posts WHERE estado='pronto'").fetchone()[0]
+            if usados >= COTA:
+                return erro("O limite de espaço do Mural foi atingido.", 409)
+            try:
+                pasta = area(True, g.cong)
+                if shutil.disk_usage(pasta).free < RESTANTE_MINIMO+tamanho:
+                    return erro("O Mural está sem espaço agora.", 503)
+            except OSError:
+                return erro("Não consegui reservar espaço no Mural.", 503)
+            pid = c.execute(
+                "INSERT INTO mural_posts(congregacao_id,usuario_id,criado,tipo,arquivo) VALUES (?,?,?,?,?)",
+                (g.cong, g.eu["id"], time.time(), tipo, chave)
+            ).lastrowid
+        original, midia, miniatura = caminhos(pasta, chave, tipo)
+        try:
+            # O teto do app para JSON continua inalterado; só esta rota autorizada
+            # lê o binário, limitado por Content-Length e pelo teto do tipo de mídia.
+            stream = get_input_stream(request.environ, max_content_length=TAM_MAX[tipo])
+            with os.fdopen(os.open(original, os.O_WRONLY|os.O_CREAT|os.O_EXCL, 0o600), "wb") as dest:
+                restante = tamanho
+                while restante:
+                    bloco = stream.read(min(restante, 64*1024))
+                    if not bloco:
+                        raise BadRequest()
+                    dest.write(bloco)
+                    restante -= len(bloco)
+            Thread(target=processar, args=(pid, original, midia, miniatura, tipo), daemon=True).start()
+        except (OSError, BadRequest, RequestEntityTooLarge, RuntimeError):
+            apagar(original)
+            with closing(db()) as c, c:
+                c.execute("UPDATE mural_posts SET estado='falhou',erro=? WHERE id=?",
+                          ("Não consegui receber o arquivo inteiro. Tenta de novo.", pid))
+            return erro("Não consegui receber o arquivo inteiro. Tenta de novo.", 400)
+        return jsonify(id=pid, estado="processando"), 201
+
+    @app.get(BASE + "/<int:pid>/midia")
+    @app.get(BASE + "/<int:pid>/miniatura")
+    @exige("master")
+    def mural_midia(pid):
+        mini = request.path.endswith("/miniatura")
+        with closing(db()) as c:
+            if not tem_acesso(c):
+                return erro("Mídia indisponível.", 404)
+            p = buscar(c, pid, ocultos=moderacao())
+            if not p:
+                return erro("Mídia indisponível.", 404)
+        _, midia, miniatura = caminhos(area(False, p["congregacao_id"]), p["arquivo"], p["tipo"])
+        arquivo = miniatura if mini else midia
+        if not arquivo.is_file() or arquivo.is_symlink():
+            return erro("Mídia indisponível.", 404)
+        mime = FOTO_MIME if mini or p["tipo"] == "foto" else VIDEO_MIME
+        nome = f"anotar-mural-{pid}" + (".jpg" if mime == FOTO_MIME else ".mp4")
+        return send_file(arquivo, mimetype=mime, conditional=True, etag=False,
+                         as_attachment=request.args.get("baixar")=="1", download_name=nome)
+
+    @app.post(BASE + "/<int:pid>/reacao")
+    @exige("master")
+    def mural_reagir(pid):
+        j = corpo()
+        r = j.get("reacao")
+        if "reacao" not in j or (r is not None and (not isinstance(r,str) or r not in REACOES)):
+            return erro("Escolha uma figurinha.",400)
+        with closing(db()) as c,c:
+            problema = limiar_json(c, 60)
+            if problema:
+                return problema
+            c.execute("BEGIN IMMEDIATE")
+            if not buscar(c,pid):
+                return erro("Publicação indisponível.",404)
+            if r is None:
+                c.execute("DELETE FROM mural_reacoes WHERE post_id=? AND usuario_id=?",(pid,g.eu["id"]))
+            else:
+                c.execute("""INSERT INTO mural_reacoes VALUES (?,?,?) ON CONFLICT(post_id,usuario_id)
+                           DO UPDATE SET reacao=excluded.reacao""", (pid,g.eu["id"],r))
+            return jsonify(curtidas=contagem(c,"mural_reacoes",pid),reacao=r)
+
+    @app.post(BASE + "/<int:pid>/visualizar")
+    @app.post(BASE + "/<int:pid>/compartilhar")
+    @exige("master")
+    def mural_contar(pid):
+        with closing(db()) as c,c:
+            problema = limiar_json(c, 90, interacao=False)
+            if problema:
+                return problema
+            c.execute("BEGIN IMMEDIATE")
+            p = buscar(c,pid)
+            if not p:
+                return erro("Publicação indisponível.",404)
+            if request.path.endswith("/visualizar"):
+                c.execute("INSERT OR IGNORE INTO mural_visualizacoes VALUES (?,?)",(pid,g.eu["id"]))
+                return jsonify(visualizacoes=contagem(c,"mural_visualizacoes",pid))
+            c.execute("UPDATE mural_posts SET compartilhamentos=compartilhamentos+1 WHERE id=?",(pid,))
+            return jsonify(compartilhamentos=p["compartilhamentos"]+1)
+
+    @app.get(BASE + "/<int:pid>/comentarios")
+    @app.post(BASE + "/<int:pid>/comentarios")
+    @exige("master")
+    def mural_comentar(pid):
+        escrita = request.method == "POST"
+        modo = moderacao() and not escrita
+        with closing(db()) as c,c:
+            if escrita:
+                problema = limiar_json(c, 35)
+                if problema:
+                    return problema
+                texto = corpo().get("texto")
+                if not isinstance(texto,str) or not 1 <= len(texto.strip()) <= 500:
+                    return erro("Escreva um comentário de até 500 caracteres.",400)
+                c.execute("BEGIN IMMEDIATE")
+            if not tem_acesso(c):
+                return erro("Publicação indisponível.",404)
+            if not buscar(c,pid,ocultos=modo):
+                return erro("Publicação indisponível.",404)
+            if escrita:
+                if contagem(c,"mural_comentarios",pid) >= 100:
+                    return erro("Este post atingiu o limite de comentários.",409)
+                c.execute("INSERT INTO mural_comentarios(post_id,usuario_id,criado,texto) VALUES (?,?,?,?)",
+                          (pid,g.eu["id"],time.time(),texto.strip()))
+                return jsonify(ok=True),201
+            incluir = "" if modo else " AND m.oculto=0"
+            rows = c.execute(
+                f"""SELECT m.id,m.texto,m.criado,m.oculto,COALESCE(u.nome,'Conta removida') AS autor,
+                   (SELECT COUNT(*) FROM mural_denuncias d WHERE d.post_id=m.post_id AND d.comentario_id=m.id AND d.resolvido=0) AS denuncias
+                   FROM mural_comentarios m LEFT JOIN usuarios u ON u.id=m.usuario_id
+                   WHERE m.post_id=? {incluir} ORDER BY m.id LIMIT 100""",(pid,)
+            ).fetchall()
+            return jsonify(comentarios=[dict(m) for m in rows])
+
+    @app.post(BASE + "/<int:pid>/denunciar")
+    @app.post(BASE + "/<int:pid>/comentarios/<int:cid>/denunciar")
+    @app.post(BASE + "/<int:pid>/moderacao")
+    @app.post(BASE + "/<int:pid>/comentarios/<int:cid>/moderacao")
+    @exige("master")
+    def mural_moderar(pid,cid=0):
+        moderar = request.path.endswith("/moderacao")
+        with closing(db()) as c,c:
+            problema = limiar_json(c, 25, interacao=False)
+            if problema:
+                return problema
+            c.execute("BEGIN IMMEDIATE")
+            p = buscar(c,pid,ocultos=moderar,pronto=not moderar)
+            m = None
+            if cid:
+                if not id_valido(cid):
+                    return erro("Comentário indisponível.",404)
+                m=c.execute("SELECT id,oculto FROM mural_comentarios WHERE id=? AND post_id=?",(cid,pid)).fetchone()
+            if not p or (cid and (not m or (m["oculto"] and not moderar))):
+                return erro("Conteúdo indisponível.",404)
+            if moderar:
+                j = corpo()
+                oculto = j.get("oculto")
+                if type(oculto) is not bool:
+                    return erro("Escolha ocultar ou restaurar.",400)
+                if cid:
+                    c.execute("UPDATE mural_comentarios SET oculto=? WHERE id=? AND post_id=?",(oculto,cid,pid))
+                else:
+                    c.execute("UPDATE mural_posts SET oculto=? WHERE id=?",(oculto,pid))
+                if oculto or j.get("limpar_denuncias") is True:
+                    c.execute("UPDATE mural_denuncias SET resolvido=1 WHERE post_id=? AND comentario_id=?",(pid,cid))
+                auditar(c,"mural_moderacao",f"Publicação {pid}; comentário {cid}; oculto {int(oculto)}.",cong=g.cong)
+            else:
+                c.execute("""INSERT INTO mural_denuncias(post_id,comentario_id,usuario_id,criado) VALUES (?,?,?,?)
+                             ON CONFLICT(post_id,comentario_id,usuario_id) DO UPDATE SET resolvido=0,criado=excluded.criado""",
+                          (pid,cid,g.eu["id"],time.time()))
+            return jsonify(ok=True)

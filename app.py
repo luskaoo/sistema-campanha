@@ -19,6 +19,7 @@ from registro_rapido import DDL as RAPIDO_DDL, registrar as registrar_rapido
 from nao_em_casa import DDL as NC_DDL, registrar as registrar_nc
 from treinamento import DDL as TREINO_DDL, registrar as registrar_treino
 from ativacao_grupo import DDL as ATIVACAO_DDL, registrar as registrar_ativacao_grupo
+from mural import DDL as MURAL_DDL, registrar as registrar_mural
 from flask import Flask, g, has_app_context, jsonify, request, send_file
 from werkzeug.security import check_password_hash, generate_password_hash
 
@@ -192,7 +193,7 @@ def db():
     # sem congregação definida, cong() é vazio e nada aparece (bloqueado por padrão)
     c.create_function("cong", 0, lambda: g.get("cong") if has_app_context() else None)
     c.execute(SCHEMA)
-    for tabela in (*SCHEMA_CONTAS, *RAPIDO_DDL, *NC_DDL, *TREINO_DDL, *ATIVACAO_DDL):
+    for tabela in (*SCHEMA_CONTAS, *RAPIDO_DDL, *NC_DDL, *TREINO_DDL, *ATIVACAO_DDL, *MURAL_DDL):
         c.execute(tabela)
     if not c.execute("SELECT 1 FROM marcos WHERE chave='estudos_desde'").fetchone():  # primeira vez com a tabela de estudos
         c.execute("INSERT INTO marcos (chave, valor) VALUES ('estudos_desde', ?)", (hoje_pt(),))
@@ -3342,6 +3343,7 @@ registrar_rapido(app, db, exige, corpo, resumo, buscar_ruas_por_gps, sugerir_rua
 
 registrar_ativacao_grupo(app, db, exige, corpo, resumo, chave_nome, senha_valida,
                          abrir_sessao, auditar, muitos_envios, PUBLIC_URL)
+registrar_mural(app, db, exige, corpo, chave_nome, lambda: DB, auditar, muitos_envios)
 
 
 def casas_nao_em_casa(c):

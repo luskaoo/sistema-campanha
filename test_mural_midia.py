@@ -1,0 +1,83 @@
+"""Fixtures locais de imagem e vídeo, sem mídia real."""
+import subprocess
+import tempfile
+from pathlib import Path
+
+from PIL import Image
+
+import mural_midia as m
+
+
+def rejeita(src, tipo, out, thumb, msg=None):
+    try:
+        m.compactar(src, tipo, out, thumb)
+    except m.ErroMidia as e:
+        if msg:
+            assert msg in str(e)
+    else:
+        raise AssertionError("Mídia inválida foi aceita")
+    assert not out.exists() and not thumb.exists()
+
+
+def verificar():
+    with tempfile.TemporaryDirectory() as pasta:
+        p = Path(pasta)
+        origem, saida, pequena = [p / s for s in ("original.bin", "processado.bin", "miniatura.bin")]
+        img = Image.new("RGB", (2832, 1650), "orange")
+        exif = img.getexif()
+        exif[0x010f] = "Aparelho fictício"
+        exif[0x0112] = 6
+        img.save(origem, format="JPEG", exif=exif)
+        m.compactar(origem, "foto", saida, pequena)
+        with Image.open(saida) as pronta, Image.open(pequena) as thumb:
+            assert pronta.format == thumb.format == "JPEG"
+            assert max(pronta.size) <= 1440 and max(thumb.size) <= 480
+            assert pronta.height > pronta.width
+            assert not pronta.getexif() and not thumb.getexif()
+            assert "icc_profile" not in pronta.info
+        saida.unlink()
+        pequena.unlink()
+        Image.new("RGBA", (50,50), (0,0,0,0)).save(origem, format="PNG")
+        m.compactar(origem, "foto", saida, pequena)
+        with Image.open(saida) as pronta:
+            assert pronta.mode == "RGB"
+            assert pronta.getpixel((0,0)) == (255,255,255)
+        saida.unlink()
+        pequena.unlink()
+        origem.write_text("<svg xmlns='http://www.w3.org/2000/svg'></svg>")
+        rejeita(origem, "foto", saida, pequena)
+        rejeita(origem, "video", saida, pequena)
+        origem.write_bytes(b"x" * (m.TAM_MAX["foto"] + 1))
+        rejeita(origem, "foto", saida, pequena, "muito grande")
+        if not m.aceita_video():
+            print("MURAL_FOTO_OK (sem FFmpeg; vídeo não exercitado)")
+            return
+        ff = m._ffmpeg()
+        source = p / "phone.mov"
+        subprocess.run([
+            ff, "-y", "-v", "error", "-f", "lavfi", "-i", "color=c=blue:s=720x1480:r=30",
+            "-f", "lavfi", "-i", "sine=f=423", "-t", "1", "-c:v", "libx264",
+            "-pix_fmt", "yuv420p", "-threads", "1", "-c:a", "aac",
+            "-metadata", "location=+12.1000+022.5000/", str(source)
+        ], check=True)
+        m.compactar(source, "video", saida, pequena)
+        dados = saida.read_bytes()
+        assert dados[4:8] == b"ftyp" and 0 < dados.find(b"moov") < dados.find(b"mdat")
+        assert b"+12.1000+022.5000/" not in dados
+        assert b"avc1" in dados and b"mp4a" in dados
+        with Image.open(pequena) as thumb:
+            assert thumb.format == "JPEG" and max(thumb.size) <= 480 and thumb.height > thumb.width
+        assert 0.9 <= m._duração(ff, saida, "mov") <= 1.1
+        saida.unlink()
+        pequena.unlink()
+        longo=p / "longo.mp4"
+        subprocess.run([
+            ff, "-y", "-v", "error", "-f", "lavfi", "-i", "color=c=red:s=64x64:r=10",
+            "-t", "30.5", "-c:v", "libx264", "-threads", "1", str(longo)
+        ], check=True)
+        rejeita(longo, "video", saida, pequena, "30 segundos")
+        print("MURAL_FOTO_E_VIDEO_OK")
+
+
+if __name__ == "__main__":
+    verificar()
