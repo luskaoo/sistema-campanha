@@ -9,8 +9,10 @@
 #v2-registrar .v2-grade {display:grid;grid-template-columns:repeat(auto-fit,minmax(2.45rem,1fr));gap:.35rem;padding:.45rem;border:1px solid var(--line);border-radius:.85rem}
 #v2-registrar .v2-grade button {height:2.75rem;min-height:2.75rem;min-width:0;padding:0;border:1px solid var(--line);border-radius:.55rem;background:#fff}
 #v2-registrar .v2-grade button:hover,#v2-registrar .v2-grade button[aria-pressed=true] {background:var(--soft);border-color:var(--orange)}
-#v2-registrar .v2-rua-campo{display:grid;grid-template-columns:minmax(0,1fr) 48px;gap:.4rem;align-items:end}
-#v2-registrar .v2-pin{width:48px;min-height:44px;padding:0;border-radius:.72rem;border:1px solid #9c8b79}
+#v2-registrar .v2-rua-campo{display:grid;grid-template-columns:minmax(0,1fr) 48px;gap:.4rem;align-items:center}
+#v2-registrar .v2-pin{width:48px;min-height:44px;padding:0;border:0;background:transparent;box-shadow:none}
+#v2-registrar .v2-pin:not([hidden]){display:grid;place-items:center}
+#v2-registrar .v2-pin:focus-visible{outline:2px solid var(--orange);outline-offset:2px}
 #v2-registrar .v2-coleta-instrucao {margin:0 0 .45rem;line-height:1.35}
 #v2-registrar .v2-coleta-instrucao > * {display:block}
 #v2-registrar .v2-resultados {display:grid;grid-template-columns:minmax(3.3rem,.7fr) minmax(0,1.2fr) minmax(0,1fr);gap:.35rem;align-items:center;margin:.45rem 0 0}
@@ -97,7 +99,7 @@ html.anotar-telas-v2 #reg-layout .busca input,#v2-registrar #v2-numero,#v2-regis
 #v2-lixeira-meus[hidden]{display:none!important}
 html.anotar-telas-v2 #reg-layout .busca-linha:has(#v2-lixeira-meus:not([hidden])){grid-template-columns:minmax(0,1fr) 44px 44px}
 
-#v2-registrar .v2-outros > button,#v2-registrar .v2-linha-acoes > button,#v2-registrar .v2-pin,#v2-registrar .v2-terr-topo button {background:var(--soft);border-color:#957954}
+#v2-registrar .v2-outros > button,#v2-registrar .v2-linha-acoes > button,#v2-registrar .v2-terr-topo button {background:var(--soft);border-color:#957954}
 #v2-registrar #v2-numero,#v2-registrar .v2-resultados > button {min-height:48px}
 
 /* Mesmos agrupamentos do piloto: resultado, ações do turno e encerramento. */
