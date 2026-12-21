@@ -240,7 +240,12 @@ def web(app,day):
                 editor.get_by_role("textbox",name="Rua",exact=True).blur()
                 p.evaluate("delete visualViewport.height")
 
-                p.route("https://photon.komoot.io/**", lambda r:r.fulfill(headers={"access-control-allow-origin":"*"},json={"features":[{"properties":{"name":"Rua Sugestao QA","city":"Porto Alegre"}}]}))
+                p.evaluate("""() => {
+                  const original=window.fetch.bind(window);
+                  window.fetch=(url,...args)=>String(url).startsWith("https://photon.komoot.io/")
+                    ? Promise.resolve(new Response(JSON.stringify({features:[{properties:{name:"Rua Sugestao QA",city:"Porto Alegre"}}]}),{headers:{"content-type":"application/json"}}))
+                    : original(url,...args);
+                }""")
                 editor.get_by_role("textbox",name="Rua",exact=True).fill("Rua Sug")
                 editor.get_by_role("button",name="Rua Sugestao QA").click()
                 expect(editor.get_by_role("textbox",name="Rua",exact=True)).to_have_value("Rua Sugestao QA")
