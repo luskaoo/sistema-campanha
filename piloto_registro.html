@@ -1,7 +1,12 @@
 __PILOTO_LAYOUT__
 <main class="wrap" data-piloto="__PILOTO_CHAVE__">
 <style>
-[data-piloto] .piloto-nav{margin-bottom:.8rem}
+html:has(.piloto-tabs){scroll-padding-bottom:calc(5.5rem + env(safe-area-inset-bottom))}
+main.wrap[data-piloto]{padding-bottom:calc(7rem + env(safe-area-inset-bottom))}
+.piloto-tabs a{text-decoration:none}
+.piloto-tabs .tabs{--n:3}
+@media (prefers-reduced-motion:reduce){.piloto-tabs .tabs::before{transition:none}}
+__PILOTO_ESTILO_RODAPE__
 [data-piloto] button[aria-pressed=true]{background:var(--orange);border-color:#ac5200}
 [data-piloto] .fields{display:grid;gap:.6rem}
 [data-piloto] .group,[data-piloto] .card-head{display:flex;align-items:center;gap:.35rem;flex-wrap:wrap}
@@ -36,7 +41,6 @@ __PILOTO_LAYOUT__
 
 <h2 id="piloto-titulo">Registrar</h2>
 <p class="treino-aviso"><strong>Piloto do Master.</strong> Use dados fictícios. Nada será salvo na campanha.</p>
-<nav class="acoes piloto-nav" aria-label="Telas do piloto"><button id="aba-reg" type="button" aria-pressed="true">Registrar</button><button id="aba-meus" type="button" aria-pressed="false">Meus registros</button></nav>
 <p id="mensagem" role="status" aria-live="polite"></p>
 <section id="reg">
   <div class="bloco fields" id="piloto-entrada">
@@ -55,8 +59,14 @@ __PILOTO_LAYOUT__
   <p class="compact" id="rascunho"></p>
 </section>
 <section id="meus" hidden><div class="acoes"><button type="button" id="ver-ativos" aria-pressed="true">Em uso</button><button type="button" id="ver-lixeira" aria-pressed="false">Lixeira</button></div><label for="simular">Simular a visão de <select id="simular"><option value="">Master</option></select></label><div id="registros"></div></section>
-<p><a class="voltar" href="/">‹ Voltar ao Anotar</a></p>
 <dialog id="dialogo" class="nc-modal" aria-labelledby="dialogo-titulo"><form id="editor" method="dialog" class="fields"><h2 id="dialogo-titulo"></h2><div id="dialogo-dados" class="fields"></div><div class="acoes"><button id="cancelar" type="button">Voltar</button><button id="aplicar" type="submit" class="primario">Salvar</button></div><p id="erro" role="alert"></p></form></dialog>
+</main>
+<nav class="piloto-tabs" aria-label="Navegação do piloto">
+  <div class="tabs" id="tabs">
+    __PILOTO_BOTOES_RODAPE__
+    <a class="tab" href="/" aria-label="Voltar ao Anotar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m10 5-7 7 7 7M3 12h18"/></svg>Voltar</a>
+  </div>
+</nav>
 <script>
 "use strict";
 const $=id=>document.getElementById(id), rot={nc:"Não em casa",ok:"Atendeu",re:"Revisita",eb:"Estudo",nv:"Não visitar",stop:"Encerrou"};
@@ -77,7 +87,7 @@ function resultado(texto,acao,res){const b=botao(texto,acao);b.dataset.res=res;r
 function selo(res,text){return el("span",text||rot[res]||res,"tag "+res)}
 function status(msg){$("mensagem").textContent=msg}
 function guardar(){try{localStorage.setItem(K,JSON.stringify(s));return true}catch{status("O aparelho não conseguiu guardar o teste. Não feche a página.");return false}}
-function tela(meus){$("piloto-titulo").textContent=meus?"Meus registros":"Registrar";$("reg").hidden=meus;$("meus").hidden=!meus;$("aba-reg").setAttribute("aria-pressed",String(!meus));$("aba-meus").setAttribute("aria-pressed",String(meus));if(meus)mostrarMeus();window.scrollTo(0,0)}
+function tela(meus){$("piloto-titulo").textContent=meus?"Meus registros":"Registrar";$("reg").hidden=meus;$("meus").hidden=!meus;$("tabs").style.setProperty("--on",meus?1:0);$(meus?"aba-meus":"aba-reg").setAttribute("aria-current","page");$(meus?"aba-reg":"aba-meus").removeAttribute("aria-current");if(meus)mostrarMeus();window.scrollTo(0,0)}
 function modal(titulo,campos,acao,rotulo="Salvar"){
   $("aplicar").hidden=false;$("dialogo-titulo").textContent=titulo;$("dialogo-dados").replaceChildren(...campos);
   $("aplicar").textContent=rotulo;$("erro").textContent="";escolher=acao;
@@ -325,4 +335,4 @@ for(const nome of equipe){const o=el("option",nome);o.value=nome;$("simular").ap
 $("simular").onchange=e=>{simulando=e.target.value;lixeira=false;mostrarMeus()};
 for(const v of __PILOTO_TERRITORIOS__){const o=el("option",String(v));o.value=String(v);$("terr").append(o)}
 render();
-</script></main></body></html>
+</script></body></html>

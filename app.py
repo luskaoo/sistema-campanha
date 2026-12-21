@@ -1228,7 +1228,26 @@ def piloto_registro():
     texto = texto.replace("__PILOTO_CHAVE__", chave).replace(
         "__PILOTO_TERRITORIOS__", json.dumps(territorios_registro_rapido(g.cong))
     )
-    return app.response_class(texto.replace("__PILOTO_LAYOUT__", layout + separador), mimetype="text/html", headers={"Cache-Control": "private, no-store"})
+    # O piloto usa o mesmo rodapé do app, só com os destinos do teste e Voltar.
+    principal = Path(app.static_folder, "index.html").read_text(encoding="utf-8")
+    rodape = principal.split("/* ---------- barra de baixo ---------- */", 1)[1].split(
+        "@media (prefers-reduced-motion: reduce)", 1
+    )[0]
+    rodape = rodape.replace("\nnav {", "\nnav.piloto-tabs {")
+    mobile = re.search(r"(?m)^  nav \{ padding-bottom: max\(\.35rem, env\(safe-area-inset-bottom\)\); \}.*?^  #tabs \.tab svg \{[^\n]+", principal, re.S)
+    if mobile:
+        rodape += "@media(max-width: 540px){" + mobile.group().replace("  nav {", "  nav.piloto-tabs {") + "}"
+    botoes = []
+    for destino, id_ in (("registrar", "aba-reg"), ("meus", "aba-meus")):
+        tab = re.search(r'<button class="tab" data-p="' + destino + r'"[^>]*>\s*(<svg.*?</button>)', principal, re.S)
+        atual = ' aria-current="page"' if destino == "registrar" else ""
+        if not tab:
+            raise RuntimeError("Botão do rodapé não encontrado: " + destino)
+        botoes.append(f'<button class="tab" id="{id_}" type="button"{atual}>' + tab[1])
+    texto = (texto.replace("__PILOTO_LAYOUT__", layout + separador)
+                  .replace("__PILOTO_ESTILO_RODAPE__", rodape)
+                  .replace("__PILOTO_BOTOES_RODAPE__", "\n".join(botoes)))
+    return app.response_class(texto, mimetype="text/html", headers={"Cache-Control": "private, no-store"})
 
 
 @app.get("/api/piloto-registro/ruas")
