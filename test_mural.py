@@ -83,6 +83,14 @@ def run():
                 resp=expect(master.post(url+"/reacao",json={"reacao":reacao}),200)
                 assert resp=={"curtidas":1,"reacao":reacao,"reacoes":{reacao:1}}
             assert expect(master.post(url+"/reacao",json={"reacao":None}),200)["curtidas"]==0
+            for reacao in ("alegria","maos","oracao","joinha"):
+                resp=expect(master.post(url+"/reacao",json={"reacao":reacao}),200)
+                assert resp["reacoes"]=={reacao:1}
+            expect(master.post(url+"/reacao",json={"reacao":"estrela"}),400)
+            with closing(app.db()) as lig, lig:
+                antigo=lig.execute("SELECT id FROM usuarios WHERE nome=?", ("Master Mural",)).fetchone()[0]
+                lig.execute("UPDATE mural_reacoes SET reacao='estrela' WHERE post_id=? AND usuario_id=?", (pid,antigo))
+            assert expect(master.get(API),200)["posts"][0]["reacoes"]=={"estrela":1}
             outro_master = logar("Outro Master Mural", "master")
             terceiro_master = logar("Terceiro Master Mural", "master")
             for cli, reacao in ((master,"coracao"),(outro_master,"coracao"),(terceiro_master,"palmas")):
@@ -132,7 +140,7 @@ def run():
             assert expect(master.get(API),200)["somente_leitura"]
             expect(envio(master,raw),409)
             expect(master.post(url+"/comentarios",json={"texto":"Não publica"}),409)
-            expect(master.post(url+"/reacao",json={"reacao":"abraco"}),409)
+            expect(master.post(url+"/reacao",json={"reacao":"joinha"}),409)
             assert expect(master.post(url+"/compartilhar",json={}),200)["compartilhamentos"]==2
             assert master.get(final["midia"]).status_code==200
     print("MURAL_OK isolamento, mídia, contadores, moderação e arquivo")

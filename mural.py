@@ -16,7 +16,8 @@ from mural_midia import ErroMidia, TAM_MAX, aceita_video, compactar
 
 BASE = "/api/mural"
 ATE = date(2027, 1, 31)
-REACOES = {"coracao", "palmas", "estrela", "alegria", "abraco"}
+REACOES = {"coracao", "palmas", "alegria", "maos", "oracao", "joinha"}
+REACOES_ANTIGAS = {"estrela", "abraco"}
 COTA = 160 * 1024**2
 RESTANTE_MINIMO = 256 * 1024**2
 PROCESSANDO_MAX = 180
@@ -158,7 +159,7 @@ def registrar(app, db, exige, corpo, chave_nome, db_path, auditar, muitos_envios
                 WHERE post_id IN ({marcadores}) GROUP BY post_id,reacao""", tuple(totais)
         )
         for r in rows:
-            if r["reacao"] in REACOES:
+            if r["reacao"] in REACOES or r["reacao"] in REACOES_ANTIGAS:
                 totais[r["post_id"]][r["reacao"]] = r["quantidade"]
         return totais
 

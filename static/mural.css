@@ -45,7 +45,7 @@ body:has(#mural:not([hidden]))>.app{padding-top:env(safe-area-inset-top,0px)}
 .mural-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .mural-curtiu svg{fill:currentColor}
 .mural-resumo-reacoes{display:flex;align-items:center;flex-wrap:wrap;gap:.3rem;padding:0 .65rem .38rem}
-.mural-reacao-contada{padding:.14rem .45rem;border-radius:999px;background:var(--soft);color:var(--ink);font-size:.79rem;line-height:1.35;white-space:nowrap}
+.mural-reacao-contada{padding:.14rem .25rem;color:var(--ink);font-size:.79rem;line-height:1.35;white-space:nowrap}
 .mural-expandir[aria-expanded="true"] svg{transform:rotate(180deg)}
 .mural-expandir svg{width:18px;height:18px}
 .mural-comentarios-inline{display:grid;gap:.4rem;padding:.2rem .75rem .8rem;overflow-wrap:anywhere;font-size:.9rem}
@@ -53,16 +53,18 @@ body:has(#mural:not([hidden]))>.app{padding-top:env(safe-area-inset-top,0px)}
 .mural-card [data-mural-oculto]{color:#6f3c00;background:var(--soft)}
 .mural-recado{margin:.6rem 0;min-height:.2rem}
 .mural-mais{display:block;margin:1rem auto}
-.mural-reacoes{display:flex;flex-wrap:wrap;gap:.3rem;background:#faf7f3}
-.mural-reacoes button{min-width:44px;min-height:44px;padding:.2rem .3rem;background:#fff;border:1px solid var(--line);border-radius:.65rem;cursor:pointer}
-.mural-reacoes button[aria-pressed="true"]{background:var(--soft);border-color:var(--orange)}
+.mural-reacoes{display:flex;flex-wrap:wrap;gap:.16rem}
+.mural-reacoes button{min-width:44px;min-height:44px;position:relative;padding:.2rem .3rem;background:none;border:0;color:var(--ink);cursor:pointer}
+.mural-reacoes button[aria-pressed="true"]::after{content:"";position:absolute;bottom:1px;left:calc(50% - 2px);width:4px;height:4px;border-radius:50%;background:var(--orange)}
+.mural-reacoes .mural-retirar-antiga{font-size:.78rem}
 .mural-reacoes span{font-size:1.35rem;display:inline-block;line-height:1}
 .mural-icone.mural-anima svg{animation:mu-pulso .40s ease-out}
 .mural-icone[data-reacao="palmas"].mural-anima svg{animation-name:mu-palmas}
-.mural-icone[data-reacao="estrela"].mural-anima svg{animation-name:mu-giro}
+.mural-icone[data-reacao="joinha"].mural-anima svg{animation-name:mu-giro}
 .mural-icone[data-reacao="alegria"].mural-anima svg{animation-name:mu-salto}
-.mural-icone[data-reacao="abraco"].mural-anima svg{animation-name:mu-abraco}
+.mural-icone[data-reacao="oracao"].mural-anima svg{animation-name:mu-abraco}
 @media(max-width:350px){.mural-topo{gap:0}}
+.mural-icone[data-reacao="maos"].mural-anima svg{animation-name:mu-salto}
 @keyframes mu-pulso{50%{transform:scale(1.4)}}
 @keyframes mu-palmas{25%,75%{transform:rotate(18deg)}50%{transform:rotate(-16deg)}}
 @keyframes mu-giro{65%{transform:rotate(28deg) scale(1.3)}}

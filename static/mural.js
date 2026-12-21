@@ -5,7 +5,9 @@
   const viewer = $m("mural-viewer"), visual = $m("mural-viewer-midia"), share = $m("mural-compartilhar"), download = $m("mural-baixar");
   const envio = $m("mural-envio"), conversa = $m("mural-conversa"), arquivo = $m("mural-arquivo");
   const BASE = "/api/mural", MB = 1024 * 1024;
-  const reacoes = {coracao:["❤️","Coração"], palmas:["👏","Palmas"], estrela:["🌟","Estrela"], alegria:["😄","Alegria"], abraco:["🤗","Abraço"]};
+  const novasReacoes = {coracao:["❤️","Coração"], palmas:["👏","Palmas"], alegria:["😄","Sorriso"],
+    maos:["🙌","Mãos pra cima"], oracao:["🙏","Oração"], joinha:["👍","Joinha"]};
+  const reacoes = {...novasReacoes, estrela:["🌟","Estrela"], abraco:["🤗","Abraço"]};
   const fdata = new Intl.DateTimeFormat("pt-BR", {day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit",timeZone:"America/Sao_Paulo"});
   const fmt = timestamp => Number.isFinite(Number(timestamp)) && Number(timestamp) > 0 ? fdata.format(Number(timestamp) * 1000) : "";
   let congregacao = null, podeModerar = false, ativo = false, moderacao = false, somente = true, video = false, cursor = null, geracao = 0, carregando = false, timer;
@@ -108,7 +110,7 @@
         stickers.id="mural-reacoes-"+Number(p.id);
         reagir.setAttribute("aria-controls",stickers.id);
         stickers.setAttribute("role","group");stickers.setAttribute("aria-label","Escolhe uma reação");
-        for(const [key,[emoji,nome]] of Object.entries(reacoes)){
+        for(const [key,[emoji,nome]] of Object.entries(novasReacoes)){
           const b=btn(null,()=>acaoSeguro(b,async()=>{
             const r=await api("POST",idUrl(p)+"/reacao",{reacao:p.reacao===key?null:key});
             p.reacao=r.reacao;p.curtidas=r.curtidas;p.reacoes=r.reacoes;p.atualizarContadores();
@@ -119,6 +121,14 @@
           b.dataset.reacao=key;b.setAttribute("aria-label",nome);b.title=nome;b.setAttribute("aria-pressed",String(p.reacao===key));
           const icon=el("span",emoji);icon.setAttribute("aria-hidden","true");b.append(icon);stickers.append(b);
         }
+        const limparAntiga=btn("Remover reação",()=>acaoSeguro(limparAntiga,async()=>{
+          const r=await api("POST",idUrl(p)+"/reacao",{reacao:null});
+          p.reacao=r.reacao;p.curtidas=r.curtidas;p.reacoes=r.reacoes;p.atualizarContadores();
+          escolha(false);reagir.focus({preventScroll:true});
+        }),"mural-retirar-antiga");
+        limparAntiga.hidden=!p.reacao||!!novasReacoes[p.reacao];
+        stickers.append(limparAntiga);
+        p.esconderReacaoAntiga=()=>{limparAntiga.hidden=!p.reacao||!!novasReacoes[p.reacao];};
         stickers.addEventListener("keydown",e=>{if(e.key==="Escape"){escolha(false);reagir.focus();}});
         a.append(reagir);
       }else{
@@ -175,6 +185,7 @@
         iconeContador(reagir,p.curtidas,(!p.oculto&&!somente?"Reagir · ":"")+contar(p.curtidas,"curtida","curtidas"));
         reagir.classList.toggle("mural-curtiu",!!p.reacao);
         reagir.dataset.reacao=p.reacao||"";
+        p.esconderReacaoAntiga?.();
         const chaves=Object.keys(reacoes).filter(k=>Number(p.reacoes?.[k])>0);
         resumo.hidden=!chaves.length;
         resumo.replaceChildren(...chaves.map(k=>{
