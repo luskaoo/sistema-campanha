@@ -1511,6 +1511,9 @@ def cards(meu, item, *, piloto=False):
         periodo = a.get("periodo", "")
         unificado = a.get("unificado") == "1"
         parametros = dict(a)
+        filtro_resultado = a.get("resultado", "") if unificado and not meu else ""
+        if filtro_resultado and filtro_resultado not in RESULTADOS:
+            return jsonify(erro="Filtro de resultado inválido."), 400
         de = ate = ""
         try:
             if meu or unificado:
@@ -1571,6 +1574,13 @@ def cards(meu, item, *, piloto=False):
             ultima = rows[-1]
             if not meu and a.get("falou") in ("sim", "nao") and bool(ultima["falou"]) != (a["falou"] == "sim"):
                 continue
+            if filtro_resultado:
+                # Mesma classificação visível no card, antes da paginação.
+                sit = situacao(fichas, todos, meus_pubs)
+                atual = ("nao_visitar" if sit["nao_visitar"] else "eb" if sit["estudo_aceito"] else
+                         ultima["resultado"] or ("conversa" if ultima["falou"] else "nc"))
+                if atual != filtro_resultado:
+                    continue
             lista.append((ordem(ultima), k, rows, todos))
         antigos = unificado and a.get("ordem") == "antigos"
         lista.sort(key=lambda x: x[0], reverse=not antigos)
@@ -1593,6 +1603,10 @@ def cards(meu, item, *, piloto=False):
             itens = [{**item(r), **detalhes(c, r, correcoes, meus_pubs)} for r in rows]
             ultima = itens[-1]
             s = situacao(fichas, todos, meus_pubs)
+            if master and not piloto:
+                for tentativa, r in zip(itens, rows):
+                    tentativa["credito"] = ("pub:" + str(r["publicador_id"]) if r["publicador_id"] else
+                                            "id:" + str(r["usuario_id"]) if r["usuario_id"] else "")
             if piloto:
                 s["pode_tentar"] = False
                 for tentativa in itens:
@@ -1626,7 +1640,7 @@ def pode_corrigir(c, r, meus_pubs):
 def detalhes(c, r, correcoes, meus_pubs):
     """O que cada tentativa do card acrescenta. Sem permissão, só atendido ou não: nunca RE/EB."""
     pode = pode_corrigir(c, r, meus_pubs)
-    ve = pode or bool(r["acomp_id"] and ficha_visivel(c, r["acomp_id"])) or (not r["acomp_id"] and g.eu["tipo"] in LIDERANCA)
+    ve = pode or g.eu["tipo"] == "admin" or bool(r["acomp_id"] and ficha_visivel(c, r["acomp_id"])) or (not r["acomp_id"] and g.eu["tipo"] in LIDERANCA)
     return {
         "resultado": (r["resultado"] or ("conversa" if r["falou"] else "nc")) if ve or not r["falou"] or g.eu["tipo"] == "publicador" else "",
         "pode_corrigir": pode,
@@ -1738,6 +1752,35 @@ def corrigir(vid):
     return jsonify(ok=True)
 
 
+@app.put("/api/visitas/<int:vid>/publicador")
+@exige("master")
+def corrigir_publicador_visita(vid):
+    """Muda o crédito desta tentativa na congregação ativa, mantendo o digitador e o responsável da ficha."""
+    j = corpo()
+    if type(j.get("cong")) is not int or j["cong"] != g.cong:
+        return jsonify(erro="A congregação selecionada mudou. Reabra Registros."), 409
+    with closing(db()) as c, c:
+        c.execute("BEGIN IMMEDIATE")
+        r = c.execute("SELECT nome, usuario_id, publicador_id FROM vivas WHERE id=?", (vid,)).fetchone()
+        if not r:
+            return jsonify(erro="Tentativa não encontrada."), 404
+        anterior = f'pub:{r["publicador_id"]}' if r["publicador_id"] else f'id:{r["usuario_id"]}' if r["usuario_id"] else ""
+        if j.get("anterior") != anterior:
+            return jsonify(erro="O publicador já mudou. Feche e abra a tentativa para conferir."), 409
+        quem = resolver_publicador_papel(c, j.get("publicador"))
+        if not quem:
+            return jsonify(erro="Escolha um publicador desta congregação."), 400
+        nome, uid, pid = quem
+        uid = None if pid else uid
+        if (nome, uid, pid) == tuple(r):
+            return jsonify(ok=True)
+        c.execute("UPDATE visitas SET nome=?, usuario_id=?, publicador_id=? WHERE id=? AND congregacao_id=?",
+                  (nome, uid, pid, vid, g.cong))
+        c.execute("INSERT INTO correcoes (visita_id, quando, autor, texto) VALUES (?,?,?,?)",
+                  (vid, time.time(), g.eu["nome"], f'Publicador: {titulo_limpo(r["nome"]) or "não informado"} → {nome}'))
+    return jsonify(ok=True)
+
+
 @app.get("/api/publicadores")
 @exige()
 def publicadores():
@@ -1759,7 +1802,10 @@ def equipe():
     with closing(db()) as c:
         contas = [dict(r) for r in c.execute("SELECT id, nome, tipo FROM usuarios WHERE ativo=1 AND senha<>'' AND (congregacao_id=? OR tipo='master') ORDER BY chave_nome", (g.cong,))]
         sem = [dict(r) for r in c.execute("SELECT id, nome FROM publicadores WHERE usuario_id IS NULL AND congregacao_id=? ORDER BY chave_nome", (g.cong,))] if g.eu["tipo"] != "publicador" else []
-    return jsonify(contas=contas, sem_acesso=sem)
+        contas_papel = ([dict(r) for r in c.execute(
+            "SELECT id,nome FROM usuarios WHERE ativo=1 AND (congregacao_id=? OR tipo='master') ORDER BY chave_nome", (g.cong,))]
+            if g.eu["tipo"] in LIDERANCA else [])
+    return jsonify(contas=contas, sem_acesso=sem, contas_papel=contas_papel)
 
 
 @app.post("/api/publicadores")
@@ -3213,6 +3259,20 @@ def muitos_envios(ip, max_por_min=30):
     return len(recentes) > max_por_min
 
 
+def resolver_publicador_papel(c, valor):
+    m = re.fullmatch(r"(id|pub):([0-9]{1,15})", valor or "") if isinstance(valor, str) else None
+    if not m:
+        return None
+    tipo, n = m.groups()
+    if tipo == "id":
+        p = c.execute("SELECT id,nome FROM usuarios WHERE id=? AND ativo=1 AND (congregacao_id=? OR tipo='master')",
+                      (int(n), g.cong)).fetchone()
+        return (p["nome"], p["id"], None) if p else None
+    p = c.execute("SELECT id,nome,usuario_id FROM publicadores WHERE id=? AND congregacao_id=?",
+                  (int(n), g.cong)).fetchone()
+    return (p["nome"], p["usuario_id"], p["id"]) if p else None
+
+
 @app.post("/api/visitas")
 @exige()
 def criar():
@@ -3248,13 +3308,10 @@ def criar():
             return jsonify(ok=True, id=ja["id"], visita=ja["visita"]), 200
         autor_conta, publicador = g.eu["id"], None
         if em_nome:
-            tipo, _, n = em_nome.partition(":")
-            tabela = {"id": "usuarios", "pub": "publicadores"}.get(tipo)
-            pessoa = tabela and n.isascii() and n.isdigit() and c.execute(f"SELECT * FROM {tabela} WHERE id=? AND (congregacao_id=?" + (" OR tipo='master')" if tabela == "usuarios" else ")"), (int(n), g.cong)).fetchone()
-            if not pessoa or (tipo == "id" and not pessoa["senha"]):
+            escolhido = resolver_publicador_papel(c, em_nome)
+            if not escolhido:
                 return jsonify(erro="Escolha quem fez a visita."), 400
-            v["nome"] = pessoa["nome"]
-            autor_conta, publicador = (pessoa["id"], None) if tipo == "id" else (pessoa["usuario_id"], pessoa["id"])
+            v["nome"], autor_conta, publicador = escolhido
         responsavel = autor_conta or g.eu["id"]  # quem fez, se usa o app; senão quem está lançando
         if em_nome and j.get("responsavel") is not None:
             if not c.execute("SELECT 1 FROM usuarios WHERE id=? AND ativo=1 AND senha<>'' AND (congregacao_id=? OR tipo='master')", (j["responsavel"], g.cong)).fetchone():

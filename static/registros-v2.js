@@ -3,6 +3,7 @@
   const api = window.AnRegistroV2 = {pendentes:false};
   const raiz = $("#v2-registrar");
   const rotulos = {nc:"Não em casa",conversa:"Atendeu",re:"Revisita",eb:"Estudo",nao_visitar:"Não visitar"};
+  const nomeDaAnotacao=v=>v.nome_papel || (v.em_nome ? opcoesPublicadorPapel().find(([id])=>id===v.em_nome)?.[1] || "Publicador selecionado" : eu?.nome || "Minha conta");
   const selo = (r,txt) => el("span","pill v2-selo v2-"+r,txt || rotulos[r]);
   const coresResultado = new Set(["nc","conversa","eb","nao_visitar"]);
   function corResultado(no,r){
@@ -68,6 +69,7 @@
     d.append(el("span","",v.numero + (v.complemento ? " · "+v.complemento : "")),selo(v.resultado));
     const b=botaoIcone("lapis","Corrigir anotação no rascunho",()=>editar(v));
     if(!ocupado) d.append(b);
+    if(v.em_nome) d.firstElementChild.append(el("small","v2-compact"," · "+nomeDaAnotacao(v)));
     return d;
   }
   function pintar() {
@@ -163,6 +165,7 @@
     const quem=emNome()?$("#quem").value:"";
     if(emNome()&&!quem){status.textContent="Escolha quem fez a visita.";$("#quem").focus();return null;}
     return {chave:novaChave(),usuario:eu.id,cong:eu.congregacao.id,aparelho,territorio,endereco,numero,
+      nome_papel:quem ? $("#quem").selectedOptions[0]?.textContent : "",
       resultado:res,numero_livre:true,data:emNome()?$("#v2-data-papel").value:hoje(),hora:emNome()?$("#v2-hora-papel").value:agora(),em_nome:quem,
       bloco:"",apto:"",complemento:"",obs:""};
   }
@@ -285,7 +288,10 @@
   });
   const btnEnviar=botao("Enviar e encerrar","send",()=>{
     if(numInput.value.trim()){status.textContent="Marque o resultado do número atual ou limpe o campo antes de enviar."; return;}
-    confirmar({titulo:"Enviar e encerrar?",texto:itens.length+" anotações serão enviadas para Meus registros.",rotulo:"Enviar",acao:mandar});
+    const creditos=new Map();
+    for(const v of itens){const nome=nomeDaAnotacao(v);creditos.set(nome,(creditos.get(nome)||0)+1);}
+    const texto=[...creditos].map(([nome,n])=>nome+": "+n+(n===1?" anotação":" anotações")).join(" · ");
+    confirmar({titulo:"Enviar e encerrar?",texto,rotulo:"Enviar",acao:mandar});
   });
   const extra=el("div","v2-outros");
   const outrosBtn=botao("Outros resultados","v2-botao v2-line-end",()=>{
@@ -609,6 +615,27 @@
     op.append(sum,lista);resultado.append(rot,op);
     if(enderecoCard)conteudo.append(campo("Rua",rua),sugestoes,campo("Número",numero),unidade);
     else conteudo.append(el("p","v2-compact",lugar(t)),resultado,campo("Observações",obs));
+    if(!enderecoCard&&eu?.tipo==="master"&&typeof t.credito==="string"){
+      const parte=el("div","fields"), atualizar=el("p","msg");
+      atualizar.setAttribute("role","status");
+      const atual=(t.nomes||[]).filter(Boolean).join(", ")||"Não informado";
+      const pessoa=escolha("v2-ed-publicador",[["","Escolher publicador"]]);
+      const aplicar=botao("Salvar publicador","ghost",async()=>{
+        if(!pessoa.value||enviando)return;
+        enviando=true;aplicar.disabled=salvar.disabled=fechar.disabled=true;
+        const r=await chamar("PUT","/api/visitas/"+t.id+"/publicador",{publicador:pessoa.value,anterior:t.credito,cong:eu.congregacao.id});
+        enviando=false;aplicar.disabled=salvar.disabled=fechar.disabled=false;
+        if(!r.ok){atualizar.textContent=r.rede?"Sem conexão. Tente novamente.":r.erro;return;}
+        reseta();aviso("Publicador corrigido.");recarregar();
+      });
+      parte.append(el("p","v2-compact","Atual: "+atual),campo("Quem fez a visita?",pessoa),atualizar,aplicar);
+      const credito=secao("Corrigir publicador",parte);
+      conteudo.append(credito);
+      void carregarEquipe().then(()=>{
+        if(!pessoa.isConnected)return;
+        pessoa.append(...opcoesPublicadorPapel(true).map(([id,nome])=>new Option(nome,id)));
+      });
+    }
     rodape.append(msg,salvar);c.oninput=null;c.replaceChildren(topo,conteudo,rodape);
     dlg.classList.add("v2-editar");
     const naoFechar=e=>{if(enviando)e.preventDefault();};
@@ -678,7 +705,9 @@
       if(t.pode_excluir&&!v.nao_visitar)acoesTentativa.append(iconeLivre("lixeira","Excluir esta tentativa",()=>excluirTentativa(t)));
       if(acoesTentativa.childElementCount)row.append(acoesTentativa);
       li.append(row);
-      if(t.nomes?.length)li.append(el("p","v2-compact",t.nomes.join(", ")));
+      const autores=(t.nomes||[]).filter(Boolean);
+      if(autores.length)li.append(el("p","v2-compact","Publicador: "+autores.join(", ")));
+      else if(eu?.tipo!=="publicador")li.append(el("p","v2-compact","Publicador não informado"));
       if(t.digitado_por)li.append(el("p","v2-compact","Digitado por "+t.digitado_por));
       if(t.unidade!==v.unidade||t.endereco!==v.endereco||t.numero!==v.numero)li.append(el("p","v2-compact","Anotado como: "+t.endereco+", "+t.numero+(t.unidade?" · "+t.unidade:"")));
       if(t.obs)li.append(el("p","v2-compact",t.obs));

@@ -37,12 +37,15 @@ function mostrarQuemAtivo() {
   p.textContent = nome ? "Registrando por: " + nome : "";
   p.hidden = !nome;
 }
+function opcoesPublicadorPapel(incluirEu=false) {
+  return [
+    ...(equipe.contas_papel || equipe.contas).filter(u=>incluirEu||u.id!==eu?.id).map(u=>["id:"+u.id,u.nome]),
+    ...equipe.sem_acesso.map(p=>["pub:"+p.id,p.nome+" (sem acesso)"]),
+  ];
+}
 function opcoesQuem() {
   const s = $("#quem"), atual = s.value, q = norm($("#quem-busca").value.trim());
-  const lista = [
-    ...equipe.contas.filter((u) => u.id !== eu?.id).map((u) => [`id:${u.id}`, u.nome]),
-    ...equipe.sem_acesso.map((p) => [`pub:${p.id}`, `${p.nome} (sem acesso)`]),
-  ].filter(([v, n]) => v === atual || norm(n).includes(q));
+  const lista = opcoesPublicadorPapel().filter(([v, n]) => v === atual || norm(n).includes(q));
   s.replaceChildren(new Option(lista.length ? "Escolha quem fez" : "Ninguém com esse nome", ""), ...lista.map(([v, n]) => new Option(n, v)));
   s.value = atual;
   if (!s.value && q && lista.length === 1) s.value = lista[0][0];
@@ -158,9 +161,17 @@ function abrirDuvida(info, aplicar, sobre) {
 $("#em-nome-btn")?.addEventListener("click", () => {
   if ($("#em-nome-campo").hidden) return;
   const op = $("#em-nome");
-  op.checked = !op.checked;
+  if (!op.checked) {
+    op.checked = true;
+    op.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+  $("#quem-busca").focus();
+});
+$("#em-nome-parar")?.addEventListener("click", () => {
+  const op = $("#em-nome");
+  op.checked = false;
   op.dispatchEvent(new Event("change", { bubbles: true }));
-  if (op.checked) $("#quem-busca").focus();
+  $("#em-nome-btn").focus();
 });
 $("#em-nome").addEventListener("change", () => {
   $("#data").value = emNome() ? "" : hoje(); $("#hora").value = emNome() ? "" : agora();

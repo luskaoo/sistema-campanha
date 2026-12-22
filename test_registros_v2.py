@@ -142,6 +142,34 @@ def run(browser=False):
                 assert cl.get(url+"/midia?modo=moderacao").status_code==404
                 ok(cl.get(url+"/comentarios?modo=moderacao"),404)
             assert master.get(url+"/midia?modo=moderacao").status_code==200
+        # Crédito de papel: convite pendente também é elegível; só o Master corrige crédito.
+        eu_master=ok(master.get("/api/eu"))["id"]
+        ficha_papel={**novo,"endereco":"Rua Credito Vdois","numero":"1280","chave":"qa-creditado-1","distinta":True}
+        p1=ok(master.post("/api/visitas",json=ficha_papel),201)["id"]
+        p2=ok(master.post("/api/visitas",json={**ficha_papel,"chave":"qa-creditado-2","continua_chave":"qa-creditado-1",
+                                              "resultado":"conversa","em_nome":f"id:{uid}"}),201)["id"]
+        url=f"/api/visitas/{p1}/publicador"
+        dados={"cong":1,"publicador":f"id:{uid}","anterior":f"id:{eu_master}"}
+        ok(b.put(url,json=dados),403)
+        ok(lider.put(url,json=dados),403)
+        ok(master.put(url,json={**dados,"cong":outra}),409)
+        distante=ok(d.get("/api/eu"))["id"]
+        ok(master.put(url,json={**dados,"publicador":f"id:{distante}"}),400)
+        ok(master.put(url,json=dados))
+        ok(master.put(url,json=dados),409)
+        with closing(app.db()) as conn:
+            assert [tuple(r) for r in conn.execute("SELECT usuario_id,digitado_por,resultado FROM visitas WHERE id IN (?,?) ORDER BY id",(p1,p2))] == [
+                (uid,eu_master,"nc"),(uid,eu_master,"conversa")]
+        cards=ok(master.get("/api/visitas?agrupar=1&unificado=1&resultado=conversa&q=Rua+Credito+Vdois"))
+        assert len(cards)==1 and [t["id"] for t in cards[0]["tentativas"]]==[p1,p2]
+        assert all("Colega Vdois" in t["nomes"] for t in cards[0]["tentativas"])
+        assert cards[0]["tentativas"][0]["digitado_por"]=="Master Vdois"
+        assert cards[0]["tentativas"][0]["correcoes"] and not cards[0]["tentativas"][1]["correcoes"]
+        assert ok(master.get("/api/visitas?agrupar=1&unificado=1&resultado=nc&q=Rua+Credito+Vdois"))==[]
+        for resultado in ("re","eb","nao_visitar"):
+            achados=ok(master.get("/api/visitas?agrupar=1&unificado=1&resultado="+resultado))
+            assert achados,resultado
+        assert "credito" not in ok(b.get("/api/visitas?agrupar=1&aparelho=teste"))[0]["tentativas"][0]
         if browser:
             import time
             agora=time.time()
@@ -525,6 +553,31 @@ def web(app,day):
                   selo.scrollWidth<=selo.clientWidth+1&&document.documentElement.scrollWidth<=innerWidth;
             }"""),w
             expect(estudo.locator(".v2-card-head").get_by_role("button",name="Editar endereço")).to_be_visible()
+            if w == 390:
+                p.locator("#abrir-filtros").click()
+                filtro=p.locator("#f-result")
+                expect(filtro.locator("option[value='eb']")).to_have_count(1)
+                with p.expect_response(lambda r:"/api/visitas?" in r.url and "resultado=eb" in r.url):
+                    filtro.select_option("eb")
+                # Reabrir o primeiro grupo após trocar o filtro.
+                p.locator('#registros details.dia > summary').first.click()
+                expect(estudo).to_be_visible()
+                expect(p.locator("#registros .v2-card-registro").filter(has_text="Rua Credito Vdois")).to_have_count(0)
+                with p.expect_response(lambda r:"/api/visitas?" in r.url and "resultado=" in r.url):
+                    filtro.select_option("")
+                p.locator('#registros details.dia > summary').first.click()
+                corrigir=p.locator("#registros .v2-card-registro").filter(has_text="Rua Credito Vdois")
+                corrigir.locator(".v2-history summary").click()
+                expect(corrigir.locator(".v2-history")).to_contain_text("Publicador: Colega Vdois")
+                corrigir.get_by_role("button",name="Editar tentativa").first.click()
+                editor=p.locator("#ficha")
+                editor.get_by_text("Corrigir publicador",exact=True).click()
+                campo=editor.get_by_label("Quem fez a visita?")
+                campo.select_option(label="Autor Vdois")
+                with p.expect_response(lambda r:r.request.method=="PUT" and r.url.endswith("/publicador")) as trocou:
+                    editor.get_by_role("button",name="Salvar publicador").click()
+                assert trocou.value.ok,trocou.value.text()
+                expect(editor).to_be_hidden()
             ctx.close()
         ctx=b.new_context(viewport={"width":320,"height":568},is_mobile=True,has_touch=True)
         p=ctx.new_page()

@@ -1074,7 +1074,6 @@ nav {
         <span id="em-nome-campo" hidden><button id="em-nome-btn" type="button" aria-label="Registrar em nome de outro publicador" title="Registrar em nome de outro publicador" aria-controls="quem-bloco" aria-expanded="false"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="9" cy="7" r="3"/><path d="M3 19v-1a5 5 0 0 1 5-5h2a5 5 0 0 1 5 5v1m4-9v6m-3-3h6"/></svg></button></span>
       </div>
       <form id="form" novalidate>
-        <div id="v2-registrar" hidden></div>
         <input type="checkbox" id="em-nome" hidden tabindex="-1" aria-hidden="true">
         <p id="quem-ativo" hidden aria-live="polite"></p>
         <div id="quem-bloco" hidden>
@@ -1084,8 +1083,10 @@ nav {
             <select id="quem" aria-label="Quem fez a visita"><option value="">Escolha quem fez</option></select>
             <p class="msg" id="m-quem" role="alert"></p>
           </div>
+          <button type="button" class="ghost mini" id="em-nome-parar">Registrar no meu nome</button>
           <button class="ghost letras" id="novo-pub" type="button">Cadastrar publicador sem acesso</button>
         </div>
+        <div id="v2-registrar" hidden></div>
         <div class="passo rise" style="--i:3" id="passo-territorio">
           <span class="passo-n">1</span>
           <div class="field">
@@ -2572,7 +2573,7 @@ function escolherVisaoRegistros(visao) {
   }
   regPub.closest(".field").hidden = !autorNoFiltro();
   $("#reg-layout").classList.toggle("v2-filtros-piloto",usarRegistroV2()&&visao!=="piloto");
-  const detalhar=usarRegistroV2()&&visao==="meus";
+  const detalhar=usarRegistroV2()&&(visao==="meus"||autorNoFiltro());
   const escolhido=regRes.value;
   const opcoes=detalhar?[["","Todos"],["nc","Não em casa"],["conversa","Atendeu"],["re","Revisita"],["eb","Estudo"],["nao_visitar","Não visitar"],["sem_interesse","Sem interesse"]]:[["","Todos"],["sim","Atendeu"],["nao","Não em casa"]];
   regRes.replaceChildren(...opcoes.map(([v,r])=>new Option(r,v)));
@@ -2727,7 +2728,7 @@ async function carregarRegistros(modo = "novo") {
   if (regPeriodo === "personalizado") { q.set("de", regInicio); q.set("ate", regFim); }
   if (mine) q.set("aparelho", aparelho);
   else {
-    q.set("q", regBusca.value.trim()); q.set("territorio", regTerr.value); q.set("falou", regRes.value);
+    q.set("q", regBusca.value.trim()); q.set("territorio", regTerr.value); q.set(usarRegistroV2()&&autorNoFiltro()?"resultado":"falou", regRes.value);
     if (autorNoFiltro()) q.set("publicador", regPub.value);
   }
   if (modo === "mais" && ultimo) q.set("antes", [ultimo.data, ultimo.hora, ultimo.id].join("|"));
@@ -4339,7 +4340,7 @@ $("#excluir").addEventListener("cancel", (e) => {
 <script src="/campo-visivel.js?v=3"></script>
 <script src="/nao-em-casa.js?v=16"></script>
 <script src="/mural.js?v=9"></script>
-<script src="/agenda.js?v=campanha-retornos-12"></script>
-<script src="/registros-v2.js?v=11"></script>
+<script src="/agenda.js?v=campanha-retornos-13"></script>
+<script src="/registros-v2.js?v=12"></script>
 </body>
 </html>
