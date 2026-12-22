@@ -1643,6 +1643,7 @@ nav {
   <div class="mais-abas" id="mais-abas" hidden>
     <div class="mais-links">
       <button class="tab" data-p="registros" type="button" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10"/></svg><span>Registros</span></button>
+      <button class="tab" data-p="meus" type="button" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 4h14v16H5zM9 9h6M9 13h6M9 17h3"/></svg><span>Meus registros</span></button>
       <button class="tab" data-p="nao-em-casa" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10 12 3l9 7M5 9v11h14V9M9 14h6"/></svg><span>Não em Casa</span></button>
       <button class="tab" type="button" data-p="agenda"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18M8 15h2m4 0h2"/></svg><span>Agenda</span></button>
       <button class="tab" type="button" data-p="dashboard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 4v16h16M8 16v-4m5 4V8m5 8v-6"/></svg><span>Dashboard</span></button>
@@ -1843,7 +1844,9 @@ let convite = tokenDoLink(); // enquanto houver convite, a tela é a de aceitar,
 const tokenRedef = () => (location.hash.match(/^#redefinir=([\w-]+)/) || [])[1] || ""; // link de redefinição de senha: "/#redefinir=TOKEN"
 let redefinicao = tokenRedef();
 const permiteMural = () => !!eu?.congregacao?.id;
-const versaoUm = () => eu?.tipo === "master" && ler("anotar-versao:"+eu.id) === "1";
+// Mantém páginas, permissões e materiais guardados; só pausa o acesso pelos menus.
+const MOSTRAR_ATALHOS_TESTE = false;
+const versaoUm = () => MOSTRAR_ATALHOS_TESTE && eu?.tipo === "master" && ler("anotar-versao:"+eu.id) === "1";
 const usarRegistroV2 = () => !!eu && !versaoUm();
 let formularioV1 = false;
 const permitePilotoRegistros = () => eu?.tipo === "master" && navigator.onLine;
@@ -1923,7 +1926,7 @@ function ir(p, empilhar = false) {
 }
 document.querySelectorAll(".tab[data-p]").forEach((t) => t.addEventListener("click", () => ir(t.dataset.p, $(".page:not([hidden])").id !== t.dataset.p)));
 const abasDiretas = () => (usarRegistroV2()
-  ? ["registrar","meus","nao-em-casa"]
+  ? ["registrar",eu?.tipo==="publicador"?"meus":"registros","nao-em-casa"]
   : eu?.tipo==="publicador" ? ["registrar","nao-em-casa","meus"] : ["registrar","registros","meus"])
   .filter(p => permitidas().includes(p));
 window.addEventListener("nc-pronto",()=>{if(!$("#nao-em-casa").hidden)window.ncAbrir?.(eu)});
@@ -2863,14 +2866,17 @@ function aplicarConta(pagina) {
   limparGps();
   gpsBotao.hidden = !eu?.localizar_rua || !navigator.geolocation || !navigator.onLine;
   $("#modo-offline").hidden = fora || navigator.onLine;
-  document.querySelectorAll("#mais-abas .tab[data-p]").forEach(t => { t.hidden = !pode.includes(t.dataset.p) || diretas.includes(t.dataset.p); });
+  document.querySelectorAll("#mais-abas .tab[data-p]").forEach(t => {
+    t.hidden = !pode.includes(t.dataset.p) || diretas.includes(t.dataset.p) ||
+      (!MOSTRAR_ATALHOS_TESTE && ["piloto-registros", "treinamento"].includes(t.dataset.p));
+  });
   $('#mais-abas [data-p="admin"] span').textContent = gestor ? "Admin" : "Convites";
   const soPublicadores = eu?.tipo === "dirigente";
   $('#mais-abas [data-p="usuarios"] span').textContent = $("#t-usuarios").textContent = soPublicadores ? "Publicadores" : "Usuários";
   $("#fu-tipo").hidden = soPublicadores;
   $("#fu-tipo").value = "";
-  $("#piloto-registro-abrir").hidden = fora || !permitePilotoRegistros();
-  $("#versao1-anotar").hidden = fora || !master || !navigator.onLine;
+  $("#piloto-registro-abrir").hidden = !MOSTRAR_ATALHOS_TESTE || fora || !permitePilotoRegistros();
+  $("#versao1-anotar").hidden = !MOSTRAR_ATALHOS_TESTE || fora || !master || !navigator.onLine;
   $("#versao1-anotar span").textContent = versaoUm() ? "Voltar à Versão 2" : "Versão 1";
   $("#tab-mais").hidden = fora;
   window.anotarAtivacaoGrupo?.definirConta(fora ? null : eu);
@@ -2916,14 +2922,14 @@ const tutAdmin = $("#tut-admin"), tutAlternar = $("#tut-admin-alternar"), tutArq
 let tutEstado = null, tutPedido = 0, tutOcupado = false;
 function pintarTutorial(r) {
   tutEstado = r;
-  tutAbrir.hidden = eu?.tipo !== "master" || !r.ativo;
+  tutAbrir.hidden = !MOSTRAR_ATALHOS_TESTE || eu?.tipo !== "master" || !r.ativo;
   if (!r.ativo && tut.open && tutVideo.getAttribute("src") === "/api/tutorial") tut.close();
   $("#tut-admin-estado").textContent = r.tem_video ? (r.ativo ? "Visível no menu Mais." : "Oculto no menu Mais.") : "Nenhum vídeo disponível. Envie um MP4.";
   tutAlternar.textContent = r.ativo ? "Desativar tutorial" : "Ativar tutorial";
   tutAlternar.disabled = tutOcupado || !r.tem_video;
 }
 async function carregarEstadoTutorial() {
-  if (eu?.tipo !== "master" || convite || redefinicao || tutOcupado) return;
+  if (!MOSTRAR_ATALHOS_TESTE || eu?.tipo !== "master" || convite || redefinicao || tutOcupado) return;
   const conta = eu, pedido = ++tutPedido;
   const r = await chamar("GET", "/api/tutorial/status");
   if (conta !== eu || pedido !== tutPedido) return;
@@ -2935,7 +2941,7 @@ async function carregarEstadoTutorial() {
   }
 }
 function prepararTutorialAdmin() {
-  tutAdmin.hidden = eu?.tipo !== "master";
+  tutAdmin.hidden = !MOSTRAR_ATALHOS_TESTE || eu?.tipo !== "master";
   if (!tutAdmin.hidden) {
     tutAlternar.disabled = true;
     carregarEstadoTutorial();

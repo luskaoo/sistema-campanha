@@ -166,15 +166,17 @@ def web(app,day):
         finally:can.detach()
     with sync_playwright() as pw:
         b=pw.webkit.launch(headless=True,executable_path=os.getenv("ANOTAR_WEBKIT_EXECUTABLE")) if os.getenv("ANOTAR_WEBKIT") else pw.chromium.launch(channel="msedge",headless=True)
-        for w,nome in [(320,"Autor Vdois"),(390,"Master Vdois"),(768,"Lider Vdois")]:
+        for w,nome in [(320,"Autor Vdois"),(390,"Master Vdois"),(600,"Admin Vdois"),(768,"Lider Vdois")]:
             ctx=b.new_context(viewport={"width":w,"height":850},is_mobile=w<400,has_touch=w<400)
             p=ctx.new_page();p.set_default_timeout(6000)
             erros=[];p.on("pageerror",lambda e:erros.append(str(e)))
             assert p.request.post(url+"/api/entrar",data={"nome":nome,"senha":"9876"}).ok
             p.goto(url)
             expect(p.locator("#v2-registrar")).to_be_visible()
-            assert p.locator("#tabs .tab:visible").evaluate_all("n=>n.map(e=>e.dataset.p||'mais')")==["registrar","meus","nao-em-casa","mais"]
-            expect(p.locator('#tabs [data-p="registros"]')).to_be_hidden()
+            principal="meus" if w==320 else "registros"
+            assert p.locator("#tabs .tab:visible").evaluate_all("n=>n.map(e=>e.dataset.p||'mais')")==["registrar",principal,"nao-em-casa","mais"]
+            if w==320:expect(p.locator('#tabs [data-p="registros"]')).to_be_hidden()
+            else:expect(p.locator('#tabs [data-p="meus"]')).to_be_hidden()
             expect(p.locator("#v2-data-papel")).to_be_hidden()
             expect(p.locator("#v2-hora-papel")).to_be_hidden()
             expect(p.locator("#v2-terr-opcoes")).to_be_visible()
@@ -235,7 +237,10 @@ def web(app,day):
             expect(p.locator("#v2-rua")).to_have_value("")
             expect(p.locator("#v2-numero")).to_be_hidden()
             expect(p.locator("#v2-registrar .v2-acoes")).to_be_hidden()
-            p.locator('#tabs [data-p="meus"]').click()
+            if w==320:p.locator('#tabs [data-p="meus"]').click()
+            else:
+                p.locator("#tab-mais").click()
+                p.locator('#mais-abas [data-p="meus"]').click()
             expect(p.locator('[data-periodo="campanha"]')).to_have_attribute("aria-pressed","true")
             if w==390:expect(p.locator("#v2-lixeira-meus")).to_be_visible()
             else:expect(p.locator("#v2-lixeira-meus")).to_be_hidden()
@@ -374,10 +379,9 @@ def web(app,day):
             p.locator("#tab-mais").click()
             expect(p.locator('#mais-abas [data-p="mural"]')).to_be_visible()
             expect(p.locator('#mais-abas [data-p="agenda"]')).to_be_hidden()
-            if w==320:
-                expect(p.locator('#mais-abas [data-p="registros"]')).to_be_hidden()
-                expect(p.locator("#tut-abrir")).to_be_hidden()
-            else: expect(p.locator('#mais-abas [data-p="registros"]')).to_be_visible()
+            expect(p.locator('#mais-abas [data-p="registros"]')).to_be_hidden()
+            if w==320:expect(p.locator('#mais-abas [data-p="meus"]')).to_be_hidden()
+            else:expect(p.locator('#mais-abas [data-p="meus"]')).to_be_visible()
             p.locator('#mais-abas [data-p="mural"]').click()
             expect(p.locator("#mural")).to_be_visible()
             if w==390:
@@ -385,29 +389,24 @@ def web(app,day):
             else:
                 expect(p.locator("#mural-modo")).to_be_hidden()
             p.locator("#tab-mais").click()
-            piloto_geral=p.locator('#mais-abas [data-p="piloto-registros"]')
-            atalho_piloto=p.locator("#piloto-registro-abrir")
+            for atalho in ("#piloto-registro-abrir",'#mais-abas [data-p="piloto-registros"]',
+                           '#mais-abas [data-p="treinamento"]',"#tut-abrir","#versao1-anotar"):
+                expect(p.locator(atalho)).to_be_hidden()
             if w==390:
-                expect(atalho_piloto).to_be_visible()
-                expect(piloto_geral).to_be_visible()
-                with p.expect_navigation():
-                    atalho_piloto.click()
-                expect(p.locator("#terr-opcoes button")).to_have_count(30)
+                p.locator('#mais-abas [data-p="admin"]').click()
+                expect(p.locator("#tut-admin")).to_be_hidden()
+                assert p.request.get(url+"/piloto-registro").ok
+                p.goto(url+"/#piloto-registros")
+                expect(p.locator("#piloto-registros")).to_be_visible()
+                p.goto(url+"/#treinamento")
+                expect(p.locator("#treino-videos")).to_be_visible()
+                uid=p.request.get(url+"/api/eu").json()["id"]
+                p.evaluate("id => localStorage.setItem('anotar-versao:'+id, '1')",uid)
                 p.goto(url)
                 expect(p.locator("#v2-registrar")).to_be_visible()
                 p.locator("#tab-mais").click()
-                with p.expect_response(lambda res: "/api/piloto-registros?" in res.url and res.ok):
-                    piloto_geral.click()
-                expect(p.locator("#piloto-registros")).to_be_visible()
-                p.locator("#tab-mais").click()
-                p.locator("#versao1-anotar").click()
-                p.locator("#excluir-ok").click()
-                expect(p.locator("#v2-registrar")).to_be_hidden()
-                p.locator("#tab-mais").click()
-                expect(p.locator('#mais-abas [data-p="agenda"]')).to_be_visible()
+                expect(p.locator('#mais-abas [data-p="agenda"]')).to_be_hidden()
             else:
-                expect(atalho_piloto).to_be_hidden()
-                expect(piloto_geral).to_be_hidden()
                 assert not p.request.get(url+"/piloto-registro").ok
             assert p.evaluate("document.documentElement.scrollWidth <= innerWidth"), w
             assert not erros,erros
@@ -426,8 +425,7 @@ def web(app,day):
             p=ctx.new_page()
             assert p.request.post(url+"/api/entrar",data={"nome":"Master Vdois","senha":"9876"}).ok
             p.goto(url)
-            p.locator("#tab-mais").click()
-            p.locator('#mais-abas [data-p="registros"]').click()
+            p.locator('#tabs [data-p="registros"]').click()
             p.locator('#periodos [data-periodo="campanha"], #registros [data-periodo="campanha"]').first.click()
             p.locator('#registros details.dia > summary').first.click()
             estudo=p.locator("#registros .v2-card-registro").filter(has_text="925 ac 3. 26")
