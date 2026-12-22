@@ -68,6 +68,35 @@ def run(browser=False):
         assert next(x for x in ok(a.get("/api/agenda"))["minhas"] if x["id"]==f["id"])["dia"]==day
         assert any(t["id"]==rr["id"] and t["obs"]=="A combinar" for x in ok(a.get("/api/visitas?agrupar=1&aparelho=test")) for t in x["tentativas"])
         assert any(x["id"]==f["id"] and x["dia"]==day for x in ok(a.get("/api/agenda"))["minhas"])
+        for idx,numero in enumerate(("1021","1022","1023")):
+            ok(a.post("/api/visitas",json={**velho,"numero":numero,"proximo_dia":"","proximo_hora":""}),201)
+            ficha=next(x for x in ok(a.get("/api/agenda"))["minhas"] if x["numero"]==numero)
+            caminho="/api/acompanhamentos/"+str(ficha["id"])
+            evento={"chave":f"retorno-novo-fluxo-{idx}","resultado":("remarcar","aceitou","nao_visitar")[idx]}
+            if idx == 0:
+                ok(a.post(caminho+"/retorno-campanha",json={**evento,"hora":"14:30"}),400)
+                primeira=ok(a.post(caminho+"/retorno-campanha",json={**evento,"chave":"retorno-sem-data-teste","obs":"A combinar"}),201)
+                assert not ok(a.get(caminho))["dia"]
+                evento.update(dia=day,hora="14:30",obs="Morador pediu à tarde")
+            if idx == 2:
+                ok(a.post(caminho+"/retorno-campanha",json={**evento,"obs":"  "}),400)
+                evento["obs"]="Morador solicitou não receber visitas"
+            ok(b.post(caminho+"/retorno-campanha",json=evento),404)
+            salvo_evento=ok(a.post(caminho+"/retorno-campanha",json=evento),201)["id"]
+            assert ok(a.post(caminho+"/retorno-campanha",json=evento))["id"]==salvo_evento
+            acesso=ok(a.get(caminho+"?linha=1"))
+            assert acesso["estado"]==("ativo","aceito","nao_visitar")[idx]
+            assert acesso["dia"]==(day if idx==0 else "") and acesso["hora"]==("14:30" if idx==0 else "")
+            assert any(h["visita_id"]==salvo_evento for h in acesso["historico"])
+            assert next(t for t in acesso["retornos"] if t["id"]==salvo_evento)["obs"]==evento.get("obs","")
+            ok(b.get(caminho+"?linha=1"),404)
+            ok(a.post(caminho+"/acesso",json={"usuario":uid,"pode":True})) if idx==0 else None
+            if idx==0:
+                assert ok(b.get(caminho+"?linha=1"))["retornos"][0]["obs"]=="Morador pediu à tarde"
+                assert any(t["id"]==primeira["id"] for t in acesso["retornos"])
+            ok(d.get(caminho+"?linha=1"),404)
+            card=next(x for x in ok(a.get("/api/visitas?agrupar=1&aparelho=test")) if x["numero"]==numero)
+            assert next(t for t in card["tentativas"] if t["id"]==salvo_evento)["retorno_opcao"]==evento["resultado"]
         # O Master corrige o endereço inteiro inclusive fora do filtro; não regrava o resultado.
         alvo=next(x for x in ok(master.get("/api/visitas?agrupar=1")) if x["numero"]==novo["numero"])
         campos=("endereco","numero","complemento","bloco","apto")
@@ -349,14 +378,49 @@ def web(app,day):
                 expect(real.locator(".v2-history li")).to_have_count(0)
                 real.locator(".v2-history summary").click()
                 expect(real.locator(".v2-history li")).not_to_have_count(0)
+                expect(real.locator(".v2-history")).to_contain_text("A combinar")
+                expect(real.locator(".v2-history")).to_contain_text("Acompanhamento aberto")
+                expect(real.get_by_role("button",name="Histórico do acompanhamento")).to_have_count(0)
                 real.locator(".v2-history summary").click()
                 retorno=real.get_by_role("button",name="Registrar retorno")
                 expect(retorno).to_be_visible()
                 retorno.click()
                 modal=p.locator("#ficha")
-                assert modal.get_by_role("button",name="Aceitou estudar").evaluate("e=>getComputedStyle(e).backgroundColor")=="rgb(229, 244, 232)"
-                assert modal.get_by_role("button",name="Pediu para não receber visitas").evaluate("e=>getComputedStyle(e).backgroundColor")=="rgb(229, 244, 232)"
+                assert modal.locator(".retorno-opcoes button").all_text_contents()==["Remarcar","Aceitou estudo","Não visitar"]
+                assert modal.get_by_role("button",name="Aceitou estudo").evaluate("e=>getComputedStyle(e).backgroundColor")=="rgb(229, 244, 232)"
+                modal.get_by_role("button",name="Remarcar").click()
+                expect(modal.locator("#retorno-dia")).to_be_visible()
+                expect(modal.locator("#retorno-hora")).to_be_disabled()
+                modal.locator("#retorno-dia").fill(day)
+                expect(modal.locator("#retorno-hora")).to_be_enabled()
+                modal.locator("#retorno-obs").focus()
+                p.wait_for_function("getComputedStyle(document.querySelector('#retorno-obs')).borderTopColor==='rgb(169, 85, 18)'")
+                x=modal.get_by_role("button",name="Fechar",exact=True)
+                expect(x).to_be_in_viewport()
+                assert x.evaluate("e=>getComputedStyle(e).borderTopWidth==='0px'&&!!e.querySelector('svg')")
+                expect(modal.get_by_role("button",name="Cancelar",exact=True)).to_have_count(0)
+                modal.get_by_role("button",name="Não visitar",exact=True).click()
+                expect(modal.locator("#retorno-dia")).to_be_hidden()
+                modal.get_by_role("button",name="Salvar retorno").click()
+                expect(modal.get_by_role("alert")).to_have_text("Informe o motivo em Observações.")
+                modal.get_by_role("button",name="Aceitou estudo").click()
+                expect(modal.locator("#retorno-obs")).to_be_hidden()
                 modal.get_by_role("button",name="Fechar",exact=True).click()
+                expect(modal).to_be_hidden()
+                retorno.click()
+                modal.get_by_role("button",name="Remarcar").click()
+                modal.locator("#retorno-dia").fill(day)
+                modal.locator("#retorno-hora").fill("14:45")
+                modal.locator("#retorno-obs").fill("Voltar depois do almoço.")
+                with p.expect_response(lambda r:r.request.method=="POST" and r.url.endswith("/retorno-campanha")) as salvo:
+                    modal.get_by_role("button",name="Salvar retorno").click()
+                assert salvo.value.status==201
+                expect(modal).to_be_hidden()
+                expect(real).to_contain_text("14:45")
+                real.locator(".v2-history summary").click()
+                expect(real.locator(".v2-history")).to_contain_text("Voltar depois do almoço.")
+                expect(real.locator(".v2-history").get_by_text("Remarcar",exact=True)).to_have_count(1)
+                real.locator(".v2-history summary").click()
                 expect(real.locator(".v2-card-head .v2-selo")).to_have_count(0)
                 expect(real.locator(".v2-situacao .v2-selo")).to_have_count(1)
                 expect(real.locator(".v2-ficha")).to_have_count(0)
@@ -365,9 +429,9 @@ def web(app,day):
                 p.locator("#abrir-filtros").click()
                 p.locator("#v2-pendentes").check()
                 expect(p.locator("#v2-meus-acomp")).to_contain_text("Rua Ficticia")
-                p.locator("#v2-meus-acomp").get_by_text("Próxima visita:").click()
+                p.locator("#v2-meus-acomp .v2-ficha").filter(has_text="Rua Ficticia, 901").get_by_text("Próxima visita:").click()
                 expect(p.locator("#fi-dia")).to_have_value(day)
-                p.locator("#ficha").get_by_text("Fechar",exact=True).click()
+                p.locator("#ficha").get_by_role("button",name="Fechar",exact=True).click()
             p.locator('#tabs [data-p="registrar"]').click()
             expect(p.locator("#v2-rua")).to_be_visible()
             expect(p.locator("#v2-rua")).to_have_value("")
@@ -506,8 +570,11 @@ def web(app,day):
         lista=p.locator(".nc-encerradas .nc-card").filter(has_text="Lista fictícia para excluir")
         lista.get_by_role("button",name="Excluir lista encerrada").click()
         dialogo=p.locator("dialog.nc-modal[open]")
-        expect(dialogo.get_by_role("button",name="Voltar",exact=True)).to_be_in_viewport()
-        dialogo.get_by_role("button",name="Voltar",exact=True).click()
+        x=dialogo.get_by_role("button",name="Fechar",exact=True)
+        expect(x).to_be_in_viewport()
+        assert x.evaluate("e=>getComputedStyle(e).borderTopWidth==='0px'&&getComputedStyle(e).backgroundColor==='rgba(0, 0, 0, 0)'&&!!e.querySelector('svg')")
+        p.keyboard.press("Escape")
+        expect(dialogo).to_be_hidden()
         expect(lista).to_be_visible()
         lista.get_by_role("button",name="Excluir lista encerrada").click()
         with p.expect_response(lambda r:"/api/nao-em-casa/listas/" in r.url and r.request.method=="POST") as resp:

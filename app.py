@@ -160,7 +160,8 @@ NOVAS = {
     "visitas": (("chave", "TEXT"), ("visita", "INTEGER"), ("aparelho", "TEXT"), ("usuario_id", "INTEGER"), ("hora", "TEXT NOT NULL DEFAULT ''"),
                 ("complemento", "TEXT NOT NULL DEFAULT ''"), ("publicador_id", "INTEGER"), ("digitado_por", "INTEGER"), ("resultado", "TEXT NOT NULL DEFAULT ''"),
                 ("acomp_id", "INTEGER"), ("grupo", "INTEGER"), ("bloco", "TEXT NOT NULL DEFAULT ''"), ("apto", "TEXT NOT NULL DEFAULT ''"),
-                ("card", "TEXT"), ("excluido", "REAL"), ("congregacao_id", "INTEGER"), ("territorio", "TEXT NOT NULL DEFAULT ''"), ("retorno_campanha", "INTEGER NOT NULL DEFAULT 0")),
+                ("card", "TEXT"), ("excluido", "REAL"), ("congregacao_id", "INTEGER"), ("territorio", "TEXT NOT NULL DEFAULT ''"), ("retorno_campanha", "INTEGER NOT NULL DEFAULT 0"), ("retorno_opcao", "TEXT NOT NULL DEFAULT ''")),
+    "historico": (("visita_id", "INTEGER"),),
     # lixeira: a ficha sai da agenda e das consultas, mas nada é apagado até o Master excluir de vez
     "acompanhamentos": (("bloco", "TEXT NOT NULL DEFAULT ''"), ("apto", "TEXT NOT NULL DEFAULT ''"), ("congregacao_id", "INTEGER"),
                         ("lixeira", "REAL"), ("lixeira_por", "INTEGER"), ("lixeira_por_nome", "TEXT NOT NULL DEFAULT ''"), ("aceito_dia", "TEXT NOT NULL DEFAULT ''")),
@@ -1273,7 +1274,7 @@ def piloto_ruas():
     return jsonify(ruas=sugerir_ruas_rapido(busca)[:5] if len(busca) >= 3 else [])
 
 
-COLUNAS = "id, data, nome, endereco, numero, falou, obs, visita, hora, complemento, bloco, apto, card, usuario_id, publicador_id, digitado_por, acomp_id, resultado, grupo, territorio"
+COLUNAS = "id, data, nome, endereco, numero, falou, obs, visita, hora, complemento, bloco, apto, card, usuario_id, publicador_id, digitado_por, acomp_id, resultado, grupo, territorio, retorno_opcao"
 # registro sem conta atual (antigo, ou de conta excluída): só o nome gravado identifica quem fez
 SEM_CONTA = "(publicador_id IS NULL AND (usuario_id IS NULL OR usuario_id NOT IN (SELECT id FROM usuarios)))"
 # visitas feitas pela conta: as dela e as lançadas em papel quando ela ainda não usava o app
@@ -1473,6 +1474,7 @@ def listar_visitas(*, piloto=False):
             "numero": r["numero"],
             "falou": bool(r["falou"]),
             "obs": r["obs"] if ve_obs and not alheio else "",
+            "retorno_opcao": r["retorno_opcao"] if ve_obs and not alheio else "",
             "visita": r["visita"],
             "hora": r["hora"],
             "complemento": r["complemento"],
@@ -1725,6 +1727,8 @@ def corrigir(vid):
         if ficha:
             anotar(c, ficha["id"], f"Visita de {br(r['data'])} corrigida. {texto}")
         v["acomp_id"] = aid
+        if mudou_resultado and r["retorno_opcao"]:
+            v["retorno_opcao"] = "" # a correção explícita passa a prevalecer sobre o selo anterior
         del v["nome"]
         c.execute(f"UPDATE visitas SET {', '.join(k + '=?' for k in v)} WHERE id=?", (*v.values(), vid))
         c.execute("INSERT INTO correcoes (visita_id, quando, autor, texto) VALUES (?,?,?,?)", (vid, time.time(), g.eu["nome"], texto))
@@ -2438,6 +2442,7 @@ RETORNOS_CAMPANHA = {
     "ausente": ("nc", "Não estava em casa"),
     "ocupada": ("conversa", "Pessoa estava ocupada"),
     "combinar": ("conversa", "Combinar outro retorno"),
+    "remarcar": ("conversa", "Remarcar"),
     "aceitou": ("conversa", "Aceitou estudar"),
     "nao_agora": ("sem_interesse", "Não quis estudar agora"),
     "nao_visitar": ("nao_visitar", "Pediu para não receber visitas"),
@@ -2477,8 +2482,9 @@ def ler_contato(j):
     return nome, tel
 
 
-def anotar(c, aid, texto):
-    c.execute("INSERT INTO historico (acomp_id, quando, autor, texto) VALUES (?,?,?,?)", (aid, time.time(), g.eu["nome"], texto))
+def anotar(c, aid, texto, visita_id=None):
+    c.execute("INSERT INTO historico (acomp_id, quando, autor, texto, visita_id) VALUES (?,?,?,?,?)",
+              (aid, time.time(), g.eu["nome"], texto, visita_id))
 
 
 def marcar(c, f, dia, hora):
@@ -2492,11 +2498,11 @@ def marcar(c, f, dia, hora):
         anotar(c, f["id"], f"Reagendado: {br(f['dia'], f['hora'])} → {br(dia, hora)}" if f["dia"] else f"Compromisso marcado: {br(dia, hora)}")
 
 
-def encerrar(c, aid, estado, texto):
+def encerrar(c, aid, estado, texto, visita_id=None):
     """Sai da agenda ativa, mas a ficha e o histórico ficam."""
     c.execute("UPDATE acompanhamentos SET estado=?, dia='', hora='' WHERE id=?", (estado, aid))
     c.execute("UPDATE transferencias SET estado='cancelada' WHERE acomp_id=? AND estado='pendente'", (aid,))
-    anotar(c, aid, texto)
+    anotar(c, aid, texto, visita_id)
 
 
 def abrir_ficha(c, v, tipo, responsavel, estado="ativo"):
@@ -2629,12 +2635,18 @@ def ver_ficha(aid):
         if not f:
             return jsonify(erro=NAO_ACHOU), 404
         dono = f["responsavel_id"] == g.eu["id"]
-        historico = [dict(r) for r in c.execute("SELECT quando, autor, texto FROM historico WHERE acomp_id=? ORDER BY id DESC", (aid,))]
+        historico = [dict(r) for r in c.execute("SELECT quando, autor, texto, visita_id FROM historico WHERE acomp_id=? ORDER BY id DESC", (aid,))]
+        retornos = []  # só disponível a quem já pode abrir esta ficha
+        if request.args.get("linha") == "1":
+            retornos = [dict(r) for r in c.execute("""
+                SELECT id, data, hora, nome, obs, resultado, retorno_opcao FROM vivas
+                WHERE acomp_id=? AND retorno_campanha=1 ORDER BY data DESC, hora DESC, id DESC
+            """, (aid,))]
         pendente = c.execute("SELECT u.nome FROM transferencias t JOIN usuarios u ON u.id=t.para WHERE t.acomp_id=? AND t.estado='pendente'", (aid,)).fetchone()
         acessos = [dict(r) for r in c.execute("SELECT u.id, u.nome FROM acessos x JOIN usuarios u ON u.id=x.usuario_id WHERE x.acomp_id=?", (aid,))] if dono else []
         responsavel = c.execute("SELECT nome FROM usuarios WHERE id=?", (f["responsavel_id"],)).fetchone()
     return jsonify(
-        **resumo_ficha(f), dono=dono, historico=historico, acessos=acessos, campanha_aberta=CAMPANHA_INICIO <= hoje_pt() <= CAMPANHA_FIM,
+        **resumo_ficha(f), dono=dono, historico=historico, retornos=retornos, acessos=acessos, campanha_aberta=CAMPANHA_INICIO <= hoje_pt() <= CAMPANHA_FIM,
         transferindo_para=pendente["nome"] if pendente else "", responsavel=responsavel["nome"] if responsavel else "",
     )
 
@@ -2681,10 +2693,12 @@ def retorno_campanha(aid):
     codigo = j.get("chave", "")
     if not isinstance(opcao, str) or opcao not in RETORNOS_CAMPANHA or not isinstance(codigo, str) or not re.fullmatch(r"[a-zA-Z0-9-]{15,60}", codigo):
         return jsonify(erro="Escolha o resultado do retorno."), 400
+    if opcao == "nao_visitar" and not obs.strip():
+        return jsonify(erro="Informe o motivo em Observações."), 400
     try:
         hoje = hoje_pt()
         dia, hora = ler_compromisso(j)
-        if dia and (opcao not in ("ausente", "ocupada", "combinar") or not hoje <= dia <= CAMPANHA_FIM):
+        if dia and (opcao not in ("ausente", "ocupada", "combinar", "remarcar") or not hoje <= dia <= CAMPANHA_FIM):
             raise ValueError()
     except ValueError:
         return jsonify(erro="Escolha uma próxima data dentro da campanha, até 31/01/2027."), 400
@@ -2709,26 +2723,26 @@ def retorno_campanha(aid):
         anteriores = [r["visita"] or 0 for r in c.execute(f"SELECT {COLUNAS} FROM visitas WHERE congregacao_id=?", (g.cong,)) if chave_card and chave(r) == chave_card]
         tentativa = 1 + max(anteriores, default=0)
         hora_visita = datetime.now(timezone(timedelta(hours=-3))).strftime("%H:%M")
+        v = c.execute("""INSERT INTO visitas (data,hora,nome,endereco,numero,bloco,apto,complemento,falou,resultado,chave,visita,
+          usuario_id,digitado_por,acomp_id,congregacao_id,territorio,card,obs,retorno_campanha,retorno_opcao)
+          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,?)""",
+          (hoje,hora_visita,g.eu["nome"],f["endereco"],f["numero"],f["bloco"],f["apto"],f["complemento"],int(resultado!="nc"),resultado,cod,
+           tentativa,g.eu["id"],g.eu["id"],aid,g.cong,territorio,chave_card,obs.strip(),opcao)).lastrowid
         if opcao == "nao_visitar":
             fichas = c.execute("SELECT * FROM fichas_vivas WHERE id=? OR (local<>'' AND local=?)", (aid, f["local"])).fetchall()
             for outra in fichas:
                 if outra["estado"] != "nao_visitar":
-                    encerrar(c, outra["id"], "nao_visitar", "Pediu para não receber visitas. Retornos cancelados.")
+                    encerrar(c, outra["id"], "nao_visitar", "Pediu para não receber visitas. Retornos cancelados.", v if outra["id"] == aid else None)
         elif opcao == "nao_agora":
-            encerrar(c, aid, "encerrado", rotulo)
+            encerrar(c, aid, "encerrado", rotulo, v)
         elif opcao == "aceitou":
             c.execute("UPDATE acompanhamentos SET estado='aceito', aceito_dia=?, dia='', hora='' WHERE id=?", (hoje, aid))
-            anotar(c, aid, f"Estudo aceito em {br(hoje)}")
+            anotar(c, aid, f"Estudo aceito em {br(hoje)}", v)
         else:
-            anotar(c, aid, f"Retorno em {br(hoje, hora_visita)}: {rotulo}")
+            anotar(c, aid, f"Retorno em {br(hoje, hora_visita)}: {rotulo}", v)
             # Preserva retorno futuro já combinado, se não foi trocado.
             if dia or (f["dia"] and f["dia"] <= hoje):
                 marcar(c, f, dia, hora)
-        v = c.execute("""INSERT INTO visitas (data,hora,nome,endereco,numero,bloco,apto,complemento,falou,resultado,chave,visita,
-          usuario_id,digitado_por,acomp_id,congregacao_id,territorio,card,obs,retorno_campanha)
-          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1)""",
-          (hoje,hora_visita,g.eu["nome"],f["endereco"],f["numero"],f["bloco"],f["apto"],f["complemento"],int(resultado!="nc"),resultado,cod,
-           tentativa,g.eu["id"],g.eu["id"],aid,g.cong,territorio,chave_card,obs.strip())).lastrowid
     return jsonify(ok=True, id=v, visita=tentativa), 201
 
 

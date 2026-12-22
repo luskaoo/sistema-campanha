@@ -148,9 +148,11 @@
     const dlg=$("#ficha"), c=$("#ficha-corpo"), t=el("h3","",titulo);
     t.id="ficha-t"; c.oninput=null; c.replaceChildren(t);
     const fechar=()=>{if(dlg.open)dlg.close();};
+    const x=botaoFecharModal(dlg,fechar);
+    c.replaceChildren(topoModalX(t,x));
     montar(c,fechar);
-    c.append(botao("Voltar","ghost",fechar));
     if(!dlg.open)dlg.showModal();
+    x.focus({preventScroll:true});
   }
   function base(res) {
     if(ocupado)return null;
@@ -427,7 +429,7 @@
     }
     if(!f.dono){bloco.append(el("p","data","Acompanhando · responsável: "+(f.responsavel||"consulte a ficha")));}
     if(f.dono&&ativas(f))bloco.append(botao("Registrar retorno","send v2-retorno",()=>abrirRetornoCampanha(f)));
-    bloco.append(botao("Ver histórico da ficha","ghost mini",()=>abrirFicha(f.id)));
+    bloco.append(linhaDoTempo([], [f]));
     return bloco;
   }
   const desenhoV2={
@@ -529,7 +531,7 @@
     const dlg=$("#ficha"), c=$("#ficha-corpo");
     const topo=el("div","v2-editar-topo"), titulo=el("h3","",tituloEdicao);titulo.id="ficha-t";
     const conteudo=el("div","v2-editar-corpo"), rodape=el("div","v2-editar-rodape");
-    const fechar=botao("Fechar","v2-botao",()=>reseta());fechar.setAttribute("autofocus","");
+    const fechar=botaoFecharModal(dlg,()=>reseta());fechar.setAttribute("autofocus","");
     const rua=campoV("ed-rua","text",t.endereco||"",160), numero=campoV("ed-numero","text",t.numero||"",60);
     numero.id="ed-numero"; rua.placeholder="Buscar rua";rua.autocomplete="off";
     const comp=campoV("ed-comp","text",t.complemento||"",60), bloco=campoV("ed-bloco","text",t.bloco||"",30), apto=campoV("ed-apto","text",t.apto||"",30);
@@ -652,16 +654,9 @@
         c.append(a);
       }
     }
-    const hist=el("details","v2-history"), lista=el("ol");
-    hist.append(el("summary","","Histórico · "+v.tentativas.length+(v.tentativas.length===1?" tentativa":" tentativas")),lista);
-    hist.open=abertos.has(v.chave);
-    let montado=false;
-    function montarHistorico(){
-      if(montado)return;montado=true;
-      for(const t of [...v.tentativas].reverse()){
+    c.append(linhaDoTempo(v.tentativas,fs,v.chave,t=>{
       const li=el("li"), row=el("div","v2-evento");
-      const r=t.resultado||(t.falou?"conversa":"nc");
-      row.append(dataCard(t.data,t.hora),seloRegistro(r,r==="eb"?"Estudo":rotulos[r]||rotuloResultado(t)));
+      row.append(dataCard(t.data,t.hora),seloRegistro(...seloDaTentativa(t)));
       const acoesTentativa=el("div","v2-grupo-icones");
       if(t.pode_corrigir)acoesTentativa.append(iconeLivre("lapis","Editar tentativa",()=>api.editarTentativa(t)));
       if(t.pode_excluir&&!v.nao_visitar)acoesTentativa.append(iconeLivre("lixeira","Excluir esta tentativa",()=>excluirTentativa(t)));
@@ -672,14 +667,79 @@
       if(t.unidade!==v.unidade||t.endereco!==v.endereco||t.numero!==v.numero)li.append(el("p","v2-compact","Anotado como: "+t.endereco+", "+t.numero+(t.unidade?" · "+t.unidade:"")));
       if(t.obs)li.append(el("p","v2-compact",t.obs));
       for(const x of t.correcoes)li.append(el("p","v2-compact","Correção de "+x.autor+": "+x.texto));
-      lista.append(li);
-    }
-      for(const x of fs)hist.append(botao("Histórico do acompanhamento","v2-botao v2-ficha-historico",()=>abrirFicha(x.id)));
-    }
-    hist.ontoggle=()=>{if(hist.open){abertos.add(v.chave);montarHistorico();}else abertos.delete(v.chave);};
-    if(hist.open)montarHistorico();
-    c.append(hist);return c;
+      return li;
+    }));
+    return c;
   };
+  function seloDaTentativa(t){
+    const r=t.resultado||(t.falou?"conversa":"nc");
+    if(t.retorno_opcao==="remarcar"||t.retorno_opcao==="combinar")return ["re","Remarcar"];
+    if(t.retorno_opcao==="aceitou")return ["eb","Aceitou estudo"];
+    if(t.retorno_opcao==="nao_visitar")return ["nao_visitar","Não visitar"];
+    return [r,r==="eb"?"Estudo":rotulos[r]||(t.falou?"Atendeu":"Não em casa")];
+  }
+  const dataEvento = new Intl.DateTimeFormat("sv-SE", {
+    timeZone:"America/Sao_Paulo",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"
+  });
+  function linhaDoTempo(tentativas, fichas, chave, renderTentativa){
+    const hist=el("details","v2-history"), lista=el("ol");
+    const total=tentativas.length;
+    hist.append(el("summary","",total?"Histórico · "+total+(total===1?" tentativa":" tentativas"):"Histórico"),lista);
+    hist.open=chave!=null&&abertos.has(chave);
+    const eventos=new Map(tentativas.map(t=>["v"+t.id,{data:t.data,hora:t.hora,ordem:t.id,no:()=>renderTentativa(t)}]));
+    function pintar(){
+      const ordenados=[...eventos.values()].sort((a,b)=>b.data.localeCompare(a.data)||b.hora.localeCompare(a.hora)||b.ordem-a.ordem);
+      lista.replaceChildren(...ordenados.map(e=>e.no()));
+    }
+    let carregados=new Set(), pendente=false, status;
+    async function montar(){
+      pintar();
+      const alvos=fichas.filter(f=>!carregados.has(f.id));
+      if(!alvos.length||pendente)return;
+      pendente=true;
+      status=el("p","v2-compact","Carregando eventos…");status.setAttribute("role","status");hist.append(status);
+      try{
+        await Promise.all(alvos.map(async f=>{
+          const a=await chamar("GET","/api/acompanhamentos/"+f.id+"?linha=1");
+          if(!a.ok)return;
+          carregados.add(f.id);
+          for(const t of a.retornos||[]){
+            const k="v"+t.id;
+            if(eventos.has(k))continue;
+            eventos.set(k,{data:t.data,hora:t.hora,ordem:t.id,no:()=>{
+              const li=el("li"), row=el("div","v2-evento");
+              row.append(dataCard(t.data,t.hora),seloRegistro(...seloDaTentativa(t)));li.append(row);
+              if(t.nome)li.append(el("p","v2-compact",t.nome));
+              if(t.obs)li.append(el("p","v2-compact",t.obs));
+              return li;
+            }});
+          }
+          for(const [i,h] of (a.historico||[]).entries()){
+            const [data,hora]=dataEvento.format(h.quando*1000).replace(",","").split(" ");
+            eventos.set("h"+f.id+":"+i,{data,hora,ordem:-i,visita:h.visita_id,no:()=>{
+              const li=el("li");
+              li.append(dataCard(data,hora),el("p","v2-compact",h.autor+" · "+h.texto));
+              return li;
+            }});
+          }
+        }));
+        for(const [k,e] of eventos)if(e.visita&&eventos.has("v"+e.visita))eventos.delete(k);
+        pintar();
+      }finally{
+        pendente=false;status.remove();
+        if(carregados.size<fichas.length&&hist.isConnected){
+          status=botao("Tentar carregar os eventos","ghost mini",()=>{status.remove();montar();});
+          hist.append(status);
+        }
+      }
+    }
+    hist.ontoggle=()=>{
+      if(hist.open){if(chave!=null)abertos.add(chave);if(!pendente)hist.querySelector(".ghost.mini")?.remove();montar();}
+      else if(chave!=null)abertos.delete(chave);
+    };
+    if(hist.open)montar();
+    return hist;
+  }
   let abertaGestao=false;
   api.painel=(area)=>{
     area.replaceChildren();

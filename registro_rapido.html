@@ -128,6 +128,13 @@ h1 .pa {
 .nc-selo-status{display:block;margin-top:.2rem;text-align:center;font-size:.78rem;color:var(--muted)}
 .nc-card details{margin:.5rem 0}
 .nc-modal{position:fixed;inset:0;margin:auto;height:fit-content;overflow:auto;color:var(--ink);background:#fff;border:1px solid var(--line);border-radius:1rem;width:min(27rem,calc(100% - 2rem));max-height:80dvh;padding:1rem}
+
+.modal-topo-x{position:sticky;top:0;z-index:2;display:flex;align-items:center;justify-content:space-between;gap:.55rem;background:#fff}
+.modal-topo-x h3{margin:0;min-width:0;overflow-wrap:anywhere}
+dialog button.modal-fechar-x{flex:0 0 44px;display:grid;place-items:center;width:44px;min-width:44px;min-height:44px;padding:0;background:transparent;color:var(--ink);border:0;border-radius:0;box-shadow:none}
+dialog button.modal-fechar-x[hidden]{display:none}
+dialog button.modal-fechar-x:focus-visible{outline:2px solid #a95512;outline-offset:-3px}
+
 .nc-modal::backdrop{background:#25170688}
 .nc-modal .nc-acoes{margin-top:.8rem}
 .nc-qr{display:block;width:min(100%,15rem);height:auto;margin:.4rem auto;image-rendering:pixelated}
@@ -373,5 +380,5 @@ main a.voltar{display:inline-block;color:var(--ink);padding:.65rem 0;margin-bott
 <script src="/campo-visivel.js?v=1" defer></script>
 <script src="/disponibilidade.js?v=4" defer></script>
 <script src="/registro-rapido.js?v=25" defer></script>
-<script src="/nao-em-casa.js?v=9" defer></script>
+<script src="/nao-em-casa.js?v=15" defer></script>
 </body></html>

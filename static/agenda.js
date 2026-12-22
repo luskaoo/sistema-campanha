@@ -147,11 +147,12 @@ function abrirDuvida(info, aplicar, sobre) {
       botao("É este endereço", "ghost", () => { fecharAnimado($("#ficha")); aplicar({ card: x.chave }); }));
     lista.append(li);
   }
-  c.replaceChildren(t, ...(sobre ? [el("p", "comp", sobre)] : []), el("p", "", "Achamos endereço parecido. Se for o mesmo lugar, a tentativa entra no mesmo card e recebe o próximo número."),
+  const dlg = $("#ficha"), x = botaoFecharModal(dlg);
+  c.replaceChildren(topoModalX(t, x), ...(sobre ? [el("p", "comp", sobre)] : []), el("p", "", "Achamos endereço parecido. Se for o mesmo lugar, a tentativa entra no mesmo card e recebe o próximo número."),
     ...(info.dica ? [el("p", "ultima alerta", info.dica)] : []), lista,
-    botao("É outra unidade: cadastrar separado", "send", () => { fecharAnimado($("#ficha")); aplicar({ distinta: true }); }),
-    botao("Voltar e corrigir", "ghost", () => fecharAnimado($("#ficha"))));
-  if (!$("#ficha").open) $("#ficha").showModal();
+    botao("É outra unidade: cadastrar separado", "send", () => { fecharAnimado(dlg); aplicar({ distinta: true }); }));
+  if (!dlg.open) dlg.showModal();
+  x.focus({preventScroll:true});
 }
 
 $("#em-nome-btn")?.addEventListener("click", () => {
@@ -297,26 +298,35 @@ function limparAgenda() {
 function abrirRetornoCampanha(f) {
   const dlg = $("#ficha"), c = $("#ficha-corpo"), t = el("h3", "", "Como foi o retorno?");
   t.id = "ficha-t"; c.oninput = null;
-  const opcoes = [
-    ["ausente", "Não estava em casa"], ["ocupada", "Estava ocupada"], ["combinar", "Combinar outro retorno"],
-    ["aceitou", "Aceitou estudar"], ["nao_agora", "Não quis estudar agora"], ["nao_visitar", "Pediu para não receber visitas"]
-  ];
-  const lista = el("div", "dia-cards retorno-opcoes"), rodape = el("div"), dia = el("input"), msg = el("p", "erro");
+  const opcoes = [["remarcar", "Remarcar", "re"], ["aceitou", "Aceitou estudo", "eb"], ["nao_visitar", "Não visitar", "nao_visitar"]];
+  const lista = el("div", "dia-cards retorno-opcoes"), rodape = el("div"), dia = el("input"), hora = el("input"), msg = el("p", "erro");
   dia.type = "date"; dia.id = "retorno-dia"; dia.min = hojePT(); dia.max = agenda?.campanha_fim || "2027-01-31";
+  hora.type = "time"; hora.id = "retorno-hora"; hora.disabled = true;
+  dia.oninput = () => { hora.disabled = !dia.value; if (!dia.value) hora.value = ""; };
   msg.setAttribute("role", "alert");
   let selecionado = "", chaveRetorno = novaChave();
   const observacao = el("textarea"); observacao.id = "retorno-obs"; observacao.maxLength = 1000;
   const campoObs = campo("Observações (opcional)", observacao);
-  const campoDia = campo("Próxima visita (opcional)", dia);
-  const salvar = botao("Salvar retorno", "send", async b => {
+  const compromisso = el("div", "retorno-compromisso");
+  compromisso.append(campo("Próxima visita (opcional)", dia), campo("Hora (opcional)", hora));
+  const salvar = botao("Salvar retorno", "send retorno-salvar", async b => {
     if (!selecionado || b.disabled) return;
+    msg.textContent = "";
+    if (!compromisso.hidden && !dia.reportValidity()) return;
+    if (observacao.required && !observacao.value.trim()) {
+      msg.textContent = "Informe o motivo em Observações.";
+      observacao.focus(); return;
+    }
     const resultado = selecionado;
-    b.disabled = true;
+    b.disabled = fechar.disabled = true;
     lista.querySelectorAll("button").forEach(x => { x.disabled = true; });
-    const r = await chamar("POST", "/api/acompanhamentos/" + f.id + "/retorno-campanha", { resultado, dia: campoDia.hidden ? "" : dia.value, chave: chaveRetorno, obs: observacao.value.trim() });
+    const r = await chamar("POST", "/api/acompanhamentos/" + f.id + "/retorno-campanha", {
+      resultado, dia: compromisso.hidden ? "" : dia.value, hora: compromisso.hidden ? "" : hora.value,
+      chave: chaveRetorno, obs: campoObs.hidden ? "" : observacao.value.trim()
+    });
     if (r.ok) recarregar();
     if (!dlg.open || !t.isConnected) return;
-    b.disabled = false;
+    b.disabled = fechar.disabled = false;
     lista.querySelectorAll("button").forEach(x => { x.disabled = false; });
     if (!r.ok) { msg.textContent = r.rede ? SEM_REDE : r.erro; return; }
     dlg.close();
@@ -325,38 +335,40 @@ function abrirRetornoCampanha(f) {
       aviso("Estudo aceito. Parabéns, tchê!");
     } else aviso("Retorno registrado.");
   });
-  campoDia.hidden = rodape.hidden = true;
-  salvar.classList.add("retorno-salvar");
-  rodape.append(campoDia, campoObs, msg, salvar);
-  const coresRetorno = {ausente:"nc",aceitou:"eb",nao_visitar:"nao_visitar"};
-  for (const [id, texto] of opcoes) {
-    const opcao = botao(texto, id === "aceitou" ? "chip retorno-aceitou" : "chip", b => {
+  compromisso.hidden = rodape.hidden = true;
+  rodape.append(compromisso, campoObs, msg, salvar);
+  for (const [id, texto, cor] of opcoes) {
+    const opcao = botao(texto, "chip v2-cor-resultado", b => {
       if (selecionado !== id) chaveRetorno = novaChave();
       selecionado = id;
       lista.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
-      campoDia.hidden = !["ausente", "ocupada", "combinar"].includes(id);
+      compromisso.hidden = id !== "remarcar";
+      campoObs.hidden = id === "aceitou";
+      observacao.required = id === "nao_visitar";
+      campoObs.querySelector("label").textContent = observacao.required ? "Observações: motivo" : "Observações (opcional)";
       rodape.hidden = false;
-      msg.textContent = id === "nao_visitar" ? "Isso cancela os retornos e sinaliza que o endereço não deve receber visitas." : "";
+      msg.textContent = "";
     });
-    if (usarRegistroV2() && coresRetorno[id]) {
-      opcao.classList.add("v2-cor-resultado");
-      opcao.dataset.resultado=coresRetorno[id];
-    }
-    opcao.setAttribute("aria-pressed","false");
+    opcao.dataset.resultado = cor;
+    opcao.setAttribute("aria-pressed", "false");
     lista.append(opcao);
   }
-  c.replaceChildren(t, el("p", "data", lugar(f)), lista, rodape, botao("Fechar", "ghost", () => fecharAnimado(dlg)));
+  const fechar = botaoFecharModal(dlg);
+  c.replaceChildren(topoModalX(t, fechar), el("p", "data", lugar(f)), lista, rodape);
   if (!dlg.open) dlg.showModal();
+  fechar.focus({preventScroll:true});
 }
 async function fichaTransferencia(f) {
   const dlg = $("#ficha"), c = $("#ficha-corpo"), t = el("h3", "", "Transferir acompanhamento");
   t.id = "ficha-t"; c.oninput = null;
-  c.replaceChildren(t, el("p", "data", lugar(f)));
+  const x = telaComModalX() ? botaoFecharModal(dlg) : null;
+  c.replaceChildren(x ? topoModalX(t, x) : t, el("p", "data", lugar(f)));
   if (!dlg.open) dlg.showModal();
+  x?.focus({preventScroll:true});
   const trocar = async (para, b) => {
-    b.disabled = true;
+    b.disabled = true; if(x)x.disabled = true;
     const r = await chamar("POST", "/api/acompanhamentos/" + f.id + "/transferir", { para, campanha: true });
-    b.disabled = false;
+    b.disabled = false; if(x)x.disabled = false;
     if (!r.ok) return aviso(r.rede ? SEM_REDE : r.erro);
     dlg.close(); aviso(para ? "Pedido enviado. A responsabilidade só muda quando a pessoa aceitar." : "Pedido cancelado.");
     carregarAgenda();
@@ -374,7 +386,7 @@ async function fichaTransferencia(f) {
       trocar(+para.value, b);
     }));
   }
-  c.append(botao("Fechar", "ghost", () => fecharAnimado(dlg)));
+  if(!x)c.append(botao("Fechar", "ghost", () => fecharAnimado(dlg)));
 }
 
 /* ---------- ficha do acompanhamento ---------- */
@@ -463,8 +475,9 @@ function corrigirRegistro(t) {
     aviso("Tentativa corrigida.");
     recarregar();
   });
-  c.replaceChildren(titulo, campo("Data", campos.data), campo("Hora", campos.hora), campo("Número do território", campos.territorio), campo("Endereço", campos.endereco), campo("Número (ou S/N)", campos.numero), campo("Torre/Bloco", campos.bloco), campo("Apartamento/Unidade", campos.apto), campo("Complemento", campos.complemento),
-    campo("Resultado", campos.resultado), campo("Observações", campos.obs), msg, salvar, botao("Voltar", "ghost", () => fecharAnimado($("#ficha"))));
+  const x = botaoFecharModal($("#ficha"));
+  c.replaceChildren(topoModalX(titulo, x), campo("Data", campos.data), campo("Hora", campos.hora), campo("Número do território", campos.territorio), campo("Endereço", campos.endereco), campo("Número (ou S/N)", campos.numero), campo("Torre/Bloco", campos.bloco), campo("Apartamento/Unidade", campos.apto), campo("Complemento", campos.complemento),
+    campo("Resultado", campos.resultado), campo("Observações", campos.obs), msg, salvar);
   c.oninput = () => { confirmar = false; salvar.textContent = "Salvar correção"; msg.textContent = ""; }; // mudou algo: avisa de novo
   $("#ficha").showModal();
 }
@@ -482,6 +495,9 @@ function recarregar() {
 /* confirmação genérica (exclusões, união, contas). acao(motivo, {pintar, msg}) devolve true para fechar */
 function confirmar({ titulo, texto, itens = [], rotulo, motivo = false, extra = null, cabecalho, acao }) {
   const dlg = $("#excluir"), corpo = $("#excluir-quem"), info = el("div"), okb = $("#excluir-ok"), m = $("#m-excluir");
+  const x = $("#excluir-x"), voltar = $("#excluir-voltar");
+  x.hidden = !telaComModalX(); voltar.hidden = !x.hidden;
+  x.disabled = false;
   const pintar = (txt, lista = [], cab = "Ficam como estão (revise à parte, se precisar):") => {
     info.replaceChildren(el("p", "", txt));
     if (lista.length) { const ul = el("ul", "vinc"); ul.append(...lista.map((x) => { const li = el("li"); li.append(x); return li; })); info.append(el("p", "", cab), ul); }
@@ -495,12 +511,14 @@ function confirmar({ titulo, texto, itens = [], rotulo, motivo = false, extra = 
   okb.onclick = async () => {
     const mv = campoMotivo ? campoMotivo.value.trim() : "";
     if (campoMotivo && mv.length < 3) { m.textContent = "Escreva o motivo."; return campoMotivo.focus(); }
-    okb.disabled = true;
-    const fim = await acao(mv, { pintar, msg: (t) => (m.textContent = t) });
-    okb.disabled = false;
+    okb.disabled = x.disabled = true;
+    let fim;
+    try { fim = await acao(mv, { pintar, msg: (t) => (m.textContent = t) }); }
+    finally { okb.disabled = x.disabled = false; }
     if (fim) fecharAnimado(dlg);
   };
   if (!dlg.open) dlg.showModal();
+  if(!x.hidden)x.focus({preventScroll:true});
 }
 
 async function excluirTentativa(t) {
@@ -571,9 +589,11 @@ async function unirCard(v) { // Master: compara e une explicitamente
   }
   const c = $("#ficha-corpo"), t = el("h3", "", "Unir com outro card");
   t.id = "ficha-t"; c.oninput = null;
-  c.replaceChildren(t, el("p", "data", "Compare unidade, tentativas e vínculos antes de unir."), el("h4", "grupo", "Este card"), este,
-    el("h4", "grupo", "Outros cards neste endereço"), j.outros.length ? outros : el("p", "", "Nenhum outro card nesta rua e número."), botao("Fechar", "ghost", () => fecharAnimado($("#ficha"))));
-  if (!$("#ficha").open) $("#ficha").showModal();
+  const dlg = $("#ficha"), x = botaoFecharModal(dlg);
+  c.replaceChildren(topoModalX(t, x), el("p", "data", "Compare unidade, tentativas e vínculos antes de unir."), el("h4", "grupo", "Este card"), este,
+    el("h4", "grupo", "Outros cards neste endereço"), j.outros.length ? outros : el("p", "", "Nenhum outro card nesta rua e número."));
+  if (!dlg.open) dlg.showModal();
+  x.focus({preventScroll:true});
 }
 
 function abrirRemarcacao(f) {
@@ -587,17 +607,19 @@ function abrirRemarcacao(f) {
   const salvar = async (semDia) => {
     if (ocupada) return;
     if (!semDia && (!dia.value || !dia.checkValidity())) { msg.textContent = "Escolha uma data da campanha ou deixe a combinar."; return dia.focus(); }
-    ocupada = true; botaoSalvar.disabled = combinar.disabled = true;
+    ocupada = true; botaoSalvar.disabled = combinar.disabled = x.disabled = true;
     const r = await chamar("POST", `/api/acompanhamentos/${f.id}/agendar`, {dia: semDia ? "" : dia.value, hora: semDia ? "" : hora.value, campanha: true});
-    ocupada = false; botaoSalvar.disabled = combinar.disabled = false;
+    ocupada = false; botaoSalvar.disabled = combinar.disabled = x.disabled = false;
     if (!r.ok) { msg.textContent = r.rede ? SEM_REDE : r.erro; return; }
     if (dlg.open && titulo.isConnected) dlg.close();
     aviso(semDia ? "Revisita ficou a combinar." : "Revisita remarcada."); carregarAgenda();
   };
   const botaoSalvar = botao("Salvar nova data", "send", () => salvar(false));
   const combinar = botao("Deixar a combinar", "ghost", () => salvar(true));
-  c.replaceChildren(titulo, el("p", "data", lugar(f)), campo("Nova data", dia), campo("Hora (opcional)", hora), msg, botaoSalvar, combinar, botao("Fechar", "ghost", () => fecharAnimado(dlg)));
+  const x = botaoFecharModal(dlg);
+  c.replaceChildren(topoModalX(titulo, x), el("p", "data", lugar(f)), campo("Nova data", dia), campo("Hora (opcional)", hora), msg, botaoSalvar, combinar);
   if (!dlg.open) dlg.showModal();
+  x.focus({preventScroll:true});
 }
 
 function confirmarLixeiraAgenda(f) {
@@ -657,7 +679,9 @@ async function abrirFicha(id) {
   c.append(secao("Histórico", hist), botao("Fechar", "ghost", () => fecharAnimado($("#ficha"))));
   if (!$("#ficha").open) $("#ficha").showModal();
 }
-$("#ficha").addEventListener("cancel", (e) => { e.preventDefault(); fecharAnimado($("#ficha")); });
+$("#ficha").addEventListener("cancel", (e) => {
+  e.preventDefault(); if (!$("#ficha .modal-fechar-x:disabled")) fecharAnimado($("#ficha"));
+});
 
 /* ---------- lixeira da agenda (Admin, só master) ---------- */
 async function carregarLixeira() {

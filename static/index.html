@@ -141,7 +141,7 @@ input, textarea, select {
 }
 textarea { min-height: 6.5rem; resize: vertical; }
 input::placeholder, textarea::placeholder { color: #766e66; }
-input:focus, textarea:focus, select:focus { outline: none; border-color: var(--ink); box-shadow: inset 0 1px 2px rgba(90, 50, 10, .07), 0 0 0 4px rgba(255, 128, 0, .35); }
+input:focus, textarea:focus, select:focus { outline: none; border-color: #a95512; box-shadow: inset 0 1px 2px rgba(90, 50, 10, .07), 0 0 0 3px rgba(255, 128, 0, .25); }
 /* no iPhone data e hora têm largura própria: sem isto, o campo passa da borda */
 input[type=date], input[type=time] { -webkit-appearance: none; appearance: none; display: block; min-width: 0; max-width: 100%; }
 input::-webkit-date-and-time-value { text-align: left; margin: 0; min-height: 1.5rem; }
@@ -416,6 +416,13 @@ input:focus, textarea:focus, select:focus { scroll-margin: 6rem 0 10rem; }
 .historico-fechado[open], .secao[open] { padding-bottom: .8rem; }
 .secao > * + * { margin-top: .7rem; }
 .secao .ghost { margin-right: .4rem; }
+
+.modal-topo-x{position:sticky;top:0;z-index:2;display:flex;align-items:center;justify-content:space-between;gap:.55rem;background:#fff}
+.modal-topo-x h3{margin:0;min-width:0;overflow-wrap:anywhere}
+dialog button.modal-fechar-x{flex:0 0 44px;display:grid;place-items:center;width:44px;min-width:44px;min-height:44px;padding:0;background:transparent;color:var(--ink);border:0;border-radius:0;box-shadow:none}
+dialog button.modal-fechar-x[hidden]{display:none}
+dialog button.modal-fechar-x:focus-visible{outline:2px solid #a95512;outline-offset:-3px}
+
 #ficha-corpo h3 { font-size: 1.25rem; overflow-wrap: anywhere; }
 #ficha-corpo > .send { width: 100%; margin-top: 1rem; }
 #ficha-corpo > .ghost { margin-top: 1rem; width: 100%; }
@@ -757,6 +764,7 @@ nav {
 .mapa-acoes { flex-wrap:wrap; padding-bottom:max(.55rem,env(safe-area-inset-bottom)); }
 .mapa-gestos { display:flex; gap:.35rem; flex-wrap:wrap; }
 #mapa-dialogo button { color:#f8fafc; background:#223044; border:1px solid #52647b; padding:.4rem .65rem; min-width:44px; min-height:44px; border-radius:9px; font:inherit; }
+#mapa-dialogo button.modal-fechar-x { background:transparent;color:#f8fafc;border:0;border-radius:0;box-shadow:none;padding:0; }
 #mapa-dialogo button:focus-visible { outline:2px solid #9be8ff; outline-offset:2px; }
 #mapa-dialogo button:disabled { opacity:.45; }
 #mapa-dialogo #mapa-compartilhar:not(:disabled) { background:#146545; border-color:#40896b; }
@@ -953,7 +961,7 @@ nav {
 .nc-qr{display:block;width:min(100%,15rem);height:auto;margin:.4rem auto;image-rendering:pixelated}
 </style>
 <link rel="stylesheet" href="/mural.css?v=8">
-<link rel="stylesheet" href="/registros-v2.css?v=8">
+<link rel="stylesheet" href="/registros-v2.css?v=10">
 </head>
 <body>
 <header class="top">
@@ -1619,7 +1627,7 @@ nav {
 
 <dialog id="excluir" aria-labelledby="excluir-t">
   <div class="conf-corpo">
-    <h3 id="excluir-t">Confirmar?</h3>
+    <div class="modal-topo-x"><h3 id="excluir-t">Confirmar?</h3><button class="modal-fechar-x" id="excluir-x" type="button" aria-label="Fechar" hidden><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
     <div id="excluir-quem"></div>
     <p class="msg" id="m-excluir" role="alert"></p>
     <div class="conf-botoes">
@@ -1658,12 +1666,11 @@ nav {
 
 <dialog id="conf" aria-labelledby="conf-t">
   <div class="conf-corpo">
-    <h3 id="conf-t">Confirmar envio?</h3>
+    <div class="modal-topo-x"><h3 id="conf-t">Confirmar envio?</h3><button class="modal-fechar-x" id="conf-voltar" type="button" aria-label="Fechar" autofocus><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
     <p>Revise os dados antes de registrar.</p>
     <dl id="conf-lista"></dl>
     <div class="conf-botoes">
       <button class="send" id="conf-ok" type="button">Salvar visita</button>
-      <button class="ghost" id="conf-voltar" type="button">Voltar e corrigir</button>
     </div>
   </div>
 </dialog>
@@ -2758,6 +2765,19 @@ setInterval(() => {
   if(!document.hidden && paginaRegistrosAberta() && !document.querySelector("dialog[open]") && !document.querySelector(".v2-popup-card:not([hidden])"))carregarRegistros("atualizar");
 },45000);
 
+function botaoFecharModal(dlg, acao = () => fecharAnimado(dlg)) {
+  const b = document.createElement("button");
+  b.type = "button"; b.className = "modal-fechar-x"; b.setAttribute("aria-label", "Fechar");
+  b.innerHTML = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="m6 6 12 12M18 6 6 18"/></svg>';
+  b.onclick = acao; return b;
+}
+function topoModalX(titulo, fechar) {
+  const topo = document.createElement("div");
+  topo.className = "modal-topo-x"; topo.append(titulo, fechar); return topo;
+}
+function telaComModalX() {
+  return ["#registrar","#registros","#meus","#nao-em-casa"].some(s => $(s) && !$(s).hidden);
+}
 function fecharAnimado(dlg) { // anima a saída antes de fechar de fato
   if (!dlg.open || dlg.classList.contains("saindo")) return;
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) return dlg.close();
@@ -3308,7 +3328,7 @@ function confirmarAnotar(titulo, texto, rotulo) {
     let aceito = false;
     dlg.addEventListener("close", () => resolve(aceito), {once:true});
     confirmar({titulo, texto, rotulo, acao: async () => { aceito = true; return true; }});
-    $("#excluir-voltar").focus();
+    $("#excluir-voltar").hidden ? $("#excluir-x").focus() : $("#excluir-voltar").focus();
   });
 }
 async function progMudanca(n) {
@@ -3550,6 +3570,14 @@ async function abrirMapa(cid, numero, inativo = false) {
   mapaControles.forEach(x => x.disabled = true);
   $("#mapa-titulo").textContent = "Território " + numero + (inativo ? " · Inativo" : "");
   mapaImagem.alt = "Mapa do território " + numero; mapaStatus.textContent = "Abrindo imagem…";
+  const fechar = mapaDialogo.querySelector(".mapa-barra button");
+  if(telaComModalX()){
+    const x=botaoFecharModal(mapaDialogo);
+    fechar.classList.add("modal-fechar-x");fechar.setAttribute("aria-label","Fechar");
+    fechar.replaceChildren(...x.childNodes);
+  }else{
+    fechar.classList.remove("modal-fechar-x");fechar.removeAttribute("aria-label");fechar.textContent="Fechar";
+  }
   mapaDialogo.showModal();
   try {
     const r = await fetch("/api/territorios/" + cid + "/" + numero,{signal:pedido.signal,cache:"no-store"});
@@ -4154,16 +4182,19 @@ $("#senha-form").addEventListener("submit", async (e) => {
   fecharAnimado($("#senha")); aviso("Senha trocada.");
 });
 $("#excluir-voltar").addEventListener("click", () => fecharAnimado($("#excluir")));
-$("#excluir").addEventListener("cancel", (e) => { e.preventDefault(); fecharAnimado($("#excluir")); });
+$("#excluir-x").addEventListener("click", () => fecharAnimado($("#excluir")));
+$("#excluir").addEventListener("cancel", (e) => {
+  e.preventDefault(); if (!$("#excluir-x").disabled) fecharAnimado($("#excluir"));
+});
 
 </script>
 <script src="/qrcode.js"></script>
 <script src="/ativacao_grupo_master.js?v=3"></script>
 <script src="/treinamento.js?v=1"></script>
 <script src="/campo-visivel.js?v=3"></script>
-<script src="/nao-em-casa.js?v=14"></script>
+<script src="/nao-em-casa.js?v=15"></script>
 <script src="/mural.js?v=9"></script>
-<script src="/agenda.js?v=campanha-retornos-8"></script>
-<script src="/registros-v2.js?v=8"></script>
+<script src="/agenda.js?v=campanha-retornos-10"></script>
+<script src="/registros-v2.js?v=10"></script>
 </body>
 </html>

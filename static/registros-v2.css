@@ -87,7 +87,6 @@ button.v2-icone-livre:hover,button.v2-icone-livre:focus-visible {background:var(
   .v2-card-registro .v2-selo,.v2-evento .v2-selo {font-size:.74rem;min-width:0;padding-inline:.32rem}
 }
 .v2-history li {margin:.4rem 0}
-.v2-ficha-historico {margin:.3rem 0;font-size:.86rem}
 .v2-ficha {display:grid;gap:.4rem;border:1px solid var(--line);border-radius:1rem;padding:.6rem;margin:.45rem 0}
 @media(max-width:360px){.v2-bloco{padding:.6rem}.v2-card-head .v2-icone-livre{width:40px;min-width:40px}.v2-selo{font-size:.8rem}}
 
@@ -189,3 +188,10 @@ html:has(#ficha.v2-editar[open]) {overflow-y:hidden}
 #ficha .v2-campo-rotulo{font-weight:700;font-size:.9rem}
 
 #ficha.v2-editar .v2-editar-corpo > * {flex:0 0 auto}
+
+/* Resultado e reagendamento sem competir com o foco dos campos. */
+#ficha .retorno-compromisso:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:.5rem}
+#ficha .retorno-compromisso input{min-width:0;padding-inline:.55rem}
+#ficha .retorno-opcoes [data-resultado="re"],.v2-selo.v2-cor-resultado[data-resultado="re"]{--resultado-bg:#e6f0fb;--resultado-fg:#154b79;--resultado-borda:#8babcb}
+.v2-history li p{overflow-wrap:anywhere;white-space:pre-wrap}
+@media(max-width:370px){#ficha .retorno-compromisso:not([hidden]){grid-template-columns:minmax(0,1fr)}}

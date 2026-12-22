@@ -30,10 +30,12 @@ async function api(url,j,pub=false){
 let modalSeq=0;
 function modal(t,content,actions){
   const d=E("dialog","","nc-modal"), a=E("div","","nc-acoes");
-  const close=B("Voltar",()=>d.close());
+  const close=B("",()=>d.close(),"modal-fechar-x");
+  close.setAttribute("aria-label","Fechar");
+  close.innerHTML='<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="m6 6 12 12M18 6 6 18"/></svg>';
   const titulo=E("h3",t);titulo.id="nc-modal-titulo-"+(++modalSeq);
   d.setAttribute("aria-labelledby",titulo.id);close.autofocus=true;
-  const topo=E("div","","u-modal-topo");topo.append(titulo,close);
+  const topo=E("div","","u-modal-topo modal-topo-x");topo.append(titulo,close);
   a.append(...actions);d.append(topo,content,a);document.body.append(d);
   d.addEventListener("close",()=>d.remove(),{once:true});d.showModal();
   return d;
