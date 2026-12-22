@@ -36,9 +36,9 @@ def run():
         master, local, convidado = clients
         exemplo = {"data": data, "endereco": "Rua Sintética Dashboard", "territorio": "4"}
         for cli, numero, hora, resultado in [(local, "25", "09:00", "nc"), (convidado, "25", "09:15", "conversa"),
-                                               (convidado, "26", "09:30", "eb"), (master, "27", "09:45", "nao_visitar")]:
+                                               (convidado, "26", "09:30", "eb"), (master, "27", "09:45", "nao_visitar"), (local, "28", "10:00", "re")]:
             dados = {"contato": "Nome Privado Fictício", "contato_tel": "51999999999",
-                     "consentiu": True, "obs": "Observação Privada Fictícia"} if resultado=="eb" else {}
+                     "consentiu": True, "obs": "Observação Privada Fictícia"} if resultado in ("eb","re") else ({"obs": "Motivo de teste"} if resultado=="nao_visitar" else {})
             r = cli.post("/api/visitas", json={**exemplo, **dados, "numero": numero, "hora": hora,
                                                "resultado": resultado, "estudo_aceito": resultado == "eb"})
             assert r.status_code == 201, r.json
@@ -47,7 +47,7 @@ def run():
         assert r.status_code == 200, r.json
         resumo = r.json["resumo"]
         assert {k: resumo[k] for k in ("aceitos","interesses","participantes","voluntarios","convidados","sem_vinculo","nc","nao_visitar","enderecos","tentativas")} == {
-            "aceitos":1,"interesses":1,"participantes":3,"voluntarios":1,"convidados":1,"sem_vinculo":1,"nc":1,"nao_visitar":1,"enderecos":3,"tentativas":4
+            "aceitos":1,"interesses":1,"participantes":3,"voluntarios":1,"convidados":1,"sem_vinculo":1,"nc":1,"nao_visitar":1,"enderecos":4,"tentativas":5
         }, resumo
         query = f"/api/dashboard?de={data}&ate={data}&territorio=4"
         for k in app.DASH_CARDS:
@@ -57,9 +57,19 @@ def run():
             assert detalhe["total"] == resumo[k] == len(detalhe["itens"]), (k, detalhe)
             assert all(x["titulo"] for x in detalhe["itens"])
             assert all(segredo not in resp.get_data(as_text=True) for segredo in
-                       ("Privad", "51999999999", '"contato":', '"obs":'))
+                       ("51999999999", '"contato":', '"obs":'))
+            if k not in ("aceitos", "interesses"):
+                assert "Privad" not in resp.get_data(as_text=True)
+            if k != "nao_visitar":
+                assert "Motivo de teste" not in resp.get_data(as_text=True)
         assert master.get(query+"&detalhe=nc").json["itens"][0]["resultado"] == "Não em casa"
-        assert master.get(query+"&detalhe=aceitos").json["itens"][0]["titulo"].endswith(", 26")
+        estudo = master.get(query+"&detalhe=aceitos").json["itens"][0]
+        interesse = master.get(query+"&detalhe=interesses").json["itens"][0]
+        assert estudo["titulo"].endswith(", 26") and estudo["resultado"] == "Estudo" and estudo["publicador"].casefold() == "convidado dashboard qa"
+        assert interesse["titulo"].endswith(", 28") and interesse["resultado"] == "Revisita" and interesse["publicador"].casefold() == "local dashboard qa"
+        assert estudo["morador"] == interesse["morador"] == "Nome Privado Fictício"
+        assert estudo["vinculo"] != interesse["vinculo"]
+        assert master.get(query+"&detalhe=nao_visitar").json["itens"][0]["motivo"] == "Motivo de teste"
         assert master.get(query+"&detalhe=convidados").json["itens"][0]["quantidade"] == 2
         assert master.get(query+"&detalhe=nao_visitar").json["itens"][0]["titulo"].endswith(", 27")
         assert local.get("/api/dashboard").status_code == 403
@@ -126,13 +136,17 @@ def run():
                             cal.locator(f'button[data-dia="{data}"]').tap()
                         assert intervalo.value.ok
                         expect(cal).not_to_have_attribute("open","")
+                        p.locator("#d-campanha").tap()
+                        expect(cal.locator("summary")).to_have_css("white-space","nowrap")
+                        assert cal.locator("summary").evaluate("e => e.scrollWidth <= e.clientWidth")
+                        p.locator("#d-hoje").tap()
                     with p.expect_response(lambda r:"/api/dashboard?" in r.url and "territorio=4" in r.url) as resposta:
                         p.locator("#d-terr").select_option("4")
                     assert resposta.value.ok
                     botoes = p.locator("#d-cards button")
                     expect(botoes).to_have_count(13)
                     cores = {
-                        "Estudos aceitos": "rgb(229, 244, 232)",
+                        "Estudos": "rgb(229, 244, 232)",
                         "Pessoas interessadas": "rgb(230, 240, 251)",
                         "Casas contatadas": "rgb(230, 240, 251)",
                         "Revisitas": "rgb(230, 240, 251)",
@@ -148,8 +162,8 @@ def run():
                     expect(botoes.filter(has_text="Não em casa").locator("b")).to_have_text("1")
                     m=p.locator("#d-detalhe")
                     definicoes = [
-                        ("Estudos aceitos","Não é o total de sessões",resumo["aceitos"]),
-                        ("Pessoas interessadas","Primeira anotação",resumo["interesses"]),
+                        ("Estudos","Não é o total de sessões",resumo["aceitos"]),
+                        ("Pessoas interessadas","marcados como Revisita",resumo["interesses"]),
                         ("Pessoas que trabalharam","Cada pessoa conta uma vez",resumo["participantes"]),
                         ("Voluntários","vínculo de voluntário local",resumo["voluntarios"]),
                         ("Convidados","vínculo de convidado de fora",resumo["convidados"]),
@@ -175,9 +189,18 @@ def run():
                             expect(m.locator(".dash-detalhe-lista")).to_contain_text("2 tentativas")
                         if titulo == "Não em casa":
                             expect(m.locator(".dash-detalhe-lista")).to_contain_text("Rua Sintética Dashboard, 25")
-                        if titulo == "Estudos aceitos":
+                        if titulo == "Estudos":
                             expect(m.locator(".dash-detalhe-lista")).to_contain_text("Rua Sintética Dashboard, 26")
+                        if titulo == "Estudos":
+                            expect(m.locator(".dash-detalhe-lista")).to_contain_text("Morador: Nome Privado Fictício")
+                            expect(m.locator(".dash-detalhe-lista")).to_contain_text("Publicador: Convidado Dashboard")
+                        if titulo == "Pessoas interessadas":
+                            expect(m.locator(".dash-detalhe-lista")).to_contain_text("Rua Sintética Dashboard, 28")
+                        if titulo == "Pediu para não receber visitas":
+                            expect(m.locator(".dash-detalhe-lista")).to_contain_text("Motivo: Motivo de teste")
+                        expect(m).not_to_contain_text("Congregação Sarandi")
                         x=m.get_by_role("button",name="Fechar")
+                        expect(x).to_have_css("outline-style","none")
                         expect(x).to_be_in_viewport()
                         assert x.evaluate("e=>getComputedStyle(e).borderTopWidth==='0px'")
                         if w==320: x.tap()
@@ -211,7 +234,7 @@ def run():
                         expect(card.locator("b")).to_have_text("1")
                         card.click()
                         expect(m.locator(".dash-detalhe-lista")).to_contain_text("Outra Congregação")
-                        expect(m.locator(".dash-modal-escopo")).to_contain_text("Congregação Isolada QA")
+                        expect(m).not_to_contain_text("Congregação Isolada QA")
                         p.keyboard.press("Escape")
                         expect(m).to_be_hidden()
                     ctx.close()

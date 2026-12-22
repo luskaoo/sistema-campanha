@@ -304,8 +304,10 @@ form[hidden] { display: none; }
 .dia-itens .busca-linha, .dia-itens .filtro-terr { margin-top: 0; }
 .dia-itens .chips { margin-top: 0; flex-wrap: nowrap; }
 .dia-cards { display: grid; gap: .8rem; }
-.dash-filtros { display: grid; gap: .6rem; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); align-items: end; margin-bottom: .6rem; }
+.dash-filtros { display: grid; gap: .6rem; grid-template-columns: minmax(0, 1fr) clamp(5.4rem, 25%, 8rem); align-items: end; margin-bottom: .6rem; }
 .dash-tabela-wrap { max-width: 100%; overflow-x: auto; }
+#d-cal-resumo { white-space: nowrap; font-size: clamp(.8rem, 3.6vw, 1rem); }
+#d-terr { padding-inline: .5rem 1.4rem; min-width: 0; }
 #d-periodo[open] { grid-column: 1 / -1; }
 #d-periodo .u-cal-grade { padding-block-end: .35rem; }
 .dash-atalhos { display: flex; flex-wrap: wrap; gap: .4rem; grid-column: 1 / -1; }
@@ -437,7 +439,8 @@ input:focus, textarea:focus, select:focus { scroll-margin: 6rem 0 10rem; }
 .modal-topo-x h3{margin:0;min-width:0;overflow-wrap:anywhere}
 dialog button.modal-fechar-x{flex:0 0 44px;display:grid;place-items:center;width:44px;min-width:44px;min-height:44px;padding:0;background:transparent;color:var(--ink);border:0;border-radius:0;box-shadow:none}
 dialog button.modal-fechar-x[hidden]{display:none}
-dialog button.modal-fechar-x:focus-visible{outline:2px solid #a95512;outline-offset:-3px}
+dialog button.modal-fechar-x:focus-visible{outline:none;text-decoration:underline;text-underline-offset:.2em}
+dialog button.modal-fechar-x:focus-visible svg{stroke-width:3.25}
 
 #ficha-corpo h3 { font-size: 1.25rem; overflow-wrap: anywhere; }
 #ficha-corpo > .send { width: 100%; margin-top: 1rem; }
@@ -782,7 +785,7 @@ nav {
 .mapa-gestos { display:flex; gap:.35rem; flex-wrap:wrap; }
 #mapa-dialogo button { color:#f8fafc; background:#223044; border:1px solid #52647b; padding:.4rem .65rem; min-width:44px; min-height:44px; border-radius:9px; font:inherit; }
 #mapa-dialogo button.modal-fechar-x { background:transparent;color:#f8fafc;border:0;border-radius:0;box-shadow:none;padding:0; }
-#mapa-dialogo button:focus-visible { outline:2px solid #9be8ff; outline-offset:2px; }
+#mapa-dialogo button:not(.modal-fechar-x):focus-visible { outline:2px solid #9be8ff; outline-offset:2px; }
 #mapa-dialogo button:disabled { opacity:.45; }
 #mapa-dialogo #mapa-compartilhar:not(:disabled) { background:#146545; border-color:#40896b; }
 #mapa-tela { position:relative; overflow:hidden; touch-action:none; overscroll-behavior:contain; user-select:none; background:#0a101a; cursor:grab; }
@@ -1304,11 +1307,11 @@ nav {
         <figure class="dash-graf"><figcaption>Participação por dia</figcaption><div class="dash-barras" id="g-part"></div>
           <p class="dash-legenda"><span class="sw sw-1"></span>Voluntários <span class="sw sw-2"></span>Convidados</p></figure>
         <figure class="dash-graf dash-destaque"><figcaption>Interesses e aceites por dia</figcaption><div class="dash-barras" id="g-estudos"></div>
-          <p class="dash-legenda"><span class="sw sw-1"></span>Pessoas interessadas <span class="sw sw-2"></span>Estudos aceitos</p></figure>
+          <p class="dash-legenda"><span class="sw sw-1"></span>Pessoas interessadas <span class="sw sw-2"></span>Estudos</p></figure>
       </div>
       <h3 class="grupo">Territórios</h3>
       <div class="field"><label for="d-ordem">Ordenar por</label>
-        <select id="d-ordem"><option value="tentativas">Tentativas</option><option value="conversas">Conversas</option><option value="revisitas">Revisitas</option><option value="interesses">Interesses em estudo</option><option value="aceitos">Estudos aceitos</option></select></div>
+        <select id="d-ordem"><option value="tentativas">Tentativas</option><option value="conversas">Conversas</option><option value="revisitas">Revisitas</option><option value="interesses">Interesses em estudo</option><option value="aceitos">Estudos</option></select></div>
       <div class="dash-ranking" id="d-ranking"></div>
       <details class="secao">
         <summary>Tabela por dia</summary>
@@ -2896,8 +2899,8 @@ async function carregarDashboard() {
   desenharDashboard(res);
 }
 const D_INDICADORES = [
-  ["aceitos","Estudos aceitos","Estudos cujo aceite foi registrado no período. Cada acompanhamento conta uma vez, na data do aceite. Não é o total de sessões de estudo."],
-  ["interesses","Pessoas interessadas","Primeira anotação de interesse em estudo de cada acompanhamento. O interesse pode virar um estudo aceito e aparecer nos dois cards."],
+  ["aceitos","Estudos","Registros marcados como Estudo ou Aceitou estudo. Cada acompanhamento conta uma vez, na primeira marcação. Não é o total de sessões."],
+  ["interesses","Pessoas interessadas","Registros marcados como Revisita. Cada acompanhamento conta uma vez, na primeira marcação. Estudo direto não entra nesta lista."],
   ["participantes","Pessoas que trabalharam","Pessoas que fizeram ao menos uma visita registrada. Cada pessoa conta uma vez no período. Quem apenas digitou em nome de outra pessoa não conta por essa digitação."],
   ["voluntarios","Voluntários","Pessoas com vínculo de voluntário local que fizeram ao menos uma visita registrada. Cada pessoa conta uma vez no período."],
   ["convidados","Convidados","Pessoas com vínculo de convidado de fora que fizeram ao menos uma visita registrada. Não é o total de convidados cadastrados ou presentes."],
@@ -2927,9 +2930,8 @@ function abrirDetalheDashboard(k, rotulo, n, descricao, d) {
   const titulo = el("h3", "", rotulo); titulo.id = "d-detalhe-t";
   const fechar = botaoFecharModal(dDetalhe);
   const texto = el("p", "", descricao); texto.id = "d-detalhe-texto";
-  const congregacao = d.cong === null ? "Todas as congregações" : d.congregacoes.find(c => c.id === d.cong)?.nome;
   const periodo = d.de === d.ate ? diaLongo(d.de) : diaLongo(d.de) + " a " + diaLongo(d.ate);
-  const escopo = [periodo, congregacao, d.territorio ? "Território " + d.territorio : "Todos os territórios"].filter(Boolean).join(" · ");
+  const escopo = [periodo, d.territorio ? "Território " + d.territorio : "Todos os territórios"].filter(Boolean).join(" · ");
   const total = el("strong", "dash-modal-total", dNumero.format(n));
   const status = el("p", "resumo dash-detalhe-status"); status.setAttribute("role", "status");
   const lista = el("ol", "dash-detalhe-lista"); lista.hidden = true;
@@ -2940,9 +2942,17 @@ function abrirDetalheDashboard(k, rotulo, n, descricao, d) {
     const li = el("li");
     const data = diaLongo(x.data) + (x.hora ? " às " + x.hora : "");
     const quantidade = x.quantidade ? dNumero.format(x.quantidade) + " " + x.unidade + (x.quantidade===1?"":"s") : "";
-    const meta = [x.quantidade ? "Último registro: " + data : data, x.congregacao,
-      x.territorio ? "Território " + x.territorio : "", x.vinculo, quantidade, x.resultado, x.publicador].filter(Boolean);
+    const pessoas = k === "aceitos" || k === "interesses";
+    const meta = [x.quantidade ? "Último registro: " + data : data,
+      x.territorio ? "Território " + x.territorio : "", pessoas ? "" : x.vinculo, quantidade, x.resultado,
+      pessoas ? "" : x.publicador].filter(Boolean);
     li.append(el("strong", "", x.titulo), el("small", "", meta.join(" · ")));
+    if (pessoas && x.morador) li.append(el("small", "", "Morador: " + x.morador));
+    if (pessoas && x.publicador) {
+      const vinculo = { "Voluntário local":"Voluntário", "Convidado de fora":"Convidado" }[x.vinculo] || x.vinculo;
+      li.append(el("small", "", "Publicador: " + x.publicador + (vinculo ? " · " + vinculo : "")));
+    }
+    if (k === "nao_visitar" && x.motivo) li.append(el("small", "", "Motivo: " + x.motivo));
     return li;
   }
   async function carregar() {

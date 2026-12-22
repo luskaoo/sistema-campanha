@@ -3368,20 +3368,16 @@ def dashboard():
             args.append(cong)
         rows = c.execute(
             f"""SELECT v.id, v.data, v.hora, v.endereco, v.numero, v.complemento, v.bloco, v.apto, v.territorio, v.resultado, v.falou,
-                       v.usuario_id, v.publicador_id, v.acomp_id, v.congregacao_id, v.nome, v.retorno_campanha, a.lixeira AS lixeira
+                       v.usuario_id, v.publicador_id, v.acomp_id, v.congregacao_id, v.nome, v.retorno_campanha, v.retorno_opcao,
+                       a.lixeira AS lixeira, a.aceito_dia,
+                       CASE WHEN ? IN ('aceitos', 'interesses') THEN a.contato ELSE '' END AS morador,
+                       CASE WHEN ?='nao_visitar' AND v.resultado='nao_visitar' THEN v.obs ELSE '' END AS motivo
                 FROM visitas v LEFT JOIN acompanhamentos a ON a.id=v.acomp_id WHERE {onde} ORDER BY v.data, v.hora, v.id""",
-            args,
+            [detalhe, detalhe, *args],
         ).fetchall()
         tipos = {r[0]: r[1] for r in c.execute("SELECT id, tipo FROM usuarios")}
         vincs = dict(c.execute("SELECT id,vinculo FROM usuarios"))
         papel_conta = dict(c.execute("SELECT id,usuario_id FROM publicadores WHERE usuario_id IS NOT NULL"))
-        campos_aceite = ", endereco, numero, complemento, bloco, apto" if detalhe == "aceitos" else ""
-        aceitos = c.execute(
-            "SELECT id AS acomp_id, aceito_dia AS dia, congregacao_id" + campos_aceite
-            + " FROM acompanhamentos WHERE lixeira IS NULL AND aceito_dia BETWEEN ? AND ?"
-            + (" AND congregacao_id=?" if cong is not None else ""),
-            (de, ate, *([cong] if cong is not None else [])),
-        ).fetchall()
         nomes_cong = {r[0]: r[1] for r in c.execute("SELECT id, nome FROM congregacoes")}
         estudos = c.execute(
             "SELECT e.acomp_id, e.dia, e.congregacao_id FROM estudos e JOIN acompanhamentos a ON a.id=e.acomp_id WHERE a.lixeira IS NULL AND e.dia BETWEEN ? AND ?"
@@ -3402,13 +3398,26 @@ def dashboard():
         return (cong_de(r), "n", r["nome"]), "publicador"  # registro antigo sem conta: pelo nome, só para não contar a mesma pessoa duas vezes
     res_de = lambda r: r["resultado"] or ("conversa" if r["falou"] else "nc")
 
-    # interesse: só a primeira vez por acompanhamento, na data dessa visita (reagendar, editar ou estudar depois não gera outro)
-    primeiro = {}
+    # Cada acompanhamento conta uma vez por indicador, na data da primeira marcação.
+    # Uma Revisita seguida de Estudo soma nos dois; Estudo direto não soma em interessados.
+    primeiros = {"re": {}, "eb": {}}
     for r in rows:
-        if res_de(r) == "eb" and r["lixeira"] is None:
+        resultado = res_de(r)
+        if r["retorno_opcao"] == "aceitou":
+            resultado = "eb"
+        if resultado in primeiros and r["lixeira"] is None:
             chave = (cong_de(r), r["acomp_id"]) if r["acomp_id"] else (cong_de(r), "visita", r["id"])
-            primeiro.setdefault(chave, r)
-    interesses = [r for r in primeiro.values() if dentro(r["data"]) and no_terr(r)]
+            primeiros[resultado].setdefault(chave, r)
+    # Aceites registrados por versões anteriores sem a opção de retorno gravada.
+    legados = {}
+    for r in rows:
+        if (r["acomp_id"] and r["lixeira"] is None and r["retorno_campanha"]
+                and not r["retorno_opcao"] and res_de(r) == "conversa" and r["data"] == r["aceito_dia"]):
+            legados[(cong_de(r), r["acomp_id"])] = r
+    for chave, r in legados.items():
+        primeiros["eb"].setdefault(chave, r)
+    interesses = [r for r in primeiros["re"].values() if dentro(r["data"]) and no_terr(r)]
+    aceitos = [r for r in primeiros["eb"].values() if dentro(r["data"]) and no_terr(r)]
 
     terr_do_acomp = {}  # território da ficha: o da primeira visita dela
     for r in rows:
@@ -3416,20 +3425,19 @@ def dashboard():
             terr_do_acomp.setdefault(r["acomp_id"], r["territorio"] or "")
     do_territorio = lambda e: not terr or terr_do_acomp.get(e["acomp_id"], "").lstrip("0") == terr
     estudos = [e for e in estudos if do_territorio(e)]
-    aceitos = [e for e in aceitos if do_territorio(e)]
     primeira_visita = {}
     for r in rows:
         if r["acomp_id"] and not r["retorno_campanha"]:
             primeira_visita.setdefault(r["acomp_id"], r["id"])
     def e_revisita(r):
-        return bool(r["retorno_campanha"] or (r["acomp_id"] and primeira_visita[r["acomp_id"]] != r["id"]))
+        return bool(r["retorno_campanha"] or (r["acomp_id"] and primeira_visita.get(r["acomp_id"]) != r["id"]))
     def vinculo_de(r):
         uid = r["usuario_id"] or papel_conta.get(r["publicador_id"])
         return {"sarandi": "voluntarios", "fora": "convidados"}.get(vincs.get(uid), "sem_vinculo")
 
     periodo = [r for r in rows if dentro(r["data"]) and no_terr(r)]
     if detalhe is not None:
-        # Usa o mesmo recorte e as mesmas chaves dos totais; nunca envia nomes ou contatos de moradores.
+        # Nomes e motivos só nos indicadores correspondentes, exclusivos do Master; nunca retorna telefone.
         def credito(r):
             return " / ".join(titulo_limpo(n) for n in r["nome"].splitlines() if n.strip()) or "Publicador não informado"
 
@@ -3440,8 +3448,14 @@ def dashboard():
             resultado = res_de(r)
             rotulo = {"conversa": "Atendeu", "eb": "Estudo", "re": "Revisita", "nc": "Não em casa",
                       "nao_visitar": "Não visitar"}.get(resultado, RESULTADOS.get(resultado, ""))
-            return dict(titulo=lugar_txt(r), data=r["data"], hora=r["hora"], resultado=rotulo,
+            item = dict(titulo=lugar_txt(r), data=r["data"], hora=r["hora"],
+                        resultado="Estudo" if detalhe == "aceitos" else rotulo,
                         publicador=credito(r), **contexto(r, r["territorio"]))
+            if detalhe in ("aceitos", "interesses"):
+                item.update(morador=r["morador"] or "", vinculo=DASH_VINCULOS[vinculo_de(r)])
+            if detalhe == "nao_visitar":
+                item["motivo"] = r["motivo"] or ""
+            return item
 
         def agrupar_linhas(registros, ident_do_grupo):
             grupos = {}
@@ -3466,13 +3480,9 @@ def dashboard():
             entradas = [dict(titulo=lugar_txt(r), data=r["data"], quantidade=n,
                              unidade="contato" if detalhe == "contatadas" else "tentativa",
                              **contexto(r, r["territorio"])) for r, n in grupos]
-        elif detalhe == "aceitos":
-            entradas = [dict(titulo=lugar_txt(r), data=r["dia"],
-                             **contexto(r, terr_do_acomp.get(r["acomp_id"], "")))
-                        for r in sorted(aceitos, key=lambda e: (e["dia"], e["acomp_id"]), reverse=True)]
         else:
             registros = (
-                interesses if detalhe == "interesses" else periodo if detalhe == "tentativas" else
+                interesses if detalhe == "interesses" else aceitos if detalhe == "aceitos" else periodo if detalhe == "tentativas" else
                 [r for r in periodo if (e_revisita(r) == (detalhe == "revisitas") if detalhe in ("visitas", "revisitas")
                                         else res_de(r) == detalhe)]
             )
@@ -3505,7 +3515,7 @@ def dashboard():
     for e in estudos:
         dia(e["dia"])["estudos"] += 1
     for e in aceitos:
-        dia(e["dia"])["aceitos"] += 1
+        dia(e["data"])["aceitos"] += 1
 
     # totais: cada endereço e cada pessoa uma vez no período
     todos_enderecos = {endereco(r) for r in periodo}
@@ -3543,8 +3553,7 @@ def dashboard():
         t = terr_do_acomp.get(e["acomp_id"], "")
         item((e["congregacao_id"], t), {"congregacao_id": e["congregacao_id"], "territorio": t})["estudos"] += 1
     for e in aceitos:
-        t = terr_do_acomp.get(e["acomp_id"], "")
-        item((e["congregacao_id"], t), {"congregacao_id": e["congregacao_id"], "territorio": t})["aceitos"] += 1
+        item((cong_de(e), e["territorio"] or ""), e)["aceitos"] += 1
     territorios = sorted(rank.values(), key=lambda x: (-x[ordem], x["congregacao"], int(x["territorio"] or 0)))
     territorios = [x for x in territorios if any(x[k] for k in DASH_ORDENS)]
 

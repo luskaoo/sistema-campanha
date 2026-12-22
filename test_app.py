@@ -2179,7 +2179,7 @@ assert f["aceito_dia"] == "2027-01-15" and f["estado"] == "aceito" and not f["di
 with app.closing(app.db()) as banco:
     assert {r[0] for r in banco.execute("SELECT territorio FROM visitas WHERE acomp_id=?", (aid,))} == {"8"}
 d = cm.get("/api/dashboard?de=2027-01-15&ate=2027-01-15&territorio=8").get_json()["resumo"]
-assert {k:d[k] for k in ("tentativas","visitas","revisitas","enderecos","contatadas","interesses","aceitos","estudos","convidados","voluntarios","nc")} == dict(tentativas=4,visitas=1,revisitas=3,enderecos=1,contatadas=1,interesses=1,aceitos=1,estudos=0,convidados=1,voluntarios=0,nc=1), d
+assert {k:d[k] for k in ("tentativas","visitas","revisitas","enderecos","contatadas","interesses","aceitos","estudos","convidados","voluntarios","nc")} == dict(tentativas=4,visitas=1,revisitas=3,enderecos=1,contatadas=1,interesses=0,aceitos=1,estudos=0,convidados=1,voluntarios=0,nc=1), d
 app.hoje_pt = lambda: "2027-02-01"
 assert cd.post(aurl + "/transferir", json={"para":rid, "campanha":True}).status_code == 200
 assert cc.get(aurl).get_json()["responsavel"] == "Convidado Campanha"
