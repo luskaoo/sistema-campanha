@@ -58,6 +58,7 @@ assert ret.status_code==201,ret.json
 assert confirmar(req,p).status_code==409
 la,lb=ret.json["listas"]
 assert a.get(x+"/minhas").json=={"listas":[]}
+assert post(m,f"/listas/{la}",acao="excluir",confirmar=True).status_code==409
 assert post(m,f"/listas/{la}",acao="anotar").status_code==200
 assert len(a.get(x+"/minhas").json["listas"])==1
 assert d.get(x+"/minhas").json=={"listas":[]}
@@ -72,6 +73,17 @@ assert g["total"]==5 and g["disponiveis"]==1
 assert post(m,f"/listas/{la}",acao="encerrar").status_code==200
 assert a.get(x+"/minhas").json=={"listas":[]}
 assert m.get(x+"/gestao").json["territorios"]=={"1":2,"3":1}
+assert next(l for l in m.get(x+"/gestao").json["listas"] if l["id"]==la)["pode_excluir"]
+assert post(a,f"/listas/{la}",acao="excluir",confirmar=True).status_code==403
+assert post(m,f"/listas/{la}",acao="excluir").status_code==400
+assert post(m,f"/listas/{la}",acao="excluir",confirmar=True).status_code==200
+assert post(m,f"/listas/{la}",acao="excluir",confirmar=True).status_code==200
+assert la not in {l["id"] for l in m.get(x+"/gestao").json["listas"]}
+assert m.get(x+"/gestao").json["territorios"]=={"1":2,"3":1}
+with closing(app.db()) as c:
+    assert c.execute("SELECT id FROM nc_listas WHERE id=?",(la,)).fetchone()
+    rv=c.execute("SELECT visita FROM nc_retornos WHERE casa=?",(cas[0]["id"],)).fetchone()
+    assert rv and c.execute("SELECT id FROM visitas WHERE id=?",(rv["visita"],)).fetchone()
 link=post(m,f"/listas/{lb}",acao="link").json["link"].split("#nc-")[1]
 guest=app.app.test_client()
 v=post(guest,"/externo",token=link).json
@@ -84,6 +96,7 @@ assert post(guest,"/externo",token=link,**q).status_code==404
 one,two=(v["id"] for v in externa["casas"])
 assert post(guest,"/externo",token=link,casa=one,resultado="atendeu",quando=antes).json["estado"]=="revisar"
 assert post(m,f"/listas/{lb}",acao="encerrar").status_code==200
+assert post(m,f"/listas/{lb}",acao="excluir",confirmar=True).status_code==409
 assert post(guest,"/externo",token=link).status_code==410
 assert post(guest,"/externo",token=link,casa=two,resultado="atendeu",quando=antes).json["estado"]=="revisar"
 assert post(m,f"/revisar/{one}",acao="confirmar").status_code==200
@@ -100,10 +113,14 @@ link=post(m,f"/listas/{lid}",acao="link").json["link"].split("#nc-")[1]
 rid=post(guest,"/externo",token=link).json["listas"][0]["casas"][0]["id"]
 antes=int(time.time()*1000)
 assert post(m,f"/listas/{lid}",acao="encerrar").status_code==200
+assert post(m,f"/listas/{lid}",acao="excluir",confirmar=True).status_code==200
+assert lid not in {l["id"] for l in m.get(x+"/gestao").json["listas"]}
 ins(alice,14,"conversa",terr=2,horas=0)
 assert post(guest,"/externo",token=link,casa=rid,resultado="nc",quando=antes).json["estado"]=="revisar"
+assert not next(l for l in m.get(x+"/gestao").json["listas"] if l["id"]==lid)["pode_excluir"]
 assert post(m,f"/revisar/{rid}",acao="confirmar").status_code==409
 assert post(m,f"/revisar/{rid}",acao="arquivar").status_code==200
+assert lid not in {l["id"] for l in m.get(x+"/gestao").json["listas"]}
 
 assert m.post("/api/congregacao/selecionar",json={"id":beta}).status_code==200
 assert m.get(x+"/gestao").json["territorios"]=={"1":1}
@@ -115,6 +132,7 @@ assert post(m,f"/listas/{pl}",acao="anotar").status_code==409
 assert post(m,f"/listas/{pl}",acao="link").status_code==201
 assert not next(l for l in m.get(x+"/gestao").json["listas"] if l["id"]==pl)["pode_anotar"]
 assert post(m,f"/listas/{lb}",acao="link").status_code==404
+assert post(m,f"/listas/{lb}",acao="excluir",confirmar=True).status_code==404
 assert post(m,f"/revisar/{one}",acao="arquivar").status_code==404
 print("NAO_EM_CASA_BACKEND_OK")
 
@@ -147,6 +165,7 @@ for perfil in ("admin", "dirigente"):
     assert post(local,f"/listas/{local_lid}",acao="link").status_code==201
     assert post(local,f"/revisar/{local_cid}",acao="arquivar").status_code==200
     assert post(local,f"/listas/{local_lid}",acao="encerrar").status_code==200
+    assert post(local,f"/listas/{local_lid}",acao="excluir",confirmar=True).status_code==403
     assert post(a,f"/listas/{local_lid}",acao="link").status_code==403
     assert post(a,f"/revisar/{local_cid}",acao="arquivar").status_code==403
 print("NAO_EM_CASA_GESTAO_CONGREGACOES_OK")

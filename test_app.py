@@ -675,7 +675,7 @@ assert [t["resultado"] for t in c["tentativas"]] == ["nc", "re"] and c["resultad
 assert not meus(ana)[0]["nc_hoje"] and len(agenda(ana)["minhas"]) == 1
 env(ana, hora="00:03", visita=3, resultado="eb", continua=v1)  # mesmo caso: a mesma ficha
 assert [(f["tipo"], f["dia"]) for f in agenda(ana)["minhas"]] == [("eb", "2027-01-05")]
-# outro perfil: só atendido/não atendido e "já tem acompanhamento", nunca RE/EB (publicador nem vê o card de outro)
+# outro perfil: só Atendeu/Não em casa e "já tem acompanhamento", nunca RE/EB (publicador nem vê o card de outro)
 assert cards(beto, "rua card", aparelho="")[0] == []
 assert beto.get("/api/visitas?agrupar=1&q=rua+card").status_code == 403
 c = um(d, "rua card")

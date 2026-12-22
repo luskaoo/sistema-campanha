@@ -26,13 +26,14 @@ function modal(t,content,actions){
   const close=B("Voltar",()=>d.close());
   const titulo=E("h3",t);titulo.id="nc-modal-titulo-"+(++modalSeq);
   d.setAttribute("aria-labelledby",titulo.id);close.autofocus=true;
-  a.append(close,...actions);d.append(titulo,content,a);document.body.append(d);
+  const topo=E("div","","u-modal-topo");topo.append(titulo,close);
+  a.append(...actions);d.append(topo,content,a);document.body.append(d);
   d.addEventListener("close",()=>d.remove(),{once:true});d.showModal();
   return d;
 }
 function icone(tipo,rotulo,fn){
   const b=B("",fn,"nc-icone");
-  const paths={app:"M3 5h18v14H3z M3 5l9 8 9-8",link:"M10 13a3.5 3.5 0 0 0 5 0l4-4a3.5 3.5 0 0 0-5-5l-2 2m2 5a3.5 3.5 0 0 0-5 0l-4 4a3.5 3.5 0 0 0 5 5l2-2",qr:"M3 3h6v6H3zm12 0h6v6h-6zM3 15h6v6H3zm12 0h2m4 0v6h-6v-2"};
+  const paths={app:"M3 5h18v14H3z M3 5l9 8 9-8",link:"M10 13a3.5 3.5 0 0 0 5 0l4-4a3.5 3.5 0 0 0-5-5l-2 2m2 5a3.5 3.5 0 0 0-5 0l-4 4a3.5 3.5 0 0 0 5 5l2-2",qr:"M3 3h6v6H3zm12 0h6v6h-6zM3 15h6v6H3zm12 0h2m4 0v6h-6v-2",lixeira:"M3 6h18M8 6V4h8v2m3 0-1 14H6L5 6m5 4v6m4-6v6"};
   b.title=rotulo;b.setAttribute("aria-label",rotulo);
   b.innerHTML='<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="'+paths[tipo]+'"/></svg>';
   return b;
@@ -257,9 +258,10 @@ function painel(container){
     const d=modal(t,box,[b]);
   }
   function render(){
+    const encerradasAbertas=!!listas.querySelector(".nc-encerradas")?.open;
     listas.replaceChildren();
     const ativas=estado.listas.filter(l=>l.ativa), antigas=estado.listas.filter(l=>!l.ativa);
-    const ativos=E("div"), arq=E("details");arq.append(E("summary","Listas encerradas · "+antigas.length));
+    const ativos=E("div"), arq=E("details","","nc-encerradas");arq.open=encerradasAbertas;arq.append(E("summary","Listas encerradas · "+antigas.length));
     listas.append(E("h3","Listas ativas"),ativos,arq);
     if(!ativas.length)ativos.append(E("p","Nenhuma lista ativa.","nc-nota"));
     function operar(l,j){return api("/listas/"+l.id,j).then(carregar)}
@@ -272,6 +274,11 @@ function painel(container){
         const qr=icone("qr","QR Code da lista",()=>acao(qr,()=>compartilhar(l,true)));
         if(l.pode_anotar)botoes.append(app);
         botoes.append(link,qr);
+      }else if(l.pode_excluir){
+        const excluir=icone("lixeira","Excluir lista encerrada",()=>confirmar("Excluir lista?",
+          "A lista sai desta tela. As visitas já registradas e os resultados recebidos são preservados.",
+          "Excluir lista",()=>operar(l,{acao:"excluir",confirmar:true})));
+        excluir.classList.add("nc-excluir");botoes.append(excluir);
       }
       const det=E("details");det.open=l.casas.some(a=>a.estado==="revisar");det.append(E("summary","Ver endereços"));
       for(const a of l.casas){

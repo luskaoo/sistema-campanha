@@ -99,7 +99,7 @@ function mostrarUltima(u) {
   if (u.nao_visitar) txt.push("Este endereço pediu para não receber visitas.");
   else {
     if (u.existe) txt.push("Este endereço já está cadastrado.");
-    if (u.data) txt.push(`Última tentativa: ${br(u.data, u.hora)} · ${u.falou ? "Atendido" : "Não atendido"}`);
+    if (u.data) txt.push(`Última tentativa: ${br(u.data, u.hora)} · ${u.falou ? "Atendeu" : "Não em casa"}`);
     if (u.estudo_aceito) txt.push("Este endereço já tem um estudo.");
     else if (u.acompanhado) txt.push(u.meu ? (usarRegistroV2()?"Revisita em Meus registros":"Está na sua agenda") : "Já tem acompanhamento");
   }

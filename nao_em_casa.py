@@ -19,6 +19,8 @@ DDL = (
     """CREATE TABLE IF NOT EXISTS nc_retornos (
         casa INTEGER PRIMARY KEY, resultado TEXT NOT NULL, quando REAL NOT NULL, recebido REAL NOT NULL,
         por_link INTEGER NOT NULL, estado TEXT NOT NULL, visita INTEGER)""",
+    """CREATE TABLE IF NOT EXISTS nc_listas_ocultas (
+        lista INTEGER PRIMARY KEY, por INTEGER NOT NULL, quando REAL NOT NULL)""",
     "CREATE INDEX IF NOT EXISTS nc_listas_cong ON nc_listas(cong,expira)",
     "CREATE INDEX IF NOT EXISTS nc_casas_local ON nc_casas(local,lista)",
     "CREATE INDEX IF NOT EXISTS nc_casas_lista ON nc_casas(lista)",
@@ -120,9 +122,20 @@ def registrar(app, db, exige, corpo, resumo, candidatos, gravar):
             for r in fila.values():
                 n=r["territorio"]
                 cont[n]=cont.get(n,0)+1
-            listas=[dict(resumo_lista(c,l,agora,True),pode_anotar=bool(usuarios_atuais.get(l["usuario"],{}).get("entra"))) for l in c.execute("""SELECT * FROM nc_listas WHERE cong=? AND
-              (COALESCE(fechada,expira)>? OR id IN (SELECT a.lista FROM nc_casas a JOIN nc_retornos r ON r.casa=a.id WHERE r.estado='revisar'))
-              ORDER BY (fechada IS NULL AND expira>?) DESC,id DESC LIMIT 160""",(g.cong,agora-14*86400,agora))]
+            # Se chegar uma tentativa offline depois da exclusão visual, ela volta à gestão
+            # só para revisão; nada muda nas visitas, nos endereços ou na validade original da lista.
+            listas=[dict(resumo_lista(c,l,agora,True),
+                        pode_anotar=bool(usuarios_atuais.get(l["usuario"],{}).get("entra")),
+                        pode_excluir=g.eu["tipo"]=="master" and fim(l)<=agora and not l["pendente"])
+                    for l in c.execute("""WITH pendentes AS (
+                        SELECT DISTINCT a.lista FROM nc_casas a JOIN nc_retornos r ON r.casa=a.id
+                          JOIN nc_listas lp ON lp.id=a.lista WHERE lp.cong=? AND r.estado='revisar')
+                    SELECT l.*, p.lista IS NOT NULL AS pendente FROM nc_listas l
+                      LEFT JOIN pendentes p ON p.lista=l.id
+                      LEFT JOIN nc_listas_ocultas o ON o.lista=l.id
+                    WHERE l.cong=? AND (p.lista IS NOT NULL OR (o.lista IS NULL AND COALESCE(l.fechada,l.expira)>?))
+                    ORDER BY (l.fechada IS NULL AND l.expira>?) DESC,l.id DESC LIMIT 160""",
+                    (g.cong,g.cong,agora-14*86400,agora))]
         return resp(dict(usuarios=list(usuarios_atuais.values()),territorios=cont,total=len(todas),disponiveis=len(fila),listas=listas))
 
     @app.post("/api/nao-em-casa/gerar")
@@ -186,6 +199,19 @@ def registrar(app, db, exige, corpo, resumo, candidatos, gravar):
             lst=escopo_lista(c,lid)
             if lst is None:
                 return erro("Lista não encontrada.",404)
+            if acao=="excluir":
+                if g.eu["tipo"]!="master":
+                    return erro("Somente o Master pode excluir listas encerradas.",403)
+                if j.get("confirmar") is not True:
+                    return erro("Confirme a exclusão da lista.",400)
+                if fim(lst)>agora:
+                    return erro("Encerre a lista antes de excluir.",409)
+                if c.execute("""SELECT 1 FROM nc_casas a JOIN nc_retornos r ON r.casa=a.id
+                                WHERE a.lista=? AND r.estado='revisar' LIMIT 1""",(lid,)).fetchone():
+                    return erro("Confira os retornos pendentes antes de excluir a lista.",409)
+                c.execute("INSERT OR IGNORE INTO nc_listas_ocultas(lista,por,quando) VALUES(?,?,?)",
+                          (lid,g.eu["id"],agora))
+                return resp({"ok":True})
             if acao=="encerrar":
                 c.execute("UPDATE nc_listas SET fechada=COALESCE(fechada,?) WHERE id=?",(agora,lid))
                 return resp({"ok":True})

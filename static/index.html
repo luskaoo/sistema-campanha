@@ -521,6 +521,10 @@ input:focus, textarea:focus, select:focus { scroll-margin: 6rem 0 10rem; }
 .u-link-filtros { min-height: 44px; padding-inline: .35rem; color: var(--ink); font-weight: 700; text-decoration: underline; text-underline-offset: .2em; white-space: nowrap; }
 #u-modal-filtros { position: fixed; inset: 0; margin: auto; width: min(27rem, calc(100% - 1.5rem)); max-height: calc(100dvh - 2rem - env(safe-area-inset-top) - env(safe-area-inset-bottom)); overflow: auto; color: var(--ink); background: #fff; border: 1px solid var(--line); border-radius: 18px; box-shadow: var(--sombra-m); padding: 0; }
 #u-modal-filtros::backdrop { background: rgba(28, 26, 23, .55); }
+#u-modal-filtros { overscroll-behavior-y: contain; }
+.u-modal-topo { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: .45rem; background: #fff; padding: .25rem 0; }
+.u-modal-topo h3 { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.u-modal-topo button { flex: none; min-height: 44px; min-width: 4.25rem; padding: .3rem .55rem; font-size: .9rem; }
 .u-modal-campos { display: grid; gap: .65rem; margin-top: .8rem; }
 .u-modal-campos label { display: block; font-weight: 700; }
 .u-modal-campos label:has(> select[hidden]) { display: none; }
@@ -891,6 +895,9 @@ nav {
 .nc-card button,.nc-modal button,#nc-publico button,#nc-app button{min-height:44px;border:1px solid #a89075;border-radius:.65rem;background:var(--soft);color:var(--ink);font:inherit;font-weight:700;padding:.38rem .62rem}
 .nc-card .nc-primario,.nc-modal .nc-primario,#nc-app .nc-primario{background:var(--orange);border-color:#a35400}
 #nc-app .nc-icone{width:44px;display:grid;place-items:center;padding:0}
+#nc-app button.nc-excluir{background:transparent;border-color:transparent;color:#a1222c}
+.nc-modal h3{margin:0}
+.nc-modal .u-modal-topo{margin-bottom:.5rem}
 #nc-app select,#nc-app input:not([type=checkbox]),.nc-modal input{width:100%;min-width:0;min-height:44px;border:1px solid #a89075;border-radius:.6rem;background:#fff;font:inherit;color:var(--ink);padding:.35rem}
 .nc-presentes{min-width:0;border:1px solid var(--line);border-radius:.65rem;margin:.65rem 0;padding:.55rem}
 .nc-presentes legend{font-weight:800;padding:0 .25rem}
@@ -1182,7 +1189,7 @@ nav {
             <div class="field"><label for="f-terr">Território</label><select id="f-terr"><option value="">Todos</option></select></div>
             <div class="field"><label for="f-ordem">Ordem no dia</label><select id="f-ordem"><option value="recentes">Mais recentes</option><option value="antigos">Mais antigos</option></select></div>
           </div>
-          <div class="field"><label for="f-result">Resultado</label><select id="f-result"><option value="">Todos</option><option value="sim">Atendido</option><option value="nao">Não atendido</option></select></div>
+          <div class="field"><label for="f-result">Resultado</label><select id="f-result"><option value="">Todos</option><option value="sim">Atendeu</option><option value="nao">Não em casa</option></select></div>
           <div class="field" hidden><label for="f-pub">Publicador</label><select id="f-pub"><option value="">Todos</option></select></div>
           <label class="sn" id="v2-pendentes-campo" hidden><input type="checkbox" id="v2-pendentes"><span>Revisitas pendentes</span></label>
           <label class="sn" id="f-nc-campo"><input type="checkbox" id="f-nc"><span>NC de hoje (não em casa)</span></label>
@@ -1547,7 +1554,10 @@ nav {
 
 <dialog id="u-modal-filtros" aria-labelledby="u-t-filtros">
   <div class="conf-corpo">
-    <h3 id="u-t-filtros">Filtros de usuários</h3>
+    <div class="u-modal-topo">
+      <h3 id="u-t-filtros">Filtros de usuários</h3>
+      <button class="ghost" id="u-voltar-filtros" type="button" autofocus>Voltar</button>
+    </div>
     <div class="u-modal-campos">
       <details class="u-periodo" id="u-datas">
         <summary id="fu-cal-resumo">Selecionar período</summary>
@@ -1567,7 +1577,7 @@ nav {
     </div>
     <div class="u-modal-acoes">
       <button class="ghost" id="u-limpar-filtros" type="button">Limpar</button>
-      <button class="send" id="u-ver-filtrados" type="button" autofocus>Ver resultados</button>
+      <button class="send" id="u-ver-filtrados" type="button">Ver resultados</button>
     </div>
   </div>
 </dialog>
@@ -1589,10 +1599,11 @@ nav {
 
 <dialog id="senha" aria-labelledby="senha-t">
   <form class="conf-corpo" id="senha-form" novalidate autocomplete="off">
-    <div>
+    <div class="u-modal-topo">
       <h3 id="senha-t">Trocar senha</h3>
-      <p id="senha-quem"></p>
+      <button class="ghost" id="senha-fechar-topo" type="button" autofocus>Voltar</button>
     </div>
+    <p id="senha-quem"></p>
     <div class="field" id="s-atual-campo" hidden>
       <label for="s-atual">Senha atual</label>
       <input id="s-atual" type="password" maxlength="64" autocomplete="current-password">
@@ -2406,7 +2417,7 @@ const norm = (s) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
 const abertos = new Set(); // cards com o histórico aberto continuam abertos quando a lista se redesenha
 const RESULTADO_CURTO = { nc: "Não em casa", conversa: "Atendeu", re: "Revisitar", eb: "Interesse em estudo", sem_interesse: "Sem interesse", nao_visitar: "Não visitar" };
-const rotuloResultado = (v) => RESULTADOS[v.resultado] || (v.falou ? "Atendido" : "NC · Não em casa");
+const rotuloResultado = (v) => RESULTADOS[v.resultado] || (v.falou ? "Atendeu" : "NC · Não em casa");
 function cartao(v, n, novo) {
   const v2 = usarRegistroV2() && regVisao !== "piloto", meus = regVisao === "meus";
   if (v2 && window.AnRegistroV2) return window.AnRegistroV2.cartao(v, meus);
@@ -2417,14 +2428,14 @@ function cartao(v, n, novo) {
   if (v.unidade) end.append(el("p", "comp", v.unidade));
   if (v.tentativas.some(t=>t.registro_rapido)) end.append(el("span", "tag", "Registro rápido"));
   const ntent = v.tentativas.length; // o cartão mostra quantas tentativas e o último resultado, sem abrir o histórico
-  end.append(el("p", "data", [br(v.data, v.hora) + (v.hora ? "" : " · Hora não informada"), ntent > 1 ? `${ntent} tentativas` : "", RESULTADO_CURTO[v.resultado] || (v.falou ? "Atendido" : "Não em casa")].filter(Boolean).join(" · ")));
+  end.append(el("p", "data", [br(v.data, v.hora) + (v.hora ? "" : " · Hora não informada"), ntent > 1 ? `${ntent} tentativas` : "", RESULTADO_CURTO[v.resultado] || (v.falou ? "Atendeu" : "Não em casa")].filter(Boolean).join(" · ")));
   if (v2 && meus) {
     const t = [...v.tentativas].reverse().find(t => t.pode_corrigir);
     if (t) lado.append(botaoIcone("lapis", "Editar última tentativa própria", () => corrigirRegistro(t)));
   }
   if (v.pode_excluir) lado.append(menu("Mais ações deste endereço", [["Unir com outro card…", () => unirCard(v)], [`Excluir todas as tentativas deste endereço/unidade (${v.n_total})`, () => excluirCard(v), "perigo"]]));
   if (v2) lado.append(el("span", "pill v2-selo v2-" + (v.resultado || (v.falou ? "conversa" : "nc")), v.nao_visitar ? "Não visitar" : v.estudo_aceito ? "Estudo aceito" : RESULTADO_CURTO[v.resultado] || (v.falou ? "Atendeu" : "Não em casa")));
-  else lado.append(el("span", "pill " + (v.falou ? "sim" : "nao"), v.falou ? "Atendido" : "Não atendido"));
+  else lado.append(el("span", "pill " + (v.falou ? "sim" : "nao"), v.falou ? "Atendeu" : "Não em casa"));
   topo.append(end, lado);
   const nomes = el("ul", "nomes");
   for (const nome of v.nomes) { const li = el("li"); li.append(icone(v.autor_tipo), el("span", "", nome)); nomes.append(li); }
@@ -2444,7 +2455,7 @@ function cartao(v, n, novo) {
     if (t.pode_corrigir) cab.append(botaoIcone("lapis", `Corrigir ${qual} de ${quandoFoi}`, () => corrigirRegistro(t)));
     if (t.pode_excluir) cab.append(menu(`Mais ações: ${qual} de ${quandoFoi}`, [["Excluir esta tentativa", () => excluirTentativa(t), "perigo"]]));
     const det = el("div", "t-det");
-    det.append(...[t.visita ? ordinal(t.visita) : "", t.territorio && "Território " + t.territorio, RESULTADO_CURTO[t.resultado] || (t.falou ? "Atendido" : "Não em casa")].filter(Boolean).map((x) => el("span", "", x)));
+    det.append(...[t.visita ? ordinal(t.visita) : "", t.territorio && "Território " + t.territorio, RESULTADO_CURTO[t.resultado] || (t.falou ? "Atendeu" : "Não em casa")].filter(Boolean).map((x) => el("span", "", x)));
     li.append(cab, det);
     const quem = t.nomes.filter(Boolean); // quem fez a visita (em papel, o nome de quem foi, não de quem digitou)
     if (quem.length) li.append(el("span", "t-autor", "Publicador: " + quem.join(", ")));
@@ -2484,7 +2495,7 @@ function escolherVisaoRegistros(visao) {
   $("#reg-layout").classList.toggle("v2-filtros-piloto",usarRegistroV2()&&visao!=="piloto");
   const detalhar=usarRegistroV2()&&visao==="meus";
   const escolhido=regRes.value;
-  const opcoes=detalhar?[["","Todos"],["nc","Não em casa"],["conversa","Atendeu"],["re","Revisita"],["eb","Estudo"],["nao_visitar","Não visitar"],["sem_interesse","Sem interesse"]]:[["","Todos"],["sim","Atendido"],["nao","Não atendido"]];
+  const opcoes=detalhar?[["","Todos"],["nc","Não em casa"],["conversa","Atendeu"],["re","Revisita"],["eb","Estudo"],["nao_visitar","Não visitar"],["sem_interesse","Sem interesse"]]:[["","Todos"],["sim","Atendeu"],["nao","Não em casa"]];
   regRes.replaceChildren(...opcoes.map(([v,r])=>new Option(r,v)));
   if(opcoes.some(([v])=>v===escolhido))regRes.value=escolhido;
   $("#v2-pendentes-campo").hidden = !usarRegistroV2() || visao !== "meus";
@@ -2716,7 +2727,17 @@ function fecharAnimado(dlg) { // anima a saída antes de fechar de fato
   if (!dlg.open || dlg.classList.contains("saindo")) return;
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) return dlg.close();
   dlg.classList.add("saindo");
-  dlg.addEventListener("animationend", () => { dlg.classList.remove("saindo"); dlg.close(); }, { once: true });
+  const limpar = () => {
+    clearTimeout(limite);
+    dlg.removeEventListener("animationend", terminou);
+    dlg.removeEventListener("close", limpar);
+    dlg.classList.remove("saindo");
+  };
+  const fechar = () => { limpar(); if (dlg.open) dlg.close(); };
+  const terminou = (e) => { if (e.target === dlg && e.animationName === "some") fechar(); };
+  const limite = setTimeout(fechar, 350); // Safari pode não disparar animationend ao ocultar a página.
+  dlg.addEventListener("animationend", terminou);
+  dlg.addEventListener("close", limpar, { once: true });
 }
 
 // pop-up "adicionar à tela inicial": abre sozinho no máximo 1x por dia
@@ -3748,16 +3769,29 @@ function noPeriodoUsuarios(u, periodo) {
 }
 const modalFiltrosU = $("#u-modal-filtros"), abrirFiltrosU = $("#u-abrir-filtros");
 const idsFiltrosU = ["#fu-privilegio", "#fu-tipo", "#fu-vinculo", "#fu-situacao", "#fu-cong"];
+let filtrosAntesU=null;
 abrirFiltrosU.addEventListener("click", () => {
   if (modalFiltrosU.open) return;
-  calendarioU.abrir(calendarioU.valor());
+  filtrosAntesU={periodo:calendarioU.valor(),valores:idsFiltrosU.map(id=>$(id).value)};
+  calendarioU.abrir(filtrosAntesU.periodo);
   modalFiltrosU.showModal();
+  modalFiltrosU.scrollTop=0;
 });
 $("#u-ver-filtrados").addEventListener("click", () => {
   calendarioU.confirmar();
+  filtrosAntesU=null;
   modalFiltrosU.close();
 });
-modalFiltrosU.addEventListener("close", () => abrirFiltrosU.focus({ preventScroll: true }));
+$("#u-voltar-filtros").addEventListener("click", () => modalFiltrosU.close());
+modalFiltrosU.addEventListener("close", () => {
+  if(filtrosAntesU){
+    idsFiltrosU.forEach((id,i)=>{$(id).value=filtrosAntesU.valores[i];});
+    calendarioU.abrir(filtrosAntesU.periodo);
+    filtrosAntesU=null;
+    desenharUsuarios();
+  }
+  abrirFiltrosU.focus({ preventScroll: true });
+});
 $("#u-limpar-filtros").addEventListener("click", () => {
   idsFiltrosU.forEach(id => { $(id).value = ""; });
   calendarioU.limpar();
@@ -3825,13 +3859,20 @@ const dh = (t) => new Date(t * 1000).toLocaleString("pt-BR", { dateStyle: "short
 ["#u-busca", "#fu-tipo", "#fu-vinculo", "#fu-situacao", "#fu-cong"].forEach((x) => $(x).addEventListener(x === "#u-busca" ? "input" : "change", desenharUsuarios));
 const depoisDe = (res, txt) => { if (res.ok) { aviso(txt); carregarUsuarios(); return true; } return false; };
 
+function topoModalUsuario(titulo){
+  const topo=el("div","u-modal-topo");
+  const voltar=botao("Voltar","ghost",()=>fecharAnimado($("#ficha")));
+  voltar.autofocus=true;
+  topo.append(titulo,voltar);
+  return topo;
+}
 function editarDisponibilidade(u) {
   const c=$("#ficha-corpo"), t=el("h3","",u.nome), msg=el("p","msg"), extras=camposCampanha(u);
   t.id="ficha-t";c.oninput=null;
   const nome=el("input"), tel=el("input");
   nome.id="dc-nome";nome.value=u.nome;nome.maxLength=80;
   tel.id="dc-tel";tel.type="tel";tel.value=u.telefone||"";tel.maxLength=20;
-  c.replaceChildren(t,campo("Nome",nome),campo("WhatsApp (opcional)",tel),...(u.telefone_revisar?[el("p","data","Confira o DDD e os 9 dígitos.")]:[]),...extras.campos,msg,botao("Salvar","send",async b=>{
+  c.replaceChildren(topoModalUsuario(t),campo("Nome",nome),campo("WhatsApp (opcional)",tel),...(u.telefone_revisar?[el("p","data","Confira o DDD e os 9 dígitos.")]:[]),...extras.campos,msg,botao("Salvar","send",async b=>{
     b.disabled=true;
     const r=await chamar("PUT",`/api/usuarios/${u.id}/disponibilidade`,{...extras.valores(),nome:nome.value.trim(),telefone:tel.value.trim()});
     b.disabled=false;
@@ -3854,7 +3895,7 @@ function editarUsuario(u) {
   vinc.addEventListener("change", verOrigem); verOrigem();
   const extras = camposCampanha(u);
   const enviar = (corpo) => chamar("PUT", `/api/usuarios/${u.id}`, corpo);
-  c.replaceChildren(t, el("p", "data", autoriaCadastro(u)), campo("Nome", nome), campo("Perfil", tipo), ...(tipo.disabled ? [el("p", "data", "Você não pode mudar o seu próprio perfil.")] : []), campo("Vínculo", vinc), origemCampo, campo("WhatsApp (opcional)", tel), ...(u.telefone_revisar ? [el("p","data","Confira o número com DDD e 9 dígitos antes de usar o WhatsApp.")] : []), ...extras.campos, msg,
+  c.replaceChildren(topoModalUsuario(t), el("p", "data", autoriaCadastro(u)), campo("Nome", nome), campo("Perfil", tipo), ...(tipo.disabled ? [el("p", "data", "Você não pode mudar o seu próprio perfil.")] : []), campo("Vínculo", vinc), origemCampo, campo("WhatsApp (opcional)", tel), ...(u.telefone_revisar ? [el("p","data","Confira o número com DDD e 9 dígitos antes de usar o WhatsApp.")] : []), ...extras.campos, msg,
     botao("Salvar", "send", async (b) => {
       const corpo = { nome: nome.value.trim(), tipo: tipo.value, vinculo: vinc.value, telefone: tel.value.trim(), ...extras.valores() };
       if (eu.tipo === "master" && vinc.value === "fora") corpo.congregacao_origem = origem.value.trim();
@@ -3961,7 +4002,7 @@ function mostrarRedefinicao(u, r) {
     a.target = "_blank"; a.rel = "noopener noreferrer";
     acoes.push(a);
   } else acoes.push(el("p", "data", "Sem WhatsApp cadastrado para esta pessoa. Entregue o link pessoalmente."));
-  c.replaceChildren(t, campo("Link para redefinir a senha", caixa),
+  c.replaceChildren(topoModalUsuario(t), campo("Link para redefinir a senha", caixa),
     el("p", "data", `Vale até ${new Date(r.expira * 1000).toLocaleTimeString("pt-BR", { timeStyle: "short" })} e só funciona uma vez. Quem abrir define a senha nova e sai de todos os aparelhos. Abrir o link, sozinho, não gasta.`),
     ...acoes, botao("Fechar", "ghost", () => fecharAnimado($("#ficha"))));
   $("#ficha").showModal();
@@ -3976,7 +4017,7 @@ async function verLogins(u) {
     li.append(el("small", "", `Entrou: ${dh(x.entrou)}`), el("span", "", x.saiu ? `Saiu: ${dh(x.saiu)}${x.motivo ? ` (${x.motivo})` : ""}` : "Sessão ainda aberta"));
     ul.append(li);
   }
-  c.replaceChildren(t, r.itens.length ? ul : el("p", "data", "Sem registros ainda. O histórico começa a ser guardado a partir de agora."),
+  c.replaceChildren(topoModalUsuario(t), r.itens.length ? ul : el("p", "data", "Sem registros ainda. O histórico começa a ser guardado a partir de agora."),
     el("p", "data", "Só datas e horas: o sistema não guarda senha, IP nem localização."), botao("Fechar", "ghost", () => fecharAnimado($("#ficha"))));
   $("#ficha").showModal();
 }
@@ -3998,6 +4039,7 @@ $("#auditoria-bloco").addEventListener("toggle", async (e) => {
     lista.replaceChildren(...(itens.length ? itens.map((a) => { const li = el("li"); li.append(el("small", "", `${new Date(a.quando * 1000).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })} · ${a.autor}`), el("span", "", a.detalhe)); return li; }) : [el("li", "", "Nada registrado ainda.")]));
   } catch { lista.replaceChildren(el("li", "", "Não consegui carregar a auditoria.")); }
 });
+$("#senha-fechar-topo").addEventListener("click", () => fecharAnimado($("#senha")));
 $("#senha-voltar").addEventListener("click", () => fecharAnimado($("#senha")));
 $("#senha").addEventListener("cancel", (e) => { e.preventDefault(); fecharAnimado($("#senha")); });
 $("#senha-form").addEventListener("submit", async (e) => {
@@ -4020,9 +4062,9 @@ $("#excluir").addEventListener("cancel", (e) => { e.preventDefault(); fecharAnim
 <script src="/ativacao_grupo_master.js?v=2"></script>
 <script src="/treinamento.js?v=1"></script>
 <script src="/campo-visivel.js?v=3"></script>
-<script src="/nao-em-casa.js?v=9"></script>
+<script src="/nao-em-casa.js?v=10"></script>
 <script src="/mural.js?v=9"></script>
-<script src="/agenda.js?v=campanha-retornos-7"></script>
+<script src="/agenda.js?v=campanha-retornos-8"></script>
 <script src="/registros-v2.js?v=7"></script>
 </body>
 </html>

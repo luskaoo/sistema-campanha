@@ -1536,7 +1536,7 @@ def cards(meu, item, *, piloto=False):
                     args.append(ate)
                 antes = ""
             else:
-                # Atendido/Não atendido usa a última tentativa visível do local no período.
+                # Atendeu/Não em casa usa a última tentativa visível do local no período.
                 onde, args = filtros({k: v for k, v in parametros.items() if k != "falou"})
                 antes = a.get("antes", "")
                 if antes:
