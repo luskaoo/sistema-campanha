@@ -539,6 +539,7 @@ def web(app,day):
                 ("X-925 #3","conversa","rgb(230, 240, 251)")]:
                 card=p.locator("#registros .v2-card-registro").filter(has_text=numero)
                 card.locator(".v2-history summary").click()
+                expect(card.locator(f'.v2-selo[data-resultado="{resultado}"]')).to_have_count(2)
                 cores=card.locator(f'.v2-selo[data-resultado="{resultado}"]').evaluate_all(
                     "(els)=>els.map(e=>getComputedStyle(e).backgroundColor)")
                 assert cores==[cor]*2,cores
