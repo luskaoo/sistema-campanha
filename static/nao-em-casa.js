@@ -304,9 +304,12 @@ function painel(container){
     const editar=()=>{
       area.replaceChildren();
       for(const l of d.listas){
-        const det=E("details"), aberto=l.aberto??true;det.open=aberto;
+        const det=E("details","","nc-previa-pessoa"), aberto=l.aberto??false;det.open=aberto;
         det.ontoggle=()=>{l.aberto=det.open};
-        det.append(E("summary",l.nome+" · "+l.casas.length+" casa(s)"));
+        const resumo=E("summary","","nc-previa-resumo");
+        const seta=E("span",">","nc-previa-seta");seta.setAttribute("aria-hidden","true");
+        resumo.append(seta,E("span",l.nome,"nc-previa-nome"),E("strong",String(l.casas.length),"nc-previa-quantidade"));
+        det.append(resumo);
         for(const a of l.casas){
           const linha=E("div","","nc-linha"), sel=E("select");
           sel.setAttribute("aria-label","Mover "+casaTexto(a));
@@ -366,7 +369,24 @@ function painel(container){
     listas.replaceChildren();
     const ativas=estado.listas.filter(l=>l.ativa), antigas=estado.listas.filter(l=>!l.ativa);
     const ativos=E("div"), arq=E("details","","nc-encerradas");arq.open=encerradasAbertas;arq.append(E("summary","Listas encerradas · "+antigas.length));
-    listas.append(E("h3","Listas ativas"),ativos,arq);
+    const topAtivas=E("div","","nc-listas-titulo"), enviarTodos=icone("enviar","Enviar todas pelo Anotar",()=>{
+      const aptas=ativas.filter(l=>l.pode_anotar&&!l.no_app).length;
+      const pendentes=ativas.filter(l=>!l.pode_anotar&&!l.no_app).length;
+      confirmar("Enviar listas pelo Anotar?",
+        aptas+" lista(s) ficarão disponíveis para seus respectivos usuários."+
+        (pendentes?" "+pendentes+" sem acesso ativo continuarão disponíveis por link ou QR Code.":""),
+        "Enviar",async()=>{
+          const resultado=await api("/listas/enviar-anotar",{listas:ativas.map(l=>l.id),confirmar:true});
+          await carregar();
+          status.textContent=resultado.enviadas+" lista(s) enviada(s) pelo Anotar."+
+            (resultado.ja_enviadas?" "+resultado.ja_enviadas+" já enviada(s).":"")+
+            (resultado.sem_acesso?" "+resultado.sem_acesso+" precisam de link ou QR Code.":"")+
+            (resultado.encerradas?" "+resultado.encerradas+" encerrada(s).":"");
+        });
+    });
+    enviarTodos.disabled=!ativas.some(l=>l.pode_anotar&&!l.no_app);
+    topAtivas.append(E("h3","Listas ativas"),enviarTodos);
+    listas.append(topAtivas,ativos,arq);
     if(!ativas.length)ativos.append(E("p","Nenhuma lista ativa.","nc-nota"));
     function operar(l,j){return api("/listas/"+l.id,j).then(carregar)}
     for(const l of estado.listas){
@@ -376,8 +396,14 @@ function painel(container){
         const app=icone("enviar","Enviar pelo Anotar",()=>acao(app,async()=>{await operar(l,{acao:"anotar"});status.textContent="Lista disponível no Anotar de "+l.nome+"."}));
         const link=icone("link","Link da lista",()=>acao(link,()=>compartilhar(l,false)));
         const qr=icone("qr","QR Code da lista",()=>acao(qr,()=>compartilhar(l,true)));
-        if(l.pode_anotar&&!l.no_app)botoes.append(app);
-        botoes.append(link,qr);
+        if(l.no_app){
+          app.disabled=true;app.classList.add("nc-app-enviado");
+          app.title="Enviada pelo Anotar";app.setAttribute("aria-label","Enviada pelo Anotar");
+          app.innerHTML='<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>';
+        }else if(!l.pode_anotar){
+          app.disabled=true;app.title="Convite pendente: usar link ou QR Code";app.setAttribute("aria-label",app.title);
+        }
+        botoes.append(app,link,qr);
       }else if(l.pode_excluir){
         const excluir=icone("lixeira","Excluir lista encerrada",()=>confirmar("Excluir lista?",
           "A lista sai desta tela. As visitas já registradas e os resultados recebidos são preservados.",
@@ -542,8 +568,10 @@ if(root){
     if(!usuario)return;
     const mount=E("div");root.replaceChildren(mount);
     const podeGerenciar=["master","admin","dirigente"].includes(usuario.tipo);
-    let pessoal=!podeGerenciar||!navigator.onLine;
-    const acoes=E("div","","nc-acoes"), conteudo=E("div");
+    // Quem também participa do trabalho entra primeiro nas listas recebidas.
+    // O Master global não recebe designações e continua direto na gestão.
+    let pessoal=usuario.tipo!=="master"||!navigator.onLine;
+    const acoes=E("div","","nc-acoes nc-visoes"), conteudo=E("div");
     const gestao=B("Gerenciar listas",()=>abrir(false));
     const minhas=B("Minhas listas",()=>abrir(true));
     const resposta=B("Tentar novamente",()=>abrir(pessoal));
@@ -551,7 +579,7 @@ if(root){
       const aviso=E("p",e.message,"nc-status");aviso.setAttribute("role","alert");
       conteudo.replaceChildren(aviso,resposta);
     }
-    if(podeGerenciar&&usuario.tipo!=="master"){acoes.append(gestao,minhas);mount.append(acoes)}
+    if(podeGerenciar&&usuario.tipo!=="master"){acoes.setAttribute("role","group");acoes.setAttribute("aria-label","Não em Casa");acoes.append(minhas,gestao);mount.append(acoes)}
     mount.append(conteudo);
     function abrir(verMinhas){
       pessoal=verMinhas;

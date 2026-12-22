@@ -222,6 +222,35 @@ def registrar(app, db, exige, corpo, resumo, candidatos, gravar):
                     listas.append(lid)
         return resp({"ok":True,"listas":listas},201)
 
+    @app.post("/api/nao-em-casa/listas/enviar-anotar")
+    @exige("master", "admin", "dirigente")
+    def nc_enviar_anotar():
+        j=corpo()
+        ids=j.get("listas")
+        if (j.get("confirmar") is not True or not isinstance(ids,list) or not 1<=len(ids)<=160
+                or not all(inteiro(x) for x in ids) or len(set(ids))!=len(ids)):
+            return erro("Confirme quais listas serão enviadas.")
+        enviadas=ja_enviadas=sem_acesso=encerradas=0
+        with closing(db()) as c,c:
+            c.execute("BEGIN IMMEDIATE")
+            # Valida o escopo de todo o lote antes de alterar qualquer lista.
+            listas=[escopo_lista(c,lid) for lid in ids]
+            if any(l is None for l in listas):
+                return erro("Uma lista não pertence à congregação selecionada.",404)
+            usuarios=membros(c)
+            agora=time.time()
+            for l in listas:
+                if fim(l)<=agora:
+                    encerradas+=1
+                elif l["no_app"]:
+                    ja_enviadas+=1
+                elif not usuarios.get(l["usuario"],{}).get("entra"):
+                    sem_acesso+=1
+                else:
+                    c.execute("UPDATE nc_listas SET no_app=1 WHERE id=?",(l["id"],))
+                    enviadas+=1
+        return resp(dict(ok=True,enviadas=enviadas,ja_enviadas=ja_enviadas,sem_acesso=sem_acesso,encerradas=encerradas))
+
     @app.post("/api/nao-em-casa/listas/<int:lid>")
     @exige("master", "admin", "dirigente")
     def nc_operar(lid):
