@@ -22,7 +22,7 @@ def refused(response):
     )
 
 
-def run():
+def run(browser=False):
     with TemporaryDirectory(prefix="anotar-qr-test-") as tmp:
         os.environ["DB_PATH"] = str(Path(tmp) / "isolado.db")
         os.environ["ANOTAR_PUBLIC_URL"] = "https://anotar.test"
@@ -169,6 +169,8 @@ def run():
         expect(an.post("/api/convite/consultar", json={"token": alvo["token"]}), 410)
         estados = {str(x["codigo"]): x["estado"] for x in expect(master.get(rota), 200)["pedidos"]}
         assert estados[str(codigo)] == "concluido" and estados[str(seg_codigo)] == "aguardando"
+        if browser:
+            verificar_filtro_pendentes(app)
         assert expect(master.post(rota + "/liberar", json={
             "pedidos": [por_codigo[str(seg_codigo)]["id"]],
         }), 200)["total"] == 1
@@ -196,5 +198,47 @@ def run():
         print("ATIVACAO_GRUPO_OK")
 
 
+def verificar_filtro_pendentes(app):
+    from threading import Thread
+    from playwright.sync_api import sync_playwright, expect as check
+    from werkzeug.serving import make_server
+    srv = make_server("127.0.0.1", 0, app.app, threaded=True)
+    Thread(target=srv.serve_forever, daemon=True).start()
+    url = f"http://127.0.0.1:{srv.server_port}"
+    try:
+        with sync_playwright() as pw:
+            b = pw.chromium.launch(channel="msedge", headless=True)
+            for w in (320,390,1024):
+                ctx=b.new_context(viewport={"width":w,"height":850},is_mobile=w<400,has_touch=w<400)
+                page=ctx.new_page(); page.set_default_timeout(8000)
+                assert page.request.post(url+"/api/entrar",data={"nome":"Master Teste QR","senha":"1234"}).ok
+                page.goto(url)
+                page.locator("#tab-mais").click()
+                page.locator('#mais-abas [data-p="usuarios"]').click()
+                page.locator("#ag-abrir").click()
+                filtro=page.locator("#ag-so-pendentes")
+                lista=page.locator("#ag-pedidos")
+                check(filtro).to_be_checked()
+                check(lista.locator("li")).to_have_count(1)
+                check(lista).to_contain_text("Carla Exemplo")
+                check(lista).not_to_contain_text("Cadastro ativado")
+                item=lista.locator("input[data-pedido]")
+                item.check()
+                filtro.uncheck()
+                check(lista.locator("li")).to_have_count(2)
+                check(lista).to_contain_text("Cadastro ativado")
+                check(item).to_be_checked()
+                filtro.check()
+                check(lista.locator("li")).to_have_count(1)
+                check(item).to_be_checked()
+                assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+                ctx.close()
+            b.close()
+        print("FILTRO_PENDENTES_320_390_1024_OK")
+    finally:
+        srv.shutdown()
+
+
 if __name__ == "__main__":
-    run()
+    import sys
+    run("--browser" in sys.argv)

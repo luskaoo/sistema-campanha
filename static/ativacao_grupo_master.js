@@ -11,7 +11,8 @@
   const pedidos = el("ag-pedidos"), liberar = el("ag-liberar"), atualizar = el("ag-atualizar");
   const projetar = el("ag-projetar"), encerrar = el("ag-encerrar"), confirmar = el("ag-conf-encerrar");
   const filtroNome=el("ag-filtro-nome"), filtroOrigem=el("ag-filtro-origem"), filtroPriv=el("ag-filtro-priv"), filtroResumo=el("ag-filtro-resumo");
-  const participantes=el("ag-participantes");
+  const participantes=el("ag-participantes"), soPendentes=el("ag-so-pendentes");
+  let todosPedidos = [];
   filtroPriv.append(...Object.entries(disponibilidade.privilegios).map(([k,n])=>new Option(n,k)));
   const rota = "/api/ativacao-grupo";
   const dataBR = iso => /^\d{4}-\d{2}-\d{2}$/.test(iso || "") ? iso.split("-").reverse().join("/") : "";
@@ -78,10 +79,11 @@
   }
   function linha(txt, tag="span") { const n = document.createElement(tag); n.textContent = txt; return n; }
   function mostrarPedidos(lista) {
-    const visiveis = lista.filter(p => ["aguardando","liberado","concluido"].includes(p.estado));
+    todosPedidos = lista;
+    const visiveis = lista.filter(p => ["aguardando","liberado","concluido"].includes(p.estado) && (!soPendentes.checked || p.estado !== "concluido"));
     const selecionaveis = new Set(visiveis.filter(p => p.estado === "aguardando").map(p => p.id));
     for (const id of selecao) if (!selecionaveis.has(id)) selecao.delete(id);
-    const sig = JSON.stringify(visiveis.map(p => [p.id,p.nome,p.codigo,p.estado]));
+    const sig = JSON.stringify([soPendentes.checked, lista.length, visiveis.map(p => [p.id,p.nome,p.codigo,p.estado])]);
     if (sig === assinatura) { atualizarAcoes(); return; }
     assinatura = sig;
     const foco = pedidos.contains(document.activeElement) && document.activeElement?.dataset.pedido;
@@ -101,11 +103,12 @@
       } else item.append(linha(p.estado === "liberado" ? "Liberado para criar senha" : "Cadastro ativado"));
       return item;
     });
-    if (!linhas.length) linhas.push(linha("Nenhum pedido por enquanto.","li"));
+    if (!linhas.length) linhas.push(linha(soPendentes.checked && lista.some(p=>p.estado==="concluido") ? "Nenhum pedido pendente." : "Nenhum pedido por enquanto.","li"));
     pedidos.replaceChildren(...linhas);
     if (foco) Array.from(pedidos.querySelectorAll("input[data-pedido]")).find(c=>c.dataset.pedido===foco)?.focus({preventScroll:true});
     atualizarAcoes();
   }
+  soPendentes.addEventListener("change",()=>mostrarPedidos(todosPedidos));
   function atualizarGrupos(lista, id) {
     gruposAtuais = Array.isArray(lista) ? lista : [];
     const antes = grupos.value;
@@ -118,7 +121,7 @@
     el("ag-sessoes").hidden = !gruposAtuais.length;
   }
   function marcarAtivo(g) {
-    if (ativo?.id !== g?.id) { selecao.clear(); assinatura = ""; }
+    if (ativo?.id !== g?.id) { selecao.clear(); assinatura = ""; todosPedidos = []; pedidos.replaceChildren(); }
     ativo = g;
     el("ag-fila").hidden = !g;
     if (!g) pedidos.replaceChildren();
@@ -179,7 +182,7 @@
     if (!vigentes()) { limparPainel(); return; }
     const etapa = ++versao;
     cong.textContent = conta.congregacao?.nome || "";
-    filtroNome.value=filtroOrigem.value=filtroPriv.value=""; el("ag-filtros").open=false;
+    filtroNome.value=filtroOrigem.value=filtroPriv.value=""; el("ag-filtros").open=false; soPendentes.checked=true;
     const dia = disponibilidade.hoje(); calendario.abrir({inicio:dia,fim:dia}); invalidarPrevia();
     atualizarGrupos([]); marcarAtivo(null); mensagem("Buscando ativações abertas…");
     try { await listar(null,etapa); if (vigentes() && etapa === versao && status.textContent === "Buscando ativações abertas…") mensagem(""); }
