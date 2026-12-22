@@ -201,9 +201,13 @@ def registrar(app, db, exige, corpo, chave_nome, db_path, auditar, muitos_envios
             if not tem_acesso(c):
                 return erro("O piloto do Mural está disponível somente na Sarandi.", 403)
             expire(c)
-            cond = """(p.oculto=1 OR EXISTS(SELECT 1 FROM mural_denuncias d
+            cond = """p.estado='pronto' AND (p.oculto=1 OR EXISTS(SELECT 1 FROM mural_denuncias d
                        WHERE d.post_id=p.id AND d.resolvido=0) OR EXISTS(
-                           SELECT 1 FROM mural_comentarios mc WHERE mc.post_id=p.id AND mc.oculto=1))""" if modo else "p.oculto=0"
+                           SELECT 1 FROM mural_comentarios mc WHERE mc.post_id=p.id AND mc.oculto=1))""" if modo else (
+                       "p.oculto=0 AND (p.estado='pronto' OR p.usuario_id=? OR ?=1)")
+            args = (g.eu["id"], g.cong, cursor)
+            if not modo:
+                args += (g.eu["id"], int(g.eu["tipo"] == "master"))
             rows = c.execute(
                 f"""SELECT p.id,p.usuario_id,p.criado,p.tipo,p.estado,p.erro,p.oculto,COALESCE(a.fotos,1) AS fotos,
                    p.compartilhamentos,COALESCE(u.nome,'Conta removida') AS autor,
@@ -214,7 +218,7 @@ def registrar(app, db, exige, corpo, chave_nome, db_path, auditar, muitos_envios
                    FROM mural_posts p LEFT JOIN usuarios u ON u.id=p.usuario_id
                    LEFT JOIN mural_albuns a ON a.post_id=p.id
                    WHERE p.congregacao_id=? AND p.id<? AND {cond}
-                   ORDER BY p.id DESC LIMIT 13""", (g.eu["id"], g.cong, cursor)
+                   ORDER BY p.id DESC LIMIT 13""", args
             ).fetchall()
             visiveis = rows[:12]
             reacoes = totais_reacoes(c, [r["id"] for r in visiveis])
@@ -225,7 +229,7 @@ def registrar(app, db, exige, corpo, chave_nome, db_path, auditar, muitos_envios
                 p["curtidas"] = sum(p["reacoes"].values())
                 p["oculto"] = bool(p["oculto"])
                 autor_id = p.pop("usuario_id")
-                p["pode_excluir"] = bool(not p["oculto"] and p["estado"] == "pronto" and
+                p["pode_excluir"] = bool(not p["oculto"] and p["estado"] in ("pronto", "falhou") and
                                          (autor_id == g.eu["id"] or g.eu["tipo"] == "master"))
                 suffix = "?modo=moderacao" if modo else ""
                 for campo in ("midia","miniatura"):
@@ -452,8 +456,8 @@ def registrar(app, db, exige, corpo, chave_nome, db_path, auditar, muitos_envios
             if corpo().get("confirmar") is not True:
                 return erro("Confirme a exclusão da publicação.", 400)
             c.execute("BEGIN IMMEDIATE")
-            p = buscar(c, pid, ocultos=True)
-            if not p or (p["usuario_id"] != g.eu["id"] and g.eu["tipo"] != "master"):
+            p = buscar(c, pid, ocultos=True, pronto=False)
+            if not p or p["estado"] not in ("pronto", "falhou") or (p["usuario_id"] != g.eu["id"] and g.eu["tipo"] != "master"):
                 return erro("Publicação indisponível.", 404)
             if not p["oculto"]:
                 c.execute("UPDATE mural_posts SET oculto=1 WHERE id=?", (pid,))

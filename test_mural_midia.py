@@ -54,6 +54,19 @@ def verificar():
             assert pronta.getpixel((0,0)) == (255,255,255)
         saida.unlink()
         pequena.unlink()
+        # Animação enviada como foto: preserva exatamente o primeiro quadro estático.
+        for formato in ("PNG", "WEBP"):
+            primeiro=Image.new("RGB",(100,80),"red")
+            segundo=Image.new("RGB",(100,80),"blue")
+            primeiro.save(origem,format=formato,save_all=True,append_images=[segundo],duration=100,loop=0)
+            with Image.open(origem) as animada:
+                assert animada.is_animated
+            m.compactar(origem,"foto",saida,pequena)
+            with Image.open(saida) as pronta:
+                assert pronta.format=="JPEG" and not getattr(pronta,"is_animated",False)
+                r,g,b=pronta.getpixel((50,40));assert r>200 and b<40
+                assert saida.stat().st_size<=m.LIMITE_FOTO
+            saida.unlink();pequena.unlink()
         origem.write_text("<svg xmlns='http://www.w3.org/2000/svg'></svg>")
         rejeita(origem, "foto", saida, pequena)
         rejeita(origem, "video", saida, pequena)

@@ -86,8 +86,10 @@ def _foto(origem, saida, miniatura):
             w, h = bruto.size
             if not (0 < w <= 16000 and 0 < h <= 16000 and w * h <= MAX_PIXELS_FOTO):
                 raise ErroMidia("Essa foto tem dimensões muito grandes.")
+            # Fotos animadas (PNG/WebP) são publicadas como uma foto estática,
+            # sem decodificar todos os quadros nem manter a animação.
             if getattr(bruto, "is_animated", False):
-                raise ErroMidia("Use uma foto sem animação.")
+                bruto.seek(0)
             if bruto.format == "JPEG":
                 bruto.draft("RGB", (LADO_FOTO, LADO_FOTO))
             img = ImageOps.exif_transpose(bruto)

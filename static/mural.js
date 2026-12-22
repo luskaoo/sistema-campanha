@@ -13,7 +13,9 @@
     if(!p.pode_excluir||p.oculto||excluindo)return;
     exclusao={p,card,vez:geracao};
     const objeto=quantidade(p)>1?"este carrossel com "+quantidade(p)+" fotos":p.tipo==="video"?"este vídeo":"esta foto";
-    $m("mural-excluir-texto").textContent="Excluir "+objeto+" do Mural? O Master poderá restaurar a publicação.";
+    $m("mural-excluir-texto").textContent=p.estado==="falhou"
+      ?"Remover este envio que não foi concluído? Não há foto ou vídeo salvo."
+      :"Excluir "+objeto+" do Mural? O Master poderá restaurar a publicação.";
     aviso("",avisoExcluir);painelExcluir.showModal();
   }
   painelExcluir.addEventListener("close",()=>{exclusao=null;aviso("",avisoExcluir);});
@@ -152,7 +154,7 @@
     marca.setAttribute("aria-hidden","true");
     nome.append(el("strong",autor),el("time",fmt(p.criado)));
     cab.append(marca,nome);
-    if(p.pode_excluir && !moderacao && !p.oculto && p.estado==="pronto"){
+    if(p.pode_excluir && !moderacao && !p.oculto){
       const excluir=btn(null,()=>abrirExclusao(p,n),"mural-icone mural-lixeira");
       excluir.setAttribute("aria-label","Excluir publicação");excluir.title="Excluir publicação";
       excluir.setAttribute("aria-haspopup","dialog");excluir.append(icone("lixeira"));cab.append(excluir);

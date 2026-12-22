@@ -91,7 +91,23 @@ def run():
                     assert master.post(url(alvo)+"/moderacao",json={"oculto":False}).status_code==200
                 browser.close()
         finally:server.shutdown()
-        # Two successful deletes (one author, one Master) and no unauthorized action.
+        # Failed uploads are private to the author and Master, and removable with confirmation.
+        for cli in (autor,admin):
+            resposta=cli.post(API,data=b"invalid image",content_type="application/octet-stream",headers={"X-Mural-Tipo":"foto"})
+            assert resposta.status_code==201
+            pid=resposta.get_json()["id"]
+            for _ in range(200):
+                falha=next(x for x in master.get(API).get_json()["posts"] if x["id"]==pid)
+                if falha["estado"]=="falhou":break
+                time.sleep(.05)
+            assert falha["estado"]=="falhou" and falha["pode_excluir"] and falha["midia"] is None
+            assert permissao(cli,falha)
+            assert pid not in [x["id"] for x in dirigente.get(API).get_json()["posts"]]
+            assert excluir(dirigente,falha).status_code==404
+            assert excluir(cli,falha,False).status_code==400
+            assert excluir(autor if cli is autor else master,falha).status_code==200
+            assert pid not in [x["id"] for x in master.get(API).get_json()["posts"]]
+            assert pid not in [x["id"] for x in master.get(API+"?modo=moderacao").get_json()["posts"]]
         assert autor.get(p["midia"]).status_code==200 and admin.get(q["midia"]).status_code==200
     print("MURAL_EXCLUSAO_PERMISSOES_MODAL_320_390_OK")
 if __name__=="__main__":run()
