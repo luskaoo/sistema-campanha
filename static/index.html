@@ -929,6 +929,8 @@ nav {
 .nc-opcoes,.nc-detalhes{display:grid;gap:.45rem;min-width:0}
 .nc-detalhes>label:not(.anotar-consentimento){display:grid;gap:.2rem}
 .nc-modal .nc-detalhes textarea{width:100%;min-width:0}
+/* Safari amplifies controls below 16px when the keyboard opens. */
+#nc-app :is(input:not([type=checkbox]),select,textarea),.nc-modal :is(input:not([type=checkbox]),select,textarea){font-size:max(16px,1em)}
 .nc-modal .nc-opcoes [data-res="re"],.nc-selo[data-res="re"],#ficha .v2-secundarios button.v2-re{background:#e8f1fa;color:#15446d;border-color:#82a5c7}
 .nc-modal .nc-opcoes [data-res="nao_visitar"]{background:#fdecea;color:#a1222c;border-color:#c95d5d}
 .nc-modal .nc-opcoes [data-res="eb"],.nc-selo:is([data-res="eb"],[data-res="nao_visitar"]),#ficha .v2-secundarios button:is(.v2-eb,.v2-nao_visitar){background:var(--green-soft);color:#00700f;border-color:#97c59f}
@@ -4155,7 +4157,7 @@ $("#excluir").addEventListener("cancel", (e) => { e.preventDefault(); fecharAnim
 <script src="/ativacao_grupo_master.js?v=3"></script>
 <script src="/treinamento.js?v=1"></script>
 <script src="/campo-visivel.js?v=3"></script>
-<script src="/nao-em-casa.js?v=12"></script>
+<script src="/nao-em-casa.js?v=13"></script>
 <script src="/mural.js?v=9"></script>
 <script src="/agenda.js?v=campanha-retornos-8"></script>
 <script src="/registros-v2.js?v=8"></script>

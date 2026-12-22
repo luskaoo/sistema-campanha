@@ -54,7 +54,7 @@ def registrar(app, db, exige, corpo, resumo, candidatos, gravar):
     def resumo_lista(c,lst,agora,gestao=False,validas=None):
         casas=[]
         for csa in c.execute("""SELECT a.*,r.estado,r.resultado,r.quando FROM nc_casas a LEFT JOIN nc_retornos r ON r.casa=a.id
-            WHERE a.lista=? AND (a.retirada IS NULL OR r.estado='revisar') ORDER BY a.territorio,a.rua,CAST(a.numero AS INTEGER),a.unidade""",(lst["id"],)):
+            WHERE a.lista=? AND (a.retirada IS NULL OR r.estado='revisar') ORDER BY a.territorio,a.rua,CAST(a.numero AS INTEGER),a.numero COLLATE NOCASE,a.unidade,a.id""",(lst["id"],)):
             if not gestao and csa["retirada"] is not None:
                 continue
             if not gestao and csa["estado"] is None and validas is not None and (
@@ -75,12 +75,20 @@ def registrar(app, db, exige, corpo, resumo, candidatos, gravar):
           AND (r.estado='revisar' OR (a.retirada IS NULL AND l.fechada IS NULL AND l.expira>?))""",(g.cong,agora))}
         return {k:v for k,v in todas.items() if k not in ocupadas}
 
+    def numero_para_ordenar(numero):
+        texto = str(numero or "").strip().casefold()
+        prefixo = re.match(r"[0-9]+", texto)
+        if not prefixo:
+            return (1, 0, "", texto)
+        digitos = prefixo[0].lstrip("0") or "0"
+        return (0, len(digitos), digitos, texto[prefixo.end():].strip())
+
     def plano(fila, ids, limite, territorio):
         alocadas={uid:[] for uid in ids}
         possiveis=dict(fila)
         def ordenar(x, centro):
             k,r=x
-            return (abs(r["territorio"]-centro),r["territorio"],r["rua"],int(r["numero"]),r["unidade"],k)
+            return (abs(r["territorio"]-centro),r["territorio"],r["rua"],numero_para_ordenar(r["numero"]),r["unidade"],k)
         # Cada pessoa tem preferência pelos endereços que já tentou, sem ultrapassar seu limite.
         for uid in ids:
             meus=[x for x in possiveis.items() if x[1]["usuario"]==uid]

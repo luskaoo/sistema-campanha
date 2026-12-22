@@ -15,10 +15,16 @@ async function api(url,j,pub=false){
   try{
     const r=await fetch(prefix+url,{method:j?"POST":"GET",credentials:pub?"omit":"same-origin",cache:"no-store",
       signal:c.signal,headers:j?{"Content-Type":"application/json"}:{},body:j?JSON.stringify(j):undefined});
-    const v=await r.json();
-    if(!r.ok)throw Object.assign(new Error(v.erro||"Não foi possível completar."),{status:r.status});
+    const v=await r.json().catch(()=>null);
+    if(r.status>=500)throw Object.assign(new Error("O servidor não conseguiu completar esta operação. Tente novamente."),{status:r.status});
+    if(!r.ok)throw Object.assign(new Error(v?.erro||"Não foi possível completar."),{status:r.status});
+    if(v===null)throw Object.assign(new Error("O servidor devolveu uma resposta inesperada. Tente novamente."),{status:502});
     return v;
-  }catch(e){if(e.status)throw e;throw new Error("Sem conexão. Confira a internet e tente novamente.");}
+  }catch(e){
+    if(e.status)throw e;
+    if(e.name==="AbortError")throw new Error("O servidor demorou para responder. Tente novamente.");
+    throw new Error("Sem conexão. Confira a internet e tente novamente.");
+  }
   finally{clearTimeout(timer)}
 }
 let modalSeq=0;
@@ -181,7 +187,7 @@ function filaTela(container,usuario,chavePublica=null,digest="",demo=null){
             await (externo?api("/externo",{token:chavePublica,...x},true):api("/minhas/"+x.lista,x));
             if(!salvar(fila,ler(fila,[]).filter(a=>a.casa!==x.casa)))throw new Error("Não consegui atualizar a fila deste aparelho.");
             enviados++;
-          }catch(e){falha=e.message;if(!e.status)break}
+          }catch(e){falha=e.message;if(!e.status||e.status===429||e.status>=500)break}
         }
       }
       try{
@@ -191,14 +197,14 @@ function filaTela(container,usuario,chavePublica=null,digest="",demo=null){
         salvar(cache,{listas,congregacao:d.congregacao,guardado:Date.now()});
         s.textContent=falha||(enviados?"Anotações enviadas.":"");
       }catch(e){
-        if(e.status){
+        if(e.status&&e.status<500&&e.status!==429){
           listas=[];salvar(cache,{listas,guardado:Date.now()});
           s.textContent=falha||(enviados?"Anotações enviadas. Esta lista foi encerrada.":e.message);
         }else{
           const antigo=ler(cache,{});
           if(Date.now()-antigo.guardado<172800000)nomeCong(antigo.congregacao);
           listas=(Date.now()-antigo.guardado<172800000?antigo.listas:[])?.filter(l=>l.expira*1000>Date.now())||[];
-          s.textContent="Sem internet. As anotações guardadas serão enviadas quando a conexão voltar.";
+          s.textContent=falha||(!navigator.onLine?"Sem internet. As anotações guardadas serão enviadas quando a conexão voltar.":e.message);
         }
       }
     }finally{

@@ -195,3 +195,20 @@ with closing(app.db()) as c:
         JOIN nc_casas nc ON nc.id=r.casa WHERE nc.lista=? ORDER BY v.numero""",(extra_lista,)).fetchall()
 assert [tuple(row) for row in rows]==[("891","re","","ativo","Pessoa ficticia"),("892","eb","","aceito",""),("893","nao_visitar","Solicitado","nao_visitar","")], [tuple(row) for row in rows]
 print("NAO_EM_CASA_OUTROS_RESULTADOS_OK")
+
+# A redistribuicao aceita o mesmo numero alfanumerico que o cadastro.
+ins(alice,924,terr=3,horas=1)
+ins(alice,"925 ac 3. 25",terr=3,horas=1)
+ins(alice,926,terr=3,horas=1)
+for uid in (alice,beto):
+    req,prior=gerar([uid],20,3)
+    vizinhos=[v["numero"] for v in prior[0]["casas"] if v["numero"] in ("924","925 ac 3. 25","926")]
+    assert vizinhos == ["924","925 ac 3. 25","926"],vizinhos
+req,prior=gerar([beto],20,3)
+rotas=confirmar(req,prior)
+assert rotas.status_code==201,rotas.json
+redistribuida=rotas.json["listas"][0]
+assert post(m,f"/listas/{redistribuida}",acao="anotar").status_code==200
+houses=next(l["casas"] for l in b.get(x+"/minhas").json["listas"] if l["id"]==redistribuida)
+assert "925 ac 3. 25" in {h["numero"] for h in houses}
+print("NAO_EM_CASA_NUMERO_ALFANUMERICO_OK")
