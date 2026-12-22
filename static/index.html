@@ -287,7 +287,7 @@ form[hidden] { display: none; }
 .meus-filtros .sn { margin-top: .6rem; }
 .meus-filtros > .field, .reg-periodo-extra, #limpar-filtros { margin-top: .65rem; }
 .meus-filtros [hidden] { display: none; }
-.reg-periodo-extra > summary { padding: .5rem 0; cursor: pointer; }
+.reg-periodo-extra > summary { padding: .5rem 0; cursor: pointer; overflow-wrap:anywhere; }
 .reg-periodo-extra .ghost { margin-top: .45rem; }
 #reg-layout .busca-linha { margin-top: .65rem; }
 #lista .dia { margin-top: 0; }
@@ -1267,13 +1267,16 @@ nav {
           <div class="field" hidden><label for="f-pub">Publicador</label><select id="f-pub"><option value="">Todos</option></select></div>
           <label class="sn" id="v2-pendentes-campo" hidden><input type="checkbox" id="v2-pendentes"><span>Revisitas pendentes</span></label>
           <label class="sn" id="f-nc-campo"><input type="checkbox" id="f-nc"><span>NC de hoje (não em casa)</span></label>
-          <details class="reg-periodo-extra" id="reg-datas">
-            <summary>Escolher outras datas</summary>
-            <div class="par">
-              <div class="field"><label for="f-de">De</label><input id="f-de" type="date"></div>
-              <div class="field"><label for="f-ate">Até</label><input id="f-ate" type="date"></div>
+          <details class="reg-periodo-extra u-periodo" id="reg-datas">
+            <summary id="reg-cal-resumo">Selecionar período</summary>
+            <p id="reg-cal-orienta" class="resumo" aria-live="polite">Toque no primeiro e no último dia.</p>
+            <div class="u-cal-nav">
+              <button id="reg-cal-anterior" type="button" aria-label="Mês anterior">‹</button>
+              <strong id="reg-cal-mes" aria-live="polite"></strong>
+              <button id="reg-cal-proximo" type="button" aria-label="Próximo mês">›</button>
             </div>
-            <button class="ghost" id="aplicar-datas" type="button">Aplicar datas</button>
+            <div class="u-cal-grade" id="reg-cal-grade" role="group" aria-label="Dias do mês"></div>
+            <button class="ghost" id="reg-cal-limpar" type="button">Limpar período</button>
           </details>
           <button class="ghost" id="limpar-filtros" type="button">Limpar filtros</button>
         </div>
@@ -2586,14 +2589,23 @@ function cartao(v, n, novo) {
 
 /* Uma interface; a API continua distinguindo registros próprios dos compartilhados. */
 const regTerr = $("#f-terr"), regOrdem = $("#f-ordem"), regNC = $("#f-nc"), regPub = $("#f-pub"), regRes = $("#f-result");
-const regBusca = $("#busca"), regDe = $("#f-de"), regAte = $("#f-ate"), regFunil = $("#abrir-filtros");
+const regBusca = $("#busca"), regDatas = $("#reg-datas"), regFunil = $("#abrir-filtros");
 const regDias = new Map();
 let regVisao = "meus", regPeriodo = "hoje", regPedido = 0, regEspera, regBuscando = false;
 let regBrutos = [], regTotal = 0, regTentativas = 0, regTemMais = false, regAmpliada = false, regPronta = false;
-let regInicio = "", regFim = "", regEquipeContexto = "";
+let regEquipeContexto = "";
+const regCalendario = disponibilidade.calendario(regDatas, periodo => {
+  regNC.checked = false; regDias.clear();
+  marcarPeriodoRegistros(periodo ? "personalizado" : "campanha");
+  regDatas.open = false;
+  $("#reg-cal-resumo").focus({preventScroll:true});
+  marcarFiltrosRegistros(); carregarRegistros();
+}, {prefixo:"reg-cal"});
+$("#reg-cal-limpar").addEventListener("click", () => regCalendario.limpar());
 
 function marcarPeriodoRegistros(periodo) {
   regPeriodo = periodo;
+  if (periodo !== "personalizado") regCalendario.abrir();
   $("#meus-periodos").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.periodo === periodo)));
 }
 function autorNoFiltro() { return regVisao !== "meus" && eu && eu.tipo !== "publicador"; }
@@ -2615,6 +2627,7 @@ function escolherVisaoRegistros(visao) {
 }
 function abrirFiltrosRegistros(aberto) {
   $("#filtros").hidden = !aberto; regFunil.setAttribute("aria-expanded", String(aberto));
+  if (!aberto) regCalendario.abrir(regCalendario.valor());
 }
 function marcarFiltrosRegistros() {
   const ativos = [
@@ -2630,10 +2643,10 @@ function marcarFiltrosRegistros() {
   $("#reg-filtros-estado").textContent = ativos.length ? "Filtros ativos: " + ativos.join(", ") : "Nenhum filtro adicional ativo";
 }
 function limparFiltrosRegistros() {
-  regBusca.value = regTerr.value = regRes.value = regPub.value = regDe.value = regAte.value = regInicio = regFim = "";
+  regBusca.value = regTerr.value = regRes.value = regPub.value = "";
   regOrdem.value = "recentes"; regNC.checked = false;
   $("#v2-pendentes").checked=false;if(window.AnRegistroV2)window.AnRegistroV2.pendentes=false;
-  $("#reg-datas").open = false; regDias.clear(); marcarPeriodoRegistros(usarRegistroV2()&&regVisao==="meus"?"campanha":"hoje"); marcarFiltrosRegistros();
+  regDias.clear(); marcarPeriodoRegistros(usarRegistroV2()&&regVisao==="meus"?"campanha":"hoje"); marcarFiltrosRegistros();
 }
 function limparListas() {
   limparContatoRecente();
@@ -2756,7 +2769,8 @@ async function carregarRegistros(modo = "novo") {
     regBrutos = []; $("#lista").replaceChildren(); $("#resumo").textContent = "Carregando…";
   }
   const q = new URLSearchParams({ agrupar: 1, unificado: 1, periodo: regPeriodo, ordem: regOrdem.value });
-  if (regPeriodo === "personalizado") { q.set("de", regInicio); q.set("ate", regFim); }
+  const periodo = regCalendario.valor();
+  if (regPeriodo === "personalizado" && periodo) { q.set("de", periodo.inicio); q.set("ate", periodo.fim); }
   if (mine) q.set("aparelho", aparelho);
   else {
     q.set("q", regBusca.value.trim()); q.set("territorio", regTerr.value); q.set(usarRegistroV2()&&autorNoFiltro()?"resultado":"falou", regRes.value);
@@ -2820,12 +2834,6 @@ regNC.addEventListener("change", () => {
   regDias.clear();
   if (regNC.checked && regPeriodo !== "hoje") { marcarPeriodoRegistros("hoje"); marcarFiltrosRegistros(); carregarRegistros(); }
   else aplicarFiltroRegistros();
-});
-$("#aplicar-datas").addEventListener("click", () => {
-  if (!regDe.validity.valid || !regAte.validity.valid || (regDe.value && regAte.value && regDe.value > regAte.value)) return aviso("Confira a data inicial e a data final.");
-  regInicio = regDe.value; regFim = regAte.value; regNC.checked = false; regDias.clear();
-  marcarPeriodoRegistros(regInicio || regFim ? "personalizado" : "campanha");
-  abrirFiltrosRegistros(false); marcarFiltrosRegistros(); carregarRegistros();
 });
 $("#limpar-filtros").addEventListener("click", () => {
   limparFiltrosRegistros(); verSinais("#sinais-busca", ""); carregarRegistros();
