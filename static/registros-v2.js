@@ -425,32 +425,23 @@
     if(!a.ok)return aviso(a.erro||SEM_REDE);
     fichaTransferencia(a);
   }
-  function miolo(f, independente){
-    const bloco=el("div","v2-ficha");
-    if(independente)bloco.append(el("strong","endereco",lugar(f)));
-    const cab=el("div","v2-linha");
+  function miolo(f){
+    const bloco=el("article","v2-bloco v2-card-registro v2-ficha");
+    const cab=el("div","v2-card-head"), icones=el("div","v2-grupo-icones");
     const estudo=!!f.aceito_dia;
     const r=f.estado==="nao_visitar"?"nao_visitar":estudo?"eb":"re";
-    cab.append(seloRegistro(r,r==="nao_visitar"?"Não visitar":estudo?"Estudo":f.estado==="encerrado"?"Encerrado":"Revisita"));
-    if(f.dono && ativas(f))cab.append(botaoIcone("dirigente","Acompanhar",()=>acompanharFicha(f)));
-    if(f.dono && (ativas(f)||estudo))cab.append(botao("Transferir","ghost mini",()=>transferir(f)));
-    if((f.dono||eu.tipo==="master")&&f.estado!=="nao_visitar")cab.append(menu("Mais ações do acompanhamento",[["Mover ficha para a lixeira",()=>confirmarLixeiraAgenda(f),"perigo"]]));
-    bloco.append(cab);
-    if(f.contato||f.telefone){
-      const contato=el("p","data",f.contato||"");
-      if(f.telefone){
-        const tel=f.telefone.replace(/\D/g,"");const a=el("a","",f.telefone);
-        if(tel.length>=10){a.href="https://wa.me/"+(tel.length<=11?"55":"")+tel;a.target="_blank";a.rel="noopener noreferrer";}
-        contato.append(document.createTextNode(f.contato?" · ":""),a);
-      }
-      bloco.append(contato);
+    if(f.dono&&ativas(f))icones.append(iconeLivre("pessoa","Acompanhar",()=>acompanharFicha(f)));
+    if((f.dono||eu.tipo==="master")&&f.estado!=="nao_visitar"){
+      icones.append(menuVisual([["Mover ficha para a lixeira","arquivar",()=>confirmarLixeiraAgenda(f),true]],"Mais ações do acompanhamento"));
     }
-    if(ativas(f)||f.dia){
-      const txt="📅 Próxima visita: "+(f.dia?br(f.dia,f.hora):"a combinar");
-      bloco.append(f.dono&&ativas(f)?botao(txt,"ghost mini v2-calendario",()=>abrirRemarcacao(f)):el("p","data",txt));
-    }
-    if(!f.dono){bloco.append(el("p","data","Acompanhando · responsável: "+(f.responsavel||"consulte a ficha")));}
-    if(f.dono&&ativas(f))bloco.append(botao("Registrar retorno","send v2-retorno",()=>abrirRetornoCampanha(f)));
+    cab.append(el("strong","",lugar(f)),icones);bloco.append(cab);
+    const linha=el("div","v2-situacao v2-situacao-acomp");
+    linha.append(seloRegistro(r,r==="nao_visitar"?"Não visitar":estudo?"Estudo":f.estado==="encerrado"?"Encerrado":"Revisita"));
+    bloco.append(linha);
+    nomeContato(bloco,f);
+    acrescentarCompromisso(bloco,f);
+    if(!f.dono)bloco.append(el("p","v2-compact","Acompanhando · responsável: "+(f.responsavel||"consulte a ficha")));
+    acoesAcompanhamento(bloco,f);
     bloco.append(linhaDoTempo([], [f]));
     return bloco;
   }
@@ -479,26 +470,36 @@
   document.addEventListener("click",e=>{if(menuV2&&!menuV2.grupo.contains(e.target))fecharMenu();});
   document.addEventListener("focusin",e=>{if(menuV2&&!menuV2.grupo.contains(e.target))fecharMenu();});
   document.addEventListener("keydown",e=>{if(e.key==="Escape"&&menuV2){e.preventDefault();fecharMenu(true);}});
-  document.addEventListener("scroll",e=>{if(menuV2&&!menuV2.painel.contains(e.target))fecharMenu();},true);
+  function alinharMenu(){
+    if(!menuV2)return;
+    const {painel,gatilho}=menuV2;
+    const v=window.visualViewport, x=v?.offsetLeft||0,y=v?.offsetTop||0, margem=8;
+    const direita=x+(v?.width||document.documentElement.clientWidth)-margem;
+    const limite=Math.min(y+(v?.height||innerHeight),$("#tabs").getBoundingClientRect().top||innerHeight)-margem;
+    const a=gatilho.getBoundingClientRect();
+    if(!gatilho.isConnected||a.bottom<=y||a.top>=limite){fecharMenu();return;}
+    const embaixo=Math.max(0,limite-a.bottom-margem), encima=Math.max(0,a.top-y-2*margem);
+    const sobe=embaixo<Math.min(painel.scrollHeight,166)&&encima>embaixo;
+    painel.style.maxWidth=Math.max(0,direita-x-margem)+"px";
+    painel.style.maxHeight=Math.max(0,sobe?encima:embaixo)+"px";
+    const r=painel.getBoundingClientRect();
+    painel.style.left=Math.max(x+margem,Math.min(a.right-r.width,direita-r.width))+"px";
+    painel.style.top=Math.max(y+margem,Math.min(sobe?a.top-r.height-4:a.bottom+4,limite-r.height))+"px";
+    painel.style.right="auto";
+  }
+  let frameMenu=0;
+  document.addEventListener("scroll",e=>{
+    if(!menuV2||menuV2.painel.contains(e.target)||frameMenu)return;
+    frameMenu=requestAnimationFrame(()=>{frameMenu=0;alinharMenu();});
+  },true);
   window.addEventListener("resize",()=>fecharMenu());
-  function menuVisual(opcoes){
+  function menuVisual(opcoes,rotulo="Mais ações deste endereço"){
     const grupo=el("div","v2-menu-card"),painel=el("div","v2-popup-card");painel.hidden=true;
-    const gatilho=iconeLivre("mais","Mais ações deste endereço",()=>{
+    const gatilho=iconeLivre("mais",rotulo,()=>{
       if(menuV2?.painel===painel)return fecharMenu(true);
-      fecharMenu();painel.hidden=false;gatilho.setAttribute("aria-expanded","true");painel.classList.remove("acima");
-      const v=window.visualViewport, x=v?.offsetLeft||0,y=v?.offsetTop||0;
-      const direita=x+(v?.width||document.documentElement.clientWidth)-8;
-      const limite=Math.min(y+(v?.height||innerHeight),$("#tabs").getBoundingClientRect().top||innerHeight)-8;
-      const a=gatilho.getBoundingClientRect(), margem=8;
-      const embaixo=Math.max(0,limite-a.bottom-margem), encima=Math.max(0,a.top-y-2*margem);
-      const sobe=embaixo<Math.min(painel.scrollHeight,166)&&encima>embaixo;
-      painel.style.maxWidth=Math.max(0,direita-x-margem)+"px";
-      painel.style.maxHeight=Math.max(0,sobe?encima:embaixo)+"px";
-      const r=painel.getBoundingClientRect();
-      painel.style.left=Math.max(x+margem,Math.min(a.right-r.width,direita-r.width))+"px";
-      painel.style.top=Math.max(y+margem,Math.min(sobe?a.top-r.height-4:a.bottom+4,limite-r.height))+"px";
-      painel.style.right="auto";
+      fecharMenu();painel.hidden=false;gatilho.setAttribute("aria-expanded","true");
       menuV2={grupo,painel,gatilho};
+      alinharMenu();
     });
     gatilho.setAttribute("aria-expanded","false");
     for(const [titulo,tipo,acao,perigo] of opcoes){
@@ -668,6 +669,13 @@
     }
     c.append(linha);
   }
+  function acoesAcompanhamento(c,f){
+    if(!f.dono||(!ativas(f)&&!f.aceito_dia))return;
+    const a=el("div","v2-acoes-acomp");
+    if(ativas(f))a.append(botao("Registrar retorno","v2-primario v2-retorno",()=>abrirRetornoCampanha(f)));
+    a.append(botao("Transferir","v2-botao",()=>transferir(f)));
+    c.append(a);
+  }
   api.cartao=(v,meus)=>{
     const c=el("article","v2-bloco v2-card-registro"),cab=el("div","v2-card-head"),icons=el("div","v2-grupo-icones");
     const fs=meus?vinculos(v):[];
@@ -690,12 +698,7 @@
     if(f){
       nomeContato(c,f);acrescentarCompromisso(c,f);
       if(!f.dono)c.append(el("p","v2-compact","Acompanhando"+(f.responsavel?" · "+f.responsavel:"")));
-      if(f.dono&&(ativas(f)||f.aceito_dia)){
-        const a=el("div","v2-acoes-acomp");
-        if(ativas(f))a.append(botao("Registrar retorno","v2-primario v2-retorno",()=>abrirRetornoCampanha(f)));
-        a.append(botao("Transferir","v2-botao",()=>transferir(f)));
-        c.append(a);
-      }
+      acoesAcompanhamento(c,f);
     }
     c.append(linhaDoTempo(v.tentativas,fs,v.chave,t=>{
       const li=el("li"), row=el("div","v2-evento");
@@ -793,7 +796,7 @@
     const minhas=[...agenda.minhas,...agenda.compartilhadas];
     if(api.pendentes){
       const busca=regBusca.value.trim(), pendentes=minhas.filter(f=>ativas(f)&&(!busca||buscaCasa(f,busca))).sort((a,b)=>(a.dia||"9999").localeCompare(b.dia||"9999")||a.hora.localeCompare(b.hora));
-      area.append(...(pendentes.length?pendentes.map(f=>miolo(f,true)):[el("p","vazio","Nenhuma revisita pendente.")]));
+      area.append(...(pendentes.length?pendentes.map(miolo):[el("p","vazio","Nenhuma revisita pendente.")]));
       return;
     }
     const idsNosCards=new Set();
@@ -801,7 +804,7 @@
     const semCard=minhas.filter(f=>!idsNosCards.has(f.id));
     if(semCard.length){
       const d=secao("Outros acompanhamentos ("+semCard.length+")");
-      d.addEventListener("toggle",()=>{if(d.open&&d.children.length===1)d.append(...semCard.map(f=>miolo(f,true)));});
+      d.addEventListener("toggle",()=>{if(d.open&&d.children.length===1)d.append(...semCard.map(miolo));});
       area.append(d);
     }
     if(eu?.tipo!=="publicador"){
