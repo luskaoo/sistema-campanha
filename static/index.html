@@ -252,7 +252,10 @@ form[hidden] { display: none; }
 #qr svg, #rd-qr svg, #u-convite-qr svg { display: block; width: 100%; max-width: 18rem; height: auto; margin: 0 auto; }
 #rd-qr[hidden], #u-convite-qr[hidden] { display: none; }
 .u-convite-acoes { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.5rem; }
-.u-convite-acoes button { min-width:0; min-height:44px; margin:0; }
+.u-convite-acoes button { min-width:0; min-height:44px; margin:0; line-height:1.15; }
+.u-convite-gerar { display:block; width:100%; }
+#ficha .u-convite-acoes button { width:100%; }
+@media(max-width:380px){.u-convite-acoes { grid-template-columns:minmax(0,1fr); }}
 .send.ok { background: var(--green); color: #fff; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .25), 0 12px 20px -10px rgba(0, 110, 18, .8); }
 .send svg { width: 1.4rem; height: 1.4rem; vertical-align: -.3rem; margin-right: .4rem; }
 .send path { stroke-dasharray: 24; stroke-dashoffset: 24; animation: draw .5s .1s var(--ease) forwards; }
@@ -1685,9 +1688,9 @@ nav {
 
 <dialog id="senha" aria-labelledby="senha-t">
   <form class="conf-corpo" id="senha-form" novalidate autocomplete="off">
-    <div class="u-modal-topo">
+    <div class="u-modal-topo modal-topo-x">
       <h3 id="senha-t">Trocar senha</h3>
-      <button class="ghost" id="senha-fechar-topo" type="button" autofocus>Voltar</button>
+      <button class="modal-fechar-x" id="senha-fechar-topo" type="button" aria-label="Fechar" autofocus><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
     </div>
     <p id="senha-quem"></p>
     <div class="field" id="s-atual-campo" hidden>
@@ -1705,7 +1708,6 @@ nav {
     <p class="msg" id="m-senha" role="alert"></p>
     <div class="conf-botoes">
       <button class="send" type="submit">Salvar senha</button>
-      <button class="ghost" id="senha-voltar" type="button">Cancelar</button>
     </div>
   </form>
 </dialog>
@@ -2829,7 +2831,7 @@ function topoModalX(titulo, fechar) {
   topo.className = "modal-topo-x"; topo.append(titulo, fechar); return topo;
 }
 function telaComModalX() {
-  return ["#registrar","#registros","#meus","#nao-em-casa"].some(s => $(s) && !$(s).hidden);
+  return ["#registrar","#registros","#meus","#nao-em-casa","#usuarios"].some(s => $(s) && !$(s).hidden);
 }
 function fecharAnimado(dlg) { // anima a saída antes de fechar de fato
   if (!dlg.open || dlg.classList.contains("saindo")) return;
@@ -4086,10 +4088,10 @@ const dh = (t) => new Date(t * 1000).toLocaleString("pt-BR", { dateStyle: "short
 const depoisDe = (res, txt) => { if (res.ok) { aviso(txt); carregarUsuarios(); return true; } return false; };
 
 function topoModalUsuario(titulo){
-  const topo=el("div","u-modal-topo");
-  const voltar=botao("Voltar","ghost",()=>fecharAnimado($("#ficha")));
-  voltar.autofocus=true;
-  topo.append(titulo,voltar);
+  const fechar=botaoFecharModal($("#ficha"));
+  fechar.autofocus=true;
+  const topo=topoModalX(titulo,fechar);
+  topo.classList.add("u-modal-topo");
   return topo;
 }
 function editarDisponibilidade(u) {
@@ -4104,7 +4106,7 @@ function editarDisponibilidade(u) {
     b.disabled=false;
     if(!r.ok){msg.textContent=r.rede?SEM_REDE:r.erro;return;}
     fecharAnimado($("#ficha"));depoisDe(r,"Cadastro atualizado.");
-  }),botao("Cancelar","ghost",()=>fecharAnimado($("#ficha"))));
+  }));
   $("#ficha").showModal();
 }
 function editarUsuario(u) {
@@ -4133,7 +4135,7 @@ function editarUsuario(u) {
       b.disabled = true; const r = await enviar(corpo); b.disabled = false;
       if (!r.ok) { msg.textContent = r.rede ? SEM_REDE : r.erro; return; }
       fecharAnimado($("#ficha")); depoisDe(r, "Usuário atualizado.");
-    }), botao("Cancelar", "ghost", () => fecharAnimado($("#ficha"))));
+    }));
   $("#ficha").showModal();
 }
 const convitesDaTela = new WeakMap();
@@ -4187,7 +4189,7 @@ function abrirConviteUsuario(u, origem, rodape) {
     corpo.replaceChildren(el("p","data", anterior?
       "Já existe um convite válido. Gerar outro invalida o anterior.":
       "Gere o convite para copiar o link ou mostrar o QR Code."),
-      botao(anterior?"Gerar novo convite":"Gerar convite","send",async b=>{
+      botao(anterior?"Gerar novo convite":"Gerar convite","send u-convite-gerar",async b=>{
         if(ocupado||!sessaoValida())return;
         ocupado=b.disabled=true;msg.textContent="Gerando convite.";
         const r=await chamar("POST",`/api/usuarios/${u.id}/convite`,{});
@@ -4282,7 +4284,9 @@ function mostrarRedefinicao(u, r) {
     if (abrir) q.scrollIntoView({ block: "nearest" });
   });
   verQr.setAttribute("aria-controls", q.id); verQr.setAttribute("aria-expanded", "false");
-  const acoes = [botao("Copiar link", "send", () => copiarTexto(link, "Link copiado.")), verQr, q];
+  const atalhos=el("div","u-convite-acoes");
+  atalhos.append(botao("Copiar link", "send", () => copiarTexto(link, "Link copiado.")), verQr);
+  const acoes = [atalhos, q];
   $("#ficha").addEventListener("close", () => { q.replaceChildren(); q.hidden = true; caixa.value = ""; }, { once: true });
   if (r.whatsapp) { // só para o número cadastrado da própria pessoa; nada é enviado daqui
     const a = el("a", "ghost", "Abrir no WhatsApp");
@@ -4292,7 +4296,7 @@ function mostrarRedefinicao(u, r) {
   } else acoes.push(el("p", "data", "Sem WhatsApp cadastrado para esta pessoa. Entregue o link pessoalmente."));
   c.replaceChildren(topoModalUsuario(t), campo("Link para redefinir a senha", caixa),
     el("p", "data", `Vale até ${new Date(r.expira * 1000).toLocaleTimeString("pt-BR", { timeStyle: "short" })} e só funciona uma vez. Quem abrir define a senha nova e sai de todos os aparelhos. Abrir o link, sozinho, não gasta.`),
-    ...acoes, botao("Fechar", "ghost", () => fecharAnimado($("#ficha"))));
+    ...acoes);
   $("#ficha").showModal();
 }
 async function verLogins(u) {
@@ -4306,7 +4310,7 @@ async function verLogins(u) {
     ul.append(li);
   }
   c.replaceChildren(topoModalUsuario(t), r.itens.length ? ul : el("p", "data", "Sem registros ainda. O histórico começa a ser guardado a partir de agora."),
-    el("p", "data", "Só datas e horas: o sistema não guarda senha, IP nem localização."), botao("Fechar", "ghost", () => fecharAnimado($("#ficha"))));
+    el("p", "data", "Só datas e horas: o sistema não guarda senha, IP nem localização."));
   $("#ficha").showModal();
 }
 function abrirSenha(u) { // só a própria senha (com a senha atual); a de outra pessoa se redefine pelo link
@@ -4328,7 +4332,6 @@ $("#auditoria-bloco").addEventListener("toggle", async (e) => {
   } catch { lista.replaceChildren(el("li", "", "Não consegui carregar a auditoria.")); }
 });
 $("#senha-fechar-topo").addEventListener("click", () => fecharAnimado($("#senha")));
-$("#senha-voltar").addEventListener("click", () => fecharAnimado($("#senha")));
 $("#senha").addEventListener("cancel", (e) => { e.preventDefault(); fecharAnimado($("#senha")); });
 $("#senha-form").addEventListener("submit", async (e) => {
   e.preventDefault();
