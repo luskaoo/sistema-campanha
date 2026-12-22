@@ -686,7 +686,9 @@ nav {
 #territorio[hidden], #terr-opcoes[hidden] { display: none; }
 #terr-opcoes { display: grid; grid-template-columns: repeat(auto-fit, minmax(2.75rem, 1fr)); gap: .35rem; max-height: 14rem; overflow: auto; padding: .45rem; border: 1px solid var(--line); border-radius: 14px; }
 #terr-opcoes button { min-height: 2.75rem; min-width: 0; padding: 0; border: 1px solid var(--line); border-radius: .55rem; font-weight: 700; background: #fff; }
-#terr-opcoes button:hover, #terr-opcoes button[aria-pressed="true"] { background: var(--soft); border-color: var(--orange); }
+#terr-opcoes button:not(:disabled):hover, #terr-opcoes button[aria-pressed="true"]:not(:disabled) { background: var(--soft); border-color: var(--orange); }
+#registrar :is(#terr-opcoes,#v2-terr-opcoes) button.terr-inativo:disabled { display:grid; align-content:center; gap:.06rem; line-height:1; background:#e5e7eb; color:#374151; border-color:#9ca3af; opacity:1; cursor:not-allowed; }
+#registrar .terr-inativo small { font-size:.6rem; line-height:1.15; }
 
 #res-rotulo { font: 800 1.24rem/1.2 var(--display); color: var(--ink); }
 .resultados { grid-template-columns: repeat(2, minmax(0,1fr)); }
@@ -2006,6 +2008,7 @@ function ir(p, empilhar = false) {
   if (p === "registrar") {
     mostrarVersaoRegistrar();
     window.AnRegistroV2?.abrir();
+    carregarSituacaoTerritorios();
     if (!usarRegistroV2() || formularioV1) observarResultados();
   } else { limparGps(); formularioV1 = false; }
   $("#tabs").style.setProperty("--on", Math.max(0, idx < 0 && !$("#tab-mais").hidden ? diretas.length : idx));
@@ -2157,6 +2160,42 @@ const terr = $("#territorio"), chaveTerr = () => `territorio:${eu?.id}:${eu?.con
 const TERRITORIOS = Array.from({ length: 30 }, (_, i) => String(i + 1));
 for (const s of [terr, $("#f-terr")]) s.append(...TERRITORIOS.map((n) => new Option(n, n)));
 const terrTrocar = $("#terr-trocar"), terrOpcoes = $("#terr-opcoes");
+let situacaoTerr = {chave:"",inativos:new Set()}, pedidoTerr = 0;
+const chaveSituacaoTerr = () => "territorios-inativos:" + eu?.id + ":" + eu?.congregacao?.id;
+function territorioInativo(n) {
+  const chave=chaveSituacaoTerr();
+  if (situacaoTerr.chave!==chave) {
+    let lista=[];
+    try { const v=JSON.parse(ler(chave)||"[]"); if(Array.isArray(v))lista=v; } catch {}
+    situacaoTerr={chave,inativos:new Set(lista.map(String))};
+  }
+  return situacaoTerr.inativos.has(String(n));
+}
+function decorarTerritorio(b) {
+  const n=b.dataset.terr, inativo=territorioInativo(n);
+  if(b.classList.contains("terr-inativo")!==inativo) {
+    b.replaceChildren(document.createTextNode(n));
+    if(inativo) {
+      const selo=document.createElement("small");selo.textContent="Inativo";b.append(selo);
+    }
+  }
+  b.disabled=inativo;
+  b.classList.toggle("terr-inativo",inativo);
+  b.setAttribute("aria-label","Território "+n+(inativo?", inativo":""));
+}
+async function carregarSituacaoTerritorios(){
+  const cid=eu?.congregacao?.id, chave=chaveSituacaoTerr(), vez=++pedidoTerr;
+  if(!cid||!navigator.onLine)return;
+  const r=await chamar("GET","/api/territorios/situacao");
+  if(!r.ok||r.congregacao!==cid||vez!==pedidoTerr||chave!==chaveSituacaoTerr()||!Array.isArray(r.inativos))return;
+  situacaoTerr={chave,inativos:new Set(r.inativos.map(String))};
+  guardar(chave, JSON.stringify(r.inativos));
+  if(!$("#registrar").hidden) {
+    mostrarTerritorio(!terrOpcoes.hidden);
+    window.AnRegistroV2?.situacaoTerritorios?.();
+  }
+}
+window.addEventListener("online",()=>{if(!$("#registrar").hidden)carregarSituacaoTerritorios();});
 for (const n of TERRITORIOS) {
   const b = document.createElement("button");
   b.type = "button"; b.textContent = n; b.dataset.terr = n;
@@ -2165,20 +2204,21 @@ for (const n of TERRITORIOS) {
 }
 const lembrarTerritorio = () => { try { terr.value = sessionStorage.getItem(chaveTerr()) || ""; } catch { terr.value = ""; } mostrarTerritorio(); };
 function mostrarTerritorio(editar = false) {
+  if(territorioInativo(terr.value))terr.value="";
   const v = terr.value;
   if (usarRegistroV2() && !formularioV1 && !terr.value) editar = true;
   terrOpcoes.hidden = !editar; terrTrocar.setAttribute("aria-expanded", String(editar));
   terrTrocar.textContent = v || editar ? "Trocar" : "Escolher";
   $("#terr-texto").textContent = v ? `Território ${v}` : "Nenhum selecionado";
-  if (editar) terrOpcoes.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.terr === v)));
+  if (editar) terrOpcoes.querySelectorAll("button").forEach(b => { decorarTerritorio(b); b.setAttribute("aria-pressed", String(b.dataset.terr === v)); });
 }
-function focarOpcaoTerritorio() { (terrOpcoes.querySelector('[aria-pressed="true"]') || terrOpcoes.firstElementChild).focus(); }
+function focarOpcaoTerritorio() { (terrOpcoes.querySelector('[aria-pressed="true"]:not(:disabled)') || terrOpcoes.querySelector("button:not(:disabled)") || terrTrocar).focus(); }
 terrTrocar.addEventListener("click", () => {
   const abrir = terrOpcoes.hidden; mostrarTerritorio(abrir);
   if (abrir) focarOpcaoTerritorio();
 });
 terrOpcoes.addEventListener("click", (e) => {
-  const b = e.target.closest("button[data-terr]"); if (!b) return;
+  const b = e.target.closest("button[data-terr]"); if (!b || b.disabled) return;
   terr.value = b.dataset.terr;
   terr.dispatchEvent(new Event("change", { bubbles: true }));
   terrTrocar.focus();
@@ -4376,6 +4416,6 @@ $("#excluir").addEventListener("cancel", (e) => {
 <script src="/nao-em-casa.js?v=17"></script>
 <script src="/mural.js?v=10"></script>
 <script src="/agenda.js?v=campanha-retornos-14"></script>
-<script src="/registros-v2.js?v=13"></script>
+<script src="/registros-v2.js?v=14"></script>
 </body>
 </html>

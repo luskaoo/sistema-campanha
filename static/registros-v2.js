@@ -76,11 +76,11 @@
     const escolhida=!!territorio;
     entrada.hidden=modoVolta;
     ruaCampo.hidden=!escolhida;
-    terrRotulo.textContent=escolhida?"Território "+territorio:"Território";
+    terrRotulo.textContent=escolhida?"Território "+territorio+(territorioInativo(territorio)?" · Inativo":""):"Território";
     grade.hidden=escolhida&&(!mostraTerr||!!ruaFixa);
     trocarTerr.hidden=!escolhida||!!ruaFixa;
     trocarTerr.setAttribute("aria-expanded",String(!grade.hidden));
-    for(const b of grade.children)b.setAttribute("aria-pressed",String(b.dataset.terr===territorio));
+    for(const b of grade.children){decorarTerritorio(b);b.setAttribute("aria-pressed",String(!b.disabled&&b.dataset.terr===territorio));}
     pin.hidden=!eu?.localizar_rua||!navigator.geolocation||!navigator.onLine;
     pin.disabled=!!ruaFixa;
     confirmarRua.hidden=!escolhida||!!ruaFixa;
@@ -160,6 +160,7 @@
     if(ocupado)return null;
     const endereco=ruaFixa, numero=/^s\/?n$/i.test(numInput.value.trim())?"S/N":numInput.value.trim();
     if(!territorio){status.textContent="Escolha o território.";(grade.querySelector("button")||trocarTerr).focus();return null;}
+    if(territorioInativo(territorio)){status.textContent="Este território está inativo. Escolha outro para novas anotações.";return null;}
     if(!endereco){status.textContent="Informe a rua.";ruaInput.focus();return null;}
     if(numero.length>60 || !numero || !/[\p{L}\p{N}]/u.test(numero)){status.textContent="Digite o número. Se não houver número, use S/N.";numInput.focus();return null;}
     const quem=emNome()?$("#quem").value:"";
@@ -391,6 +392,11 @@
       modoVolta=false;mostraTerr=false;origemPin=false;ruaInput.value=ruaFixa;numInput.value="";
       avisoContato.hidden=true;opcoesRua.replaceChildren();
     }
+    api.situacaoTerritorios();
+  };
+  api.situacaoTerritorios=()=>{
+    if(raiz.hidden)return;
+    if(!ruaFixa&&territorioInativo(territorio)){territorio="";mostraTerr=true;}
     pintar();
   };
   window.addEventListener("online",()=>{if(!raiz.hidden)pintar();});

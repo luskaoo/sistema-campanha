@@ -2265,6 +2265,19 @@ def mapa_privado(resp):
     return resp
 
 
+@app.get("/api/territorios/situacao")
+@exige()
+def territorios_situacao_registro():
+    """Expose only the inactive numbers in the current congregation, not the maps."""
+    try:
+        entradas = os.listdir(pasta_mapas(g.cong))
+    except FileNotFoundError:
+        entradas = []
+    inativos = sorted(int(nome.split(".")[0]) for nome in entradas
+                     if re.fullmatch(r"[1-9][0-9]{0,2}\.inativo", nome))
+    return mapa_privado(jsonify(congregacao=g.cong, inativos=inativos))
+
+
 @app.get("/api/territorios")
 @exige(*PAPEIS_MAPA)
 def listar_mapas():
