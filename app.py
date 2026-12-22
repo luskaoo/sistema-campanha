@@ -1603,6 +1603,9 @@ def cards(meu, item, *, piloto=False):
                 # o que a exclusão do card inteiro atinge, mesmo com filtro ou em "Meus registros"
                 "n_total": len(todos) if master else len(rows),
                 "pode_excluir": master and not piloto,
+                "pode_editar_endereco": not piloto and (master or all(
+                    r["usuario_id"] == g.eu["id"] or r["publicador_id"] in meus_pubs for r in todos
+                )),
             })
     resp = jsonify(saida)
     resp.headers["X-Total"], resp.headers["X-Tentativas"] = str(total), str(tentativas)
@@ -1642,6 +1645,10 @@ def corrigir(vid):
         meus_pubs = {x["id"] for x in c.execute("SELECT id FROM publicadores WHERE usuario_id=?", (g.eu["id"],))}
         if not r or not pode_corrigir(c, r, meus_pubs):
             return jsonify(erro="Registro não encontrado."), 404
+        if j.get("so_tentativa") is True:
+            # A ficha de tentativa não altera endereço nem sobrescreve uma correção feita em outra tela.
+            for campo in ("endereco", "numero", "complemento", "bloco", "apto", "data", "hora", "territorio"):
+                j[campo] = r[campo]
         if str(j.get("territorio", "")).strip() == r["territorio"]:
             j.pop("territorio", None)  # não mudou: não confere (registro antigo pode estar vazio ou fora de 1 a 30)
         v, erro = validar(j, r["nome"], sem_hora=not r["hora"], numero_livre=j.get("numero_livre") is True or j.get("numero") == r["numero"])  # ficha de papel continua podendo ficar sem hora
@@ -1653,6 +1660,9 @@ def corrigir(vid):
         antes = {**dict(r), "endereco": rua_limpa(r["endereco"]), "resultado": r["resultado"] or ("conversa" if r["falou"] else "nc")}
         rotulos = {"data": "Data", "hora": "Hora", "territorio": "Território", "endereco": "Endereço", "numero": "Número", "bloco": "Torre/Bloco", "apto": "Apartamento",
                    "complemento": "Complemento", "resultado": "Resultado", "obs": "Observações"}
+        if j.get("so_tentativa") is True:
+            for campo in ("endereco", "numero", "complemento", "bloco", "apto", "data", "hora", "territorio"):
+                v[campo] = antes[campo] = r[campo]
         mudou = [k for k in rotulos if v[k] != antes[k]]
         if not mudou:
             return jsonify(ok=True)
@@ -2978,6 +2988,90 @@ def cards_parecidos():
                 grupos[chave(r)] = None
         outros = [resumo_card(c, x, [r for r in todas if chave(r) == x]) for x in grupos]
         return jsonify(este=resumo_card(c, k, rows), outros=outros)
+
+
+@app.put("/api/cards/endereco")
+@exige()
+def corrigir_endereco_card():
+    """Corrige o endereço de todo o card na congregação, sem alterar as tentativas ou os vínculos."""
+    j = corpo()
+    k = j.get("chave")
+    if not isinstance(k, str) or not k:
+        return jsonify(erro="Card inválido."), 400
+    campos = ("endereco", "numero", "complemento", "bloco", "apto")
+    bruto = {x: " ".join(str(j.get(x) or "").split()) for x in campos}
+    if not bruto["endereco"] or len(bruto["endereco"]) > 160:
+        return jsonify(erro="Confira a rua."), 400
+    novo = {**bruto, "endereco": rua_limpa(bruto["endereco"]), "numero": numero_normalizado(bruto["numero"])}
+    if not novo["numero"] or any(len(novo[x]) > lim for x, lim in (("complemento", 60), ("bloco", 30), ("apto", 30))):
+        return jsonify(erro="Confira o número e o complemento."), 400
+    with closing(db()) as c, c:
+        c.execute("BEGIN IMMEDIATE")
+        todas, chave = agrupador(c)
+        rows = [r for r in todas if chave(r) == k]
+        if not rows:
+            return jsonify(erro="Esse card mudou. Atualize a lista."), 404
+        if g.eu["tipo"] != "master":
+            meus_pubs = {r["id"] for r in c.execute("SELECT id FROM publicadores WHERE usuario_id=?", (g.eu["id"],))}
+            if any(r["usuario_id"] != g.eu["id"] and r["publicador_id"] not in meus_pubs for r in rows):
+                return jsonify(erro="Somente o Master pode corrigir o endereço de um card com tentativas de outra pessoa."), 403
+        # Não sobrescreve o endereço do card se ele mudou desde que o modal abriu.
+        ref = next((r for r in rows if r["id"] == j.get("referencia")), None)
+        anterior = j.get("anterior")
+        if ref is None or not isinstance(anterior, dict) or any(
+            (rua_limpa(ref[x]) if x == "endereco" else ref[x]) != anterior.get(x) for x in campos
+        ):
+            return jsonify(erro="Esse endereço mudou. Atualize a lista antes de editar."), 409
+        tocadas = [r for r in rows if any(r[x] != novo[x] for x in campos)]
+        if not tocadas:
+            return jsonify(ok=True)
+        ids = {r["id"] for r in rows}
+        locais_antigos = {ident(r) for r in rows} - {""}
+        local = ident(novo)
+        destino = local or f"v{rows[0]['id']}"
+        outros = [r for r in todas if r["id"] not in ids]
+        if any(chave(r) == destino or (local and ident(r) == local) for r in outros):
+            return jsonify(erro="Já existe um card nesse endereço. Confira antes de unir os endereços."), 409
+        ap = dict(c.execute("SELECT de, para FROM unioes WHERE congregacao_id=?", (g.cong,)).fetchall())
+        if destino in ap and resolver(ap, destino) != k:
+            return jsonify(erro="Esse endereço já foi unido a outro card. Confira a união existente."), 409
+        fichas = vinculos(c, rows)[1]
+        if g.eu["tipo"] != "master" and any(f["responsavel_id"] != g.eu["id"] or f["estado"] == "nao_visitar" for f in fichas):
+            return jsonify(erro="Peça ao Master para corrigir o endereço desse acompanhamento."), 403
+        ficha_ids = {f["id"] for f in fichas}
+        if any(r["acomp_id"] in ficha_ids or (ident(r) in locais_antigos and any(f["local"] == ident(r) for f in fichas)) for r in outros):
+            return jsonify(erro="Há acompanhamento compartilhado com outro card. Confira os endereços antes de corrigir."), 409
+        if local and (sum(f["estado"] == "ativo" for f in fichas) > 1 or any(
+            f["id"] not in ficha_ids for f in c.execute("SELECT id FROM fichas_vivas WHERE local=?", (local,))
+        )):
+            return jsonify(erro="Já há um acompanhamento nesse endereço. Nada foi alterado."), 409
+        if locais_antigos != ({local} if local else set()):
+            alvos = locais_antigos | ({local} if local else set())
+            if alvos:
+                marcas = ",".join("?" for _ in alvos)
+                em_lista = c.execute(f"""SELECT 1 FROM nc_casas a JOIN nc_listas l ON l.id=a.lista
+                    LEFT JOIN nc_retornos r ON r.casa=a.id
+                    WHERE l.cong=? AND a.retirada IS NULL AND a.local IN ({marcas})
+                    AND ((l.fechada IS NULL AND l.expira>?) OR r.estado='revisar') LIMIT 1""",
+                    (g.cong, *alvos, time.time())).fetchone()
+                if em_lista:
+                    return jsonify(erro="Esse endereço está numa lista Não em Casa ativa ou aguardando revisão. Resolva a lista antes de corrigir."), 409
+        if destino in ap:
+            c.execute("DELETE FROM unioes WHERE congregacao_id=? AND de=?", (g.cong, destino))
+        sets = ", ".join(x + "=?" for x in campos)
+        for r in rows:
+            c.execute(f"UPDATE visitas SET {sets}, card=? WHERE id=? AND congregacao_id=?",
+                      (*novo.values(), destino, r["id"], g.cong))
+            if r in tocadas:
+                texto = f"Endereço do card corrigido: {lugar_txt(r)} → {lugar_txt(novo)}"
+                c.execute("INSERT INTO correcoes(visita_id, quando, autor, texto) VALUES (?,?,?,?)",
+                          (r["id"], time.time(), g.eu["nome"], texto))
+        for f in fichas:
+            c.execute(f"UPDATE acompanhamentos SET {sets}, local=? WHERE id=? AND congregacao_id=?",
+                      (*novo.values(), local, f["id"], g.cong))
+            anotar(c, f["id"], "Endereço do card corrigido. Compromisso e responsável preservados.")
+        auditar(c, "corrigir_endereco_card", f"{len(rows)} tentativa(s): {lugar_txt(rows[-1])} → {lugar_txt(novo)}")
+    return jsonify(ok=True, tentativas=len(rows))
 
 
 @app.post("/api/cards/unir")

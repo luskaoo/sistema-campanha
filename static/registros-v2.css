@@ -69,7 +69,23 @@ button.v2-icone-livre:hover,button.v2-icone-livre:focus-visible {background:var(
 .v2-history{border-top:1px solid var(--line);margin:.35rem 0 0;min-width:0}
 .v2-history summary{min-height:44px;padding:.5rem 0;cursor:pointer;font-weight:700}
 .v2-history ol {padding-left:1.2rem;margin:.1rem 0 .45rem}
-.v2-evento {display:flex;flex-wrap:wrap;align-items:center;gap:.3rem}
+.v2-evento {display:grid;grid-template-columns:minmax(0,1fr) max-content auto;align-items:center;gap:.25rem}
+.v2-data-card {min-width:0;white-space:nowrap}
+.v2-data-curta {display:none}
+.v2-card-registro {min-width:0;container-type:inline-size}
+.v2-card-registro .v2-selo {width:auto;min-width:5.25rem;white-space:nowrap}
+.v2-evento .v2-selo {min-width:0}
+.v2-history ol {padding-left:.94rem}
+@container (max-width:410px) {
+  .v2-evento .v2-data-longa {display:none}
+  .v2-evento .v2-data-curta {display:inline}
+}
+@container (max-width:320px) {
+  .v2-data-longa {display:none}
+  .v2-data-curta {display:inline}
+  .v2-data-card {font-size:.75rem}
+  .v2-card-registro .v2-selo,.v2-evento .v2-selo {font-size:.74rem;min-width:0;padding-inline:.32rem}
+}
 .v2-history li {margin:.4rem 0}
 .v2-ficha-historico {margin:.3rem 0;font-size:.86rem}
 .v2-ficha {display:grid;gap:.4rem;border:1px solid var(--line);border-radius:1rem;padding:.6rem;margin:.45rem 0}

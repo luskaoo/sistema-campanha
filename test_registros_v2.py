@@ -66,6 +66,25 @@ def run(browser=False):
         assert next(x for x in ok(a.get("/api/agenda"))["minhas"] if x["id"]==f["id"])["dia"]==day
         assert any(t["id"]==rr["id"] and t["obs"]=="A combinar" for x in ok(a.get("/api/visitas?agrupar=1&aparelho=test")) for t in x["tentativas"])
         assert any(x["id"]==f["id"] and x["dia"]==day for x in ok(a.get("/api/agenda"))["minhas"])
+        # O Master corrige o endereço inteiro inclusive fora do filtro; não regrava o resultado.
+        alvo=next(x for x in ok(master.get("/api/visitas?agrupar=1")) if x["numero"]==novo["numero"])
+        campos=("endereco","numero","complemento","bloco","apto")
+        pedido={"chave":alvo["chave"],"referencia":alvo["id"],"anterior":{k:alvo[k] for k in campos},
+                **{k:alvo[k] for k in campos},"endereco":"Rua Ajustada Sintetica","numero":"X-925 #3"}
+        ok(lider.put("/api/cards/endereco",json=pedido),403)
+        ok(d.put("/api/cards/endereco",json=pedido),404)
+        ok(master.put("/api/cards/endereco",json={**pedido,"endereco":velho["endereco"],"numero":estudo["numero"]}),409)
+        ok(master.put("/api/cards/endereco",json=pedido))
+        ok(master.put("/api/cards/endereco",json=pedido),404)
+        corrigido=next(x for x in ok(master.get("/api/visitas?agrupar=1")) if x["numero"]==pedido["numero"])
+        assert [(t["id"],t["resultado"],t["data"],t["hora"]) for t in corrigido["tentativas"]]==[
+            (t["id"],t["resultado"],t["data"],t["hora"]) for t in alvo["tentativas"]]
+        tt=corrigido["tentativas"][0]
+        ok(master.put("/api/visitas/"+str(tt["id"]),json={**tt,"endereco":"Rua Incorreta","numero":"77",
+            "so_tentativa":True,"obs":"Uma tentativa só"}))
+        atual=next(x for x in ok(master.get("/api/visitas?agrupar=1")) if x["chave"]==corrigido["chave"])
+        assert atual["tentativas"][0]["obs"]=="Uma tentativa só" and atual["tentativas"][1]["obs"]!="Uma tentativa só"
+        assert atual["endereco"]==pedido["endereco"] and len(atual["tentativas"])==2
         with patch.object(mural,"somente_leitura",return_value=False):
             from io import BytesIO
             from PIL import Image
@@ -139,7 +158,7 @@ def web(app,day):
             assert p.evaluate("scrollX===0&&document.documentElement.scrollWidth<=innerWidth")
         finally:can.detach()
     with sync_playwright() as pw:
-        b=pw.webkit.launch(headless=True) if os.getenv("ANOTAR_WEBKIT") else pw.chromium.launch(channel="msedge",headless=True)
+        b=pw.webkit.launch(headless=True,executable_path=os.getenv("ANOTAR_WEBKIT_EXECUTABLE")) if os.getenv("ANOTAR_WEBKIT") else pw.chromium.launch(channel="msedge",headless=True)
         for w,nome in [(320,"Autor Vdois"),(390,"Master Vdois"),(768,"Lider Vdois")]:
             ctx=b.new_context(viewport={"width":w,"height":850},is_mobile=w<400,has_touch=w<400)
             p=ctx.new_page();p.set_default_timeout(6000)
@@ -237,7 +256,8 @@ def web(app,day):
             if w==390:
                 bmenu=card.get_by_role("button",name="Mais ações deste endereço")
                 assert bmenu.evaluate("e=>getComputedStyle(e).borderTopWidth")=="0px"
-                expect(card.get_by_role("button",name="Editar tentativa")).to_be_visible()
+                expect(card.get_by_role("button",name="Editar endereço")).to_be_visible()
+                expect(card.get_by_role("button",name="Editar tentativa")).to_have_count(0)
                 bmenu.click()
                 expect(card.get_by_role("button",name="Unir endereços")).to_be_visible()
                 assert card.locator(".v2-popup-card").evaluate("""el=>{
@@ -246,9 +266,13 @@ def web(app,day):
                 }""")
                 expect(card.locator(".v2-popup-card svg")).to_have_count(2)
                 p.keyboard.press("Escape")
-                corrigir=card.get_by_role("button",name="Editar tentativa")
-                corrigir.click()
-                p.locator("#ficha").get_by_role("button",name="Abrir",exact=True).click()
+                card.locator("details.v2-history summary").click()
+                for linha in card.locator(".v2-evento").all():
+                    assert linha.evaluate("""e=>{
+                      const icons=[...e.querySelectorAll('button')].map(x=>x.getBoundingClientRect());
+                      return icons.length===2&&Math.abs(icons[0].top-icons[1].top)<1&&icons[1].right<=e.getBoundingClientRect().right+1;
+                    }""")
+                card.get_by_role("button",name="Editar tentativa").first.click()
                 editor=p.locator("#ficha.v2-editar")
                 expect(editor.get_by_role("button",name="Fechar",exact=True)).to_be_in_viewport()
                 expect(editor.locator('input[type="date"],input[type="time"]')).to_have_count(0)
@@ -257,6 +281,11 @@ def web(app,day):
                 expect(editor.get_by_role("button",name="Revisita",exact=True)).to_be_visible()
                 editor.get_by_role("button",name="Atendeu",exact=True).click()
                 expect(editor.locator(".v2-editor-resultados")).to_have_js_property("open",False)
+                expect(editor.get_by_role("textbox",name="Rua",exact=True)).to_have_count(0)
+                editor.get_by_role("button",name="Fechar",exact=True).click()
+                corrigir=card.get_by_role("button",name="Editar endereço")
+                corrigir.click()
+                expect(editor.locator(".v2-editor-resultados")).to_have_count(0)
                 p.evaluate("""() => {
                   window.qaAltura=innerHeight;
                   Object.defineProperty(visualViewport,"height",{configurable:true,get:()=>window.qaAltura});
@@ -282,12 +311,11 @@ def web(app,day):
                 editor.get_by_role("button",name="Fechar",exact=True).click()
                 expect(editor).to_be_hidden()
                 corrigir.click()
-                p.locator("#ficha").get_by_role("button",name="Abrir",exact=True).click()
                 expect(editor.get_by_role("textbox",name="Rua",exact=True)).to_have_value("Rua Tela 390")
                 editor.get_by_role("textbox",name="Rua",exact=True).fill("Rua Corrigida QA")
                 expect(editor.get_by_role("button",name="Rua Sugestao QA")).to_be_visible()
-                with p.expect_response(lambda r:r.request.method=="PUT" and "/api/visitas/" in r.url,timeout=6000) as salvo:
-                    editor.get_by_role("button",name="Salvar correção").click()
+                with p.expect_response(lambda r:r.request.method=="PUT" and "/api/cards/endereco" in r.url,timeout=6000) as salvo:
+                    editor.get_by_role("button",name="Salvar endereço").click()
                 assert salvo.value.ok, (salvo.value.status, salvo.value.text())
                 expect(editor).to_be_hidden()
                 expect(p.locator("#lista").get_by_text("Rua Corrigida QA, 925 ac 3. 25")).to_be_visible()
@@ -376,6 +404,29 @@ def web(app,day):
                 antigo.locator("#confirmar-rua").click()
                 expect(antigo.locator("#coleta")).to_be_visible()
                 antigo.screenshot(path="local-piloto-lado.png",full_page=True)
+            ctx.close()
+        for w in (320,390):
+            ctx=b.new_context(viewport={"width":w,"height":850},is_mobile=True,has_touch=True)
+            p=ctx.new_page()
+            assert p.request.post(url+"/api/entrar",data={"nome":"Master Vdois","senha":"9876"}).ok
+            p.goto(url)
+            p.locator("#tab-mais").click()
+            p.locator('#mais-abas [data-p="registros"]').click()
+            p.locator('#periodos [data-periodo="campanha"], #registros [data-periodo="campanha"]').first.click()
+            p.locator('#registros details.dia > summary').first.click()
+            estudo=p.locator("#registros .v2-card-registro").filter(has_text="925 ac 3. 26")
+            expect(estudo.locator(".v2-situacao .v2-selo")).to_have_text("Estudo")
+            estudo.locator(".v2-history summary").click()
+            expect(estudo.locator(".v2-evento .v2-selo")).to_have_text("Estudo")
+            assert estudo.evaluate("""card=>{
+                const row=card.querySelector('.v2-evento'), rect=row.getBoundingClientRect();
+                const [editar,lixeira]=[...row.querySelectorAll('button')].map(x=>x.getBoundingClientRect());
+                const data=row.querySelector('.v2-data-card'), selo=row.querySelector('.v2-selo');
+                return Math.abs(editar.top-lixeira.top)<1&&lixeira.right<=rect.right+1&&
+                  data.getBoundingClientRect().right<=selo.getBoundingClientRect().left+1&&data.scrollWidth<=data.clientWidth+1&&
+                  selo.scrollWidth<=selo.clientWidth+1&&document.documentElement.scrollWidth<=innerWidth;
+            }"""),w
+            expect(estudo.locator(".v2-card-head").get_by_role("button",name="Editar endereço")).to_be_visible()
             ctx.close()
         b.close()
     srv.shutdown()

@@ -474,9 +474,9 @@
   }
   function statusDoCard(v) {
     if(v.nao_visitar)return ["nao_visitar","Não visitar"];
-    if(v.estudo_aceito)return ["eb","Estudo aceito"];
+    if(v.estudo_aceito)return ["eb","Estudo"];
     const r=v.resultado||(v.falou?"conversa":"nc");
-    return [r,r==="eb"?"Interesse em estudo":r==="sem_interesse"?"Sem interesse":rotulos[r]];
+    return [r,r==="eb"?"Estudo":r==="sem_interesse"?"Sem interesse":rotulos[r]];
   }
   api.resultadoFiltro=v=>{
     const f=vinculos(v).find(ativas);
@@ -513,9 +513,10 @@
     inp.addEventListener("keydown",ev=>{if(ev.key==="Escape"&&!lista.hidden){ev.stopPropagation();ev.preventDefault();limpar();}});
     return limpar;
   }
-  api.editarTentativa=t=>{
+  api.editarTentativa=(t, enderecoCard=false)=>{
+    const tituloEdicao=enderecoCard?"Editar endereço":"Editar tentativa";
     const dlg=$("#ficha"), c=$("#ficha-corpo");
-    const topo=el("div","v2-editar-topo"), titulo=el("h3","","Editar tentativa");titulo.id="ficha-t";
+    const topo=el("div","v2-editar-topo"), titulo=el("h3","",tituloEdicao);titulo.id="ficha-t";
     const conteudo=el("div","v2-editar-corpo"), rodape=el("div","v2-editar-rodape");
     const fechar=botao("Fechar","v2-botao",()=>reseta());fechar.setAttribute("autofocus","");
     const rua=campoV("ed-rua","text",t.endereco||"",160), numero=campoV("ed-numero","text",t.numero||"",60);
@@ -526,25 +527,34 @@
     const res=escolha("v2-ed-res",Object.keys(rotulos).filter(x=>Object.hasOwn(RESULTADOS,x)).concat(Object.hasOwn(rotulos,original)?[]:[original]).map(x=>[x,rotulos[x]||RESULTADOS[x]||x]));
     res.value=original;
     const sugestoes=el("div","v2-editor-sugestoes");sugestoes.id="v2-editor-ruas";sugestoes.hidden=true;
-    const cancelaBusca=ligarSugestoesEditor(rua,sugestoes);
+    const cancelaBusca=enderecoCard?ligarSugestoesEditor(rua,sugestoes):()=>{};
     const extra=el("div","fields");extra.append(campo("Torre/Bloco",bloco),campo("Apartamento/Unidade",apto),campo("Complemento",comp));
     const unidade=secao("Complemento e unidade",extra);
     const msg=el("p","msg");msg.setAttribute("role","alert");
     let confirmar=false, enviando=false;
     const reseta=()=>{if(!enviando&&dlg.open)dlg.close();};
-    const salvar=botao("Salvar correção","send",async()=>{
+    const textoSalvar=enderecoCard?"Salvar endereço":"Salvar correção";
+    const salvar=botao(textoSalvar,"send",async()=>{
       if(enviando)return;
-      if(!rua.value.trim()||!numero.value.trim()){msg.textContent="Confira a rua e o número.";return;}
+      if(enderecoCard&&(!rua.value.trim()||!numero.value.trim())){msg.textContent="Confira a rua e o número.";return;}
       const corpo={data:t.data,hora:t.hora||"",territorio:t.territorio||"",endereco:rua.value.trim(),numero:numero.value.trim().replace(/^s\/?n$/i,"S/N"),
         bloco:bloco.value.trim(),apto:apto.value.trim(),complemento:comp.value.trim(),resultado:res.value,obs:obs.value.trim(),numero_livre:true,confirmar};
+      let rota="/api/visitas/"+t.id;
+      let dados={...corpo,so_tentativa:true};
+      if(enderecoCard){
+        rota="/api/cards/endereco";
+        const campos=["endereco","numero","complemento","bloco","apto"];
+        dados={chave:t.chave,referencia:t.id,anterior:Object.fromEntries(campos.map(k=>[k,t[k]||""])),
+          ...Object.fromEntries(campos.map(k=>[k,corpo[k]]))};
+      }
       enviando=true;salvar.disabled=fechar.disabled=true;
-      const r=await chamar("PUT","/api/visitas/"+t.id,corpo);
+      const r=await chamar("PUT",rota,dados);
       enviando=false;salvar.disabled=fechar.disabled=false;
-      if(r.status===409){confirmar=true;msg.textContent=r.erro;salvar.textContent="Confirmar correção";return;}
+      if(!enderecoCard&&r.status===409){confirmar=true;msg.textContent=r.erro;salvar.textContent="Confirmar correção";return;}
       if(!r.ok){msg.textContent=r.rede?"Sem conexão. Tenta de novo quando voltar.":r.erro;return;}
-      reseta();aviso("Tentativa corrigida.");recarregar();
+      reseta();aviso(enderecoCard?"Endereço corrigido.":"Tentativa corrigida.");recarregar();
     });
-    const resetConfirm=()=>{confirmar=false;msg.textContent="";salvar.textContent="Salvar correção";};
+    const resetConfirm=()=>{confirmar=false;msg.textContent="";salvar.textContent=textoSalvar;};
     conteudo.addEventListener("input",resetConfirm);conteudo.addEventListener("change",resetConfirm);
     // No iOS, perder o foco no pressionar fecha o teclado e pode cancelar o clique.
     for(const acao of [fechar,salvar])acao.addEventListener("pointerdown",e=>{
@@ -560,7 +570,8 @@
       op.open=false;resetConfirm();sum.focus({preventScroll:true});
     }));
     op.append(sum,lista);resultado.append(rot,op);
-    conteudo.append(campo("Rua",rua),sugestoes,campo("Número",numero),resultado,campo("Observações",obs),unidade);
+    if(enderecoCard)conteudo.append(campo("Rua",rua),sugestoes,campo("Número",numero),unidade);
+    else conteudo.append(el("p","v2-compact",lugar(t)),resultado,campo("Observações",obs));
     rodape.append(msg,salvar);c.oninput=null;c.replaceChildren(topo,conteudo,rodape);
     dlg.classList.add("v2-editar");
     const naoFechar=e=>{if(enviando)e.preventDefault();};
@@ -568,15 +579,13 @@
     dlg.addEventListener("close",()=>{cancelaBusca();dlg.classList.remove("v2-editar");dlg.removeEventListener("cancel",naoFechar);},{once:true});
     if(!dlg.open)dlg.showModal();fechar.focus({preventScroll:true});
   };
-  function escolherTentativa(v){
-    const minhas=[...v.tentativas].reverse().filter(t=>t.pode_corrigir);
-    if(minhas.length===1)return corrigirRegistro(minhas[0]);
-    dialogo("Editar tentativa",(a,b)=>{
-      const x=escolha("v2-escolher-correcao",minhas.map(t=>[t.id,br(t.data,t.hora)+" · "+(rotulos[t.resultado]||"Tentativa")]));
-      a.append(campo("Escolher a tentativa",x),botao("Abrir","send",()=>{
-        const t=minhas.find(t=>String(t.id)===x.value);if(!t)return;api.editarTentativa(t);
-      }));
-    });
+  function dataCard(data,hora,territorio){
+    const longo=br(data,hora), texto=el("span","v2-compact v2-data-card");
+    const sufixo=territorio?" · Terr. "+territorio:"";
+    texto.append(el("span","v2-data-longa",longo+sufixo),
+      el("span","v2-data-curta",longo.replace(/(\d{2}\/\d{2})\/\d{4}/,"$1").replace(" - "," · ")+sufixo));
+    texto.title=longo+sufixo;
+    return texto;
   }
   function acrescentarCompromisso(c,f) {
     if(!ativas(f)&&!f.dia)return;
@@ -603,12 +612,12 @@
     if(v.pode_excluir)extraAcoes.push(["Unir endereços","unir",()=>unirCard(v)]);
     if(f&&(f.dono||eu.tipo==="master")&&f.estado!=="nao_visitar")extraAcoes.push(["Arquivar acompanhamento","arquivar",()=>confirmarLixeiraAgenda(f),true]);
     if(v.pode_excluir&&!v.nao_visitar)extraAcoes.push(["Excluir card","lixeira",()=>excluirCard(v),true]);
-    if(v.tentativas.some(x=>x.pode_corrigir)&&meus)icons.append(iconeLivre("lapis","Editar tentativa",()=>escolherTentativa(v)));
+    if(v.pode_editar_endereco)icons.append(iconeLivre("lapis","Editar endereço",()=>api.editarTentativa(v,true)));
     if(f?.dono&&(ativas(f)||f.aceito_dia))icons.append(iconeLivre("pessoa","Acompanhar",()=>acompanharFicha(f)));
     if(extraAcoes.length)icons.append(menuVisual(extraAcoes));
     cab.append(el("strong","",v.endereco+", "+v.numero),icons);
-    const situacao=el("div","v2-situacao"), fim=[br(v.data,v.hora),v.tentativas.at(-1)?.territorio&&"Terr. "+v.tentativas.at(-1).territorio].filter(Boolean).join(" · ");
-    situacao.append(el("p","v2-compact",fim));
+    const situacao=el("div","v2-situacao");
+    situacao.append(dataCard(v.data,v.hora,v.tentativas.at(-1)?.territorio));
     const resultado=f&&ativas(f)&&v.resultado!=="eb"&&!v.nao_visitar?["re","Revisita"]:statusDoCard(v);
     situacao.append(selo(...resultado));c.append(cab,situacao);
     if(v.unidade)c.append(el("p","v2-compact",v.unidade));
@@ -633,9 +642,11 @@
       for(const t of [...v.tentativas].reverse()){
       const li=el("li"), row=el("div","v2-evento");
       const r=t.resultado||(t.falou?"conversa":"nc");
-      row.append(el("span","v2-compact",br(t.data,t.hora)),selo(r,r==="eb"?"Estudo":rotulos[r]||rotuloResultado(t)));
-      if(t.pode_corrigir&&!meus)row.append(iconeLivre("lapis","Editar tentativa",()=>corrigirRegistro(t)));
-      if(t.pode_excluir&&!v.nao_visitar)row.append(iconeLivre("lixeira","Excluir esta tentativa",()=>excluirTentativa(t)));
+      row.append(dataCard(t.data,t.hora),selo(r,r==="eb"?"Estudo":rotulos[r]||rotuloResultado(t)));
+      const acoesTentativa=el("div","v2-grupo-icones");
+      if(t.pode_corrigir)acoesTentativa.append(iconeLivre("lapis","Editar tentativa",()=>api.editarTentativa(t)));
+      if(t.pode_excluir&&!v.nao_visitar)acoesTentativa.append(iconeLivre("lixeira","Excluir esta tentativa",()=>excluirTentativa(t)));
+      if(acoesTentativa.childElementCount)row.append(acoesTentativa);
       li.append(row);
       if(t.nomes?.length)li.append(el("p","v2-compact",t.nomes.join(", ")));
       if(t.digitado_por)li.append(el("p","v2-compact","Digitado por "+t.digitado_por));
