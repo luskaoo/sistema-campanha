@@ -540,7 +540,7 @@ async function excluirCard(v) {
   if (!p.ok) return aviso(p.rede ? SEM_REDE : p.erro);
   let prev = p;
   const texto = () => `${prev.alvo}: ${nTentativas(prev.n)} serão excluídas, incluindo as que não aparecem no filtro.`;
-  const extra = el("div", "field"), modo = escolha("ex-destino-agenda", [["manter", "Manter na Agenda"], ["lixeira", "Enviar fichas à lixeira"]]);
+  const extra = el("div", "field"), modo = escolha("ex-destino-agenda", [["manter", "Manter acompanhamentos"], ["lixeira", "Enviar fichas à lixeira"]]);
   const lista = el("ul", "vinc");
   extra.append(campo("O que fazer com as fichas vinculadas?", modo), lista);
   const pintarAgenda = () => {
@@ -557,7 +557,7 @@ async function excluirCard(v) {
       const r = await chamar("POST", "/api/cards/excluir", { chave: v.chave, n: prev.n, motivo, fichas_lixeira });
       if (r.status === 409 && typeof r.n === "number") { prev = r; pintarAgenda(); d.pintar(texto(), r.vinculos, cabecalho); d.msg(r.erro); return false; }
       if (!r.ok) { d.msg(r.rede ? SEM_REDE : r.erro); return false; }
-      aviso(r.fichas_enviadas ? "Card excluído. Fichas enviadas à lixeira da Agenda." : "Card excluído. A Agenda não foi alterada."); recarregar(); return true;
+      aviso(r.fichas_enviadas ? "Card excluído. Acompanhamentos enviados à lixeira." : "Card excluído. Os acompanhamentos foram mantidos."); recarregar(); return true;
     },
   });
 }
@@ -625,11 +625,11 @@ function abrirRemarcacao(f) {
 function confirmarLixeiraAgenda(f) {
   confirmar({
     titulo: "Enviar ficha para a lixeira?", rotulo: "Enviar para a lixeira",
-    texto: `${lugar(f)} sai da Agenda. As visitas registradas continuam, e o Master pode restaurar a ficha.`,
+    texto: `${lugar(f)} será arquivado. As visitas registradas continuam, e o Master pode restaurar o acompanhamento.`,
     acao: async (_, d) => {
       const r = await chamar("POST", `/api/acompanhamentos/${f.id}/lixeira`, {});
       if (!r.ok) { d.msg(r.rede ? SEM_REDE : r.erro); return false; }
-      fecharAnimado($("#ficha")); aviso("Ficha enviada para a lixeira."); carregarAgenda(); return true;
+      fecharAnimado($("#ficha")); aviso("Acompanhamento enviado para a lixeira."); carregarAgenda(); return true;
     },
   });
 }
