@@ -68,7 +68,7 @@ def run():
             assert arquivo.status_code==200 and arquivo.mimetype=="image/jpeg"
             assert "no-store" in arquivo.headers["Cache-Control"]
             assert "attachment" in master.get(final["midia"]+"?baixar=1").headers["Content-Disposition"]
-            img=Image.open(BytesIO(arquivo.data)); assert max(img.size)<=1440 and not img.getexif()
+            img=Image.open(BytesIO(arquivo.data)); assert max(img.size)<=1920 and len(arquivo.data)<=500*1024 and not img.getexif()
             arquivo.close()
             thumb=Image.open(BytesIO(master.get(final["miniatura"]).data)); assert max(thumb.size)<=480
             assert not list(Path(tmp).rglob("*.original"))

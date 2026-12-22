@@ -31,16 +31,26 @@ def verificar():
         m.compactar(origem, "foto", saida, pequena)
         with Image.open(saida) as pronta, Image.open(pequena) as thumb:
             assert pronta.format == thumb.format == "JPEG"
-            assert max(pronta.size) <= 1440 and max(thumb.size) <= 480
+            assert max(pronta.size) == 1920 and max(thumb.size) <= 480
+            assert saida.stat().st_size <= m.LIMITE_FOTO
             assert pronta.height > pronta.width
             assert not pronta.getexif() and not thumb.getexif()
             assert "icc_profile" not in pronta.info
         saida.unlink()
         pequena.unlink()
+        # Imagem de alta frequência: o teto continua real mesmo quando JPEG 88 não cabe.
+        Image.effect_noise((2600, 2000), 80).convert("RGB").save(origem, format="JPEG", quality=95)
+        m.compactar(origem, "foto", saida, pequena)
+        with Image.open(saida) as pronta:
+            assert 480 < max(pronta.size) <= m.LADO_FOTO
+            assert 0 < saida.stat().st_size <= m.LIMITE_FOTO
+            print("MURAL_FOTO_DETALHE", pronta.size, saida.stat().st_size)
+        saida.unlink()
+        pequena.unlink()
         Image.new("RGBA", (50,50), (0,0,0,0)).save(origem, format="PNG")
         m.compactar(origem, "foto", saida, pequena)
         with Image.open(saida) as pronta:
-            assert pronta.mode == "RGB"
+            assert pronta.mode == "RGB" and pronta.size == (50,50)
             assert pronta.getpixel((0,0)) == (255,255,255)
         saida.unlink()
         pequena.unlink()

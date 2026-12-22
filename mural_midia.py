@@ -6,11 +6,14 @@ import shutil
 import subprocess
 import tempfile
 from functools import lru_cache
+from io import BytesIO
 from pathlib import Path
 
 TAM_MAX = {"foto": 12 * 1024**2, "video": 30 * 1024**2}
 MAX_SAIDA = {"foto": 2 * 1024**2, "video": 8 * 1024**2}
 MAX_PIXELS_FOTO = 32_000_000
+LADO_FOTO = 1920
+LIMITE_FOTO = 500 * 1024
 MAX_PIXELS_VIDEO = 17_000_000
 MENSAGEM_FOTO = "Escolha uma foto JPEG, PNG ou WebP válida."
 MENSAGEM_VIDEO = "Não consegui preparar o vídeo. Tente um MP4, MOV ou WebM de até 30 segundos."
@@ -54,6 +57,25 @@ def _ambiente():
     return env
 
 
+def _jpeg_foto(rgb, saida):
+    # Preserva detalhes primeiro; reduz a resolução só se a foto exceder o orçamento.
+    from PIL import Image
+    lado = max(rgb.size)
+    while True:
+        img = rgb.copy()
+        img.thumbnail((lado, lado), Image.Resampling.LANCZOS)
+        for qualidade in (88, 84, 80):
+            with BytesIO() as buf:
+                img.save(buf, format="JPEG", quality=qualidade, optimize=True, progressive=True)
+                if buf.tell() <= LIMITE_FOTO:
+                    saida.write_bytes(buf.getvalue())
+                    return
+        # Reduz novamente a partir da fonte, jamais do JPEG anterior.
+        if lado <= 480:
+            raise ErroMidia("Não consegui reduzir o tamanho dessa foto.")
+        lado = max(480, int(lado * .85))
+
+
 def _foto(origem, saida, miniatura):
     try:
         from PIL import Image, ImageOps
@@ -67,9 +89,9 @@ def _foto(origem, saida, miniatura):
             if getattr(bruto, "is_animated", False):
                 raise ErroMidia("Use uma foto sem animação.")
             if bruto.format == "JPEG":
-                bruto.draft("RGB", (1440, 1440))
+                bruto.draft("RGB", (LADO_FOTO, LADO_FOTO))
             img = ImageOps.exif_transpose(bruto)
-            img.thumbnail((1440, 1440), Image.Resampling.LANCZOS)
+            img.thumbnail((LADO_FOTO, LADO_FOTO), Image.Resampling.LANCZOS)
             if "A" in img.getbands() or "transparency" in img.info:
                 rgba = img.convert("RGBA")
                 rgb = Image.new("RGB", rgba.size, "white")
@@ -77,7 +99,7 @@ def _foto(origem, saida, miniatura):
             else:
                 rgb = img.convert("RGB")
             rgb.info.clear()
-            rgb.save(saida, format="JPEG", quality=82, optimize=True, progressive=True)
+            _jpeg_foto(rgb, saida)
             rgb.thumbnail((480, 480), Image.Resampling.LANCZOS)
             rgb.save(miniatura, format="JPEG", quality=77, optimize=True)
     except (OSError, SyntaxError, Image.DecompressionBombError) as exc:

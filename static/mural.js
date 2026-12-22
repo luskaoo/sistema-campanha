@@ -20,7 +20,7 @@
   const fdata = new Intl.DateTimeFormat("pt-BR", {day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit",timeZone:"America/Sao_Paulo"});
   const fmt = timestamp => Number.isFinite(Number(timestamp)) && Number(timestamp) > 0 ? fdata.format(Number(timestamp) * 1000) : "";
   let congregacao = null, podeModerar = false, ativo = false, moderacao = false, somente = true, video = false, cursor = null, geracao = 0, carregando = false, timer;
-  let atual = null, fotoAtual=1, abrirDe = null, prepara = null, midiaArquivo = null, comentando = null, comentarDe = null, enviando = false;
+  let atual = null, fotoAtual=1, abrirDe = null, prepara = null, midiaArquivo = null, fotoObjeto = null, comentando = null, comentarDe = null, enviando = false;
   const el = (tag, texto, cls) => {const n=document.createElement(tag); if(texto!=null)n.textContent=texto; if(cls)n.className=cls; return n;};
   const btn = (txt, click, cls="ghost") => {const b=el("button",txt,cls);b.type="button";b.addEventListener("click",click);return b;};
   const icones = {
@@ -77,8 +77,16 @@
   function miniatura(p,foto,rotulo){
     const pre=btn(null,()=>abrirMidia(p,pre,foto),"mural-preview");
     pre.setAttribute("aria-label",rotulo);
-    const src=urlMidia(p,true,false,foto);
-    if(src){const img=el("img");img.alt="";img.loading="lazy";img.decoding="async";img.src=src;pre.append(img);}
+    const pequena=urlMidia(p,true,false,foto), grande=urlMidia(p,false,false,foto);
+    // A miniatura tem 480 px no lado maior (não necessariamente na largura).
+    // Nas telas densas, reutiliza o arquivo existente; não cria cópias no servidor.
+    const pixels=Math.min(innerWidth,34*16)*Math.max(1,devicePixelRatio||1);
+    const src=p.tipo==="foto"&&pixels>480&&grande?grande:pequena;
+    if(src){
+      const img=el("img");img.alt="";img.loading="lazy";img.decoding="async";
+      if(pequena&&src!==pequena)img.addEventListener("error",()=>{img.src=pequena;},{once:true});
+      img.src=src;pre.append(img);
+    }
     if(p.tipo==="video")pre.append(el("span","▶ Vídeo","mural-play"));
     else if(!src)pre.textContent="Abrir foto";
     if(!urlMidia(p,false,false,foto))pre.disabled=true;
@@ -364,7 +372,7 @@
     $m("mural-form").reset();aviso(video?"":"Vídeo indisponível neste momento. Podes publicar uma foto.",$m("mural-envio-status"));envio.showModal();
   });
   envio.addEventListener("close",()=>{if(ativo)publicar.focus({preventScroll:true});});
-  async function reduzirFoto(file){
+  async function reduzirFoto(file,forcar=false){
     const heif=/^image\/hei[cf]$/i.test(file.type)||/\.hei[cf]$/i.test(file.name);
     if((!heif&&!/^(image\/(jpeg|png|webp))$/i.test(file.type))||file.size>12*MB)return file;
     let bitmap, url;
@@ -377,10 +385,13 @@
         bitmap=new Image();bitmap.src=url;await bitmap.decode();
       }
       if(!bitmap.width||!bitmap.height)return file;
-      const escala=Math.min(1,1440/Math.max(bitmap.width,bitmap.height)),cv=document.createElement("canvas");
+      // JPEG/PNG/WebP normais seguem intactos: só o servidor faz a compressão.
+      // Converte HEIC, dimensões acima do limite ou lotes que excedem 20 MB.
+      if(!heif&&!forcar&&bitmap.width*bitmap.height<=32000000&&Math.max(bitmap.width,bitmap.height)<=16000)return file;
+      const escala=Math.min(1,1920/Math.max(bitmap.width,bitmap.height)),cv=document.createElement("canvas");
       cv.width=Math.max(1,Math.round(bitmap.width*escala));cv.height=Math.max(1,Math.round(bitmap.height*escala));
-      const ctx=cv.getContext("2d");ctx.fillStyle="#fff";ctx.fillRect(0,0,cv.width,cv.height);ctx.drawImage(bitmap,0,0,cv.width,cv.height);
-      const compacta=await new Promise(resolve=>cv.toBlob(resolve,"image/jpeg",.82));
+      const ctx=cv.getContext("2d");ctx.fillStyle="#fff";ctx.fillRect(0,0,cv.width,cv.height);ctx.imageSmoothingQuality="high";ctx.drawImage(bitmap,0,0,cv.width,cv.height);
+      const compacta=await new Promise(resolve=>cv.toBlob(resolve,"image/jpeg",.94));
       return compacta && (heif||escala<1||compacta.size<file.size) ? compacta : file;
     }catch{return file;}finally{bitmap?.close?.();if(url)URL.revokeObjectURL(url);}
   }
@@ -399,7 +410,8 @@
     const c=new AbortController(), limite=setTimeout(()=>c.abort(),120000);
     try{
       const partes=[];
-      for(const file of files)partes.push(tipo==="foto"?await reduzirFoto(file):file);
+      const reduzirLote=files.length>1&&files.reduce((soma,f)=>soma+f.size,0)>20*MB;
+      for(const file of files)partes.push(tipo==="foto"?await reduzirFoto(file,reduzirLote&&file.size>4*MB):file);
       if(!ativo||vez!==geracao)return;
       const album=partes.length>1;
       if(album && partes.reduce((soma,f)=>soma+f.size,0)>20*MB)
@@ -426,11 +438,14 @@
     viewer.showModal();mostrarMidia(foto);
     if(!p.oculto)api("POST",idUrl(p)+"/visualizar",{}).then(r=>{p.visualizacoes=r.visualizacoes;p.atualizarContadores?.();}).catch(()=>{});
   }
+  function liberarFoto(){
+    if(fotoObjeto){URL.revokeObjectURL(fotoObjeto);fotoObjeto=null;}
+  }
   function mostrarMidia(foto){
     const p=atual;
     if(!p||foto<1||foto>quantidade(p))return;
     const url=urlMidia(p,false,false,foto);if(!url)return;
-    prepara?.abort();prepara=null;fotoAtual=foto;midiaArquivo=null;share.disabled=false;
+    prepara?.abort();prepara=null;liberarFoto();fotoAtual=foto;midiaArquivo=null;share.disabled=false;
     const mensagem=$m("mural-viewer-status"), total=quantidade(p);
     $m("mural-viewer-controle").hidden=total<2;
     $m("mural-viewer-pos").textContent="Foto "+foto+" de "+total;
@@ -440,19 +455,27 @@
     const n=el(p.tipo==="video"?"video":"img");
     if(p.tipo==="video"){n.controls=true;n.playsInline=true;n.preload="metadata";n.setAttribute("aria-label","Vídeo da publicação");}
     else n.alt=total>1?"Foto "+foto+" de "+total:"Foto da publicação de "+(p.autor||"participante");
-    n.src=url;visual.replaceChildren(n);
+    const podeCompartilhar=typeof navigator.share==="function"&&typeof File==="function";
+    const fotoUnica=p.tipo==="foto"&&podeCompartilhar&&typeof URL.createObjectURL==="function";
+    if(!fotoUnica)n.src=url;
+    visual.replaceChildren(n);
     aviso("",mensagem);
-    if(typeof navigator.share==="function" && typeof File==="function"){
+    if(podeCompartilhar){
       const controle=new AbortController();
       prepara=controle;share.disabled=true;aviso("Preparando o arquivo para compartilhar…",mensagem);
       fetch(url,{signal:controle.signal,credentials:"same-origin",cache:"no-store"}).then(r=>{
         if(!r.ok)throw Error();return r.blob();
       }).then(blob=>{
         if(atual!==p||!viewer.open||prepara!==controle)return;
+        if(fotoUnica){
+          fotoObjeto=URL.createObjectURL(blob);n.src=fotoObjeto;
+        }
         const tipo=p.tipo==="video"?"video/mp4":"image/jpeg";
         const file=new File([blob],nomeArquivo(p,foto),{type:tipo});
         if(!navigator.canShare||navigator.canShare({files:[file]}))midiaArquivo=file;
-      }).catch(()=>{}).finally(()=>{
+      }).catch(()=>{
+        if(fotoUnica&&atual===p&&viewer.open&&prepara===controle&&!n.src)n.src=url;
+      }).finally(()=>{
         if(atual!==p||!viewer.open||prepara!==controle)return;
         share.disabled=false;aviso("",mensagem);
       });
@@ -489,7 +512,7 @@
   });
   viewer.addEventListener("click",e=>{if(e.target===viewer||e.target===visual)viewer.close();});
   viewer.addEventListener("close",()=>{
-    prepara?.abort();prepara=null;midiaArquivo=null;atual=null;download.removeAttribute("href");
+    prepara?.abort();prepara=null;liberarFoto();midiaArquivo=null;atual=null;download.removeAttribute("href");
     const v=visual.querySelector("video");if(v){v.pause();v.removeAttribute("src");v.load();}
     visual.replaceChildren();aviso("",$m("mural-viewer-status"));abrirDe?.focus({preventScroll:true});abrirDe=null;
   });
