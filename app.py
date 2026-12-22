@@ -769,7 +769,7 @@ def novo_convite(c, uid, nome):
     u = c.execute("SELECT nome, tipo, congregacao_id, telefone, telefone_revisar FROM usuarios WHERE id=?", (uid,)).fetchone()
     c.execute("INSERT INTO convites (token, nome, tipo, criado_por, expira, usuario_id, congregacao_id) VALUES (?,?,?,?,?,?,?)",
               (resumo(token), u["nome"], u["tipo"], g.eu["id"], agora + CONVITE, uid, u["congregacao_id"]))
-    return {"token": token, "nome": nome, "id": uid, "whatsapp": None if u["telefone_revisar"] else whatsapp(u["telefone"]), "link": f"{PUBLIC_URL}/#convite={token}" if PUBLIC_URL else ""}
+    return {"token": token, "nome": nome, "id": uid, "expira": agora + CONVITE, "whatsapp": None if u["telefone_revisar"] else whatsapp(u["telefone"]), "link": f"{PUBLIC_URL}/#convite={token}" if PUBLIC_URL else ""}
 
 
 # contas novas só nascem de convite (ou de "python app.py master" no servidor): o cadastro fica preparado, sem senha, até a pessoa aceitar.

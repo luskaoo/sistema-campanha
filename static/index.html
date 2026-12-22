@@ -249,8 +249,10 @@ form[hidden] { display: none; }
 #convite-nome, #redefinir-nome { font: 800 1.4rem/1.2 var(--display); text-align: center; overflow-wrap: anywhere; }
 #convite-pronto { display: grid; gap: .6rem; margin-top: 1.1rem; }
 #convite-pronto[hidden] { display: none; }
-#qr svg, #rd-qr svg { display: block; width: 100%; max-width: 18rem; height: auto; margin: 0 auto; }
-#rd-qr[hidden] { display: none; }
+#qr svg, #rd-qr svg, #u-convite-qr svg { display: block; width: 100%; max-width: 18rem; height: auto; margin: 0 auto; }
+#rd-qr[hidden], #u-convite-qr[hidden] { display: none; }
+.u-convite-acoes { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.5rem; }
+.u-convite-acoes button { min-width:0; min-height:44px; margin:0; }
 .send.ok { background: var(--green); color: #fff; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .25), 0 12px 20px -10px rgba(0, 110, 18, .8); }
 .send svg { width: 1.4rem; height: 1.4rem; vertical-align: -.3rem; margin-right: .4rem; }
 .send path { stroke-dasharray: 24; stroke-dashoffset: 24; animation: draw .5s .1s var(--ease) forwards; }
@@ -3856,7 +3858,7 @@ function linhaUsuario(u) {
   const acoes = el("div", "u-acoes");
   if (eu.tipo === "dirigente" && u.vinculo === "fora") acoes.append(botaoIcone("lapis", "Editar disponibilidade", () => editarDisponibilidade(u)));
   if (gestor) acoes.append(botaoIcone("lapis", `Editar ${u.nome}`, () => editarUsuario(u)));
-  if (u.situacao === "pendente") acoes.append(botaoIcone("link", `Gerar e copiar convite de ${u.nome}`, () => gerarConvite(u)));
+  if (u.situacao === "pendente") acoes.append(botaoIcone("link", `Abrir convite de ${u.nome}`, (b) => abrirConviteUsuario(u, b, login)));
   if (u.situacao === "ativo") acoes.append(botaoIcone("chave", proprio ? "Trocar minha senha" : `Gerar link para redefinir a senha de ${u.nome}`, () => (proprio ? abrirSenha(u) : gerarRedefinicao(u))));
   if (gestor && u.situacao !== "pendente") acoes.append(botaoIcone("hist", `Histórico de login de ${u.nome}`, () => verLogins(u)));
   if (gestor && !proprio) {
@@ -3935,11 +3937,73 @@ function editarUsuario(u) {
     }), botao("Cancelar", "ghost", () => fecharAnimado($("#ficha"))));
   $("#ficha").showModal();
 }
-async function gerarConvite(u) {
-  const gerar = async () => { const r = await chamar("POST", `/api/usuarios/${u.id}/convite`, {}); if (r.ok) { mostrarConvite(r); carregarUsuarios(); } return r; };
-  if (!u.convite_ate) { const r = await gerar(); if (!r.ok) aviso(r.rede ? SEM_REDE : r.erro); return; }
-  confirmar({ titulo: "Gerar novo convite?", rotulo: "Gerar novo link", texto: `O link pendente de ${u.nome} deixa de funcionar. O novo vale por 48 horas, uma vez só.`,
-    acao: async (_, d) => { const r = await gerar(); if (!r.ok) d.msg(r.rede ? SEM_REDE : r.erro); return r.ok; } });
+const convitesDaTela = new WeakMap();
+function abrirConviteUsuario(u, origem, rodape) {
+  const dlg=$("#ficha"), c=$("#ficha-corpo"), t=el("h3","",`Convite de ${u.nome}`);
+  const corpo=el("div"), msg=el("p","msg"), topo=topoModalUsuario(t), conta=eu;
+  let aberto=true, ocupado=false;
+  t.id="ficha-t"; c.oninput=null; msg.setAttribute("role","status");
+  c.replaceChildren(topo, corpo, msg);
+  dlg.addEventListener("close", () => {
+    aberto=false;corpo.replaceChildren();msg.textContent="";
+    origem.focus({preventScroll:true});
+  }, {once:true});
+  const sessaoValida=()=>aberto&&dlg.open&&eu===conta;
+  function mostrarLink(r){
+    const link=r.link||`${location.origin}/#convite=${r.token}`;
+    const caixa=el("input");caixa.id="u-convite-link";caixa.value=link;caixa.readOnly=true;
+    const qr=el("div");qr.id="u-convite-qr";qr.hidden=true;
+    qr.setAttribute("role","img");qr.setAttribute("aria-label","QR Code do convite");
+    const copiar=botao("Copiar link","send",async()=>{
+      if(!sessaoValida())return;
+      if(r.expira*1000<=Date.now()){preparar();return;}
+      try{await navigator.clipboard.writeText(link);}
+      catch{
+        if(!sessaoValida())return;
+        caixa.focus({preventScroll:true});caixa.select();
+        let feito=false;try{feito=document.execCommand("copy");}catch{}
+        if(!feito){msg.textContent="Selecione o link para copiar.";return;}
+      }
+      if(sessaoValida())msg.textContent="Link copiado.";
+    });
+    const verQr=botao("Mostrar QR Code","ghost",()=>{
+      if(!sessaoValida())return;
+      if(r.expira*1000<=Date.now()){preparar();return;}
+      const abrir=qr.hidden;
+      if(abrir){desenharQrLocal(qr,link);}else qr.replaceChildren();
+      qr.hidden=!abrir;verQr.textContent=abrir?"Ocultar QR Code":"Mostrar QR Code";
+      verQr.setAttribute("aria-expanded",String(abrir));
+      if(abrir)qr.scrollIntoView({block:"nearest"});
+    });
+    verQr.setAttribute("aria-expanded","false");verQr.setAttribute("aria-controls",qr.id);
+    const acoes=el("div","u-convite-acoes");acoes.append(copiar,verQr);
+    msg.textContent="";
+    corpo.replaceChildren(el("p","data",`Convite válido até ${dh(r.expira)}.`),campo("Link do convite",caixa),acoes,qr);
+  }
+  function preparar(){
+    const cache=convitesDaTela.get(u);
+    if(cache?.conta===conta&&cache.r.expira*1000>Date.now()){mostrarLink(cache.r);return;}
+    const anterior=u.convite_ate*1000>Date.now();
+    msg.textContent="";
+    corpo.replaceChildren(el("p","data", anterior?
+      "Já existe um convite válido. Gerar outro invalida o anterior.":
+      "Gere o convite para copiar o link ou mostrar o QR Code."),
+      botao(anterior?"Gerar novo convite":"Gerar convite","send",async b=>{
+        if(ocupado||!sessaoValida())return;
+        ocupado=b.disabled=true;msg.textContent="Gerando convite.";
+        const r=await chamar("POST",`/api/usuarios/${u.id}/convite`,{});
+        ocupado=b.disabled=false;
+        if(r.ok&&eu===conta){
+          convitesDaTela.set(u,{conta,r});
+          u.convite_ate=r.expira;
+          rodape.textContent=`Convite vale até ${dh(r.expira)}`;
+        }
+        if(!sessaoValida())return;
+        if(!r.ok){msg.textContent=r.rede?SEM_REDE:r.erro;return;}
+        mostrarLink(r);
+      }));
+  }
+  dlg.showModal();preparar();
 }
 function alternarAtivo(u) {
   const reativar = u.situacao === "inativo";
