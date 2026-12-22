@@ -2,7 +2,7 @@
   "use strict";
   const el = id => document.getElementById(id);
   const modal = el("ag-modal"), tv = el("ag-tv"), confirma = el("ag-confirma");
-  const entrada = el("ag-abrir"), form = el("ag-form"), cong = el("ag-cong");
+  const entrada = el("ag-abrir"), form = el("ag-form"), cong = el("ag-cong-atual");
   const datas = el("ag-datas"), previa = el("ag-previa"), status = el("ag-status");
   const calendario = disponibilidade.calendario(datas, invalidarPrevia, {
     prefixo:"ag-cal", umDiaAoConfirmar:true, textoConfirmar:"Conferir participantes", aoIniciar:invalidarPrevia
@@ -56,7 +56,7 @@
   function dadosFormulario() {
     const dia = disponibilidade.hoje();
     const {inicio,fim} = calendario.valor() || {inicio:dia,fim:dia};
-    return {congregacao_id:Number(cong.value), inicio, fim, nome:filtroNome.value.trim(), origem:filtroOrigem.value.trim(), privilegio:filtroPriv.value};
+    return {congregacao_id:conta?.congregacao?.id, inicio, fim, nome:filtroNome.value.trim(), origem:filtroOrigem.value.trim(), privilegio:filtroPriv.value};
   }
   function atualizarAcoes() {
     prever.disabled = ocupado;
@@ -125,7 +125,7 @@
     atualizarAcoes();
   }
   async function listar(id, minVersao=versao) {
-    const r = await api("GET");
+    const r = await api("GET","?escopo=atual");
     if (!vigentes() || minVersao !== versao) return;
     atualizarGrupos(r.grupos,id);
     const grupo = gruposAtuais.find(g=>String(g.id)===grupos.value);
@@ -178,9 +178,7 @@
   entrada.addEventListener("click", async () => {
     if (!conta || entrada.hidden || modal.open) return;
     const etapa = ++versao;
-    cong.replaceChildren(...(conta.congregacoes||[]).map(c=>new Option(c.nome,String(c.id))));
-    if (conta.congregacao?.id) cong.value = String(conta.congregacao.id);
-    if (!cong.value && cong.options.length) cong.selectedIndex = 0;
+    cong.textContent = conta.congregacao?.nome || "";
     filtroNome.value=filtroOrigem.value=filtroPriv.value=""; el("ag-filtros").open=false;
     const dia = disponibilidade.hoje(); calendario.abrir({inicio:dia,fim:dia}); invalidarPrevia();
     atualizarGrupos([]); marcarAtivo(null); mensagem("Buscando ativações abertas…");
@@ -199,7 +197,7 @@
     if (!entrada.hidden) entrada.focus({preventScroll:true});
   });
   el("ag-fechar").addEventListener("click",()=>modal.close());
-  for(const campo of [cong,filtroNome,filtroOrigem,filtroPriv])campo.addEventListener("input",invalidarPrevia);
+  for(const campo of [filtroNome,filtroOrigem,filtroPriv])campo.addEventListener("input",invalidarPrevia);
   form.addEventListener("submit",e=>{
     e.preventDefault();
     if (!form.reportValidity()) return;

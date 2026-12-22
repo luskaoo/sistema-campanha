@@ -306,6 +306,8 @@ form[hidden] { display: none; }
 .dia-cards { display: grid; gap: .8rem; }
 .dash-filtros { display: grid; gap: .6rem; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); align-items: end; margin-bottom: .6rem; }
 .dash-tabela-wrap { max-width: 100%; overflow-x: auto; }
+#d-periodo[open] { grid-column: 1 / -1; }
+#d-periodo .u-cal-grade { padding-block-end: .35rem; }
 .dash-atalhos { display: flex; flex-wrap: wrap; gap: .4rem; grid-column: 1 / -1; }
 .dash-cards { display: grid; gap: .6rem; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); margin: .6rem 0; }
 .dash-cards button { position: relative; display: block; min-width: 0; min-height: 44px; text-align: left; color: var(--indicador-ink, var(--ink)); background: var(--indicador-bg, var(--card, #fff)); border: 1px solid var(--indicador-borda, var(--line)); border-radius: 12px; padding: .65rem .75rem; box-shadow: 0 1px 3px rgba(0,0,0,.08); cursor: pointer; }
@@ -566,7 +568,7 @@ dialog button.modal-fechar-x:focus-visible{outline:2px solid #a95512;outline-off
 .u-cal-grade button[aria-current="date"] { box-shadow: inset 0 0 0 1px var(--ink); }
 .u-cal-grade button[aria-pressed="true"] { background: var(--soft); }
 .u-cal-grade button[data-ponta] { background: var(--orange); font-weight: 800; }
-:is(#fu-cal-orienta,#rr-cal-orienta,#ag-cal-orienta) { color: var(--muted); font-size: .82rem; margin-bottom: .25rem; }
+:is(#fu-cal-orienta,#rr-cal-orienta,#ag-cal-orienta,#d-cal-orienta) { color: var(--muted); font-size: .82rem; margin-bottom: .25rem; }
 
 .u-modal-acoes { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); gap: .5rem; margin-top: .85rem; }
 .u-modal-acoes button { min-width: 0; min-height: 44px; }
@@ -1275,9 +1277,16 @@ nav {
     <section id="dashboard" class="page" aria-labelledby="t-dashboard" hidden>
       <h2 id="t-dashboard">Dashboard da campanha</h2>
       <div class="dash-filtros">
-        <div class="field"><label for="d-de">De</label><input type="date" id="d-de"></div>
-        <div class="field"><label for="d-ate">Até</label><input type="date" id="d-ate"></div>
-        <div class="field"><label for="d-cong">Congregação</label><select id="d-cong"></select></div>
+        <details class="u-periodo" id="d-periodo">
+          <summary id="d-cal-resumo">Selecionar período</summary>
+          <p id="d-cal-orienta" aria-live="polite">Toque no primeiro e no último dia.</p>
+          <div class="u-cal-nav">
+            <button id="d-cal-anterior" type="button" aria-label="Mês anterior">‹</button>
+            <strong id="d-cal-mes" aria-live="polite"></strong>
+            <button id="d-cal-proximo" type="button" aria-label="Próximo mês">›</button>
+          </div>
+          <div class="u-cal-grade" id="d-cal-grade" role="group" aria-label="Dias do mês"></div>
+        </details>
         <div class="field"><label for="d-terr">Território</label><select id="d-terr"><option value="">Todos</option></select></div>
         <div class="dash-atalhos">
           <button type="button" class="ghost" id="d-hoje">Hoje</button>
@@ -1351,7 +1360,6 @@ nav {
         <h2>Lixeira</h2>
         <p class="resumo">Acompanhamentos arquivados. O Master pode restaurar ou excluir de vez. As visitas registradas são mantidas.</p>
         <div class="filtros-u" role="group" aria-label="Filtrar a lixeira">
-          <select id="lx-cong" aria-label="Congregação"></select>
           <select id="lx-autor" aria-label="Quem enviou para a lixeira"></select>
           <input id="lx-de" type="date" aria-label="Enviadas a partir de">
           <input id="lx-ate" type="date" aria-label="Enviadas até">
@@ -1544,7 +1552,7 @@ nav {
     </div>
     <p>Gere um QR para convidados que ainda não criaram senha.</p>
     <form class="ag-form" id="ag-form">
-      <label>Congregação <select id="ag-cong" required></select></label>
+      <p class="resumo" id="ag-cong-atual"></p>
       <details id="ag-datas" class="u-periodo ag-periodo">
         <summary id="ag-cal-resumo">Selecionar dia ou período</summary>
         <p id="ag-cal-orienta" aria-live="polite">Escolha um dia ou o início de um período.</p>
@@ -1632,7 +1640,6 @@ nav {
       <label>Perfil <select id="fu-tipo"></select></label>
       <label>Vínculo <select id="fu-vinculo"></select></label>
       <label>Situação <select id="fu-situacao"></select></label>
-      <label>Congregação <select id="fu-cong" hidden></select></label>
     </div>
     <div class="u-modal-acoes">
       <button class="ghost" id="u-limpar-filtros" type="button">Limpar</button>
@@ -2854,27 +2861,38 @@ const hojePT = () => new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10
 const somarDias = (iso, n) => { const d = new Date(iso + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const diaCurto = (iso) => `${iso.slice(8)}/${iso.slice(5, 7)}`;
 const diaLongo = (iso) => `${iso.slice(8)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
-let dashPronto = false, dashVez = 0;
+let dashCalendario, dashVez = 0;
 function prepararDashboard() {
-  if (dashPronto) return;
-  dashPronto = true;
-  $("#d-cong").append(new Option("Todas as congregações", "todas"), ...(eu.congregacoes || []).map((c) => new Option(c.nome, c.id)));
-  $("#d-cong").value = String(eu.congregacao?.id ?? "");
+  if (dashCalendario) return;
+  const calendario = $("#d-periodo");
+  dashCalendario = disponibilidade.calendario(calendario, () => {
+    calendario.open = false;
+    $("#d-cal-resumo").focus({preventScroll:true});
+    carregarDashboard();
+  }, {prefixo:"d-cal"});
+  const campanhaFim = "2027-01-31", campanhaInicio = "2026-12-07";
+  const ajustar = (inicio, fim) => { dashCalendario.abrir({inicio, fim}); carregarDashboard(); };
   $("#d-terr").append(...Array.from({ length: 30 }, (_, i) => new Option(i + 1, i + 1)));
-  for (const id of ["#d-de", "#d-ate", "#d-cong", "#d-terr", "#d-ordem"]) $(id).addEventListener("change", carregarDashboard);
-  $("#d-hoje").onclick = () => { $("#d-de").value = $("#d-ate").value = hojePT(); carregarDashboard(); };
-  $("#d-semana").onclick = () => { $("#d-de").value = somarDias(hojePT(), -6); $("#d-ate").value = hojePT(); carregarDashboard(); };
-  const campanha = () => { $("#d-de").value = "2026-12-07"; $("#d-ate").value = hojePT() > "2027-01-31" ? "2027-01-31" : hojePT(); };
-  $("#d-campanha").onclick = () => { campanha(); carregarDashboard(); };
-  campanha();
+  for (const id of ["#d-terr", "#d-ordem"]) $(id).addEventListener("change", carregarDashboard);
+  $("#d-hoje").onclick = () => { const dia=hojePT(); ajustar(dia,dia); };
+  $("#d-semana").onclick = () => { const dia=hojePT(); ajustar(somarDias(dia,-6),dia); };
+  const periodoCampanha = () => ({inicio:campanhaInicio, fim:[campanhaInicio,hojePT(),campanhaFim].sort()[1]});
+  $("#d-campanha").onclick = () => { const p=periodoCampanha(); ajustar(p.inicio,p.fim); };
+  dashCalendario.abrir(periodoCampanha());
 }
 async function carregarDashboard() {
-  const vez = ++dashVez, q = new URLSearchParams({ de: $("#d-de").value, ate: $("#d-ate").value, cong: $("#d-cong").value, territorio: $("#d-terr").value, ordem: $("#d-ordem").value });
-  $("#d-aviso").textContent = "Carregando…";
-  const res = await chamar("GET", `/api/dashboard?${q}`);
-  if (vez !== dashVez) return; // resposta antiga: já mudou o filtro
-  if (!res.ok) { $("#d-aviso").textContent = res.erro; return; }
-  $("#d-aviso").textContent = res.de === res.ate ? `Dia ${diaLongo(res.de)}` : `De ${diaLongo(res.de)} até ${diaLongo(res.ate)}`;
+  const cid=eu?.congregacao?.id;
+  if (!cid || !dashCalendario) return;
+  const vez=++dashVez, {inicio,fim}=dashCalendario.valor();
+  const q=new URLSearchParams({de:inicio, ate:fim, escopo:"atual", cong:cid, territorio:$("#d-terr").value, ordem:$("#d-ordem").value});
+  $("#d-aviso").textContent = "Carregando.";
+  $("#d-guia").hidden=true;
+  $("#d-cards").replaceChildren();
+  for (const id of ["#g-visitas","#g-part","#g-estudos","#d-ranking","#d-tabela"]) $(id).replaceChildren();
+  const res = await chamar("GET", "/api/dashboard?"+q);
+  if (vez!==dashVez || cid!==eu?.congregacao?.id) return;
+  if (!res.ok) { $("#d-aviso").textContent = res.rede ? SEM_REDE : res.erro; return; }
+  $("#d-aviso").textContent = res.de === res.ate ? "Dia "+diaLongo(res.de) : "De "+diaLongo(res.de)+" até "+diaLongo(res.ate);
   desenharDashboard(res);
 }
 const D_INDICADORES = [
@@ -2916,7 +2934,7 @@ function abrirDetalheDashboard(k, rotulo, n, descricao, d) {
   const status = el("p", "resumo dash-detalhe-status"); status.setAttribute("role", "status");
   const lista = el("ol", "dash-detalhe-lista"); lista.hidden = true;
   const mais = el("button", "ghost dash-detalhe-mais", "Ver mais"); mais.type = "button"; mais.hidden = true;
-  const consulta = new URLSearchParams({detalhe:k, de:d.de, ate:d.ate, cong:d.cong ?? "todas", territorio:d.territorio, ordem:d.ordem});
+  const consulta = new URLSearchParams({detalhe:k, de:d.de, ate:d.ate, escopo:"atual", cong:d.cong, territorio:d.territorio, ordem:d.ordem});
   let offset = 0, ocupada = false, totalCarregado = null;
   function itemDoDashboard(x) {
     const li = el("li");
@@ -3056,7 +3074,6 @@ function aplicarConta(pagina) {
     $("#u-tipo").closest(".field").hidden = eu.tipo === "dirigente";
     $("#u-vinculo-campo").hidden = !master;
     $("#auditoria-bloco").hidden = $("#lixeira").hidden = !master;
-    document.querySelector(".tabela-u").classList.toggle("sem-cong", !master);
     const convidaveis = master ? ["publicador", "dirigente", "admin"] : eu.tipo === "admin" ? ["publicador", "dirigente"] : ["publicador"];
     $("#u-tipo").replaceChildren(...convidaveis.map((v) => new Option(TIPOS[v], v)));
     $("#congregacoes").hidden = !master;
@@ -3853,9 +3870,8 @@ function preencherCongregacoes() {
     const s = $(id), atual = id === "#u-cong" && s.value ? s.value : eu.congregacao?.id ?? "";
     s.replaceChildren(...congs.map((c) => new Option(c.nome, c.id))); s.value = atual;
   }
-  $("#cong-sel").hidden = $("#u-cong-campo").hidden = $("#fu-cong").hidden = poucas;
+  $("#cong-sel").hidden = $("#u-cong-campo").hidden = poucas;
   atualizarVinculoConvite();
-  if (master) opcoes($("#fu-cong"), "Todas as congregações", Object.fromEntries(congs.map((c) => [c.id, c.nome])));
 }
 /* ---------- congregações (Admin, só Master) ---------- */
 function convidarAdmin(c) { // o convite é o mesmo de sempre: perfil e congregação ficam gravados no servidor
@@ -3945,7 +3961,7 @@ function noPeriodoUsuarios(u, periodo) {
     (u.vinculo !== "fora" || (u.chegada && u.saida && u.chegada <= periodo.fim && u.saida >= periodo.inicio));
 }
 const modalFiltrosU = $("#u-modal-filtros"), abrirFiltrosU = $("#u-abrir-filtros");
-const idsFiltrosU = ["#fu-privilegio", "#fu-tipo", "#fu-vinculo", "#fu-situacao", "#fu-cong"];
+const idsFiltrosU = ["#fu-privilegio", "#fu-tipo", "#fu-vinculo", "#fu-situacao"];
 let filtrosAntesU=null;
 abrirFiltrosU.addEventListener("click", () => {
   if (modalFiltrosU.open) return;
@@ -3993,8 +4009,8 @@ function desenharUsuarios() {
   abrirFiltrosU.classList.toggle("ativo", !!n);
   abrirFiltrosU.setAttribute("aria-label", nomeFiltro);
   abrirFiltrosU.title = nomeFiltro;
-  const [ft, fv, fs, fc] = ["#fu-tipo", "#fu-vinculo", "#fu-situacao", "#fu-cong"].map((x) => $(x).value);
-  const itens = pessoas.filter((u) => noPeriodoUsuarios(u, periodo) && (!$("#fu-privilegio").value || u.privilegio === $("#fu-privilegio").value) && norm(u.nome).includes(q) && (!ft || u.tipo === ft) && (!fv || (u.vinculo || "nao_informado") === fv) && (!fs || u.situacao === fs) && (!fc || String(u.congregacao?.id) === fc));
+  const [ft, fv, fs] = ["#fu-tipo", "#fu-vinculo", "#fu-situacao"].map((x) => $(x).value);
+  const itens = pessoas.filter((u) => noPeriodoUsuarios(u, periodo) && (!$("#fu-privilegio").value || u.privilegio === $("#fu-privilegio").value) && norm(u.nome).includes(q) && (!ft || u.tipo === ft) && (!fv || (u.vinculo || "nao_informado") === fv) && (!fs || u.situacao === fs));
   $("#u-resumo").textContent = itens.length === pessoas.length ? `${pessoas.length} usuários` : `${itens.length} de ${pessoas.length} usuários`;
   if (!itens.length) { const tr = el("tr"), td = el("td", "", "Nenhum usuário encontrado."); td.colSpan = 6; tr.append(td); return lista.replaceChildren(tr); }
   lista.replaceChildren(...disponibilidade.ordenar(itens,periodo?.inicio || disponibilidade.hoje()).map(linhaUsuario));
@@ -4023,11 +4039,11 @@ function linhaUsuario(u) {
 }
 let pedidoUsuarios = 0;
 async function carregarUsuarios() {
-  const id=eu?.id, tipo=eu?.tipo, req=++pedidoUsuarios;
-  const atual=()=>req===pedidoUsuarios && id===eu?.id && tipo===eu?.tipo;
+  const id=eu?.id, tipo=eu?.tipo, cid=eu?.congregacao?.id, req=++pedidoUsuarios;
+  const atual=()=>req===pedidoUsuarios && id===eu?.id && tipo===eu?.tipo && cid===eu?.congregacao?.id;
   pessoas=[]; $("#usuarios-lista").replaceChildren(); $("#u-resumo").textContent="Carregando…";
   try {
-    const r = await fetch("/api/usuarios",{cache:"no-store"});
+    const r = await fetch("/api/usuarios?escopo=atual",{cache:"no-store"});
     if (!atual()) return;
     if (r.status === 401) return deslogar();
     if (!r.ok) throw 0;
@@ -4036,7 +4052,7 @@ async function carregarUsuarios() {
   } catch { if (atual()) $("#u-resumo").textContent = "Não consegui carregar os usuários."; }
 }
 const dh = (t) => new Date(t * 1000).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
-["#u-busca", "#fu-tipo", "#fu-vinculo", "#fu-situacao", "#fu-cong"].forEach((x) => $(x).addEventListener(x === "#u-busca" ? "input" : "change", desenharUsuarios));
+["#u-busca", "#fu-tipo", "#fu-vinculo", "#fu-situacao"].forEach((x) => $(x).addEventListener(x === "#u-busca" ? "input" : "change", desenharUsuarios));
 const depoisDe = (res, txt) => { if (res.ok) { aviso(txt); carregarUsuarios(); return true; } return false; };
 
 function topoModalUsuario(titulo){
@@ -4304,12 +4320,12 @@ $("#excluir").addEventListener("cancel", (e) => {
 
 </script>
 <script src="/qrcode.js"></script>
-<script src="/ativacao_grupo_master.js?v=3"></script>
+<script src="/ativacao_grupo_master.js?v=4"></script>
 <script src="/treinamento.js?v=1"></script>
 <script src="/campo-visivel.js?v=3"></script>
 <script src="/nao-em-casa.js?v=15"></script>
 <script src="/mural.js?v=9"></script>
-<script src="/agenda.js?v=campanha-retornos-11"></script>
+<script src="/agenda.js?v=campanha-retornos-12"></script>
 <script src="/registros-v2.js?v=11"></script>
 </body>
 </html>

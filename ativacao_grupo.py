@@ -185,10 +185,12 @@ def registrar(app, db, exige, corpo, resumo, chave_nome, senha_valida,
     @app.get(BASE)
     @exige("master")
     def listar_ativacao_grupo():
+        cid = g.cong if request.args.get("escopo") == "atual" else None
         with closing(db()) as c:
             grupos = c.execute(
-                GRUPO + f" WHERE s.criado_por=? AND s.encerrado=0 AND s.expira>? AND {ATIVA} ORDER BY s.id DESC",
-                (g.eu["id"], time.time()),
+                GRUPO + f" WHERE s.criado_por=? AND s.encerrado=0 AND s.expira>? AND {ATIVA}"
+                + (" AND s.congregacao_id=?" if cid is not None else "") + " ORDER BY s.id DESC",
+                (g.eu["id"], time.time(), *([cid] if cid is not None else [])),
             ).fetchall()
             return jsonify(grupos=[dados(s) for s in grupos])
 

@@ -685,12 +685,11 @@ $("#ficha").addEventListener("cancel", (e) => {
 
 /* ---------- lixeira da agenda (Admin, só master) ---------- */
 async function carregarLixeira() {
-  const q = new URLSearchParams();
-  for (const [k, id] of [["congregacao", "#lx-cong"], ["autor", "#lx-autor"], ["de", "#lx-de"], ["ate", "#lx-ate"]]) if ($(id).value) q.set(k, $(id).value);
+  const q = new URLSearchParams({escopo:"atual"});
+  for (const [k, id] of [["autor", "#lx-autor"], ["de", "#lx-de"], ["ate", "#lx-ate"]]) if ($(id).value) q.set(k, $(id).value);
   const r = await chamar("GET", "/api/lixeira?" + q);
   if (!r.ok) { $("#lx-resumo").textContent = r.rede ? SEM_REDE : r.erro; return; }
-  const cg = $("#lx-cong"), cgAtual = cg.value, sa = $("#lx-autor"), saAtual = sa.value;
-  cg.replaceChildren(new Option("Todas as congregações", ""), ...(eu.congregacoes || []).map((c) => new Option(c.nome, c.id))); cg.value = cgAtual;
+  const sa = $("#lx-autor"), saAtual = sa.value;
   sa.replaceChildren(new Option("Todos os autores", ""), ...r.autores.map((a) => new Option(a.nome, a.id))); sa.value = saAtual;
   $("#lx-resumo").textContent = r.itens.length ? `${r.itens.length} ${r.itens.length === 1 ? "ficha" : "fichas"} na lixeira` : "A lixeira está vazia para este filtro.";
   $("#lixeira-lista").replaceChildren(...r.itens.map((i) => {
@@ -715,7 +714,7 @@ async function carregarLixeira() {
     return it;
   }));
 }
-["#lx-cong", "#lx-autor", "#lx-de", "#lx-ate"].forEach((x) => $(x).addEventListener("change", carregarLixeira));
+["#lx-autor", "#lx-de", "#lx-ate"].forEach((x) => $(x).addEventListener("change", carregarLixeira));
 
 /* ---------- publicadores sem acesso (Admin, só master) ---------- */
 async function carregarSemAcesso() {

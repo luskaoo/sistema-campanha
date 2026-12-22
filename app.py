@@ -703,7 +703,7 @@ def usuario_para_link(c, uid):
 @app.get("/api/usuarios")
 @exige(*LINKS_USUARIOS)
 def usuarios():
-    """Master: todas as contas, de todas as congregações. Admin: a própria congregação, abaixo dele (e ele mesmo)."""
+    """Na tela Usuários, o Master vê a congregação ativa e sua própria conta global."""
     agora = time.time()
     if g.eu["tipo"] == "dirigente":
         with closing(db()) as c:
@@ -718,7 +718,10 @@ def usuarios():
                        (agora, g.eu["congregacao_id"]))
             ])
     if g.eu["tipo"] == "master":
-        onde, args = "1=1", ()
+        if request.args.get("escopo") == "atual":
+            onde, args = "(congregacao_id=? OR id=?)", (g.cong, g.eu["id"])
+        else:
+            onde, args = "1=1", ()
     else:
         onde, args = "(congregacao_id=? AND (tipo IN ('dirigente','publicador') OR id=?))", (g.eu["congregacao_id"], g.eu["id"])
     with closing(db()) as c:
@@ -3142,6 +3145,7 @@ def mandar_para_lixeira(aid):
 def ver_lixeira():
     """Só o Master global. Filtros: congregacao, de/ate (AAAA-MM-DD, dia em que foi para a lixeira) e autor (conta que excluiu)."""
     a = request.args
+    cid = g.cong if a.get("escopo") == "atual" else a.get("congregacao", type=int)
     try:
         ini = time.mktime(time.strptime(a["de"], "%Y-%m-%d")) if a.get("de") else None
         fim = time.mktime(time.strptime(a["ate"], "%Y-%m-%d")) + 86400 if a.get("ate") else None
@@ -3152,8 +3156,8 @@ def ver_lixeira():
             """SELECT f.*, k.nome AS cong_nome FROM acompanhamentos f LEFT JOIN congregacoes k ON k.id=f.congregacao_id
                WHERE f.lixeira IS NOT NULL AND (? IS NULL OR f.congregacao_id=?) AND (? IS NULL OR f.lixeira>=?) AND (? IS NULL OR f.lixeira<?) AND (? IS NULL OR f.lixeira_por=?)
                ORDER BY f.lixeira DESC""",
-            (a.get("congregacao", type=int), a.get("congregacao", type=int), ini, ini, fim, fim, a.get("autor", type=int), a.get("autor", type=int))).fetchall()
-        autores = [dict(r) for r in c.execute("SELECT DISTINCT lixeira_por AS id, lixeira_por_nome AS nome FROM acompanhamentos WHERE lixeira IS NOT NULL ORDER BY lixeira_por_nome")]
+            (cid, cid, ini, ini, fim, fim, a.get("autor", type=int), a.get("autor", type=int))).fetchall()
+        autores = [dict(r) for r in c.execute("SELECT DISTINCT lixeira_por AS id, lixeira_por_nome AS nome FROM acompanhamentos WHERE lixeira IS NOT NULL AND (? IS NULL OR congregacao_id=?) ORDER BY lixeira_por_nome", (cid,cid))]
     return jsonify(retencao_sugerida_dias=RETENCAO_SUGERIDA, autores=autores, itens=[
         {**resumo_ficha(f), "congregacao": f["cong_nome"], "congregacao_id": f["congregacao_id"], "lixeira": f["lixeira"], "por": f["lixeira_por_nome"], "por_id": f["lixeira_por"]} for f in rows])
 
@@ -3348,7 +3352,11 @@ def dashboard():
         return jsonify(erro="Confira o período, o território e a ordem."), 400
     escolha = a.get("cong", "")
     with closing(db()) as c:
-        if escolha == "todas":
+        if a.get("escopo") == "atual":
+            if escolha and escolha != str(g.cong):
+                return jsonify(erro="A congregação selecionada mudou. Reabra o Dashboard."), 409
+            cong = g.cong
+        elif escolha == "todas":
             cong = None
         else:
             cong = int(escolha) if escolha.isdigit() else g.cong

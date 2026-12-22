@@ -84,6 +84,21 @@ def run():
         assert (p2["total"],len(p2["itens"]),p2["proximo"])==(26,1,None)
         assert not {x["titulo"] for x in p1["itens"]}&{x["titulo"] for x in p2["itens"]}
         assert all(not x["titulo"].endswith(", 226") for x in p1["itens"]+p2["itens"])
+        with closing(app.db()) as c,c:
+            outra=c.execute("INSERT INTO congregacoes (nome,chave_nome,criado) VALUES ('Congregação Isolada QA','congregacao isolada qa',0)").lastrowid
+        assert app.salvar_usuario("Publicador Isolado QA", "", "9876", "publicador", outra)
+        isolado=app.app.test_client()
+        assert isolado.post("/api/entrar",json={"nome":"Publicador Isolado QA","senha":"9876"}).status_code==200
+        registro=isolado.post("/api/visitas",json={**exemplo,"endereco":"Rua Outra Congregação QA","numero":"777","hora":"09:00","resultado":"nc"})
+        assert registro.status_code==201,registro.json
+        assert not any(u["congregacao"] and u["congregacao"]["id"]==outra for u in master.get("/api/usuarios?escopo=atual").json)
+        assert master.get(f"/api/dashboard?escopo=atual&cong={outra}&de={data}&ate={data}").status_code==409
+        assert master.post("/api/congregacao/selecionar",json={"id":outra}).status_code==200
+        apenas=master.get("/api/usuarios?escopo=atual").json
+        assert [u["congregacao"]["id"] for u in apenas if u["congregacao"]]==[outra]
+        outro=master.get(f"/api/dashboard?escopo=atual&de={data}&ate={data}&detalhe=tentativas").json
+        assert outro["total"]==1 and outro["itens"][0]["titulo"].endswith(", 777")
+        assert master.post("/api/congregacao/selecionar",json={"id":1}).status_code==200
         srv = make_server("127.0.0.1", 0, app.app, threaded=True)
         t = Thread(target=srv.serve_forever, daemon=True)
         t.start()
@@ -100,6 +115,17 @@ def run():
                     p.locator("#tab-mais").click()
                     p.locator('#mais-abas [data-p="dashboard"]').click()
                     expect(p.locator("#dashboard")).to_be_visible()
+                    expect(p.locator("#d-de, #d-ate, #d-cong")).to_have_count(0)
+                    if w==320:
+                        cal=p.locator("#d-periodo")
+                        cal.locator("summary").tap()
+                        inicio=data[:8]+"01"
+                        with p.expect_response(lambda r:"/api/dashboard?" in r.url and "de="+inicio in r.url and "ate="+data in r.url) as intervalo:
+                            cal.locator(f'button[data-dia="{inicio}"]').tap()
+                            expect(cal.locator("#d-cal-orienta")).to_contain_text("último dia")
+                            cal.locator(f'button[data-dia="{data}"]').tap()
+                        assert intervalo.value.ok
+                        expect(cal).not_to_have_attribute("open","")
                     with p.expect_response(lambda r:"/api/dashboard?" in r.url and "territorio=4" in r.url) as resposta:
                         p.locator("#d-terr").select_option("4")
                     assert resposta.value.ok
@@ -170,6 +196,24 @@ def run():
                         m.get_by_role("button",name="Fechar").tap()
                     assert p.evaluate("document.documentElement.scrollWidth <= innerWidth")
                     assert not erros, erros
+                    if w==1024:
+                        with p.expect_navigation():
+                            p.locator("#cong-sel").select_option(str(outra))
+                        expect(p.locator("#cong-sel")).to_have_value(str(outra))
+                        p.locator("#tab-mais").click()
+                        p.locator('#mais-abas [data-p="usuarios"]').click()
+                        expect(p.locator("#usuarios-lista")).to_contain_text("Publicador Isolado")
+                        expect(p.locator("#usuarios-lista")).not_to_contain_text("Local Dashboard")
+                        expect(p.locator("#fu-cong")).to_have_count(0)
+                        p.locator("#tab-mais").click()
+                        p.locator('#mais-abas [data-p="dashboard"]').click()
+                        card=p.locator("#d-cards button").filter(has=p.get_by_text("Tentativas",exact=True))
+                        expect(card.locator("b")).to_have_text("1")
+                        card.click()
+                        expect(m.locator(".dash-detalhe-lista")).to_contain_text("Outra Congregação")
+                        expect(m.locator(".dash-modal-escopo")).to_contain_text("Congregação Isolada QA")
+                        p.keyboard.press("Escape")
+                        expect(m).to_be_hidden()
                     ctx.close()
                 browser.close()
         finally:
