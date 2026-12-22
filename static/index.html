@@ -1267,6 +1267,7 @@ nav {
           </div>
           <div class="field"><label for="f-result">Resultado</label><select id="f-result"><option value="">Todos</option><option value="sim">Atendeu</option><option value="nao">Não em casa</option></select></div>
           <div class="field" hidden><label for="f-pub">Publicador</label><select id="f-pub"><option value="">Todos</option></select></div>
+          <div class="field" hidden><label for="f-responsavel">Responsável (revisitas e estudos)</label><select id="f-responsavel"><option value="">Todos os registros</option><option value="todos">Todos os responsáveis</option></select></div>
           <label class="sn" id="v2-pendentes-campo" hidden><input type="checkbox" id="v2-pendentes"><span>Revisitas pendentes</span></label>
           <label class="sn" id="f-nc-campo"><input type="checkbox" id="f-nc"><span>NC de hoje (não em casa)</span></label>
           <details class="reg-periodo-extra u-periodo" id="reg-datas">
@@ -2626,7 +2627,7 @@ function cartao(v, n, novo) {
 
 /* Uma interface; a API continua distinguindo registros próprios dos compartilhados. */
 const regTerr = $("#f-terr"), regOrdem = $("#f-ordem"), regNC = $("#f-nc"), regPub = $("#f-pub"), regRes = $("#f-result");
-const regBusca = $("#busca"), regDatas = $("#reg-datas"), regFunil = $("#abrir-filtros");
+const regBusca = $("#busca"), regDatas = $("#reg-datas"), regFunil = $("#abrir-filtros"), regResp=$("#f-responsavel");
 const regDias = new Map();
 let regVisao = "meus", regPeriodo = "hoje", regPedido = 0, regEspera, regBuscando = false;
 let regBrutos = [], regTotal = 0, regTentativas = 0, regTemMais = false, regAmpliada = false, regPronta = false;
@@ -2646,18 +2647,22 @@ function marcarPeriodoRegistros(periodo) {
   $("#meus-periodos").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.periodo === periodo)));
 }
 function autorNoFiltro() { return regVisao !== "meus" && eu && eu.tipo !== "publicador"; }
+function modoResponsaveis() {return usarRegistroV2()&&regVisao==="congregacao"&&autorNoFiltro()&&!!regResp.value;}
 function escolherVisaoRegistros(visao) {
   if (regVisao !== visao) {
     regPedido++; regDias.clear(); abertos.clear();
     regVisao = visao;
+    regResp.value="";
   }
-  regPub.closest(".field").hidden = !autorNoFiltro();
+  regResp.closest(".field").hidden=!(usarRegistroV2()&&visao==="congregacao"&&autorNoFiltro());
+  regPub.closest(".field").hidden = !autorNoFiltro()||modoResponsaveis();
   $("#reg-layout").classList.toggle("v2-filtros-piloto",usarRegistroV2()&&visao!=="piloto");
   const detalhar=usarRegistroV2()&&(visao==="meus"||autorNoFiltro());
   const escolhido=regRes.value;
   const opcoes=detalhar?[["","Todos"],["nc","Não em casa"],["conversa","Atendeu"],["re","Revisita"],["eb","Estudo"],["nao_visitar","Não visitar"],["sem_interesse","Sem interesse"]]:[["","Todos"],["sim","Atendeu"],["nao","Não em casa"]];
-  regRes.replaceChildren(...opcoes.map(([v,r])=>new Option(r,v)));
-  if(opcoes.some(([v])=>v===escolhido))regRes.value=escolhido;
+  const disponiveis=modoResponsaveis()?opcoes.filter(([v])=>["","re","eb","sem_interesse"].includes(v)):opcoes;
+  regRes.replaceChildren(...disponiveis.map(([v,r])=>new Option(r,v)));
+  if(disponiveis.some(([v])=>v===escolhido))regRes.value=escolhido;
   $("#v2-pendentes-campo").hidden = !usarRegistroV2() || visao !== "meus";
   $("#v2-lixeira-meus").hidden = !usarRegistroV2() || visao !== "meus" || eu?.tipo !== "master";
   $("#f-nc-campo").hidden = regVisao !== "meus";
@@ -2672,7 +2677,8 @@ function marcarFiltrosRegistros() {
     regTerr.value && ("território " + regTerr.value),
     regRes.value && (regRes.selectedOptions[0]?.textContent.toLowerCase()||"resultado"),
     regVisao === "meus" && regNC.checked && "NC de hoje",
-    autorNoFiltro() && regPub.value && "publicador",
+    autorNoFiltro() && regPub.value && !modoResponsaveis() && "publicador",
+    modoResponsaveis() && "responsável",
     regOrdem.value === "antigos" && "mais antigos primeiro",
     regPeriodo === "personalizado" && "datas personalizadas"
   ].filter(Boolean);
@@ -2680,7 +2686,8 @@ function marcarFiltrosRegistros() {
   $("#reg-filtros-estado").textContent = ativos.length ? "Filtros ativos: " + ativos.join(", ") : "Nenhum filtro adicional ativo";
 }
 function limparFiltrosRegistros() {
-  regBusca.value = regTerr.value = regRes.value = regPub.value = "";
+  regBusca.value = regTerr.value = regRes.value = regPub.value = regResp.value = "";
+  escolherVisaoRegistros(regVisao);
   regOrdem.value = "recentes"; regNC.checked = false;
   $("#v2-pendentes").checked=false;if(window.AnRegistroV2)window.AnRegistroV2.pendentes=false;
   regDias.clear(); marcarPeriodoRegistros(usarRegistroV2()&&regVisao==="meus"?"campanha":"hoje"); marcarFiltrosRegistros();
@@ -2691,6 +2698,7 @@ function limparListas() {
   regBrutos = []; regTotal = regTentativas = 0;
   regPronta = regBuscando = regTemMais = regAmpliada = false;
   regEquipeContexto = ""; regPub.replaceChildren(new Option("Todos", ""));
+  regResp.replaceChildren(new Option("Todos os registros",""),new Option("Todos os responsáveis","todos"));
   limparAgenda(); if(window.AnRegistroV2)window.AnRegistroV2.pendentes=false; escolherVisaoRegistros("meus"); limparFiltrosRegistros(); abrirFiltrosRegistros(false); abertos.clear();
   for (const x of ["#sinais-form", "#sinais-busca"]) verSinais(x, "");
   $("#lista").replaceChildren(); $("#resumo").textContent = "";
@@ -2704,11 +2712,13 @@ function desenharRegistros() {
   const lista = $("#lista"), mine = regVisao === "meus", q = norm(regBusca.value.trim());
   const painel = $("#v2-meus-acomp");
   if (painel) { painel.hidden = !usarRegistroV2() || !mine; if (!painel.hidden) window.AnRegistroV2?.painel(painel); }
-  const dados = mine ? regBrutos.filter(v => (!q || buscaCasa(v, q))
-    && (!regTerr.value || v.tentativas.some(t => t.territorio && +t.territorio === +regTerr.value))
+  if(modoResponsaveis()) {window.AnRegistroV2?.gestao(lista,regBrutos);return;}
+  const origem=mine&&usarRegistroV2()?window.AnRegistroV2.completarRegistros(regBrutos):regBrutos;
+  const dados = mine ? origem.filter(v => (!q || buscaCasa(v, q))
+    && (!regTerr.value || +v.territorio===+regTerr.value || v.tentativas.some(t => t.territorio && +t.territorio === +regTerr.value))
     && (!regRes.value || (usarRegistroV2() ? window.AnRegistroV2?.resultadoFiltro(v)===regRes.value : Boolean(v.falou)===(regRes.value==="sim")))
-    && (!regNC.checked || v.nc_hoje)) : regBrutos;
-  if (usarRegistroV2() && mine && window.AnRegistroV2?.pendentes) { lista.replaceChildren(); $("#resumo").textContent=""; return; }
+    && (!regNC.checked || v.nc_hoje)
+    && (!usarRegistroV2()||!window.AnRegistroV2?.pendentes||window.AnRegistroV2.filtroPendente(v))) : regBrutos;
   const total = mine ? dados.length : regTotal;
   const n = mine ? dados.reduce((t, v) => t + v.tentativas.length, 0) : regTentativas;
   $("#resumo").textContent = total ? locais(total) + " · " + nTentativas(n) : "";
@@ -2761,7 +2771,9 @@ async function carregarPublicadoresRegistros() {
     if (!r.ok) throw Error();
     const equipe = await r.json();
     if (!atual()) return;
-    const antes = regPub.value;
+    const antes = regPub.value, respAntes=regResp.value;
+    regResp.replaceChildren(new Option("Todos os registros",""),new Option("Todos os responsáveis","todos"),...equipe.filter(p=>p.valor.startsWith("id:")).map(p=>new Option(p.nome,p.valor)));
+    regResp.value=respAntes;if(regResp.selectedIndex<0)regResp.value="";
     regPub.replaceChildren(new Option("Todos", ""), ...equipe.map(p => new Option(p.nome, p.valor)));
     regPub.value = antes; if (regPub.selectedIndex < 0) regPub.value = "";
   } catch { if (atual()) regEquipeContexto = ""; }
@@ -2815,12 +2827,21 @@ async function carregarRegistros(modo = "novo") {
   }
   if (modo === "mais" && ultimo) q.set("antes", [ultimo.data, ultimo.hora, ultimo.id].join("|"));
   try {
-    const r = await fetch((regVisao === "piloto" ? "/api/piloto-registros?" : "/api/visitas?") + q, regVisao === "piloto" ? { cache: "no-store" } : undefined);
+    const gestao=modoResponsaveis();
+    const r = await fetch(gestao?"/api/agenda/responsaveis":(regVisao === "piloto" ? "/api/piloto-registros?" : "/api/visitas?") + q, regVisao === "piloto" || gestao ? { cache: "no-store" } : undefined);
     if (!atual()) return;
     if (r.status === 401) return deslogar();
     if (!r.ok) throw Error();
-    const pagina = await r.json();
+    const resposta = await r.json();
     if (!atual()) return;
+    const pagina=gestao?resposta.itens:resposta;
+    if(gestao){
+      const antesResp=regResp.value, valores=new Set([...regResp.options].map(o=>o.value));
+      for(const f of pagina)if(f.responsavel_id&&!valores.has("id:"+f.responsavel_id)){
+        const v="id:"+f.responsavel_id;regResp.append(new Option(f.responsavel||"Não informado",v));valores.add(v);
+      }
+      regResp.value=antesResp;
+    }
     const total = +r.headers.get("X-Total") || 0, n = +r.headers.get("X-Tentativas") || 0;
     const temMais = r.headers.get("X-Mais") === "1";
     if (modo === "atualizar" && total === regTotal && n === regTentativas && temMais === regTemMais && JSON.stringify(pagina) === JSON.stringify(regBrutos)) return;
@@ -2866,6 +2887,9 @@ regBusca.addEventListener("input", () => {
   regEspera = setTimeout(() => carregarRegistros(), 250);
 });
 for (const f of [regTerr, regRes, regPub]) f.addEventListener("change", () => { regDias.clear(); aplicarFiltroRegistros(); });
+regResp.addEventListener("change",()=>{
+  regPub.value="";escolherVisaoRegistros(regVisao);regDias.clear();aplicarFiltroRegistros();
+});
 regOrdem.addEventListener("change", () => { marcarFiltrosRegistros(); carregarRegistros(); });
 regNC.addEventListener("change", () => {
   regDias.clear();
@@ -4420,7 +4444,7 @@ $("#excluir").addEventListener("cancel", (e) => {
 <script src="/campo-visivel.js?v=3"></script>
 <script src="/nao-em-casa.js?v=17"></script>
 <script src="/mural.js?v=10"></script>
-<script src="/agenda.js?v=campanha-retornos-15"></script>
-<script src="/registros-v2.js?v=16"></script>
+<script src="/agenda.js?v=campanha-retornos-16"></script>
+<script src="/registros-v2.js?v=17"></script>
 </body>
 </html>

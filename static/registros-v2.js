@@ -515,15 +515,19 @@
     }
     grupo.append(gatilho,painel);return grupo;
   }
+  function seloFicha(f) {
+    return f.estado==="nao_visitar"?["nao_visitar","Não visitar"]:f.aceito_dia?["eb","Estudo"]:f.estado==="encerrado"?["sem_interesse","Encerrado"]:["re","Revisita"];
+  }
   function statusDoCard(v) {
+    if(v.fichaEstado)return v.fichaEstado;
     if(v.nao_visitar)return ["nao_visitar","Não visitar"];
     if(v.estudo_aceito)return ["eb","Estudo"];
     const r=v.resultado||(v.falou?"conversa":"nc");
     return [r,r==="eb"?"Estudo":r==="sem_interesse"?"Sem interesse":rotulos[r]];
   }
   api.resultadoFiltro=v=>{
-    const f=vinculos(v).find(ativas);
-    return f&&!v.nao_visitar&&v.resultado!=="eb"?"re":statusDoCard(v)[0];
+    const fs=vinculos(v), f=fs.find(x=>x.aceito_dia)||fs.find(ativas)||fs[0];
+    return f&&!v.nao_visitar?seloFicha(f)[0]:statusDoCard(v)[0];
   };
   let agendaIndexada=null, indiceFichas=new Map();
   function vinculos(v) {
@@ -660,7 +664,7 @@
     return texto;
   }
   function acrescentarCompromisso(c,f) {
-    if(!ativas(f)&&!f.dia)return;
+    if(f.aceito_dia||f.estado!=="ativo"||(!ativas(f)&&!f.dia))return;
     const rotulo="Próxima visita: "+(f.dia?br(f.dia,f.hora):"a combinar");
     if(f.dono&&ativas(f)){
       const b=botao("","v2-compromisso",()=>abrirRemarcacao(f));b.innerHTML=desenho("calendario",18);b.append(el("span","",rotulo));c.append(b);
@@ -694,7 +698,7 @@
   api.cartao=(v,meus)=>{
     const c=el("article","v2-bloco v2-card-registro"),cab=el("div","v2-card-head"),icons=el("div","v2-grupo-icones");
     const fs=meus?vinculos(v):[];
-    const f=fs.find(ativas)||fs.find(x=>x.aceito_dia)||fs[0];
+    const f=fs.find(x=>x.aceito_dia)||fs.find(ativas)||fs[0];
     const extraAcoes=[];
     if(v.pode_excluir)extraAcoes.push(["Unir endereços","unir",()=>unirCard(v)]);
     if(f&&(f.dono||eu.tipo==="master")&&f.estado!=="nao_visitar")extraAcoes.push(["Arquivar acompanhamento","arquivar",()=>confirmarLixeiraAgenda(f),true]);
@@ -704,15 +708,18 @@
     if(extraAcoes.length)icons.append(menuVisual(extraAcoes));
     cab.append(el("strong","",v.endereco+", "+v.numero),icons);
     const situacao=el("div","v2-situacao");
-    situacao.append(dataCard(v.data,v.hora,v.tentativas.at(-1)?.territorio));
-    const resultado=f&&ativas(f)&&v.resultado!=="eb"&&!v.nao_visitar?["re","Revisita"]:statusDoCard(v);
+    const data=v.data?dataCard(v.data,v.hora,v.tentativas.at(-1)?.territorio||v.territorio):null;
+    if(f) situacao.append(el("p","v2-compact","Responsável: "+(f.responsavel||eu.nome||"Não informado")));
+    else situacao.append(data||el("span",""));
+    const resultado=f&&!v.nao_visitar?seloFicha(f):statusDoCard(v);
     situacao.append(seloRegistro(...resultado));c.append(cab,situacao);
+    if(f&&data)c.append(data);
     if(v.unidade)c.append(el("p","v2-compact",v.unidade));
-    if(!meus&&v.nomes.length)c.append(el("p","v2-compact",v.nomes.join(", ")));
+    if(!f&&v.nomes.length)c.append(el("p","v2-compact",v.nomes.join(", ")));
     if(v.tentativas.some(t=>t.registro_rapido))c.append(el("p","v2-compact","Registro rápido"));
     if(f){
       avisoTransferencia(c,f);nomeContato(c,f);acrescentarCompromisso(c,f);
-      if(!f.dono)c.append(el("p","v2-compact","Acompanhando"+(f.responsavel?" · "+f.responsavel:"")));
+      if(!f.dono)c.append(el("p","v2-compact","Acompanhando"));
       acoesAcompanhamento(c,f);
     }
     c.append(linhaDoTempo(v.tentativas,fs,v.chave,t=>{
@@ -803,48 +810,72 @@
     if(hist.open)montar();
     return hist;
   }
-  let abertaGestao=false;
+  function dentroPeriodo(data){
+    if(regPeriodo==="campanha"||!regPeriodo)return true;
+    if(!data)return false;
+    if(regPeriodo==="personalizado"){
+      const p=regCalendario.valor();
+      return !p||(data>=p.inicio&&data<=p.fim);
+    }
+    const hoje=hojePT();
+    if(regPeriodo==="hoje")return data===hoje;
+    const d=new Date(hoje+"T12:00:00Z");d.setUTCDate(d.getUTCDate()-(regPeriodo==="semana"?6:1));
+    const inicio=d.toISOString().slice(0,10);
+    return regPeriodo==="ontem"?data===inicio:data>=inicio&&data<=hoje;
+  }
+  api.completarRegistros=lista=>{
+    if(!agenda)return lista;
+    const fichas=Array.from(new Map([...agenda.compartilhadas,...agenda.minhas].map(f=>[f.id,f])).values());
+    const resultado=lista.map(v=>({...v,fichas:[]}));
+    for(const f of fichas){
+      const i=lista.findIndex(v=>f.chave_registro&&f.chave_registro===v.chave);
+      const j=i>=0?i:lista.findIndex(v=>(v.fichas||[]).includes(f.id));
+      if(j>=0)resultado[j].fichas.push(f.id);
+    }
+    const ids=new Set(resultado.flatMap(v=>v.fichas));
+    const porChave=new Map(resultado.map(v=>[v.chave,v]));
+    for(const f of fichas){
+      if(ids.has(f.id)||(!api.pendentes&&!dentroPeriodo(f.registro_data)))continue;
+      const k=f.chave_registro||"ficha-"+f.id, existente=porChave.get(k);
+      if(existente){existente.fichas.push(f.id);continue;}
+      const selo=seloFicha(f),v={chave:k,endereco:f.endereco,numero:f.numero,unidade:f.unidade,
+        data:f.registro_data||"",hora:f.registro_hora||"",territorio:f.territorio,
+        fichas:[f.id],tentativas:[],nomes:[],resultado:selo[0],fichaEstado:selo};
+      resultado.push(v);porChave.set(k,v);
+    }
+    return resultado.sort((a,b)=>b.data.localeCompare(a.data)||(regOrdem.value==="antigos"?a.hora.localeCompare(b.hora):b.hora.localeCompare(a.hora)));
+  };
+  api.filtroPendente=v=>vinculos(v).some(ativas);
   api.painel=(area)=>{
     area.replaceChildren();
-    if(!agenda)return;
-    if(agenda.pedidos.length){area.append(el("h3","grupo","Pedidos de transferência"),...agenda.pedidos.map(cartaoPedido));}
-    const minhas=[...agenda.minhas,...agenda.compartilhadas];
-    if(api.pendentes){
-      const busca=regBusca.value.trim(), pendentes=minhas.filter(f=>ativas(f)&&(!busca||buscaCasa(f,busca))).sort((a,b)=>(a.dia||"9999").localeCompare(b.dia||"9999")||a.hora.localeCompare(b.hora));
-      area.append(...(pendentes.length?pendentes.map(miolo):[el("p","vazio","Nenhuma revisita pendente.")]));
-      return;
-    }
-    const idsNosCards=new Set();
-    for(const v of regBrutos)for(const id of v.fichas||[])idsNosCards.add(id);
-    const semCard=minhas.filter(f=>!idsNosCards.has(f.id));
-    if(semCard.length){
-      const recusadas=semCard.filter(f=>f.dono&&f.recusada_por).length;
-      const alerta=recusadas?" · "+recusadas+(recusadas===1?" transferência recusada":" transferências recusadas"):"";
-      const d=secao("Outros acompanhamentos ("+semCard.length+")"+alerta);
-      d.addEventListener("toggle",()=>{if(d.open&&d.children.length===1)d.append(...semCard.map(miolo));});
-      area.append(d);
-    }
-    if(eu?.tipo!=="publicador"){
-      const d=secao("Responsáveis e transferências"), lista=el("div","dia-cards");
-      d.append(lista);area.append(d);
-      const atualizar=async()=>{
-        const r=await chamar("GET","/api/agenda/responsaveis");
-        if(!d.isConnected||!d.open)return;
-        if(!r.ok){lista.replaceChildren(el("p","msg",r.erro||SEM_REDE));return;}
-        lista.replaceChildren(...r.itens.map(f=>{
-          const a=el("article","v2-bloco v2-card-registro v2-ficha"), cab=el("div","v2-card-head"), icones=el("div","v2-grupo-icones");
-          if(eu.tipo==="master")icones.append(menuVisual([["Mover ficha para a lixeira","arquivar",()=>confirmarLixeiraAgenda(f),true]],"Mais ações da transferência"));
-          cab.append(el("strong","",lugar(f)),icones);
-          a.append(cab,el("p","v2-compact","Responsável: "+(f.responsavel||"Não informado")));
-          if(f.estado!=="encerrado"){
-            const acoes=el("div","v2-acoes-acomp");
-            acoes.append(botao(f.proximo?"Gerenciar transferência":"Indicar responsável","v2-botao",()=>fichaTransferencia(f)));
-            a.append(acoes);
-          }
-          return a;
-        }));
-      };
-      d.ontoggle=()=>{abertaGestao=d.open;if(d.open)atualizar();};d.open=abertaGestao;
+    area.hidden=!agenda?.pedidos.length;
+    if(area.hidden)return;
+    area.append(el("h3","grupo","Pedidos de transferência"),...agenda.pedidos.map(cartaoPedido));
+  };
+  api.gestao=(area,itens)=>{
+    const lista=itens.filter(f=>(regResp.value==="todos"||regResp.value==="id:"+f.responsavel_id)
+      &&dentroPeriodo(f.registro_data)&&(!regBusca.value.trim()||buscaCasa(f,regBusca.value))
+      &&(!regTerr.value||String(f.territorio)===regTerr.value)
+      &&(!regRes.value||seloFicha(f)[0]===regRes.value));
+    $("#resumo").textContent=lista.length?locais(lista.length):"";
+    area.classList.add("v2-cards-lista");area.replaceChildren();
+    if(!lista.length){area.append(el("p","vazio","Nenhuma revisita ou estudo encontrado."));return;}
+    lista.sort((a,b)=>(b.registro_data||"").localeCompare(a.registro_data||"")|| (regOrdem.value==="antigos"?(a.registro_hora||"").localeCompare(b.registro_hora||""):(b.registro_hora||"").localeCompare(a.registro_hora||"")));
+    for(const f of lista){
+      const a=el("article","v2-bloco v2-card-registro v2-ficha"),cab=el("div","v2-card-head"),icones=el("div","v2-grupo-icones");
+      if(eu.tipo==="master")icones.append(menuVisual([["Mover ficha para a lixeira","arquivar",()=>confirmarLixeiraAgenda(f),true]],"Mais ações da transferência"));
+      cab.append(el("strong","",lugar(f)),icones);
+      const linha=el("div","v2-situacao");
+      linha.append(el("p","v2-compact","Responsável: "+(f.responsavel||"Não informado")),seloRegistro(...seloFicha(f)));
+      a.append(cab,linha);
+      if(f.registro_data)a.append(dataCard(f.registro_data,f.registro_hora,f.territorio));
+      if(f.proximo)a.append(el("p","v2-compact","Aguardando aceite de "+f.proximo));
+      if(f.estado!=="encerrado"){
+        const acoes=el("div","v2-acoes-acomp");
+        acoes.append(botao(f.proximo?"Gerenciar transferência":"Indicar responsável","v2-botao",()=>fichaTransferencia(f)));
+        a.append(acoes);
+      }
+      area.append(a);
     }
   };
   $("#v2-pendentes").addEventListener("change",e=>{

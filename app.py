@@ -2670,6 +2670,27 @@ def ficha_visivel(c, aid, agir=False):
 NAO_ACHOU = "Acompanhamento não encontrado."
 
 
+def metadados_fichas(c, fichas):
+    """Data da última visita vinculada e chave canônica, sem divulgar contato ou autoria alheia."""
+    ids = {f["id"] for f in fichas}
+    if not ids:
+        return {}
+    visitas, chave = agrupador(c)
+    metas = {}
+    for v in visitas:
+        if v["acomp_id"] in ids:
+            metas[v["acomp_id"]] = dict(registro_data=v["data"], registro_hora=v["hora"],
+                                      territorio=v["territorio"], chave_registro=chave(v))
+    for f in fichas:
+        if f["id"] not in metas:
+            h = c.execute("SELECT MIN(quando) FROM historico WHERE acomp_id=?", (f["id"],)).fetchone()[0]
+            dt = datetime.fromtimestamp(h, timezone(timedelta(hours=-3))) if h is not None else None
+            metas[f["id"]] = dict(registro_data=dt.date().isoformat() if dt else "",
+                                  registro_hora=dt.strftime("%H:%M") if dt else "",
+                                  territorio="", chave_registro="")
+    return metas
+
+
 @app.get("/api/agenda")
 @exige()
 def agenda():
@@ -2689,11 +2710,12 @@ def agenda():
             "SELECT t.id AS pedido, u.nome AS de_nome, a.* FROM transferencias t JOIN fichas_vivas a ON a.id=t.acomp_id JOIN usuarios u ON u.id=t.de WHERE t.para=? AND t.estado='pendente'",
             (g.eu["id"],),
         ).fetchall()
+        metas = metadados_fichas(c, [*minhas, *outras])
     return jsonify(
         campanha_fim=CAMPANHA_FIM, campanha_aberta=CAMPANHA_INICIO <= hoje_pt() <= CAMPANHA_FIM,
-        minhas=[{**resumo_ficha(f), "dono": True,
+        minhas=[{**resumo_ficha(f), **metas[f["id"]], "dono": True, "responsavel": g.eu["nome"],
                  **({"recusada_por": f["recusada_por"]} if f["recusada_por"] else {})} for f in minhas],
-        compartilhadas=[{**resumo_ficha(f), "dono": False, "responsavel": nomes.get(f["responsavel_id"], "")} for f in outras],
+        compartilhadas=[{**resumo_ficha(f), **metas[f["id"]], "dono": False, "responsavel": nomes.get(f["responsavel_id"], "")} for f in outras],
         pedidos=[{**resumo_ficha(p, completo=False), "pedido": p["pedido"], "de": p["de_nome"]} for p in pedidos],
     )
 
@@ -2722,14 +2744,14 @@ def ver_ficha(aid):
     )
 
 
-def mexer(aid, agir):
-    """Roda `agir(c, ficha, corpo)` numa transação, só para o responsável por uma ficha ativa."""
+def mexer(aid, agir, estados=("ativo",)):
+    """Roda a ação em transação, só para o responsável e nos estados permitidos."""
     with closing(db()) as c, c:
         c.execute("BEGIN IMMEDIATE")
         f = ficha_visivel(c, aid, agir=True)
         if not f:
             return jsonify(erro=NAO_ACHOU), 404
-        if f["estado"] != "ativo":
+        if f["estado"] not in estados:
             return jsonify(erro="Esse acompanhamento já foi encerrado."), 409
         erro = agir(c, f, corpo())
     return (jsonify(erro=erro), 400) if erro else jsonify(ok=True)
@@ -2822,15 +2844,17 @@ def retorno_campanha(aid):
 def responsaveis_agenda():
     """Dirigentes acompanham somente o próprio contexto, sem ler contato ou histórico alheio."""
     with closing(db()) as c:
-        return jsonify(itens=[dict(r) for r in c.execute("""
-            SELECT f.id, f.endereco, f.numero, f.estado, f.aceito_dia, u.nome AS responsavel, u.id AS responsavel_id,
+        rows = c.execute("""
+            SELECT f.id, f.endereco, f.numero, f.complemento, f.bloco, f.apto, f.estado, f.aceito_dia, u.nome AS responsavel, u.id AS responsavel_id,
               u.vinculo, destino.nome AS proximo
             FROM fichas_vivas f LEFT JOIN usuarios u ON u.id=f.responsavel_id
               LEFT JOIN transferencias t ON t.acomp_id=f.id AND t.estado='pendente'
               LEFT JOIN usuarios destino ON destino.id=t.para
             WHERE f.estado IN ('ativo','aceito') OR (? AND f.estado='encerrado')
             ORDER BY f.estado,f.endereco,f.numero,f.id
-        """, (g.eu["tipo"] == "master",))])
+        """, (g.eu["tipo"] == "master",)).fetchall()
+        metas = metadados_fichas(c, rows)
+        return jsonify(itens=[{**dict(r), **metas[r["id"]], "unidade": rotulo_unidade(r)} for r in rows])
 
 
 @app.post("/api/acompanhamentos/<int:aid>/estudo")
@@ -2931,7 +2955,7 @@ def acesso(aid):
             return "Escolha a pessoa."
         c.execute("INSERT OR IGNORE INTO acessos VALUES (?,?)" if pode else "DELETE FROM acessos WHERE acomp_id=? AND usuario_id=?", (aid, uid))
         anotar(c, aid, f"Acesso {'liberado para' if pode else 'retirado de'} {u['nome']}")
-    return mexer(aid, agir)
+    return mexer(aid, agir, estados=("ativo","aceito"))
 
 
 @app.post("/api/acompanhamentos/<int:aid>/reatribuir")

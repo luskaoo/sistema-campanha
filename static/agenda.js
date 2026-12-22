@@ -384,6 +384,7 @@ async function fichaTransferencia(f) {
     if (!r.ok) return aviso(r.rede ? SEM_REDE : r.erro);
     dlg.close(); aviso(para ? "Pedido enviado. A responsabilidade só muda quando a pessoa aceitar." : "Pedido cancelado.");
     carregarAgenda();
+    if(typeof modoResponsaveis==="function"&&modoResponsaveis())carregarRegistros();
   };
   const proximo = f.proximo || f.transferindo_para;
   if (proximo) {
@@ -641,7 +642,9 @@ function confirmarLixeiraAgenda(f) {
     acao: async (_, d) => {
       const r = await chamar("POST", `/api/acompanhamentos/${f.id}/lixeira`, {});
       if (!r.ok) { d.msg(r.rede ? SEM_REDE : r.erro); return false; }
-      fecharAnimado($("#ficha")); aviso("Acompanhamento enviado para a lixeira."); carregarAgenda(); return true;
+      fecharAnimado($("#ficha")); aviso("Acompanhamento enviado para a lixeira."); carregarAgenda();
+      if(typeof modoResponsaveis==="function"&&modoResponsaveis())carregarRegistros();
+      return true;
     },
   });
 }
