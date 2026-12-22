@@ -203,9 +203,19 @@
         $("#ficha").addEventListener("close",cancelar,{once:true});
         c.append(campo("Rua",endereco),lista,campo("Número",numero),campo("Resultado",res),secao("Unidade e complemento",detalhe));
       } else c.append(el("p","data",dados(v)));
-      c.append(ident,ag,campo("Observações (opcional)",obs),msg,botao("Confirmar","send",()=>{
+      function limparAviso(){
+        msg.textContent="";
+        cons.removeAttribute("aria-invalid");
+      }
+      for(const campo of [nome,tel,cons,res,dia,hora,numero,endereco])campo.addEventListener("input",limparAviso);
+      cons.addEventListener("change",limparAviso);
+      const confirmar=botao("Confirmar","send",()=>{
+        limparAviso();
         if(!numero.value.trim()||!endereco.value.trim()){msg.textContent="Confira rua e número.";return;}
-        if(!ident.hidden&&(nome.value.trim()||tel.value.trim())&&!cons.checked){msg.textContent="Confirme que a pessoa concordou em guardar o contato.";return;}
+        if(!ident.hidden&&(nome.value.trim()||tel.value.trim())&&!cons.checked){
+          msg.textContent="Confirme que a pessoa concordou em guardar o contato.";
+          cons.setAttribute("aria-invalid","true");cons.focus({preventScroll:true});return;
+        }
         if(!ident.hidden && !/^[0-9 ()+-]{0,20}$/.test(tel.value.trim())){msg.textContent="Confira o WhatsApp.";return;}
         if(!ag.hidden && ((hora.value&&!dia.value)||(dia.value&&!dia.checkValidity()))){msg.textContent="Confira o dia da próxima visita.";return;}
         const mudou=endereco.value.trim()!==v.endereco||numero.value.trim()!==v.numero||bloco.value.trim()!==v.bloco||apto.value.trim()!==v.apto||comp.value.trim()!==v.complemento;
@@ -214,7 +224,13 @@
           proximo_dia:ag.hidden?"":dia.value,proximo_hora:ag.hidden?"":hora.value,estudo_aceito:res.value==="eb",obs:obs.value.trim()};
         if(mudou){delete x.casa;delete x.continua_chave;}
         if(registrar(x,ajustando)){fechar(); if(voltaCasa){feito.add(voltaCasa);pintar();}else if(!ajustando)window.focarCampoAnotar(numInput);}
-      }));
+        else msg.textContent=status.textContent;
+      });
+      confirmar.addEventListener("pointerdown",e=>{
+        // No iOS, a mudança de altura do teclado pode engolir o toque de confirmação.
+        if(e.pointerType==="touch"&&c.contains(document.activeElement)&&document.activeElement.matches("input:not([type=checkbox]),textarea"))e.preventDefault();
+      });
+      c.append(ident,ag,campo("Observações (opcional)",obs),msg,confirmar);
     });
   }
   function editar(v){complementar(v,true);}
