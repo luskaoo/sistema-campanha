@@ -422,8 +422,7 @@ input:focus, textarea:focus, select:focus { scroll-margin: 6rem 0 10rem; }
 .historico { list-style: none; padding: 0; display: grid; gap: .7rem; }
 .historico li { display: grid; font-size: .9rem; overflow-wrap: anywhere; }
 .historico small { color: var(--muted); }
-.letras { display:inline-flex; align-items:center; justify-self:start; gap:.45rem; min-height:44px; margin:0; font-size:.9rem; cursor:pointer; }
-.letras input[type=checkbox] { accent-color:#b85b00; width:1.125rem; height:1.125rem; min-height:0; margin:0; padding:0; flex:none; }
+.letras { justify-self: start; min-height: 2.25rem; font-size: .85rem; }
 #cong-nome.cong-entrada { font-size:.95rem; font-weight:600; margin-top:.55rem; }
 .resumo { margin: 1rem 0 .25rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 
@@ -993,8 +992,7 @@ nav {
         </div>
         <div class="field rise" style="--i:3">
           <label for="l-senha">Senha</label>
-          <input id="l-senha" type="password" inputmode="numeric" maxlength="64" autocomplete="current-password" required>
-          <label class="letras"><input id="letras" type="checkbox"> Minha senha tem letras</label>
+          <input id="l-senha" type="password" maxlength="64" autocomplete="current-password" required>
         </div>
         <p class="erro" id="m-login" role="alert"></p>
         <button class="send rise" style="--i:4" type="submit">Entrar</button>
@@ -3078,7 +3076,7 @@ $("#login").addEventListener("submit", async (e) => {
   if (!nome || senha.length < 4) { m.textContent = "Digite o nome e a senha."; return falar("Faltou coisa aí, tchê!", true); }
   const res = await enviarForm(e, "POST", "/api/entrar", { nome, senha });
   if (!res.ok) { m.textContent = res.rede ? SEM_REDE : res.erro; return falar("Bah, não fechou!", true); }
-  e.target.reset(); $("#l-senha").inputMode = "numeric"; falar(PADRAO);
+  e.target.reset(); falar(PADRAO);
   entrou(res);
   if (res.fraca) aviso("Sua senha de master ainda é de 4 números. Troque antes de usar dados reais.", { rotulo: "Trocar", fn: () => ir("admin", true) });
 });
@@ -3140,11 +3138,6 @@ $("#aceitar").addEventListener("submit", async (e) => {
   if (!res.ok) { m.textContent = res.rede ? SEM_REDE : res.erro; return falar("Bah, não fechou!", true); }
   e.target.reset(); sairDoConvite();
   entrou(res); aviso("Conta criada.");
-});
-$("#letras").addEventListener("change", (e) => {
-  const i = $("#l-senha");
-  i.inputMode = e.target.checked ? "text" : "numeric";
-  i.focus();
 });
 $("#sair").addEventListener("click", async (e) => {
   const b = e.currentTarget;
