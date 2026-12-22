@@ -174,14 +174,14 @@ input[aria-invalid="true"] + span { border-color: #b3261e; }
 }
 .ghost:active { transform: scale(.97); }
 .ghost[hidden], #inst-ok[hidden], #excluir-ok[hidden] { display: none; }
-#conf, #instalar, #senha, #excluir, #ficha, #tutorial { margin: auto; inset: 0; border: 0; padding: 0; border-radius: 24px; width: min(92vw, 26rem); max-height: 90dvh; background: #fff; box-shadow: var(--sombra-m); }
-#conf::backdrop, #instalar::backdrop, #senha::backdrop, #excluir::backdrop, #ficha::backdrop, #tutorial::backdrop { background: rgba(28, 26, 23, .55); }
+#conf, #instalar, #senha, #excluir, #ficha, #tutorial, #d-detalhe { margin: auto; inset: 0; border: 0; padding: 0; border-radius: 24px; width: min(92vw, 26rem); max-height: 90dvh; background: #fff; box-shadow: var(--sombra-m); }
+#conf::backdrop, #instalar::backdrop, #senha::backdrop, #excluir::backdrop, #ficha::backdrop, #tutorial::backdrop, #d-detalhe::backdrop { background: rgba(28, 26, 23, .55); }
 .tut { display: grid; gap: .8rem; padding: 1rem; }
 .tut h3 { margin: 0; }
 .tut video { width: 100%; max-height: 65dvh; border-radius: 12px; background: #000; }
-#conf[open], #instalar[open], #senha[open], #excluir[open], #ficha[open], #tutorial[open] { animation: sobe .4s var(--ease); }
+#conf[open], #instalar[open], #senha[open], #excluir[open], #ficha[open], #tutorial[open], #d-detalhe[open] { animation: sobe .4s var(--ease); }
 #instalar[open]::backdrop, #senha[open]::backdrop, #excluir[open]::backdrop, #ficha[open]::backdrop { animation: aparece .4s; }
-#instalar.saindo, #senha.saindo, #excluir.saindo, #ficha.saindo { animation: some .25s ease-in forwards; }
+#instalar.saindo, #senha.saindo, #excluir.saindo, #ficha.saindo, #d-detalhe.saindo { animation: some .25s ease-in forwards; }
 #instalar.saindo::backdrop, #senha.saindo::backdrop, #excluir.saindo::backdrop, #ficha.saindo::backdrop { animation: some .25s ease-in forwards; }
 @keyframes aparece { from { opacity: 0; } }
 @keyframes some { to { opacity: 0; transform: translateY(1rem) scale(.97); } }
@@ -306,10 +306,21 @@ form[hidden] { display: none; }
 .dia-cards { display: grid; gap: .8rem; }
 .dash-filtros { display: grid; gap: .6rem; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); align-items: end; margin-bottom: .6rem; }
 .dash-tabela-wrap { max-width: 100%; overflow-x: auto; }
-.dash-cards > div:nth-child(-n+2) { background: var(--soft); border-color: #d99c5e; }
+.dash-cards > button:nth-child(-n+2) { background: var(--soft); border-color: #d99c5e; }
 .dash-atalhos { display: flex; flex-wrap: wrap; gap: .4rem; grid-column: 1 / -1; }
 .dash-cards { display: grid; gap: .6rem; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); margin: .6rem 0; }
-.dash-cards div { background: var(--card, #fff); border-radius: 12px; padding: .7rem .8rem; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+.dash-cards button { position: relative; display: block; min-width: 0; min-height: 44px; text-align: left; color: var(--ink); background: var(--card, #fff); border: 1px solid var(--line); border-radius: 12px; padding: .65rem .75rem; box-shadow: 0 1px 3px rgba(0,0,0,.08); cursor: pointer; }
+.dash-cards button:hover { border-color: #a95512; }
+.dash-cards button:focus-visible { outline: 2px solid #a95512; outline-offset: 2px; }
+.dash-cards button svg { position: absolute; width: 17px; height: 17px; top: .7rem; right: .65rem; color: #7f512d; pointer-events: none; }
+.dash-cards button b { padding-inline-end: 1.15rem; }
+#d-detalhe .dash-modal-total { display: block; font-size: 2rem; font-variant-numeric: tabular-nums; margin: .45rem 0 .65rem; }
+#d-detalhe .dash-modal-escopo { font-size: .85rem; color: var(--muted); margin: 0; }
+.dash-detalhe-lista { margin: .4rem 0 0; padding-inline-start: 1.3rem; }
+.dash-detalhe-lista li { padding: .55rem .2rem; border-block-end: 1px solid var(--line); overflow-wrap: anywhere; }
+.dash-detalhe-lista small { display: block; margin-block-start: .2rem; color: var(--muted); }
+.dash-detalhe-status { margin-top: .7rem; }
+.dash-detalhe-mais { margin-top: .65rem; }
 .dash-cards b { display: block; font-size: 1.6rem; font-variant-numeric: tabular-nums; }
 .dash-cards span { color: var(--muted); font-size: .85rem; }
 .dash-graficos { display: grid; gap: 1rem; grid-template-columns: 1fr; }
@@ -528,7 +539,8 @@ dialog button.modal-fechar-x:focus-visible{outline:2px solid #a95512;outline-off
 .u-barra-busca { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .5rem; align-items: center; margin-top: .9rem; }
 .u-barra-busca .busca { margin: 0; min-width: 0; }
 .u-barra-busca .busca input { min-width: 0; }
-.u-link-filtros { min-height: 44px; padding-inline: .35rem; color: var(--ink); font-weight: 700; text-decoration: underline; text-underline-offset: .2em; white-space: nowrap; }
+#u-abrir-filtros { position: relative; }
+#u-abrir-filtros.ativo::after { content: ""; position: absolute; top: .55rem; right: .54rem; width: .42rem; height: .42rem; border-radius: 50%; background: #a95512; }
 #u-modal-filtros { position: fixed; inset: 0; margin: auto; width: min(27rem, calc(100% - 1.5rem)); max-height: calc(100dvh - 2rem - env(safe-area-inset-top) - env(safe-area-inset-bottom)); overflow: auto; color: var(--ink); background: #fff; border: 1px solid var(--line); border-radius: 18px; box-shadow: var(--sombra-m); padding: 0; }
 #u-modal-filtros::backdrop { background: rgba(28, 26, 23, .55); }
 #u-modal-filtros { overscroll-behavior-y: contain; }
@@ -848,7 +860,7 @@ nav {
   #meus-periodos .chip { white-space: normal; overflow-wrap: anywhere; }
   .mais-abas { max-height: min(26rem, calc(100dvh - 7rem - env(safe-area-inset-bottom) - env(safe-area-inset-top))); }
   .mais-abas .tab { min-inline-size: 0; overflow-wrap: anywhere; }
-  #conf, #instalar, #senha, #excluir, #ficha, #tutorial { max-height: calc(100dvh - 1.1rem - env(safe-area-inset-top) - env(safe-area-inset-bottom)); overflow: auto; }
+  #conf, #instalar, #senha, #excluir, #ficha, #tutorial, #d-detalhe { max-height: calc(100dvh - 1.1rem - env(safe-area-inset-top) - env(safe-area-inset-bottom)); overflow: auto; }
 }
 
 /* Ativação presencial: os pedidos nunca aparecem na tela de projeção. */
@@ -1271,8 +1283,8 @@ nav {
         </div>
       </div>
       <p class="resumo" id="d-aviso" role="status"></p>
+      <p class="resumo" id="d-guia" hidden>Toque em um card para ver o que ele conta.</p>
       <div class="dash-cards" id="d-cards"></div>
-      <p class="resumo" id="d-desde"></p>
       <h3 class="grupo">Por dia</h3>
       <div class="dash-graficos">
         <figure class="dash-graf"><figcaption>Casas alcançadas por dia</figcaption><div class="dash-barras" id="g-visitas"></div>
@@ -1414,7 +1426,9 @@ nav {
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
             <input id="u-busca" type="search" aria-label="Buscar por nome" placeholder="Buscar por nome" autocomplete="off">
           </div>
-          <button class="u-link-filtros" id="u-abrir-filtros" type="button" aria-haspopup="dialog" aria-controls="u-modal-filtros">Filtros</button>
+          <button class="funil solo" id="u-abrir-filtros" type="button" aria-label="Filtros de usuários" title="Filtros" aria-haspopup="dialog" aria-controls="u-modal-filtros">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 5h18l-7 8v5l-4 2v-7z"/></svg>
+          </button>
         </div>
         <p class="resumo" id="u-resumo" aria-live="polite"></p>
         <table class="tabela-u sem-cong">
@@ -1594,9 +1608,11 @@ nav {
 
 <dialog id="u-modal-filtros" aria-labelledby="u-t-filtros">
   <div class="conf-corpo">
-    <div class="u-modal-topo">
+    <div class="u-modal-topo modal-topo-x">
       <h3 id="u-t-filtros">Filtros de usuários</h3>
-      <button class="ghost" id="u-voltar-filtros" type="button" autofocus>Voltar</button>
+      <button class="modal-fechar-x" id="u-voltar-filtros" type="button" aria-label="Fechar" autofocus>
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="m6 6 12 12M18 6 6 18"/></svg>
+      </button>
     </div>
     <div class="u-modal-campos">
       <details class="u-periodo" id="u-datas">
@@ -1621,6 +1637,10 @@ nav {
     </div>
   </div>
 </dialog>
+<dialog id="d-detalhe" aria-labelledby="d-detalhe-t" aria-describedby="d-detalhe-texto">
+  <div class="conf-corpo" id="d-detalhe-corpo"></div>
+</dialog>
+
 <dialog id="ficha" aria-labelledby="ficha-t">
   <div class="conf-corpo" id="ficha-corpo"></div>
 </dialog>
@@ -2854,17 +2874,101 @@ async function carregarDashboard() {
   $("#d-aviso").textContent = res.de === res.ate ? `Dia ${diaLongo(res.de)}` : `De ${diaLongo(res.de)} até ${diaLongo(res.ate)}`;
   desenharDashboard(res);
 }
+const D_INDICADORES = [
+  ["aceitos","Estudos aceitos","Estudos cujo aceite foi registrado no período. Cada acompanhamento conta uma vez, na data do aceite. Não é o total de sessões de estudo."],
+  ["interesses","Pessoas interessadas","Primeira anotação de interesse em estudo de cada acompanhamento. O interesse pode virar um estudo aceito e aparecer nos dois cards."],
+  ["participantes","Pessoas que trabalharam","Pessoas que fizeram ao menos uma visita registrada. Cada pessoa conta uma vez no período. Quem apenas digitou em nome de outra pessoa não conta por essa digitação."],
+  ["voluntarios","Voluntários","Pessoas com vínculo de voluntário local que fizeram ao menos uma visita registrada. Cada pessoa conta uma vez no período."],
+  ["convidados","Convidados","Pessoas com vínculo de convidado de fora que fizeram ao menos uma visita registrada. Não é o total de convidados cadastrados ou presentes."],
+  ["sem_vinculo","Sem vínculo informado","Pessoas com visita registrada sem vínculo de voluntário ou convidado identificado, incluindo registros antigos sem conta vinculada."],
+  ["enderecos","Casas visitadas","Endereços com ao menos uma tentativa, tenham atendido ou não. Repetir a visita não soma outra casa. Cada registro sem número é contado separadamente."],
+  ["contatadas","Casas contatadas","Endereços onde houve pelo menos um atendimento, com ou sem interesse. Cada endereço conta uma vez no período. Cada registro sem número é contado separadamente."],
+  ["tentativas","Tentativas","Todos os registros de visita no período. Duas tentativas no mesmo endereço contam duas vezes, mesmo que ninguém tenha atendido."],
+  ["visitas","Visitas iniciais","Registros que não foram classificados como revisita. Uma nova tentativa sem acompanhamento pode entrar aqui, mesmo se alguém já passou na casa."],
+  ["revisitas","Revisitas","Retornos registrados e visitas posteriores ligadas a um acompanhamento. Conta cada retorno, não cada endereço."],
+  ["nc","Não em casa","Tentativas marcadas como Não em casa, inclusive quando houve atendimento depois. Não é o total de casas que ainda aguardam nova tentativa."],
+  ["nao_visitar","Pediu para não receber visitas","Registros marcados como Não visitar no período. Conta cada registro com esse resultado, não todos os endereços sinalizados na campanha."]
+];
+const dDetalhe = $("#d-detalhe");
+let dDetalheOrigem;
+dDetalhe.addEventListener("cancel", e => { e.preventDefault(); fecharAnimado(dDetalhe); });
+dDetalhe.addEventListener("close", () => {
+  if (dDetalheOrigem?.isConnected) dDetalheOrigem.focus({preventScroll:true});
+  dDetalheOrigem = null;
+});
+const dNumero = new Intl.NumberFormat("pt-BR");
+function abrirDetalheDashboard(k, rotulo, n, descricao, d) {
+  if (dDetalhe.open) return;
+  const titulo = el("h3", "", rotulo); titulo.id = "d-detalhe-t";
+  const fechar = botaoFecharModal(dDetalhe);
+  const texto = el("p", "", descricao); texto.id = "d-detalhe-texto";
+  const congregacao = d.cong === null ? "Todas as congregações" : d.congregacoes.find(c => c.id === d.cong)?.nome;
+  const periodo = d.de === d.ate ? diaLongo(d.de) : diaLongo(d.de) + " a " + diaLongo(d.ate);
+  const escopo = [periodo, congregacao, d.territorio ? "Território " + d.territorio : "Todos os territórios"].filter(Boolean).join(" · ");
+  const total = el("strong", "dash-modal-total", dNumero.format(n));
+  const status = el("p", "resumo dash-detalhe-status"); status.setAttribute("role", "status");
+  const lista = el("ol", "dash-detalhe-lista"); lista.hidden = true;
+  const mais = el("button", "ghost dash-detalhe-mais", "Ver mais"); mais.type = "button"; mais.hidden = true;
+  const consulta = new URLSearchParams({detalhe:k, de:d.de, ate:d.ate, cong:d.cong ?? "todas", territorio:d.territorio, ordem:d.ordem});
+  let offset = 0, ocupada = false, totalCarregado = null;
+  function itemDoDashboard(x) {
+    const li = el("li");
+    const data = diaLongo(x.data) + (x.hora ? " às " + x.hora : "");
+    const quantidade = x.quantidade ? dNumero.format(x.quantidade) + " " + x.unidade + (x.quantidade===1?"":"s") : "";
+    const meta = [x.quantidade ? "Último registro: " + data : data, x.congregacao,
+      x.territorio ? "Território " + x.territorio : "", x.vinculo, quantidade, x.resultado, x.publicador].filter(Boolean);
+    li.append(el("strong", "", x.titulo), el("small", "", meta.join(" · ")));
+    return li;
+  }
+  async function carregar() {
+    if (ocupada || offset === null) return;
+    ocupada = true; mais.disabled = true;
+    status.textContent = "Carregando detalhes…";
+    consulta.set("offset", offset);
+    const r = await chamar("GET", "/api/dashboard?" + consulta);
+    ocupada = false;
+    if (!titulo.isConnected || !dDetalhe.open || dDetalhe.classList.contains("saindo")) return;
+    mais.disabled = false;
+    if (!r.ok || !Array.isArray(r.itens)) {
+      status.textContent = r.rede ? "Sem conexão para carregar os detalhes." : r.erro || "Não foi possível carregar os detalhes.";
+      mais.textContent = "Tentar novamente"; mais.hidden = false;
+      return;
+    }
+    if (offset && r.total !== totalCarregado) {
+      lista.replaceChildren(); lista.hidden = true; offset = 0; totalCarregado = null;
+      status.textContent = "Os registros mudaram. Atualize a lista para ver o total de agora.";
+      mais.textContent = "Atualizar lista"; mais.hidden = false;
+      return;
+    }
+    totalCarregado = r.total;
+    total.textContent = dNumero.format(r.total);
+    lista.append(...r.itens.map(itemDoDashboard));
+    lista.hidden = !lista.childElementCount;
+    status.textContent = r.total === 0 ? "Nenhum registro para esses filtros." :
+      "Mostrando " + dNumero.format(lista.childElementCount) + " de " + dNumero.format(r.total) + ".";
+    offset = r.proximo;
+    mais.textContent = "Ver mais"; mais.hidden = offset === null;
+  }
+  mais.onclick = carregar;
+  $("#d-detalhe-corpo").replaceChildren(topoModalX(titulo, fechar), total, texto,
+    el("p", "dash-modal-escopo", escopo), status, lista, mais);
+  dDetalhe.showModal();
+  fechar.focus({preventScroll:true});
+  carregar();
+}
 function desenharDashboard(d) {
-  const r = d.resumo, cartoes = [
-    ["Estudos aceitos", r.aceitos], ["Pessoas interessadas", r.interesses],
-    ["Pessoas que trabalharam", r.participantes], ["Voluntários", r.voluntarios], ["Convidados", r.convidados],
-    ["Casas visitadas", r.enderecos], ["Casas contatadas", r.contatadas],
-    ["Tentativas", r.tentativas], ["Visitas iniciais", r.visitas], ["Revisitas", r.revisitas],
-    ["Não em casa", r.nc], ["Pediu para não receber visitas", r.nao_visitar]
-  ];
-  if (r.sem_vinculo) cartoes.splice(5, 0, ["Sem vínculo informado", r.sem_vinculo]);
-  $("#d-cards").replaceChildren(...cartoes.map(([rotulo, n]) => { const x = el("div"); x.append(el("b", "", n), el("span", "", rotulo)); return x; }));
-  $("#d-desde").textContent = "Casa contatada é a que foi atendida, com ou sem interesse. Cada aceite conta uma vez, na data registrada. Sessões antigas não são contadas como aceites.";
+  const r = d.resumo;
+  $("#d-guia").hidden = false;
+  $("#d-cards").replaceChildren(...D_INDICADORES.filter(([k]) => k !== "sem_vinculo" || r[k]).map(([k, rotulo, descricao]) => {
+    const x = el("button"); x.type = "button"; x.setAttribute("aria-haspopup", "dialog");
+    const info = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    info.setAttribute("viewBox","0 0 24 24"); info.setAttribute("fill","none"); info.setAttribute("stroke","currentColor");
+    info.setAttribute("stroke-width","1.7"); info.setAttribute("stroke-linecap","round"); info.setAttribute("aria-hidden","true");
+    info.innerHTML = '<circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/>';
+    x.append(el("b", "", dNumero.format(r[k])), el("span", "", rotulo), info);
+    x.onclick = () => { dDetalheOrigem = x; abrirDetalheDashboard(k, rotulo, r[k], descricao, d); };
+    return x;
+  }));
   const barras = (id, pares) => {
     const max = Math.max(1, ...d.dias.flatMap((x) => pares.map(([k]) => x[k])));
     $(id).replaceChildren(...d.dias.map((x) => {
@@ -3877,7 +3981,10 @@ function desenharUsuarios() {
   const lista = $("#usuarios-lista"), q = norm($("#u-busca").value.trim());
   const periodo = calendarioU.valor();
   const n = idsFiltrosU.filter(id => $(id).value).length + Number(Boolean(periodo));
-  abrirFiltrosU.textContent = n ? `Filtros (${n})` : "Filtros";
+  const nomeFiltro = n ? "Filtros de usuários (" + n + (n===1 ? " ativo)" : " ativos)") : "Filtros de usuários";
+  abrirFiltrosU.classList.toggle("ativo", !!n);
+  abrirFiltrosU.setAttribute("aria-label", nomeFiltro);
+  abrirFiltrosU.title = nomeFiltro;
   const [ft, fv, fs, fc] = ["#fu-tipo", "#fu-vinculo", "#fu-situacao", "#fu-cong"].map((x) => $(x).value);
   const itens = pessoas.filter((u) => noPeriodoUsuarios(u, periodo) && (!$("#fu-privilegio").value || u.privilegio === $("#fu-privilegio").value) && norm(u.nome).includes(q) && (!ft || u.tipo === ft) && (!fv || (u.vinculo || "nao_informado") === fv) && (!fs || u.situacao === fs) && (!fc || String(u.congregacao?.id) === fc));
   $("#u-resumo").textContent = itens.length === pessoas.length ? `${pessoas.length} usuários` : `${itens.length} de ${pessoas.length} usuários`;

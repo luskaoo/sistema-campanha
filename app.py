@@ -3321,14 +3321,22 @@ def criar():
 
 
 DASH_MAX_DIAS = 400
+DASH_VINCULOS = {"voluntarios": "Voluntário", "convidados": "Convidado", "sem_vinculo": "Sem vínculo informado"}
+DASH_CARDS = frozenset((*DASH_VINCULOS, "participantes", "enderecos", "contatadas", "tentativas",
+                        "visitas", "revisitas", "nc", "nao_visitar", "interesses", "aceitos"))
+DASH_DETALHE_PAGINA = 25
 DASH_ORDENS = ("tentativas", "conversas", "revisitas", "interesses", "estudos", "aceitos")
 
 
 @app.get("/api/dashboard")
 @exige("master")
 def dashboard():
-    """Só o master global. Agregados: sem nomes, telefones, endereços nem observações."""
+    """Só o Master global. O resumo é agregado; detalhes mínimos são carregados sob demanda."""
     a, hoje = request.args, hoje_pt()
+    detalhe = a.get("detalhe")
+    offset_txt = a.get("offset", "0")
+    if detalhe is not None and (detalhe not in DASH_CARDS or not re.fullmatch(r"[0-9]{1,9}", offset_txt)):
+        return jsonify(erro="Indicador ou página inválida."), 400
     de, ate = a.get("de") or hoje, a.get("ate") or hoje
     terr = a.get("territorio", "")
     ordem = a.get("ordem") or "tentativas"
@@ -3359,8 +3367,10 @@ def dashboard():
         tipos = {r[0]: r[1] for r in c.execute("SELECT id, tipo FROM usuarios")}
         vincs = dict(c.execute("SELECT id,vinculo FROM usuarios"))
         papel_conta = dict(c.execute("SELECT id,usuario_id FROM publicadores WHERE usuario_id IS NOT NULL"))
+        campos_aceite = ", endereco, numero, complemento, bloco, apto" if detalhe == "aceitos" else ""
         aceitos = c.execute(
-            "SELECT id AS acomp_id, aceito_dia AS dia, congregacao_id FROM acompanhamentos WHERE lixeira IS NULL AND aceito_dia BETWEEN ? AND ?"
+            "SELECT id AS acomp_id, aceito_dia AS dia, congregacao_id" + campos_aceite
+            + " FROM acompanhamentos WHERE lixeira IS NULL AND aceito_dia BETWEEN ? AND ?"
             + (" AND congregacao_id=?" if cong is not None else ""),
             (de, ate, *([cong] if cong is not None else [])),
         ).fetchall()
@@ -3410,6 +3420,62 @@ def dashboard():
         return {"sarandi": "voluntarios", "fora": "convidados"}.get(vincs.get(uid), "sem_vinculo")
 
     periodo = [r for r in rows if dentro(r["data"]) and no_terr(r)]
+    if detalhe is not None:
+        # Usa o mesmo recorte e as mesmas chaves dos totais; nunca envia nomes ou contatos de moradores.
+        def credito(r):
+            return " / ".join(titulo_limpo(n) for n in r["nome"].splitlines() if n.strip()) or "Publicador não informado"
+
+        def contexto(r, territorio):
+            return {"congregacao": nomes_cong.get(cong_de(r), ""), "territorio": territorio}
+
+        def visita_detalhe(r):
+            resultado = res_de(r)
+            rotulo = {"conversa": "Atendeu", "eb": "Estudo", "re": "Revisita", "nc": "Não em casa",
+                      "nao_visitar": "Não visitar"}.get(resultado, RESULTADOS.get(resultado, ""))
+            return dict(titulo=lugar_txt(r), data=r["data"], hora=r["hora"], resultado=rotulo,
+                        publicador=credito(r), **contexto(r, r["territorio"]))
+
+        def agrupar_linhas(registros, ident_do_grupo):
+            grupos = {}
+            for r in reversed(registros):  # o registro mais recente apresenta o grupo
+                k = ident_do_grupo(r)
+                if k not in grupos:
+                    grupos[k] = [r, 0]
+                grupos[k][1] += 1
+            return grupos.values()
+
+        ordenar_nome = lambda item: (plano(item["titulo"]), plano(item["congregacao"]))
+        if detalhe in DASH_VINCULOS or detalhe == "participantes":
+            registros = periodo if detalhe == "participantes" else [r for r in periodo if vinculo_de(r) == detalhe]
+            grupos = agrupar_linhas(registros, lambda r: pessoa(r)[0])
+            entradas = sorted((dict(titulo=credito(r), data=r["data"], quantidade=n, unidade="tentativa",
+                                   vinculo=DASH_VINCULOS[vinculo_de(r)],
+                                   congregacao=nomes_cong.get(cong_de(r), "") if pessoa(r)[0][0] != "u" else "")
+                               for r, n in grupos), key=ordenar_nome)
+        elif detalhe in ("enderecos", "contatadas"):
+            registros = periodo if detalhe == "enderecos" else [r for r in periodo if r["falou"]]
+            grupos = agrupar_linhas(registros, endereco)
+            entradas = [dict(titulo=lugar_txt(r), data=r["data"], quantidade=n,
+                             unidade="contato" if detalhe == "contatadas" else "tentativa",
+                             **contexto(r, r["territorio"])) for r, n in grupos]
+        elif detalhe == "aceitos":
+            entradas = [dict(titulo=lugar_txt(r), data=r["dia"],
+                             **contexto(r, terr_do_acomp.get(r["acomp_id"], "")))
+                        for r in sorted(aceitos, key=lambda e: (e["dia"], e["acomp_id"]), reverse=True)]
+        else:
+            registros = (
+                interesses if detalhe == "interesses" else periodo if detalhe == "tentativas" else
+                [r for r in periodo if (e_revisita(r) == (detalhe == "revisitas") if detalhe in ("visitas", "revisitas")
+                                        else res_de(r) == detalhe)]
+            )
+            entradas = [visita_detalhe(r) for r in reversed(registros)]
+        offset = int(offset_txt)
+        fim = offset + DASH_DETALHE_PAGINA
+        resposta = jsonify(indicador=detalhe, total=len(entradas), itens=entradas[offset:fim],
+                           proximo=fim if fim < len(entradas) else None)
+        resposta.headers["Cache-Control"] = "no-store"
+        return resposta
+
     dias = {}
     def dia(d):
         return dias.setdefault(d, {"enderecos": set(), "contatadas": set(), "pub": set(), "dir": set(),

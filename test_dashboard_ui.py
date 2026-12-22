@@ -1,0 +1,168 @@
+"""Dashboard cards: isolated records and the real Master UI."""
+import os
+from contextlib import closing
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from threading import Thread
+
+from playwright.sync_api import expect, sync_playwright
+from werkzeug.serving import make_server
+
+
+def run():
+    with TemporaryDirectory(prefix="anotar-dashboard-") as tmp:
+        os.environ["DB_PATH"] = str(Path(tmp) / "isolado.db")
+        import app
+
+        data = app.hoje_pt()
+        if not app.CAMPANHA_INICIO <= data <= app.CAMPANHA_FIM:
+            data = "2026-12-21"
+            app.hoje_pt = lambda: data
+        users = [
+            ("Master Dashboard QA", "master", ""),
+            ("Local Dashboard QA", "publicador", "sarandi"),
+            ("Convidado Dashboard QA", "publicador", "fora"),
+        ]
+        clients = []
+        for nome, tipo, vinculo in users:
+            assert app.salvar_usuario(nome, "", "9876", tipo, 1)
+            client = app.app.test_client()
+            assert client.post("/api/entrar", json={"nome": nome, "senha": "9876"}).status_code == 200
+            uid=client.get("/api/eu").json["id"]
+            with closing(app.db()) as c, c:
+                c.execute("UPDATE usuarios SET vinculo=? WHERE id=?", (vinculo, uid))
+            clients.append(client)
+
+        master, local, convidado = clients
+        exemplo = {"data": data, "endereco": "Rua Sintética Dashboard", "territorio": "4"}
+        for cli, numero, hora, resultado in [(local, "25", "09:00", "nc"), (convidado, "25", "09:15", "conversa"),
+                                               (convidado, "26", "09:30", "eb"), (master, "27", "09:45", "nao_visitar")]:
+            dados = {"contato": "Nome Privado Fictício", "contato_tel": "51999999999",
+                     "consentiu": True, "obs": "Observação Privada Fictícia"} if resultado=="eb" else {}
+            r = cli.post("/api/visitas", json={**exemplo, **dados, "numero": numero, "hora": hora,
+                                               "resultado": resultado, "estudo_aceito": resultado == "eb"})
+            assert r.status_code == 201, r.json
+
+        r = master.get(f"/api/dashboard?de={data}&ate={data}&territorio=4")
+        assert r.status_code == 200, r.json
+        resumo = r.json["resumo"]
+        assert {k: resumo[k] for k in ("aceitos","interesses","participantes","voluntarios","convidados","sem_vinculo","nc","nao_visitar","enderecos","tentativas")} == {
+            "aceitos":1,"interesses":1,"participantes":3,"voluntarios":1,"convidados":1,"sem_vinculo":1,"nc":1,"nao_visitar":1,"enderecos":3,"tentativas":4
+        }, resumo
+        query = f"/api/dashboard?de={data}&ate={data}&territorio=4"
+        for k in app.DASH_CARDS:
+            resp = master.get(query + "&detalhe=" + k)
+            assert resp.status_code == 200 and resp.headers.get("Cache-Control") == "no-store"
+            detalhe = resp.json
+            assert detalhe["total"] == resumo[k] == len(detalhe["itens"]), (k, detalhe)
+            assert all(x["titulo"] for x in detalhe["itens"])
+            assert all(segredo not in resp.get_data(as_text=True) for segredo in
+                       ("Privad", "51999999999", '"contato":', '"obs":'))
+        assert master.get(query+"&detalhe=nc").json["itens"][0]["resultado"] == "Não em casa"
+        assert master.get(query+"&detalhe=aceitos").json["itens"][0]["titulo"].endswith(", 26")
+        assert master.get(query+"&detalhe=convidados").json["itens"][0]["quantidade"] == 2
+        assert master.get(query+"&detalhe=nao_visitar").json["itens"][0]["titulo"].endswith(", 27")
+        assert local.get("/api/dashboard").status_code == 403
+        assert local.get(query+"&detalhe=nc").status_code == 403
+        assert app.app.test_client().get(query+"&detalhe=nc").status_code == 401
+        assert master.get(query+"&detalhe=teste").status_code == 400
+        assert master.get(query+"&detalhe=nc&offset=-1").status_code == 400
+        # A segunda página deve trazer apenas o que faltou, excluindo um teste já retirado.
+        with closing(app.db()) as c,c:
+            origem=c.execute("SELECT id FROM visitas WHERE territorio='4' AND resultado='nc'").fetchone()["id"]
+            for i in range(27):
+                ultima=c.execute("""
+                    INSERT INTO visitas (data, hora, nome, endereco, numero, territorio, resultado, falou, visita, usuario_id, congregacao_id)
+                    SELECT data, '10:00', nome, endereco, ?, '9', 'nc', 0, 1, usuario_id, congregacao_id FROM visitas WHERE id=?
+                """,(str(200+i),origem)).lastrowid
+        fora = master.post(f"/api/visitas/{ultima}/excluir",json={"motivo":"Registro de teste"})
+        assert fora.status_code==200,fora.json
+        pag=f"/api/dashboard?de={data}&ate={data}&territorio=9&detalhe=nc"
+        p1=master.get(pag).json
+        p2=master.get(pag+"&offset=25").json
+        assert (p1["total"],len(p1["itens"]),p1["proximo"])==(26,25,25)
+        assert (p2["total"],len(p2["itens"]),p2["proximo"])==(26,1,None)
+        assert not {x["titulo"] for x in p1["itens"]}&{x["titulo"] for x in p2["itens"]}
+        assert all(not x["titulo"].endswith(", 226") for x in p1["itens"]+p2["itens"])
+        srv = make_server("127.0.0.1", 0, app.app, threaded=True)
+        t = Thread(target=srv.serve_forever, daemon=True)
+        t.start()
+        url = "http://127.0.0.1:" + str(srv.server_port)
+        try:
+            with sync_playwright() as pw:
+                browser = pw.chromium.launch(channel="msedge",headless=True)
+                for w in [320, 1024]:
+                    ctx = browser.new_context(viewport={"width":w,"height":670},is_mobile=w==320,has_touch=w==320)
+                    p = ctx.new_page(); p.set_default_timeout(6500)
+                    erros=[]; p.on("pageerror",lambda e:erros.append(str(e)))
+                    assert p.request.post(url+"/api/entrar",data={"nome":users[0][0],"senha":"9876"}).ok
+                    p.goto(url)
+                    p.locator("#tab-mais").click()
+                    p.locator('#mais-abas [data-p="dashboard"]').click()
+                    expect(p.locator("#dashboard")).to_be_visible()
+                    with p.expect_response(lambda r:"/api/dashboard?" in r.url and "territorio=4" in r.url) as resposta:
+                        p.locator("#d-terr").select_option("4")
+                    assert resposta.value.ok
+                    botoes = p.locator("#d-cards button")
+                    expect(botoes).to_have_count(13)
+                    expect(botoes.filter(has_text="Não em casa").locator("b")).to_have_text("1")
+                    m=p.locator("#d-detalhe")
+                    definicoes = [
+                        ("Estudos aceitos","Não é o total de sessões",resumo["aceitos"]),
+                        ("Pessoas interessadas","Primeira anotação",resumo["interesses"]),
+                        ("Pessoas que trabalharam","Cada pessoa conta uma vez",resumo["participantes"]),
+                        ("Voluntários","vínculo de voluntário local",resumo["voluntarios"]),
+                        ("Convidados","vínculo de convidado de fora",resumo["convidados"]),
+                        ("Sem vínculo informado","sem vínculo de voluntário",resumo["sem_vinculo"]),
+                        ("Casas visitadas","ao menos uma tentativa",resumo["enderecos"]),
+                        ("Casas contatadas","pelo menos um atendimento",resumo["contatadas"]),
+                        ("Tentativas","contam duas vezes",resumo["tentativas"]),
+                        ("Visitas iniciais","não foram classificados como revisita",resumo["visitas"]),
+                        ("Revisitas","visitas posteriores",resumo["revisitas"]),
+                        ("Não em casa","inclusive quando houve atendimento depois",resumo["nc"]),
+                        ("Pediu para não receber visitas","Conta cada registro",resumo["nao_visitar"]),
+                    ]
+                    for i,(titulo,trecho,total) in enumerate(definicoes):
+                        b=botoes.nth(i)
+                        if w==320: b.tap()
+                        else: b.press("Enter")
+                        expect(m.get_by_role("heading",name=titulo,exact=True)).to_be_visible()
+                        expect(m.locator("#d-detalhe-texto")).to_contain_text(trecho)
+                        expect(m.locator(".dash-modal-escopo")).to_contain_text("Território 4")
+                        expect(m.locator(".dash-modal-total")).to_have_text(str(total))
+                        expect(m.locator(".dash-detalhe-lista li")).to_have_count(total)
+                        if titulo == "Convidados":
+                            expect(m.locator(".dash-detalhe-lista")).to_contain_text("2 tentativas")
+                        if titulo == "Não em casa":
+                            expect(m.locator(".dash-detalhe-lista")).to_contain_text("Rua Sintética Dashboard, 25")
+                        if titulo == "Estudos aceitos":
+                            expect(m.locator(".dash-detalhe-lista")).to_contain_text("Rua Sintética Dashboard, 26")
+                        x=m.get_by_role("button",name="Fechar")
+                        expect(x).to_be_in_viewport()
+                        assert x.evaluate("e=>getComputedStyle(e).borderTopWidth==='0px'")
+                        if w==320: x.tap()
+                        else: p.keyboard.press("Escape")
+                        expect(m).to_be_hidden()
+                        expect(b).to_be_focused()
+                    if w==320:
+                        p.locator("#d-terr").select_option("9")
+                        nc=botoes.filter(has_text="Não em casa")
+                        expect(nc.locator("b")).to_have_text("26")
+                        nc.tap()
+                        expect(m.locator(".dash-detalhe-lista li")).to_have_count(25)
+                        m.get_by_role("button",name="Ver mais").tap()
+                        expect(m.locator(".dash-detalhe-lista li")).to_have_count(26)
+                        expect(m.get_by_role("button",name="Ver mais")).to_be_hidden()
+                        m.get_by_role("button",name="Fechar").tap()
+                    assert p.evaluate("document.documentElement.scrollWidth <= innerWidth")
+                    assert not erros, erros
+                    ctx.close()
+                browser.close()
+        finally:
+            srv.shutdown()
+    print("DASHBOARD_CARDS_MASTER_320_1024_OK")
+
+
+if __name__ == "__main__":
+    run()
+
