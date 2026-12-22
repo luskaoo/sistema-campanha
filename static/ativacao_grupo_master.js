@@ -1,8 +1,8 @@
 (() => {
   "use strict";
   const el = id => document.getElementById(id);
-  const modal = el("ag-modal"), tv = el("ag-tv"), confirma = el("ag-confirma");
-  const entrada = el("ag-abrir"), form = el("ag-form"), cong = el("ag-cong-atual");
+  const painel = el("ag-card"), tv = el("ag-tv"), confirma = el("ag-confirma");
+  const usuarios = el("usuarios"), form = el("ag-form"), cong = el("ag-cong-atual");
   const datas = el("ag-datas"), previa = el("ag-previa"), status = el("ag-status");
   const calendario = disponibilidade.calendario(datas, invalidarPrevia, {
     prefixo:"ag-cal", umDiaAoConfirmar:true, textoConfirmar:"Conferir participantes", aoIniciar:invalidarPrevia
@@ -18,7 +18,7 @@
   const horaBR = s => new Intl.DateTimeFormat("pt-BR", {hour:"2-digit", minute:"2-digit", timeZone:"America/Sao_Paulo"}).format(s * 1000);
   let conta = null, ativo = null, gruposAtuais = [], selecao = new Set(), assinatura = "", preview = null;
   let ocupado = false, timer = 0, versao = 0, lendo = false;
-  const vigentes = () => conta && modal.open;
+  const vigentes = () => conta && painel.open && !usuarios.hidden;
   const cacheNome = () => "anotar-ativacao-tv:" + conta?.id;
   function cache() {
     try { return JSON.parse(sessionStorage.getItem(cacheNome())) || {}; } catch { return {}; }
@@ -162,41 +162,38 @@
   }
   function atualizarConta(u) {
     const permitida = u?.tipo === "master" && navigator.onLine;
-    entrada.hidden = !permitida;
-    if (!permitida || (conta && conta.id !== u.id)) {
+    painel.hidden = !permitida;
+    if (!permitida || (conta && (conta.id !== u.id || conta.congregacao?.id !== u.congregacao?.id))) {
       if ((!u || conta?.id !== u.id) && conta) {
         try { sessionStorage.removeItem(cacheNome()); } catch {}
         linksMemoria.clear();
       }
       if (tv.open) tv.close();
       if (confirma.open) confirma.close();
-      if (modal.open) modal.close();
+      painel.open = false;
     }
     conta = permitida ? u : null;
   }
-  window.anotarAtivacaoGrupo = {definirConta:atualizarConta};
-  entrada.addEventListener("click", async () => {
-    if (!conta || entrada.hidden || modal.open) return;
+  window.anotarAtivacaoGrupo = {definirConta:atualizarConta,recolher:()=>{painel.open=false;}};
+  painel.addEventListener("toggle", async () => {
+    if (!vigentes()) { limparPainel(); return; }
     const etapa = ++versao;
     cong.textContent = conta.congregacao?.nome || "";
     filtroNome.value=filtroOrigem.value=filtroPriv.value=""; el("ag-filtros").open=false;
     const dia = disponibilidade.hoje(); calendario.abrir({inicio:dia,fim:dia}); invalidarPrevia();
     atualizarGrupos([]); marcarAtivo(null); mensagem("Buscando ativações abertas…");
-    modal.showModal();
     try { await listar(null,etapa); if (vigentes() && etapa === versao && status.textContent === "Buscando ativações abertas…") mensagem(""); }
     catch (e) { if (vigentes() && etapa === versao) mensagem(e.message,true); }
     if (!vigentes() || etapa !== versao) return;
     clearInterval(timer);
     timer = setInterval(() => { if (!ocupado && !document.hidden) lerPedidos(); },4500);
   });
-  modal.addEventListener("close",()=>{
+  function limparPainel(){
     ++versao; clearInterval(timer); ocupado = false; timer = 0;
     if (tv.open) tv.close();
     if (confirma.open) confirma.close();
     atualizarGrupos([]); marcarAtivo(null); assinatura = ""; preview = null; mensagem("");
-    if (!entrada.hidden) entrada.focus({preventScroll:true});
-  });
-  el("ag-fechar").addEventListener("click",()=>modal.close());
+  }
   for(const campo of [filtroNome,filtroOrigem,filtroPriv])campo.addEventListener("input",invalidarPrevia);
   form.addEventListener("submit",e=>{
     e.preventDefault();
@@ -256,7 +253,7 @@
     } catch { mensagem("Não consegui desenhar o QR. Atualize o Anotar e tente novamente.",true); }
   });
   el("ag-tv-fechar").addEventListener("click",()=>tv.close());
-  tv.addEventListener("close",()=>{ el("ag-tv-qr").replaceChildren(); if (modal.open && !projetar.hidden) projetar.focus(); });
+  tv.addEventListener("close",()=>{ el("ag-tv-qr").replaceChildren(); if (vigentes() && !projetar.hidden) projetar.focus(); });
   encerrar.addEventListener("click",()=>{if (ativo && !confirma.open) confirma.showModal();});
   el("ag-conf-voltar").addEventListener("click",()=>confirma.close());
   confirmar.addEventListener("click",()=>{

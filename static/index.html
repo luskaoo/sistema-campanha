@@ -668,8 +668,8 @@ nav {
 .conta-identidade > div { min-width: 0; }
 #conta-nome { display: block; white-space: normal; overflow: visible; overflow-wrap: anywhere; }
 #novo-card > #novo, #novo-card > #convite-pronto { max-width: none; }
-#novo-card > summary { min-height: 34px; cursor: pointer; font-weight: 750; }
-#novo-card[open] > summary { margin-bottom: .8rem; }
+#novo-card > summary, #ag-card > summary { min-height: 34px; cursor: pointer; font-weight: 750; }
+#novo-card[open] > summary, #ag-card[open] > summary { margin-bottom: .8rem; }
 #novo-card > #convite-pronto { padding-top: .85rem; border-top: 1px solid var(--line); }
 .conta-acoes { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; }
 .conta-acoes .ghost, .conta-acoes select { min-height: 2.75rem; }
@@ -715,7 +715,7 @@ nav {
 #lista .tentativas > summary { white-space: normal; display: flex; justify-content: space-between; gap: .6rem; }
 #lista .tentativas > summary::after { flex-shrink: 0; margin-inline-start: auto; }
 
-#novo-card, #congregacoes { background: #fff; border: 1px solid var(--line); border-radius: 18px; padding: clamp(.85rem, 3vw, 1.15rem); margin-bottom: .85rem; max-width: none; }
+#novo-card, #ag-card, #congregacoes { background: #fff; border: 1px solid var(--line); border-radius: 18px; padding: clamp(.85rem, 3vw, 1.15rem); margin-bottom: .85rem; max-width: none; }
 #congregacoes > .grupo { margin: 0; }
 .cg-linha { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .4rem .7rem; padding: .55rem 0; border-top: 1px solid var(--line); }
 .cg-linha .endereco { flex: 1 1 10rem; min-width: 0; margin: 0; overflow-wrap: anywhere; }
@@ -880,7 +880,7 @@ nav {
 }
 
 /* Ativação presencial: os pedidos nunca aparecem na tela de projeção. */
-.ag-entrada { margin: .2rem 0 .65rem; min-height: 44px; }
+#ag-card p { overflow-wrap: anywhere; }
 .ag-dialog { width: min(94vw, 37rem); max-height: 92vh; max-height: 92dvh; padding: 0; margin: auto; border: 1px solid var(--line); border-radius: 18px; background: #fff; color: var(--ink); box-shadow: var(--sombra-m); overflow: auto; }
 .ag-dialog::backdrop { background: rgba(25, 19, 11, .6); }
 .ag-dialog p { overflow-wrap: anywhere; }
@@ -1467,7 +1467,53 @@ nav {
         <p class="resumo">Convite válido por 48 horas e para um único uso.</p>
       </div>
       </details>
-        <button class="ghost ag-entrada" id="ag-abrir" type="button" aria-haspopup="dialog" aria-controls="ag-modal" hidden>Ativação em grupo</button>
+        <details id="ag-card" hidden>
+          <summary id="ag-abrir">Ativação em grupo</summary>
+    <p>Gere um QR para convidados que ainda não criaram senha.</p>
+    <form class="ag-form" id="ag-form">
+      <p class="resumo" id="ag-cong-atual"></p>
+      <details id="ag-datas" class="u-periodo ag-periodo">
+        <summary id="ag-cal-resumo">Selecionar dia ou período</summary>
+        <p id="ag-cal-orienta" aria-live="polite">Escolha um dia ou o início de um período.</p>
+        <div class="u-cal-nav">
+          <button id="ag-cal-anterior" type="button" aria-label="Mês anterior">‹</button>
+          <strong id="ag-cal-mes" aria-live="polite"></strong>
+          <button id="ag-cal-proximo" type="button" aria-label="Próximo mês">›</button>
+        </div>
+        <div id="ag-cal-grade" class="u-cal-grade" role="group" aria-label="Dias do mês"></div>
+      </details>
+      <details id="ag-filtros" class="u-periodo ag-periodo">
+        <summary id="ag-filtro-resumo">Filtros</summary>
+        <label>Nome <input id="ag-filtro-nome" type="search" maxlength="80" placeholder="Buscar por nome"></label>
+        <label>Privilégio <select id="ag-filtro-priv"><option value="">Todos</option></select></label>
+        <label>Congregação de origem <input id="ag-filtro-origem" type="search" maxlength="100" placeholder="Buscar por origem"></label>
+      </details>
+      <div class="ag-acoes">
+        <button class="ghost" id="ag-prever" type="submit">Conferir participantes</button>
+        <button class="send" id="ag-gerar" type="button" disabled>Gerar QR Code</button>
+      </div>
+      <p id="ag-previa" class="resumo" role="status"></p>
+      <ul id="ag-participantes" aria-label="Participantes elegíveis" hidden></ul>
+    </form>
+    <div class="ag-bloco" id="ag-sessoes" hidden>
+      <label for="ag-grupos">Ativações abertas</label>
+      <select id="ag-grupos"></select>
+      <div class="ag-acoes">
+        <button class="send" id="ag-projetar" type="button" hidden>Projetar QR na TV</button>
+        <button class="ghost" id="ag-encerrar" type="button">Encerrar ativação</button>
+      </div>
+    </div>
+    <p id="ag-status" class="resumo" role="status"></p>
+    <div class="ag-bloco" id="ag-fila" hidden>
+      <h3>Pedidos de liberação</h3>
+      <p>Antes de liberar, confirme a pessoa e compare o código no celular dela.</p>
+      <ul class="ag-pedidos" id="ag-pedidos"></ul>
+      <div class="ag-acoes">
+        <button class="send" id="ag-liberar" type="button" disabled>Liberar selecionados</button>
+        <button class="ghost" id="ag-atualizar" type="button">Atualizar</button>
+      </div>
+    </div>
+        </details>
         <div class="u-barra-busca" role="group" aria-label="Buscar e filtrar usuários">
           <div class="busca">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
@@ -1580,58 +1626,6 @@ nav {
   </main>
 </div>
 
-<dialog class="ag-dialog" id="ag-modal" aria-labelledby="ag-titulo">
-  <div class="conf-corpo">
-    <div class="ag-title">
-      <h3 id="ag-titulo">Ativação em grupo</h3>
-      <button class="ghost ag-sair" id="ag-fechar" type="button" aria-label="Fechar ativação em grupo">×</button>
-    </div>
-    <p>Gere um QR para convidados que ainda não criaram senha.</p>
-    <form class="ag-form" id="ag-form">
-      <p class="resumo" id="ag-cong-atual"></p>
-      <details id="ag-datas" class="u-periodo ag-periodo">
-        <summary id="ag-cal-resumo">Selecionar dia ou período</summary>
-        <p id="ag-cal-orienta" aria-live="polite">Escolha um dia ou o início de um período.</p>
-        <div class="u-cal-nav">
-          <button id="ag-cal-anterior" type="button" aria-label="Mês anterior">‹</button>
-          <strong id="ag-cal-mes" aria-live="polite"></strong>
-          <button id="ag-cal-proximo" type="button" aria-label="Próximo mês">›</button>
-        </div>
-        <div id="ag-cal-grade" class="u-cal-grade" role="group" aria-label="Dias do mês"></div>
-      </details>
-      <details id="ag-filtros" class="u-periodo ag-periodo">
-        <summary id="ag-filtro-resumo">Filtros</summary>
-        <label>Nome <input id="ag-filtro-nome" type="search" maxlength="80" placeholder="Buscar por nome"></label>
-        <label>Privilégio <select id="ag-filtro-priv"><option value="">Todos</option></select></label>
-        <label>Congregação de origem <input id="ag-filtro-origem" type="search" maxlength="100" placeholder="Buscar por origem"></label>
-      </details>
-      <div class="ag-acoes">
-        <button class="ghost" id="ag-prever" type="submit">Conferir participantes</button>
-        <button class="send" id="ag-gerar" type="button" disabled>Gerar QR Code</button>
-      </div>
-      <p id="ag-previa" class="resumo" role="status"></p>
-      <ul id="ag-participantes" aria-label="Participantes elegíveis" hidden></ul>
-    </form>
-    <div class="ag-bloco" id="ag-sessoes" hidden>
-      <label for="ag-grupos">Ativações abertas</label>
-      <select id="ag-grupos"></select>
-      <div class="ag-acoes">
-        <button class="send" id="ag-projetar" type="button" hidden>Projetar QR na TV</button>
-        <button class="ghost" id="ag-encerrar" type="button">Encerrar ativação</button>
-      </div>
-    </div>
-    <p id="ag-status" class="resumo" role="status"></p>
-    <div class="ag-bloco" id="ag-fila" hidden>
-      <h3>Pedidos de liberação</h3>
-      <p>Antes de liberar, confirme a pessoa e compare o código no celular dela.</p>
-      <ul class="ag-pedidos" id="ag-pedidos"></ul>
-      <div class="ag-acoes">
-        <button class="send" id="ag-liberar" type="button" disabled>Liberar selecionados</button>
-        <button class="ghost" id="ag-atualizar" type="button">Atualizar</button>
-      </div>
-    </div>
-  </div>
-</dialog>
 <dialog class="ag-dialog ag-tv" id="ag-tv" aria-labelledby="ag-tv-titulo">
   <div class="conf-corpo">
     <div class="ag-title"><button class="ghost ag-sair" id="ag-tv-fechar" type="button" aria-label="Fechar projeção">×</button></div>
@@ -2019,6 +2013,7 @@ function ir(p, empilhar = false) {
   if (!convite && !redefinicao) history[empilhar ? "pushState" : "replaceState"](null, "", "#/" + p); // Voltar do celular volta de aba, não sai do site; "#/" não coincide com nenhum id, então o navegador não rola sozinho
   window.scrollTo(0, 0);
   if (["registros", "meus", "piloto-registros"].includes(p)) exibirRegistros(p);
+  if (p !== "usuarios") window.anotarAtivacaoGrupo?.recolher();
   if (p === "treinamento") window.abrirTreinamento?.();
   if (p === "mural") window.muralAbrir?.(eu); else window.muralFechar?.();
   if (p === "nao-em-casa") window.ncAbrir?.(eu);
@@ -4375,7 +4370,7 @@ $("#excluir").addEventListener("cancel", (e) => {
 
 </script>
 <script src="/qrcode.js"></script>
-<script src="/ativacao_grupo_master.js?v=4"></script>
+<script src="/ativacao_grupo_master.js?v=5"></script>
 <script src="/treinamento.js?v=1"></script>
 <script src="/campo-visivel.js?v=3"></script>
 <script src="/nao-em-casa.js?v=17"></script>
