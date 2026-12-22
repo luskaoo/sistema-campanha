@@ -306,13 +306,16 @@ form[hidden] { display: none; }
 .dia-cards { display: grid; gap: .8rem; }
 .dash-filtros { display: grid; gap: .6rem; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); align-items: end; margin-bottom: .6rem; }
 .dash-tabela-wrap { max-width: 100%; overflow-x: auto; }
-.dash-cards > button:nth-child(-n+2) { background: var(--soft); border-color: #d99c5e; }
 .dash-atalhos { display: flex; flex-wrap: wrap; gap: .4rem; grid-column: 1 / -1; }
 .dash-cards { display: grid; gap: .6rem; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); margin: .6rem 0; }
-.dash-cards button { position: relative; display: block; min-width: 0; min-height: 44px; text-align: left; color: var(--ink); background: var(--card, #fff); border: 1px solid var(--line); border-radius: 12px; padding: .65rem .75rem; box-shadow: 0 1px 3px rgba(0,0,0,.08); cursor: pointer; }
-.dash-cards button:hover { border-color: #a95512; }
-.dash-cards button:focus-visible { outline: 2px solid #a95512; outline-offset: 2px; }
-.dash-cards button svg { position: absolute; width: 17px; height: 17px; top: .7rem; right: .65rem; color: #7f512d; pointer-events: none; }
+.dash-cards button { position: relative; display: block; min-width: 0; min-height: 44px; text-align: left; color: var(--indicador-ink, var(--ink)); background: var(--indicador-bg, var(--card, #fff)); border: 1px solid var(--indicador-borda, var(--line)); border-radius: 12px; padding: .65rem .75rem; box-shadow: 0 1px 3px rgba(0,0,0,.08); cursor: pointer; }
+.dash-cards button[data-tom="estudo"] { --indicador-bg: var(--green-soft); --indicador-ink: #00700f; --indicador-borda: #97c59f; }
+.dash-cards button[data-tom="contato"] { --indicador-bg: #e6f0fb; --indicador-ink: #154b79; --indicador-borda: #8babcb; }
+.dash-cards button[data-tom="ausente"] { --indicador-bg: var(--soft); --indicador-ink: #8a4500; --indicador-borda: #dbad80; }
+.dash-cards button[data-tom="nao-visitar"] { --indicador-bg: #fdecea; --indicador-ink: #a1222c; --indicador-borda: #c95d5d; }
+.dash-cards button:hover { border-color: var(--indicador-ink, #a95512); }
+.dash-cards button:focus-visible { outline: 2px solid var(--indicador-ink, #a95512); outline-offset: 2px; }
+.dash-cards button svg { position: absolute; width: 17px; height: 17px; top: .7rem; right: .65rem; color: var(--indicador-ink, #7f512d); pointer-events: none; }
 .dash-cards button b { padding-inline-end: 1.15rem; }
 #d-detalhe .dash-modal-total { display: block; font-size: 2rem; font-variant-numeric: tabular-nums; margin: .45rem 0 .65rem; }
 #d-detalhe .dash-modal-escopo { font-size: .85rem; color: var(--muted); margin: 0; }
@@ -322,7 +325,7 @@ form[hidden] { display: none; }
 .dash-detalhe-status { margin-top: .7rem; }
 .dash-detalhe-mais { margin-top: .65rem; }
 .dash-cards b { display: block; font-size: 1.6rem; font-variant-numeric: tabular-nums; }
-.dash-cards span { color: var(--muted); font-size: .85rem; }
+.dash-cards span { color: var(--indicador-ink, var(--muted)); font-size: .85rem; }
 .dash-graficos { display: grid; gap: 1rem; grid-template-columns: 1fr; }
 .dash-graf { margin: 0; min-width: 0; background: var(--card, #fff); border-radius: 12px; padding: .7rem; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
 .dash-destaque { border: 2px solid var(--accent, #e8590c); }
@@ -2889,6 +2892,10 @@ const D_INDICADORES = [
   ["nc","Não em casa","Tentativas marcadas como Não em casa, inclusive quando houve atendimento depois. Não é o total de casas que ainda aguardam nova tentativa."],
   ["nao_visitar","Pediu para não receber visitas","Registros marcados como Não visitar no período. Conta cada registro com esse resultado, não todos os endereços sinalizados na campanha."]
 ];
+const D_TONS_RESULTADO = Object.freeze({
+  aceitos: "estudo", interesses: "contato", contatadas: "contato", revisitas: "contato",
+  nc: "ausente", nao_visitar: "nao-visitar"
+});
 const dDetalhe = $("#d-detalhe");
 let dDetalheOrigem;
 dDetalhe.addEventListener("cancel", e => { e.preventDefault(); fecharAnimado(dDetalhe); });
@@ -2961,6 +2968,7 @@ function desenharDashboard(d) {
   $("#d-guia").hidden = false;
   $("#d-cards").replaceChildren(...D_INDICADORES.filter(([k]) => k !== "sem_vinculo" || r[k]).map(([k, rotulo, descricao]) => {
     const x = el("button"); x.type = "button"; x.setAttribute("aria-haspopup", "dialog");
+    if (D_TONS_RESULTADO[k]) x.dataset.tom = D_TONS_RESULTADO[k];
     const info = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     info.setAttribute("viewBox","0 0 24 24"); info.setAttribute("fill","none"); info.setAttribute("stroke","currentColor");
     info.setAttribute("stroke-width","1.7"); info.setAttribute("stroke-linecap","round"); info.setAttribute("aria-hidden","true");

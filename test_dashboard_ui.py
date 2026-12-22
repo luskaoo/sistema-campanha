@@ -105,6 +105,20 @@ def run():
                     assert resposta.value.ok
                     botoes = p.locator("#d-cards button")
                     expect(botoes).to_have_count(13)
+                    cores = {
+                        "Estudos aceitos": "rgb(229, 244, 232)",
+                        "Pessoas interessadas": "rgb(230, 240, 251)",
+                        "Casas contatadas": "rgb(230, 240, 251)",
+                        "Revisitas": "rgb(230, 240, 251)",
+                        "Não em casa": "rgb(255, 241, 224)",
+                        "Pediu para não receber visitas": "rgb(253, 236, 234)",
+                    }
+                    for nome_card, cor in cores.items():
+                        card=botoes.filter(has=p.get_by_text(nome_card,exact=True))
+                        expect(card).to_have_css("background-color",cor)
+                    for nome_card in ("Casas visitadas", "Voluntários", "Tentativas"):
+                        card=botoes.filter(has=p.get_by_text(nome_card,exact=True))
+                        assert card.get_attribute("data-tom") is None
                     expect(botoes.filter(has_text="Não em casa").locator("b")).to_have_text("1")
                     m=p.locator("#d-detalhe")
                     definicoes = [
