@@ -941,6 +941,10 @@ nav {
 .nc-selo{display:inline-grid;place-items:center;width:7.25rem;max-width:100%;min-height:32px;text-align:center;line-height:1.15;font-weight:700;border-radius:999px;padding:.25rem .4rem;background:var(--soft)}
 .nc-selo[data-res="nc"],.nc-casa .nc-ausente{background:var(--soft);color:#8a4500;border-color:#dbad80}
 .nc-casa:not(:has(button)){grid-template-columns:minmax(0,1fr) 7.25rem}
+#nc-app .nc-casa.nc-casa-longa:has(.nc-outro){grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,.75fr)}
+:is(#nc-app,#nc-publico) .nc-casa.nc-casa-longa:has(button):not(:has(.nc-outro)){grid-template-columns:repeat(2,minmax(0,1fr))}
+:is(#nc-app,#nc-publico) .nc-casa.nc-casa-longa:has(button)>span:first-child{grid-column:1/-1;line-height:1.25}
+:is(#nc-app,#nc-publico) .nc-casa.nc-casa-longa:not(:has(button)){grid-template-columns:minmax(0,1fr) minmax(5.8rem,7.25rem)}
 .nc-selo-status{display:block;margin-top:.2rem;text-align:center;font-size:.78rem;color:var(--muted)}
 .nc-card details{margin:.5rem 0}
 .nc-modal{position:fixed;inset:0;margin:auto;height:fit-content;overflow:auto;color:var(--ink);background:#fff;border:1px solid var(--line);border-radius:1rem;width:min(27rem,calc(100% - 2rem));max-height:80dvh;padding:1rem}
@@ -4157,7 +4161,7 @@ $("#excluir").addEventListener("cancel", (e) => { e.preventDefault(); fecharAnim
 <script src="/ativacao_grupo_master.js?v=3"></script>
 <script src="/treinamento.js?v=1"></script>
 <script src="/campo-visivel.js?v=3"></script>
-<script src="/nao-em-casa.js?v=13"></script>
+<script src="/nao-em-casa.js?v=14"></script>
 <script src="/mural.js?v=9"></script>
 <script src="/agenda.js?v=campanha-retornos-8"></script>
 <script src="/registros-v2.js?v=8"></script>

@@ -84,6 +84,7 @@ function filaTela(container,usuario,chavePublica=null,digest="",demo=null){
         const titulo=a.rua+" · Território "+a.territorio;
         if(titulo!==rua){rua=titulo;card.append(E("h4",rua))}
         const row=E("div","","nc-casa"), n=E("span",a.numero+(a.unidade?" · "+a.unidade:""));
+        if(a.unidade||String(a.numero).trim().length>5)row.classList.add("nc-casa-longa");
         const p=q.find(x=>x.casa===a.id);
         row.append(n);
         if(a.estado||p||resultados.has(a.id)){
