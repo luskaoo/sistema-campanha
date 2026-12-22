@@ -328,14 +328,23 @@ function abrirRetornoCampanha(f) {
   campoDia.hidden = rodape.hidden = true;
   salvar.classList.add("retorno-salvar");
   rodape.append(campoDia, campoObs, msg, salvar);
-  for (const [id, texto] of opcoes) lista.append(botao(texto, id === "aceitou" ? "chip retorno-aceitou" : "chip", b => {
-    if (selecionado !== id) chaveRetorno = novaChave();
-    selecionado = id;
-    lista.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
-    campoDia.hidden = !["ausente", "ocupada", "combinar"].includes(id);
-    rodape.hidden = false;
-    msg.textContent = id === "nao_visitar" ? "Isso cancela os retornos e sinaliza que o endereço não deve receber visitas." : "";
-  }));
+  const coresRetorno = {ausente:"nc",aceitou:"eb",nao_visitar:"nao_visitar"};
+  for (const [id, texto] of opcoes) {
+    const opcao = botao(texto, id === "aceitou" ? "chip retorno-aceitou" : "chip", b => {
+      if (selecionado !== id) chaveRetorno = novaChave();
+      selecionado = id;
+      lista.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+      campoDia.hidden = !["ausente", "ocupada", "combinar"].includes(id);
+      rodape.hidden = false;
+      msg.textContent = id === "nao_visitar" ? "Isso cancela os retornos e sinaliza que o endereço não deve receber visitas." : "";
+    });
+    if (usarRegistroV2() && coresRetorno[id]) {
+      opcao.classList.add("v2-cor-resultado");
+      opcao.dataset.resultado=coresRetorno[id];
+    }
+    opcao.setAttribute("aria-pressed","false");
+    lista.append(opcao);
+  }
   c.replaceChildren(t, el("p", "data", lugar(f)), lista, rodape, botao("Fechar", "ghost", () => fecharAnimado(dlg)));
   if (!dlg.open) dlg.showModal();
 }

@@ -171,6 +171,21 @@ html:has(#ficha.v2-editar[open]) {overflow-y:hidden}
 #ficha .v2-editor-resultados{border:1px solid var(--line);border-radius:.7rem;background:#fff;min-width:0}
 #ficha .v2-editor-resultados summary{padding:.62rem .7rem;cursor:pointer;min-height:44px}
 #ficha .v2-editor-resultados .v2-editor-sugestoes{margin:0 .45rem .4rem}
+
+/* Um resultado tem a mesma cor no card, no histórico e nas ações dessas telas. */
+.v2-cor-resultado[data-resultado="nc"] {--resultado-bg:var(--soft);--resultado-fg:#8a4500;--resultado-borda:#dbad80}
+.v2-cor-resultado[data-resultado="conversa"] {--resultado-bg:#e6f0fb;--resultado-fg:#154b79;--resultado-borda:#8babcb}
+.v2-cor-resultado:is([data-resultado="eb"],[data-resultado="nao_visitar"]) {--resultado-bg:var(--green-soft);--resultado-fg:#00700f;--resultado-borda:#97c59f}
+.v2-selo.v2-cor-resultado[data-resultado],
+#ficha .v2-editor-resultados .v2-cor-resultado[data-resultado],
+#ficha .retorno-opcoes .v2-cor-resultado[data-resultado] {
+  background:var(--resultado-bg);color:var(--resultado-fg);border-color:var(--resultado-borda)
+}
+#ficha .v2-editor-resultados summary.v2-cor-resultado {border:1px solid var(--resultado-borda);border-radius:.65rem}
+#ficha .retorno-opcoes .v2-cor-resultado[aria-pressed="true"],
+#ficha .v2-editor-resultados button.v2-cor-resultado[aria-pressed="true"] {
+  background:var(--resultado-fg);color:#fff;border-color:var(--resultado-fg)
+}
 #ficha .v2-campo-rotulo{font-weight:700;font-size:.9rem}
 
 #ficha.v2-editar .v2-editar-corpo > * {flex:0 0 auto}

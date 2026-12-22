@@ -61,6 +61,8 @@ def run(browser=False):
         fa=next(x for x in ok(a.get("/api/agenda"))["minhas"] if x["numero"]==estudo["numero"])
         assert fa["estado"]=="aceito" and not fa["dia"]
         assert ok(a.post("/api/ultima",json=estudo))["estudo_aceito"]
+        ok(a.post("/api/visitas",json={**novo,"numero":"9991","chave":"anotar-v2-sem-visita",
+                                      "resultado":"nao_visitar"}),201)
         assert len([v for v in ok(a.get("/api/visitas?agrupar=1&aparelho=test")) if v["numero"].startswith("925")])==2
         rr=ok(a.post(ep+"/retorno-campanha",json={"chave":"retorno-v2-teste-0","resultado":"ocupada","obs":"A combinar"}),201)
         assert next(x for x in ok(a.get("/api/agenda"))["minhas"] if x["id"]==f["id"])["dia"]==day
@@ -279,7 +281,10 @@ def web(app,day):
                 expect(editor.get_by_role("combobox")).to_have_count(0)
                 editor.locator(".v2-editor-resultados summary").click()
                 expect(editor.get_by_role("button",name="Revisita",exact=True)).to_be_visible()
+                assert editor.get_by_role("button",name="Estudo",exact=True).evaluate("e=>getComputedStyle(e).backgroundColor")=="rgb(229, 244, 232)"
+                assert editor.get_by_role("button",name="Não visitar",exact=True).evaluate("e=>getComputedStyle(e).backgroundColor")=="rgb(229, 244, 232)"
                 editor.get_by_role("button",name="Atendeu",exact=True).click()
+                assert editor.locator(".v2-editor-resultados summary").evaluate("e=>getComputedStyle(e).backgroundColor")=="rgb(230, 240, 251)"
                 expect(editor.locator(".v2-editor-resultados")).to_have_js_property("open",False)
                 expect(editor.get_by_role("textbox",name="Rua",exact=True)).to_have_count(0)
                 editor.get_by_role("button",name="Fechar",exact=True).click()
@@ -335,7 +340,13 @@ def web(app,day):
                 real.locator(".v2-history summary").click()
                 expect(real.locator(".v2-history li")).not_to_have_count(0)
                 real.locator(".v2-history summary").click()
-                expect(real.get_by_role("button",name="Registrar retorno")).to_be_visible()
+                retorno=real.get_by_role("button",name="Registrar retorno")
+                expect(retorno).to_be_visible()
+                retorno.click()
+                modal=p.locator("#ficha")
+                assert modal.get_by_role("button",name="Aceitou estudar").evaluate("e=>getComputedStyle(e).backgroundColor")=="rgb(229, 244, 232)"
+                assert modal.get_by_role("button",name="Pediu para não receber visitas").evaluate("e=>getComputedStyle(e).backgroundColor")=="rgb(229, 244, 232)"
+                modal.get_by_role("button",name="Fechar",exact=True).click()
                 expect(real.locator(".v2-card-head .v2-selo")).to_have_count(0)
                 expect(real.locator(".v2-situacao .v2-selo")).to_have_count(1)
                 expect(real.locator(".v2-ficha")).to_have_count(0)
@@ -418,6 +429,17 @@ def web(app,day):
             expect(estudo.locator(".v2-situacao .v2-selo")).to_have_text("Estudo")
             estudo.locator(".v2-history summary").click()
             expect(estudo.locator(".v2-evento .v2-selo")).to_have_text("Estudo")
+            cores=estudo.locator(".v2-selo").evaluate_all("(els)=>els.map(e=>getComputedStyle(e).backgroundColor)")
+            assert cores==["rgb(229, 244, 232)"]*2,cores
+            for numero,resultado,cor in [("9991","nao_visitar","rgb(229, 244, 232)"),
+                ("X-925 #3","conversa","rgb(230, 240, 251)")]:
+                card=p.locator("#registros .v2-card-registro").filter(has_text=numero)
+                card.locator(".v2-history summary").click()
+                cores=card.locator(f'.v2-selo[data-resultado="{resultado}"]').evaluate_all(
+                    "(els)=>els.map(e=>getComputedStyle(e).backgroundColor)")
+                assert cores==[cor]*2,cores
+            nc=p.locator("#registros .v2-card-registro").filter(has_text="X-925 #3").locator('.v2-history [data-resultado="nc"]')
+            assert nc.evaluate("e=>getComputedStyle(e).backgroundColor===getComputedStyle(document.body).getPropertyValue('--soft').trim() || getComputedStyle(e).color==='rgb(138, 69, 0)'")
             assert estudo.evaluate("""card=>{
                 const row=card.querySelector('.v2-evento'), rect=row.getBoundingClientRect();
                 const [editar,lixeira]=[...row.querySelectorAll('button')].map(x=>x.getBoundingClientRect());

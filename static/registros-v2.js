@@ -4,6 +4,14 @@
   const raiz = $("#v2-registrar");
   const rotulos = {nc:"Não em casa",conversa:"Atendeu",re:"Revisita",eb:"Estudo",nao_visitar:"Não visitar"};
   const selo = (r,txt) => el("span","pill v2-selo v2-"+r,txt || rotulos[r]);
+  const coresResultado = new Set(["nc","conversa","eb","nao_visitar"]);
+  function corResultado(no,r){
+    no.classList.toggle("v2-cor-resultado",coresResultado.has(r));
+    if(coresResultado.has(r))no.dataset.resultado=r;
+    else delete no.dataset.resultado;
+    return no;
+  }
+  const seloRegistro=(r,txt)=>corResultado(selo(r,txt),r);
   const status = el("p","msg"); status.id="v2-status"; status.setAttribute("role","status");
   const rows = el("div","v2-ruas"), resultados = el("div","resultados v2-resultados");
   const acoes = el("div","v2-acoes"), linhaAcoes=el("div","v2-linha-acoes"), voltas = el("div","v2-bloco v2-voltas");
@@ -396,7 +404,8 @@
     if(independente)bloco.append(el("strong","endereco",lugar(f)));
     const cab=el("div","v2-linha");
     const estudo=!!f.aceito_dia;
-    cab.append(selo(estudo?"eb":"re",estudo?"Estudo aceito":f.estado==="encerrado"?"Encerrado":f.estado==="nao_visitar"?"Não visitar":"Revisita"));
+    const r=f.estado==="nao_visitar"?"nao_visitar":estudo?"eb":"re";
+    cab.append(seloRegistro(r,r==="nao_visitar"?"Não visitar":estudo?"Estudo":f.estado==="encerrado"?"Encerrado":"Revisita"));
     if(f.dono && ativas(f))cab.append(botaoIcone("dirigente","Acompanhar",()=>acompanharFicha(f)));
     if(f.dono && (ativas(f)||estudo))cab.append(botao("Transferir","ghost mini",()=>transferir(f)));
     if((f.dono||eu.tipo==="master")&&f.estado!=="nao_visitar")cab.append(menu("Mais ações do acompanhamento",[["Mover ficha para a lixeira",()=>confirmarLixeiraAgenda(f),"perigo"]]));
@@ -564,11 +573,19 @@
     // O seletor nativo do iPhone podia escapar do modal. As poucas opções ficam no fluxo interno.
     const resultado=el("div","field"), rot=el("span","v2-campo-rotulo","Resultado"), op=el("details","v2-editor-resultados");
     const sum=el("summary","",res.selectedOptions[0]?.textContent||"Escolher"), lista=el("div","v2-editor-sugestoes");
-    sum.setAttribute("aria-label","Resultado: "+sum.textContent);
-    for(const item of res.options)lista.append(botao(item.textContent,"v2-sugestao",()=>{
-      res.value=item.value;sum.textContent=item.textContent;sum.setAttribute("aria-label","Resultado: "+item.textContent);
-      op.open=false;resetConfirm();sum.focus({preventScroll:true});
-    }));
+    const atualizaSelecao=()=>{
+      corResultado(sum,res.value);
+      sum.setAttribute("aria-label","Resultado: "+sum.textContent);
+      for(const b of lista.querySelectorAll("button"))b.setAttribute("aria-pressed",String(b.value===res.value));
+    };
+    for(const item of res.options){
+      const b=botao(item.textContent,"v2-sugestao",()=>{
+        res.value=item.value;sum.textContent=item.textContent;atualizaSelecao();
+        op.open=false;resetConfirm();sum.focus({preventScroll:true});
+      });
+      b.value=item.value;lista.append(corResultado(b,item.value));
+    }
+    atualizaSelecao();
     op.append(sum,lista);resultado.append(rot,op);
     if(enderecoCard)conteudo.append(campo("Rua",rua),sugestoes,campo("Número",numero),unidade);
     else conteudo.append(el("p","v2-compact",lugar(t)),resultado,campo("Observações",obs));
@@ -619,7 +636,7 @@
     const situacao=el("div","v2-situacao");
     situacao.append(dataCard(v.data,v.hora,v.tentativas.at(-1)?.territorio));
     const resultado=f&&ativas(f)&&v.resultado!=="eb"&&!v.nao_visitar?["re","Revisita"]:statusDoCard(v);
-    situacao.append(selo(...resultado));c.append(cab,situacao);
+    situacao.append(seloRegistro(...resultado));c.append(cab,situacao);
     if(v.unidade)c.append(el("p","v2-compact",v.unidade));
     if(!meus&&v.nomes.length)c.append(el("p","v2-compact",v.nomes.join(", ")));
     if(v.tentativas.some(t=>t.registro_rapido))c.append(el("p","v2-compact","Registro rápido"));
@@ -642,7 +659,7 @@
       for(const t of [...v.tentativas].reverse()){
       const li=el("li"), row=el("div","v2-evento");
       const r=t.resultado||(t.falou?"conversa":"nc");
-      row.append(dataCard(t.data,t.hora),selo(r,r==="eb"?"Estudo":rotulos[r]||rotuloResultado(t)));
+      row.append(dataCard(t.data,t.hora),seloRegistro(r,r==="eb"?"Estudo":rotulos[r]||rotuloResultado(t)));
       const acoesTentativa=el("div","v2-grupo-icones");
       if(t.pode_corrigir)acoesTentativa.append(iconeLivre("lapis","Editar tentativa",()=>api.editarTentativa(t)));
       if(t.pode_excluir&&!v.nao_visitar)acoesTentativa.append(iconeLivre("lixeira","Excluir esta tentativa",()=>excluirTentativa(t)));
