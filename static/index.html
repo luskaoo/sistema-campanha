@@ -725,11 +725,9 @@ nav {
 .cg-acoes button { min-height: 2.75rem; }
 .cg-acoes:has(.cg-convite) { width: 100%; margin-inline-start: 0; justify-content: flex-start; }
 .cg-acoes .cg-convite { margin-inline-end: auto; }
-#lixeira .filtros-u { grid-template-columns: repeat(2, minmax(0,1fr)); align-items: start; }
+#lixeira .filtros-u { grid-template-columns: minmax(0,1fr); }
 #lx-periodo summary { overflow-wrap: anywhere; }
-#lx-periodo[open] { grid-column: 1 / -1; }
 #lx-cal-limpar { margin: .4rem 0; }
-@media (max-width: 360px) { #lixeira .filtros-u { grid-template-columns: minmax(0,1fr); } }
 .u-rodape .u-login { display: block; margin-bottom: .2rem; color: var(--muted); font-size: .8rem; }
 .u-acoes .perigo { margin-inline-start: .35rem; }
 
