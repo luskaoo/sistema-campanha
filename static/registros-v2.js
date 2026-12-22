@@ -301,6 +301,7 @@
         if(vez!==envioVez||contexto()!==c||status.textContent!==mensagem)return;
         if(!lerFila().some(x=>chaves.has(x.chave))){
           status.textContent="Enviado!";
+          if(!raiz.hidden)carregarSituacaoTerritorios();
           if(!raiz.hidden&&!itens.length&&!ruaInput.value)celebrarRegistro(lote.some(x=>x.estudo_aceito)?"Parabéns, tchê!":"Tri bom!",lote.some(x=>x.estudo_aceito));
         }else status.textContent=navigator.onLine?"Acompanhe as visitas na fila de envio.":"Guardado neste aparelho. Envia quando a internet voltar.";
       };
@@ -354,7 +355,7 @@
   simples.id="v2-voltar-simples"; form.prepend(simples);
   const trocarTerr=botao("Trocar","v2-botao",()=>{
     mostraTerr=!mostraTerr; pintar();
-    if(mostraTerr)grade.querySelector('[aria-pressed="true"]')?.focus();
+    if(mostraTerr){grade.querySelector('[aria-pressed="true"]')?.focus();carregarSituacaoTerritorios();}
   });
   trocarTerr.id="v2-terr-trocar";trocarTerr.setAttribute("aria-controls",grade.id);
   terrTopo.append(terrRotulo,trocarTerr);terrBloco.append(terrTopo,grade);

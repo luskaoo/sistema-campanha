@@ -2268,14 +2268,36 @@ def mapa_privado(resp):
 @app.get("/api/territorios/situacao")
 @exige()
 def territorios_situacao_registro():
-    """Expose only the inactive numbers in the current congregation, not the maps."""
+    """Expose only territory numbers and recent activity in the current congregation."""
     try:
         entradas = os.listdir(pasta_mapas(g.cong))
     except FileNotFoundError:
         entradas = []
     inativos = sorted(int(nome.split(".")[0]) for nome in entradas
                      if re.fullmatch(r"[1-9][0-9]{0,2}\.inativo", nome))
-    return mapa_privado(jsonify(congregacao=g.cong, inativos=inativos))
+    hoje = date.fromisoformat(hoje_pt())
+    inicio = hoje - timedelta(days=14)
+    tz = timezone(timedelta(hours=-3))
+    de, ate = (datetime.combine(d, datetime.min.time(), tz).timestamp()
+               for d in (inicio, hoje + timedelta(days=1)))
+    with closing(db()) as c:
+        recentes = {str(r[0]) for r in c.execute("""
+            SELECT DISTINCT territorio FROM vivas WHERE data BETWEEN ? AND ?
+            """, (inicio.isoformat(), hoje.isoformat()))}
+        # Inclui ruas já enviadas por Registro Rápido, sem contar rascunhos,
+        # treinamento, exclusões ou registros que já foram transferidos.
+        recentes.update(str(r[0]) for r in c.execute("""
+            SELECT DISTINCT COALESCE(a.territorio,rt.numero)
+            FROM rapido_links t JOIN rapido_lotes b ON b.link_id=t.id
+            JOIN rapido_linhas v ON (v.link_id,v.lote)=(b.link_id,b.lote)
+            LEFT JOIN rapido_territorios rt ON rt.link_id=t.id
+            LEFT JOIN rapido_ajustes a ON (a.link_id,a.lote,a.ordem)=(v.link_id,v.lote,v.ordem)
+            WHERE t.congregacao_id=? AND v.anotado>=? AND v.anotado<?
+              AND NOT EXISTS(SELECT 1 FROM rapido_exclusoes e WHERE (e.link_id,e.lote,e.ordem)=(v.link_id,v.lote,v.ordem))
+              AND NOT EXISTS(SELECT 1 FROM rapido_transferencias e WHERE (e.link_id,e.lote,e.ordem)=(v.link_id,v.lote,v.ordem))
+            """, (g.cong, de, ate)))
+    recentes = sorted(int(n) for n in recentes if re.fullmatch(r"[1-9][0-9]{0,2}", n))
+    return mapa_privado(jsonify(congregacao=g.cong, inativos=inativos, recentes=recentes, dia=hoje.isoformat()))
 
 
 @app.get("/api/territorios")

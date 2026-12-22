@@ -417,6 +417,14 @@ input:focus, textarea:focus, select:focus { scroll-margin: 6rem 0 10rem; }
 #filtros { display: grid; gap: .9rem; margin-top: .9rem; }
 #filtros[hidden] { display: none; }
 #filtros .ghost { justify-self: start; }
+#f-terr[hidden],#f-terr-grade[hidden] { display:none; }
+#f-terr-abrir { display:flex;justify-content:space-between;align-items:center;width:100%;min-width:0;border:1.5px solid var(--line);border-radius:14px;background:#fff;color:var(--ink);padding:.85rem 1rem;font-size:1rem;font-weight:400;text-align:left;min-height:3.5rem;box-shadow:inset 0 1px 2px rgba(90,50,10,.07); }
+#f-terr-abrir svg { flex:none; }
+#f-terr-abrir[aria-expanded="true"] svg { transform:rotate(180deg); }
+#f-terr-grade { display:grid;grid-template-columns:repeat(auto-fit,minmax(2.45rem,1fr));gap:.35rem;padding:.45rem;border:1px solid var(--line);border-radius:.85rem;min-width:0; }
+#f-terr-grade button { min-height:2.75rem;min-width:0;padding:0;border:1px solid var(--line);border-radius:.55rem;background:#fff;font-weight:700; }
+#f-terr-grade button[data-terr=""] {grid-column:1/-1}
+#f-terr-grade button[aria-pressed="true"] {background:var(--soft);border-color:var(--orange)}
 .ultima { padding: .6rem .9rem; border-radius: 12px; background: var(--soft); border: 1.5px solid var(--line); font-size: .9rem; font-weight: 600; }
 .ultima[hidden] { display: none; }
 .ultima.alerta { border-color: #b3261e; color: #b3261e; }
@@ -693,6 +701,7 @@ nav {
 #terr-opcoes button:not(:disabled):hover, #terr-opcoes button[aria-pressed="true"]:not(:disabled) { background: var(--soft); border-color: var(--orange); }
 #registrar :is(#terr-opcoes,#v2-terr-opcoes) button.terr-inativo:disabled { display:grid; align-content:center; gap:.06rem; line-height:1; background:#e5e7eb; color:#374151; border-color:#9ca3af; opacity:1; cursor:not-allowed; }
 #registrar .terr-inativo small { font-size:.6rem; line-height:1.15; }
+#registrar :is(#terr-opcoes,#v2-terr-opcoes) button.terr-recente:not(:disabled):not([aria-pressed="true"]) { background:#e8f4ea; border-color:#b8d9bf; }
 
 #res-rotulo { font: 800 1.24rem/1.2 var(--display); color: var(--ink); }
 .resultados { grid-template-columns: repeat(2, minmax(0,1fr)); }
@@ -1267,9 +1276,10 @@ nav {
         </div>
         <div class="meus-filtros" id="filtros" hidden>
           <div class="par">
-            <div class="field"><label for="f-terr">Território</label><select id="f-terr"><option value="">Todos</option></select></div>
+            <div class="field"><label for="f-terr-abrir">Território</label><select id="f-terr" hidden aria-hidden="true" tabindex="-1"><option value="">Todos</option></select><button type="button" id="f-terr-abrir" aria-controls="f-terr-grade" aria-expanded="false"><span>Todos</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div>
             <div class="field"><label for="f-ordem">Ordem no dia</label><select id="f-ordem"><option value="recentes">Mais recentes</option><option value="antigos">Mais antigos</option></select></div>
           </div>
+          <div id="f-terr-grade" role="group" aria-label="Selecionar território dos registros" hidden></div>
           <div class="field"><label for="f-result">Resultado</label><select id="f-result"><option value="">Todos</option><option value="sim">Atendeu</option><option value="nao">Não em casa</option></select></div>
           <div class="field" hidden><label for="f-pub">Publicador</label><select id="f-pub"><option value="">Todos</option></select></div>
           <div class="field" hidden><label for="f-responsavel">Responsável (revisitas e estudos)</label><select id="f-responsavel"><option value="">Todos os registros</option><option value="todos">Todos os responsáveis</option></select></div>
@@ -2172,14 +2182,21 @@ const terr = $("#territorio"), chaveTerr = () => `territorio:${eu?.id}:${eu?.con
 const TERRITORIOS = Array.from({ length: 30 }, (_, i) => String(i + 1));
 for (const s of [terr, $("#f-terr")]) s.append(...TERRITORIOS.map((n) => new Option(n, n)));
 const terrTrocar = $("#terr-trocar"), terrOpcoes = $("#terr-opcoes");
-let situacaoTerr = {chave:"",inativos:new Set()}, pedidoTerr = 0;
+let situacaoTerr = {chave:"",inativos:new Set(),recentes:new Set(),dia:""}, pedidoTerr = 0;
+const diaSituacaoTerr = () => new Date(Date.now()-3*3600e3).toISOString().slice(0,10);
 const chaveSituacaoTerr = () => "territorios-inativos:" + eu?.id + ":" + eu?.congregacao?.id;
 function territorioInativo(n) {
   const chave=chaveSituacaoTerr();
   if (situacaoTerr.chave!==chave) {
-    let lista=[];
-    try { const v=JSON.parse(ler(chave)||"[]"); if(Array.isArray(v))lista=v; } catch {}
-    situacaoTerr={chave,inativos:new Set(lista.map(String))};
+    let lista=[], recentes=[], dia="";
+    try {
+      const v=JSON.parse(ler(chave)||"[]");
+      if(Array.isArray(v))lista=v;
+      else if(v&&Array.isArray(v.inativos)) {
+        lista=v.inativos; recentes=Array.isArray(v.recentes)?v.recentes:[]; dia=v.dia||"";
+      }
+    } catch {}
+    situacaoTerr={chave,inativos:new Set(lista.map(String)),recentes:new Set(recentes.map(String)),dia};
   }
   return situacaoTerr.inativos.has(String(n));
 }
@@ -2193,15 +2210,19 @@ function decorarTerritorio(b) {
   }
   b.disabled=inativo;
   b.classList.toggle("terr-inativo",inativo);
-  b.setAttribute("aria-label","Território "+n+(inativo?", inativo":""));
+  const recente=!inativo&&situacaoTerr.dia===diaSituacaoTerr()&&situacaoTerr.recentes.has(String(n));
+  b.classList.toggle("terr-recente",recente);
+  b.title=inativo?"Inativo":recente?"Atividade nos últimos 15 dias":"";
+  b.setAttribute("aria-label","Território "+n+(inativo?", inativo":recente?", atividade nos últimos 15 dias":""));
 }
 async function carregarSituacaoTerritorios(){
   const cid=eu?.congregacao?.id, chave=chaveSituacaoTerr(), vez=++pedidoTerr;
   if(!cid||!navigator.onLine)return;
   const r=await chamar("GET","/api/territorios/situacao");
   if(!r.ok||r.congregacao!==cid||vez!==pedidoTerr||chave!==chaveSituacaoTerr()||!Array.isArray(r.inativos))return;
-  situacaoTerr={chave,inativos:new Set(r.inativos.map(String))};
-  guardar(chave, JSON.stringify(r.inativos));
+  const recentes=Array.isArray(r.recentes)?r.recentes:[];
+  situacaoTerr={chave,inativos:new Set(r.inativos.map(String)),recentes:new Set(recentes.map(String)),dia:r.dia||""};
+  guardar(chave, JSON.stringify({inativos:r.inativos,recentes,dia:r.dia||""}));
   if(!$("#registrar").hidden) {
     mostrarTerritorio(!terrOpcoes.hidden);
     window.AnRegistroV2?.situacaoTerritorios?.();
@@ -2227,7 +2248,7 @@ function mostrarTerritorio(editar = false) {
 function focarOpcaoTerritorio() { (terrOpcoes.querySelector('[aria-pressed="true"]:not(:disabled)') || terrOpcoes.querySelector("button:not(:disabled)") || terrTrocar).focus(); }
 terrTrocar.addEventListener("click", () => {
   const abrir = terrOpcoes.hidden; mostrarTerritorio(abrir);
-  if (abrir) focarOpcaoTerritorio();
+  if (abrir) {focarOpcaoTerritorio();carregarSituacaoTerritorios();}
 });
 terrOpcoes.addEventListener("click", (e) => {
   const b = e.target.closest("button[data-terr]"); if (!b || b.disabled) return;
@@ -2637,6 +2658,23 @@ function cartao(v, n, novo) {
 
 /* Uma interface; a API continua distinguindo registros próprios dos compartilhados. */
 const regTerr = $("#f-terr"), regOrdem = $("#f-ordem"), regNC = $("#f-nc"), regPub = $("#f-pub"), regRes = $("#f-result");
+const regTerrAbrir=$("#f-terr-abrir"), regTerrGrade=$("#f-terr-grade");
+function marcarTerrFiltro(){
+  regTerrAbrir.querySelector("span").textContent=regTerr.value||"Todos";
+  regTerrGrade.querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.terr===regTerr.value)));
+}
+function abrirTerrFiltro(aberto){
+  regTerrGrade.hidden=!aberto;regTerrAbrir.setAttribute("aria-expanded",String(aberto));
+  marcarTerrFiltro();
+}
+for(const n of ["",...TERRITORIOS]){
+  const b=document.createElement("button");b.type="button";b.dataset.terr=n;b.textContent=n||"Todos";
+  b.setAttribute("aria-label",n?"Território "+n:"Todos os territórios");
+  b.onclick=()=>{regTerr.value=n;abrirTerrFiltro(false);regTerr.dispatchEvent(new Event("change",{bubbles:true}));regTerrAbrir.focus({preventScroll:true});};
+  regTerrGrade.append(b);
+}
+regTerrAbrir.onclick=()=>abrirTerrFiltro(regTerrGrade.hidden);
+regTerrGrade.addEventListener("keydown",e=>{if(e.key==="Escape"){e.stopPropagation();abrirTerrFiltro(false);regTerrAbrir.focus({preventScroll:true});}});
 const regBusca = $("#busca"), regDatas = $("#reg-datas"), regFunil = $("#abrir-filtros"), regResp=$("#f-responsavel");
 const regDias = new Map();
 let regVisao = "meus", regPeriodo = "hoje", regPedido = 0, regEspera, regBuscando = false;
@@ -2679,9 +2717,11 @@ function escolherVisaoRegistros(visao) {
 }
 function abrirFiltrosRegistros(aberto) {
   $("#filtros").hidden = !aberto; regFunil.setAttribute("aria-expanded", String(aberto));
-  if (!aberto) regCalendario.abrir(regCalendario.valor());
+  if (!aberto) {regCalendario.abrir(regCalendario.valor());abrirTerrFiltro(false);}
+  else marcarTerrFiltro();
 }
 function marcarFiltrosRegistros() {
+  marcarTerrFiltro();
   const ativos = [
     regVisao === "meus" && usarRegistroV2() && $("#v2-pendentes").checked && "revisitas pendentes",
     regTerr.value && ("território " + regTerr.value),
@@ -2699,6 +2739,7 @@ function marcarFiltrosRegistros() {
 }
 function limparFiltrosRegistros() {
   regBusca.value = regTerr.value = regRes.value = regPub.value = regResp.value = "";
+  abrirTerrFiltro(false);
   escolherVisaoRegistros(regVisao);
   regOrdem.value = "recentes"; regNC.checked = false;
   $("#v2-pendentes").checked=false;if(window.AnRegistroV2)window.AnRegistroV2.pendentes=false;
@@ -4472,6 +4513,6 @@ $("#excluir").addEventListener("cancel", (e) => {
 <script src="/nao-em-casa.js?v=18"></script>
 <script src="/mural.js?v=10"></script>
 <script src="/agenda.js?v=campanha-retornos-16"></script>
-<script src="/registros-v2.js?v=18"></script>
+<script src="/registros-v2.js?v=19"></script>
 </body>
 </html>
