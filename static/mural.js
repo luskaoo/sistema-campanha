@@ -5,6 +5,13 @@
   const viewer = $m("mural-viewer"), visual = $m("mural-viewer-midia"), share = $m("mural-compartilhar"), download = $m("mural-baixar");
   const painelReacoes=$m("mural-reacoes-detalhes"), filtrosReacoes=$m("mural-reacoes-filtros"), pessoasReacoes=$m("mural-reacoes-pessoas"), avisoReacoes=$m("mural-reacoes-aviso");
   let pedidoReacoes=0,reacoesDe=null;
+  const painelVistas=$m("mural-visualizacoes"),pessoasVistas=$m("mural-visualizacoes-pessoas"),avisoVistas=$m("mural-visualizacoes-aviso");
+  let pedidoVistas=0;
+  function fecharVistas(){
+    pedidoVistas++;
+    pessoasVistas.replaceChildren();aviso("",avisoVistas);
+    if(painelVistas.open)painelVistas.close();
+  }
   const envio = $m("mural-envio"), conversa = $m("mural-conversa"), arquivo = $m("mural-arquivo");
   const BASE = "/api/mural", MB = 1024 * 1024, MAX_FOTOS=5, LIMITE_INLINE=10;
   const novasReacoes = {coracao:["❤️","Coração"], palmas:["👏","Palmas"], alegria:["😄","Sorriso"],
@@ -216,7 +223,13 @@
       atualizarRotulo();
       const enviar=acaoIcone("enviar",()=>{abrirMidia(p,enviar);if(viewer.open&&!share.disabled)share.focus();});
       enviar.disabled=!urlMidia(p);
-      const vistas=el("span",null,"mural-vistas");
+      const vistas=podeModerar
+        ? btn(null,()=>abrirVistas(p),"mural-icone mural-vistas")
+        : el("span",null,"mural-vistas");
+      if(podeModerar){
+        vistas.setAttribute("aria-haspopup","dialog");
+        vistas.setAttribute("aria-controls",painelVistas.id);
+      }
       const reacoesInline=el("ul",null,"mural-reacoes-inline");
       reacoesInline.id="mural-lista-reacoes-"+Number(p.id);reacoesInline.hidden=true;
       reacoesInline.setAttribute("aria-label","Reações da publicação");
@@ -265,7 +278,10 @@
         iconeContador(enviar,p.compartilhamentos,"Compartilhar · "+contar(p.compartilhamentos,"compartilhamento","compartilhamentos"));
         const texto=contar(p.visualizacoes,"visualização","visualizações");
         const num=el("span",String(Number(p.visualizacoes||0)));num.setAttribute("aria-hidden","true");
-        vistas.title=texto;vistas.replaceChildren(icone("olho"),num,el("span",texto,"mural-sr"));
+        vistas.title=podeModerar?texto+" · Ver quem visualizou":texto;
+        vistas.replaceChildren(icone("olho"),num);
+        if(podeModerar)vistas.setAttribute("aria-label",vistas.title);
+        else vistas.append(el("span",texto,"mural-sr"));
       };
       const grupoReacoes=el("div",null,"mural-grupo-acoes mural-grupo-reacoes");
       grupoReacoes.append(reagir,resumo);
@@ -312,7 +328,7 @@
     }catch(e){if(ativo&&vez===geracao)aviso(e.message);}
     finally{if(vez===geracao){carregando=false;mais.disabled=false;}}
   }
-  function sessao(abrir) {geracao++;ativo=abrir;carregando=false;cursor=null;clearTimeout(timer);}
+  function sessao(abrir) {fecharVistas();geracao++;ativo=abrir;carregando=false;cursor=null;clearTimeout(timer);}
   function topo(){
     const modoBtn=$m("mural-modo"), nome=congregacao?.trim()||"Congregação Sarandi";
     const nomeCompleto=/^congregação\s/i.test(nome)?nome:"Congregação "+nome;
@@ -477,6 +493,21 @@
     const v=visual.querySelector("video");if(v){v.pause();v.removeAttribute("src");v.load();}
     visual.replaceChildren();aviso("",$m("mural-viewer-status"));abrirDe?.focus({preventScroll:true});abrirDe=null;
   });
+  async function abrirVistas(p){
+    if(!podeModerar||!ativo||painelVistas.open)return;
+    const pedido=++pedidoVistas;
+    pessoasVistas.replaceChildren();aviso("Carregando…",avisoVistas);
+    painelVistas.showModal();
+    try{
+      const r=await api("GET",idUrl(p)+"/visualizacoes"+modo());
+      if(pedido!==pedidoVistas||!painelVistas.open)return;
+      const nomes=r.pessoas;
+      pessoasVistas.replaceChildren(...nomes.map(nome=>el("li",nome)));
+      p.visualizacoes=nomes.length;p.atualizarContadores?.();
+      aviso(nomes.length?contar(nomes.length,"pessoa visualizou","pessoas visualizaram"):"Nenhuma visualização ainda.",avisoVistas);
+    }catch(e){if(pedido===pedidoVistas&&painelVistas.open)aviso(e.message,avisoVistas);}
+  }
+  painelVistas.addEventListener("close",()=>{if(!painelVistas.open)fecharVistas();});
   function linhaReacao(x){
     const linha=el("li"), tipo=el("span",reacoes[x.reacao][0]);
     tipo.setAttribute("role","img");tipo.setAttribute("aria-label",reacoes[x.reacao][1]);

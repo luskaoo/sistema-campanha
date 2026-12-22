@@ -371,6 +371,21 @@ def registrar(app, db, exige, corpo, chave_nome, db_path, auditar, muitos_envios
             totais = totais_reacoes(c,[pid])[pid]
             return jsonify(curtidas=sum(totais.values()),reacao=r,reacoes=totais)
 
+    @app.get(BASE + "/<int:pid>/visualizacoes")
+    @exige("master")
+    def mural_visualizacoes(pid):
+        with closing(db()) as c:
+            if not tem_acesso(c):
+                return erro("Selecione uma congregação para abrir o Mural.", 403)
+            if not buscar(c, pid, ocultos=moderacao()):
+                return erro("Publicação indisponível.", 404)
+            rows = c.execute(
+                """SELECT COALESCE(u.nome,'Conta removida') AS nome
+                   FROM mural_visualizacoes v LEFT JOIN usuarios u ON u.id=v.usuario_id
+                   WHERE v.post_id=? ORDER BY nome COLLATE NOCASE, v.usuario_id""", (pid,)
+            ).fetchall()
+            return jsonify(pessoas=[r["nome"] for r in rows])
+
     @app.post(BASE + "/<int:pid>/visualizar")
     @app.post(BASE + "/<int:pid>/compartilhar")
     @exige()

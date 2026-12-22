@@ -78,8 +78,23 @@ def run():
             expect(master.post("/api/congregacao/selecionar",json={"id":1}),200)
             for cli, status in zip(visitantes,(401,200,200,200)):
                 expect(cli.get(final["midia"]),status)
+            detalhes = url+"/visualizacoes"
+            assert expect(master.get(detalhes),200)=={"pessoas":[]}
+            expect(visitantes[0].get(detalhes),401)
+            for cli in visitantes[1:]:
+                expect(cli.get(detalhes+"?modo=moderacao"),403)
             for _ in range(2):
                 assert expect(master.post(url+"/visualizar",json={}),200)["visualizacoes"]==1
+            assert expect(visitantes[-1].post(url+"/visualizar",json={}),200)["visualizacoes"]==2
+            resposta=master.get(detalhes)
+            assert expect(resposta,200)=={"pessoas":["Master Mural","Publicador Mural"]}
+            assert "no-store" in resposta.headers["Cache-Control"]
+            feed_publicador=expect(visitantes[-1].get(API),200)
+            assert feed_publicador["posts"][0]["visualizacoes"]==2
+            assert "Publicador Mural" not in str(feed_publicador)
+            expect(master.post("/api/congregacao/selecionar",json={"id":outra}),200)
+            expect(master.get(detalhes+"?modo=moderacao"),404)
+            expect(master.post("/api/congregacao/selecionar",json={"id":1}),200)
             assert expect(master.post(url+"/compartilhar",json={}),200)["compartilhamentos"]==1
             for reacao in ("palmas","coracao"):
                 resp=expect(master.post(url+"/reacao",json={"reacao":reacao}),200)
@@ -131,6 +146,8 @@ def run():
                 expect(cli.get(final["midia"]+"?modo=moderacao"),404)
                 expect(cli.get(url+"/reacoes?modo=moderacao"),404)
                 expect(cli.get(url+"/comentarios?modo=moderacao"),404)
+            expect(master.get(detalhes),404)
+            expect(master.get(detalhes+"?modo=moderacao"),200)
             expect(master.get(url+"/reacoes"),404)
             expect(master.get(url+"/reacoes?modo=moderacao"),200)
             expect(master.post(url+"/moderacao",json={"oculto":False}),200)

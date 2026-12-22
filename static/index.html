@@ -984,7 +984,7 @@ nav {
 .nc-modal .nc-acoes{margin-top:.8rem}
 .nc-qr{display:block;width:min(100%,15rem);height:auto;margin:.4rem auto;image-rendering:pixelated}
 </style>
-<link rel="stylesheet" href="/mural.css?v=8">
+<link rel="stylesheet" href="/mural.css?v=9">
 <link rel="stylesheet" href="/registros-v2.css?v=11">
 </head>
 <body>
@@ -1828,6 +1828,13 @@ nav {
     <div id="mural-reacoes-filtros" role="group" aria-label="Filtrar por reação"></div>
     <p id="mural-reacoes-aviso" role="status"></p>
     <ul id="mural-reacoes-pessoas" aria-label="Pessoas que reagiram"></ul>
+  </div>
+</dialog>
+<dialog id="mural-visualizacoes" class="mural-dialogo mural-reacoes-detalhes" aria-labelledby="mural-visualizacoes-titulo">
+  <div class="mural-dialogo-corpo">
+    <div class="mural-linha-titulo"><h3 id="mural-visualizacoes-titulo">Quem visualizou</h3><button class="mural-icone mural-fechar-vistas" type="button" data-mural-fechar aria-label="Fechar visualizações" autofocus>×</button></div>
+    <p id="mural-visualizacoes-aviso" role="status"></p>
+    <ul id="mural-visualizacoes-pessoas" aria-label="Pessoas que visualizaram"></ul>
   </div>
 </dialog>
 <dialog id="mural-conversa" class="mural-dialogo" aria-labelledby="mural-conversa-t">
@@ -4339,7 +4346,7 @@ $("#excluir").addEventListener("cancel", (e) => {
 <script src="/treinamento.js?v=1"></script>
 <script src="/campo-visivel.js?v=3"></script>
 <script src="/nao-em-casa.js?v=16"></script>
-<script src="/mural.js?v=9"></script>
+<script src="/mural.js?v=10"></script>
 <script src="/agenda.js?v=campanha-retornos-13"></script>
 <script src="/registros-v2.js?v=12"></script>
 </body>
