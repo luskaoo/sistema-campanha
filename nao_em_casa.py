@@ -28,6 +28,7 @@ DDL = (
 )
 LIMITE = 80
 RETENCAO = 48*3600
+OUTROS_RESULTADOS = ("re", "eb", "nao_visitar")
 
 def registrar(app, db, exige, corpo, resumo, candidatos, gravar):
     def resp(d, status=200):
@@ -301,7 +302,8 @@ def registrar(app, db, exige, corpo, resumo, candidatos, gravar):
 
     def tentar(c,lst,j,agora,por_link):
         cid,resultado,quando=j.get("casa"),j.get("resultado"),j.get("quando")
-        if not inteiro(cid) or resultado not in ("nc","atendeu") or type(quando) not in (int,float) or not 0<quando<1e13:
+        outros = not por_link and resultado in OUTROS_RESULTADOS
+        if not inteiro(cid) or (resultado not in ("nc","atendeu") and not outros) or type(quando) not in (int,float) or not 0<quando<1e13:
             return erro("Confira a casa e o resultado.")
         casa=c.execute("SELECT * FROM nc_casas WHERE id=? AND lista=?",(cid,lst["id"])).fetchone()
         if not casa:
@@ -321,7 +323,15 @@ def registrar(app, db, exige, corpo, resumo, candidatos, gravar):
           JOIN nc_retornos r ON r.casa=a.id WHERE l.cong=? AND a.local=? AND r.estado='revisar'""",
           (g.cong,casa["local"])).fetchone()
         pendente=por_link or agora>=limite or atual is None or atual["origem"]!=casa["origem"] or outra_pendente
-        visita=None if pendente else gravar(c,lst,casa,atual,resultado,quando,lst["usuario"])
+        if outros and pendente:
+            return erro("Este endereço mudou ou a lista expirou. Confira antes de registrar.",409)
+        try:
+            visita=None if pendente else gravar(c,lst,casa,atual,resultado,quando,lst["usuario"],j if outros else None)
+        except ValueError as e:
+            c.rollback()
+            return erro(str(e))
+        if outros and visita is None:
+            return erro("Este endereço mudou. Confira antes de registrar.",409)
         estado="revisar" if visita is None else "enviado"
         c.execute("INSERT INTO nc_retornos VALUES(?,?,?,?,?,?,?)",(cid,resultado,quando,agora,int(por_link),estado,visita))
         return resp({"ok":True,"estado":estado},201)

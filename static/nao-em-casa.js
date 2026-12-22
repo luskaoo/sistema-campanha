@@ -7,6 +7,7 @@ const E=(tag,text="",cls="")=>{const e=document.createElement(tag);e.textContent
 const B=(label,fn,cls="")=>{const b=E("button",label,cls);b.type="button";b.onclick=fn;return b};
 const opt=(label,value)=>new Option(label,value);
 const prefix="/api/nao-em-casa";
+const rotulosNC={nc:"Não em casa",atendeu:"Atendeu",re:"Revisita",eb:"Estudo",nao_visitar:"Não visitar"};
 const dia=t=>new Date(t*1000).toLocaleString("pt-BR",{timeZone:"America/Sao_Paulo",dateStyle:"short",timeStyle:"short"});
 const casaTexto=a=>a.rua+", "+a.numero+(a.unidade?" · "+a.unidade:"");
 async function api(url,j,pub=false){
@@ -81,7 +82,7 @@ function filaTela(container,usuario,chavePublica=null,digest="",demo=null){
         row.append(n);
         if(a.estado||p||resultados.has(a.id)){
           const marcado=resultados.get(a.id)||p?.resultado||a.resultado;
-          const status=E("div"), selo=E("span",marcado==="nc"?"Não em casa":"Atendeu","nc-selo");
+          const status=E("div"), selo=E("span",rotulosNC[marcado],"nc-selo");
           selo.dataset.res=marcado;
           status.append(selo);
           if(p||a.estado==="revisar")status.append(E("small",p?"Aguardando envio":"Em conferência","nc-selo-status"));
@@ -91,6 +92,12 @@ function filaTela(container,usuario,chavePublica=null,digest="",demo=null){
           const b2=B("Atendeu",()=>marcar(l,a,"atendeu"),"nc-atendeu");
           b1.disabled=b2.disabled=Date.now()>=l.expira*1000;
           row.append(b1,b2);
+          if(!externo){
+            const outro=B("Outro",()=>outros(l,a),"nc-outro");
+            outro.disabled=b1.disabled;
+            outro.setAttribute("aria-label","Outros resultados: "+casaTexto(a));
+            row.append(outro);
+          }
         }
         card.append(row);
       }
@@ -102,6 +109,42 @@ function filaTela(container,usuario,chavePublica=null,digest="",demo=null){
       const enviar=B("Enviar e encerrar",concluirTreino,"nc-primario nc-treino-fim");
       enviar.disabled=enviandoTreino||!resultados.size;wrap.append(enviar);
     }
+  }
+  function outros(l,a){
+    const box=E("div","","nc-opcoes");
+    const d=modal("Outros resultados",box,[]);
+    for(const r of ["re","eb","nao_visitar"]){
+      const b=B(rotulosNC[r],()=>{d.close();detalhar(l,a,r)});
+      b.dataset.res=r;box.append(b);
+    }
+  }
+  function detalhar(l,a,resultado){
+    const box=E("div","","nc-detalhes"), msg=E("p","","nc-status");
+    msg.setAttribute("role","alert");
+    const nome=E("input"), tel=E("input"), cons=E("input"), dia=E("input"), hora=E("input"), obs=E("textarea");
+    nome.maxLength=80;tel.type="tel";tel.maxLength=20;cons.type="checkbox";
+    dia.type="date";dia.max="2027-01-31";hora.type="time";obs.maxLength=1000;obs.rows=2;
+    box.append(E("p",casaTexto(a),"nc-nota"));
+    if(resultado!=="nao_visitar"){
+      const consentimento=E("label","","anotar-consentimento");
+      consentimento.append(cons,E("span","A pessoa concordou em guardar o contato"));
+      box.append(campo("Nome do morador (opcional)",nome),campo("WhatsApp (opcional)",tel),consentimento);
+    }
+    if(resultado==="re")box.append(campo("Próxima visita (opcional)",dia),campo("Hora (opcional)",hora));
+    box.append(campo("Observações (opcional)",obs),msg);
+    const confirmar=B("Confirmar",async()=>{
+      if((nome.value.trim()||tel.value.trim())&&!cons.checked){msg.textContent="Confirme que a pessoa concordou em guardar o contato.";cons.focus();return;}
+      if(hora.value&&!dia.value||!dia.checkValidity()){msg.textContent="Confira o dia e a hora da próxima visita.";dia.focus();return;}
+      if(!navigator.onLine){msg.textContent="Conecte-se à internet para salvar este resultado.";return;}
+      confirmar.disabled=true;msg.textContent="";
+      try{
+        await api("/minhas/"+l.id,{casa:a.id,resultado,quando:Date.now(),contato:nome.value.trim(),contato_tel:tel.value.trim(),
+          consentiu:cons.checked,proximo_dia:dia.value,proximo_hora:hora.value,obs:obs.value.trim()});
+        a.resultado=resultado;a.estado="enviado";render();d.close();s.textContent="Resultado salvo.";await carregar();
+      }catch(e){msg.textContent=e.message;}
+      finally{confirmar.disabled=false;}
+    },"nc-primario");
+    const d=modal(rotulosNC[resultado],box,[confirmar]);
   }
   async function marcar(l,a,resultado){
     if(demo){
@@ -284,15 +327,15 @@ function painel(container){
       for(const a of l.casas){
         const linha=E("div","","nc-linha");linha.append(E("span",casaTexto(a)+" · T"+a.territorio));
         if(a.estado==="revisar"){
-          const btn=B((a.resultado==="nc"?"Não em casa":"Atendeu")+" · conferir",()=>{
-            const box=E("div");box.append(E("p",casaTexto(a)),E("p",l.nome+" marcou "+(a.resultado==="nc"?"Não em casa":"Atendeu")+"."));
+          const btn=B(rotulosNC[a.resultado]+" · conferir",()=>{
+            const box=E("div");box.append(E("p",casaTexto(a)),E("p",l.nome+" marcou "+rotulosNC[a.resultado]+"."));
             const mensagem=E("p","","nc-status");box.append(mensagem);
             const revisar=async ac=>{try{await api("/revisar/"+a.id,{acao:ac});d.close();await carregar()}catch(e){mensagem.textContent=e.message}};
             const d=modal("Conferir retorno",box,[B("Arquivar sem publicar",()=>confirmar("Arquivar retorno?","O retorno fica no histórico, sem criar uma tentativa em Registros.","Arquivar",()=>revisar("arquivar"))),B("Enviar para Registros",()=>revisar("confirmar"),"nc-primario")]);
           });
           linha.append(btn);
         }else if(a.estado){
-          const selo=E("span",a.estado==="arquivado"?"Arquivado":a.resultado==="nc"?"Não em casa":"Atendeu","nc-selo");
+          const selo=E("span",a.estado==="arquivado"?"Arquivado":rotulosNC[a.resultado],"nc-selo");
           if(a.estado!=="arquivado")selo.dataset.res=a.resultado;
           linha.append(selo);
         }else if(l.ativa){

@@ -187,7 +187,9 @@
       const obs=campoV("edit-obs","textarea",v.obs,1000),cons=campoV("edit-cons","checkbox");cons.checked=v.consentiu===true;
       const msg=el("p","msg");msg.setAttribute("role","alert");
       const detalhe=el("div"),ident=el("div"), ag=el("div");
-      ident.append(campo("Nome do morador (opcional)",nome),campo("WhatsApp (opcional)",tel),campo("A pessoa concordou em guardar o contato",cons));
+      const concordancia=el("label","anotar-consentimento");
+      concordancia.append(cons,el("span","","A pessoa concordou em guardar o contato"));
+      ident.append(campo("Nome do morador (opcional)",nome),campo("WhatsApp (opcional)",tel),concordancia);
       ag.append(campo("Próxima visita (opcional)",dia),campo("Hora (opcional)",hora));
       const atual=()=>{ident.hidden=!["re","eb"].includes(res.value); ag.hidden=res.value!=="re";};
       res.onchange=atual;atual();

@@ -3620,7 +3620,7 @@ def casas_nao_em_casa(c):
     return fila
 
 
-def registrar_tentativa_nc(c, lista, casa, atual, res, quando, digitador):
+def registrar_tentativa_nc(c, lista, casa, atual, res, quando, digitador, detalhes=None):
     origem=c.execute(f"SELECT {COLUNAS} FROM vivas WHERE id=?",(atual["origem"],)).fetchone()
     if not origem or ident(origem)!=casa["local"]:
         return None
@@ -3635,6 +3635,30 @@ def registrar_tentativa_nc(c, lista, casa, atual, res, quando, digitador):
     v.update(data=data,hora=hora,nome=lista["nome"],territorio=str(casa["territorio"]),visita=seq+1,
              card=atual["card"],resultado="nc" if res=="nc" else "conversa",falou=int(res!="nc"),
              usuario_id=lista["usuario"],digitado_por=digitador,congregacao_id=g.cong)
+    if detalhes is not None:
+        v["resultado"] = res
+        obs = detalhes.get("obs","")
+        if not isinstance(obs,str) or len(obs)>1000:
+            raise ValueError("Confira as observações.")
+        v["obs"] = obs.strip()
+        dados = {"estudo_aceito":res=="eb"}
+        if res in ("re","eb"):
+            try:
+                nome,tel=ler_contato(detalhes)
+            except ValueError:
+                raise ValueError("Confira o WhatsApp e confirme a concordância do morador.")
+            dados.update(contato=nome,contato_tel=tel,consentiu=detalhes.get("consentiu") is True)
+        if res=="re":
+            try:
+                dia,hor=ler_compromisso(detalhes,"proximo_dia","proximo_hora")
+                if dia and not date.fromisoformat(data)<=date.fromisoformat(dia)<=date(2027,1,31):
+                    raise ValueError
+            except ValueError:
+                raise ValueError("Confira o dia e a hora da próxima visita.")
+            dados.update(proximo_dia=dia,proximo_hora=hor)
+        fichas=list(c.execute("SELECT * FROM fichas_vivas WHERE congregacao_id=? AND estado<>'encerrado' AND local=?",
+                              (g.cong,casa["local"])))
+        v["acomp_id"],_=acompanhar(c,dados,v,lista["usuario"],lista["usuario"],fichas)
     return c.execute(f"INSERT INTO visitas ({', '.join(v)}) VALUES ({','.join('?'*len(v))})",tuple(v.values())).lastrowid
 
 

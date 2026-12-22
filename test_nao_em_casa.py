@@ -169,3 +169,29 @@ for perfil in ("admin", "dirigente"):
     assert post(a,f"/listas/{local_lid}",acao="link").status_code==403
     assert post(a,f"/revisar/{local_cid}",acao="arquivar").status_code==403
 print("NAO_EM_CASA_GESTAO_CONGREGACOES_OK")
+
+# Authenticated extra results use the assigned address and its existing card.
+assert m.post("/api/congregacao/selecionar",json={"id":1}).status_code==200
+for number in (891,892,893):
+    ins(alice,number,terr=3)
+req,planned=gerar([alice],20,3)
+j=dict(req,listas={str(alice):[home for home in planned[0]["casas"] if home["numero"] in ("891","892","893")]})
+made=post(m,"/gerar",**j)
+assert made.status_code==201,made.json
+extra_lista=made.json["listas"][0]
+assert post(m,f"/listas/{extra_lista}",acao="anotar").status_code==200
+homes={h["numero"]:h["id"] for l in a.get(x+"/minhas").json["listas"] if l["id"]==extra_lista for h in l["casas"]}
+def extra(cli,num,res,**dados):
+    return post(cli,f"/minhas/{extra_lista}",casa=homes[num],resultado=res,quando=time.time()*1000,**dados)
+assert extra(b,"891","re").status_code==404
+assert extra(a,"891","re",contato="Pessoa ficticia").status_code==400
+assert extra(a,"891","re",proximo_hora="10:00").status_code==400
+assert extra(a,"891","re",contato="Pessoa ficticia",consentiu=True).status_code==201
+assert extra(a,"892","eb").status_code==201
+assert extra(a,"893","nao_visitar",obs="Solicitado").status_code==201
+with closing(app.db()) as c:
+    rows=c.execute("""SELECT v.numero,v.resultado,v.obs,f.estado,f.contato
+        FROM nc_retornos r JOIN visitas v ON v.id=r.visita JOIN acompanhamentos f ON f.id=v.acomp_id
+        JOIN nc_casas nc ON nc.id=r.casa WHERE nc.lista=? ORDER BY v.numero""",(extra_lista,)).fetchall()
+assert [tuple(row) for row in rows]==[("891","re","","ativo","Pessoa ficticia"),("892","eb","","aceito",""),("893","nao_visitar","Solicitado","nao_visitar","")], [tuple(row) for row in rows]
+print("NAO_EM_CASA_OUTROS_RESULTADOS_OK")

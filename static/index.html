@@ -420,7 +420,9 @@ input:focus, textarea:focus, select:focus { scroll-margin: 6rem 0 10rem; }
 .historico { list-style: none; padding: 0; display: grid; gap: .7rem; }
 .historico li { display: grid; font-size: .9rem; overflow-wrap: anywhere; }
 .historico small { color: var(--muted); }
-.letras { justify-self: start; min-height: 2.25rem; font-size: .85rem; }
+.letras { display:inline-flex; align-items:center; justify-self:start; gap:.45rem; min-height:44px; margin:0; font-size:.9rem; cursor:pointer; }
+.letras input[type=checkbox] { accent-color:#b85b00; width:1.125rem; height:1.125rem; min-height:0; margin:0; padding:0; flex:none; }
+#cong-nome.cong-entrada { font-size:.95rem; font-weight:600; margin-top:.55rem; }
 .resumo { margin: 1rem 0 .25rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 
 #lista { display: grid; gap: .85rem; margin-top: .75rem; }
@@ -917,9 +919,20 @@ nav {
 .nc-linha select{max-width:9rem}
 .nc-casa:has(button){grid-template-columns:minmax(0,1fr) minmax(0,1.15fr) minmax(0,.85fr)}
 .nc-casa>*{overflow-wrap:anywhere}
+#nc-app .nc-casa:has(.nc-outro){grid-template-columns:minmax(1.6rem,.45fr) minmax(0,1.3fr) minmax(0,.9fr) minmax(0,.7fr)}
+#nc-app .nc-casa:has(.nc-outro)>button{min-width:0;margin:0;padding:.25rem .15rem;line-height:1.12}
+#nc-app .nc-casa>.nc-outro{background:#fff;color:var(--ink);border-color:var(--line);font-size:.85rem}
+.nc-opcoes,.nc-detalhes{display:grid;gap:.45rem;min-width:0}
+.nc-detalhes>label:not(.anotar-consentimento){display:grid;gap:.2rem}
+.nc-modal .nc-detalhes textarea{width:100%;min-width:0}
+.nc-modal .nc-opcoes [data-res="re"],.nc-selo[data-res="re"],#ficha .v2-secundarios button.v2-re{background:#e8f1fa;color:#15446d;border-color:#82a5c7}
+.nc-modal .nc-opcoes [data-res="eb"],.nc-modal .nc-opcoes [data-res="nao_visitar"],.nc-selo:is([data-res="eb"],[data-res="nao_visitar"]),#ficha .v2-secundarios button:is(.v2-eb,.v2-nao_visitar){background:var(--green-soft);color:#00700f;border-color:#97c59f}
+#nc-app .nc-atendeu,#nc-publico .nc-atendeu,.nc-selo[data-res="atendeu"]{background:#e8f1fa;color:#15446d;border-color:#82a5c7}
+#ficha .anotar-consentimento,.nc-modal .anotar-consentimento{display:grid;grid-template-columns:1.25rem minmax(0,1fr);gap:.55rem;align-items:center;min-height:44px;margin:0;cursor:pointer}
+#ficha .anotar-consentimento input[type=checkbox],.nc-modal .anotar-consentimento input[type=checkbox]{width:1.125rem;height:1.125rem;min-height:0;margin:0;padding:0;justify-self:start}
+
 .nc-selo{display:inline-grid;place-items:center;width:7.25rem;max-width:100%;min-height:32px;text-align:center;line-height:1.15;font-weight:700;border-radius:999px;padding:.25rem .4rem;background:var(--soft)}
 .nc-selo[data-res="nc"],.nc-casa .nc-ausente{background:var(--soft);color:#8a4500;border-color:#dbad80}
-.nc-selo[data-res="atendeu"],#nc-publico .nc-atendeu,#nc-app .nc-atendeu{background:var(--green-soft);color:#00700f;border-color:#97c59f}
 .nc-casa:not(:has(button)){grid-template-columns:minmax(0,1fr) 7.25rem}
 .nc-selo-status{display:block;margin-top:.2rem;text-align:center;font-size:.78rem;color:var(--muted)}
 .nc-card details{margin:.5rem 0}
@@ -979,7 +992,7 @@ nav {
         <div class="field rise" style="--i:3">
           <label for="l-senha">Senha</label>
           <input id="l-senha" type="password" inputmode="numeric" maxlength="64" autocomplete="current-password" required>
-          <button class="ghost letras" id="letras" type="button" aria-pressed="false">Minha senha tem letras</button>
+          <label class="letras"><input id="letras" type="checkbox"> Minha senha tem letras</label>
         </div>
         <p class="erro" id="m-login" role="alert"></p>
         <button class="send rise" style="--i:4" type="submit">Entrar</button>
@@ -2901,7 +2914,12 @@ function aplicarConta(pagina) {
     preencherCongregacoes();
     $("#u-vinculo").replaceChildren(...Object.entries(VINCULOS).map(([v, t]) => new Option(v ? t : "Não informado (classificar depois)", v))); atualizarVinculoConvite();
   }
-  const cn = $("#cong-nome"); cn.textContent = (eu && eu.congregacao && eu.congregacao.nome) || ""; cn.hidden = fora || !cn.textContent;
+  const cn = $("#cong-nome");
+  const nomeCongSessao = eu?.congregacao?.nome || "";
+  if (nomeCongSessao) guardar("ultima-congregacao-login", nomeCongSessao);
+  cn.textContent = fora ? (!convite && !redefinicao ? ler("ultima-congregacao-login") : "") || "" : nomeCongSessao;
+  cn.classList.toggle("cong-entrada", fora);
+  cn.hidden = !cn.textContent;
   lembrarTerritorio(); mostrarFila(); ajustarForm();
   if (!$("#hora").value) $("#hora").value = agora(); // hora corrente por padrão; pode editar
   ir(pagina);
@@ -3058,7 +3076,7 @@ $("#login").addEventListener("submit", async (e) => {
   if (!nome || senha.length < 4) { m.textContent = "Digite o nome e a senha."; return falar("Faltou coisa aí, tchê!", true); }
   const res = await enviarForm(e, "POST", "/api/entrar", { nome, senha });
   if (!res.ok) { m.textContent = res.rede ? SEM_REDE : res.erro; return falar("Bah, não fechou!", true); }
-  e.target.reset(); falar(PADRAO);
+  e.target.reset(); $("#l-senha").inputMode = "numeric"; falar(PADRAO);
   entrou(res);
   if (res.fraca) aviso("Sua senha de master ainda é de 4 números. Troque antes de usar dados reais.", { rotulo: "Trocar", fn: () => ir("admin", true) });
 });
@@ -3121,10 +3139,9 @@ $("#aceitar").addEventListener("submit", async (e) => {
   e.target.reset(); sairDoConvite();
   entrou(res); aviso("Conta criada.");
 });
-$("#letras").addEventListener("click", (e) => {
-  const i = $("#l-senha"), letras = i.inputMode === "numeric";
-  i.inputMode = letras ? "text" : "numeric"; e.target.setAttribute("aria-pressed", letras);
-  e.target.textContent = letras ? "Minha senha é só números" : "Minha senha tem letras";
+$("#letras").addEventListener("change", (e) => {
+  const i = $("#l-senha");
+  i.inputMode = e.target.checked ? "text" : "numeric";
   i.focus();
 });
 $("#sair").addEventListener("click", async (e) => {
@@ -4070,9 +4087,9 @@ $("#excluir").addEventListener("cancel", (e) => { e.preventDefault(); fecharAnim
 <script src="/ativacao_grupo_master.js?v=2"></script>
 <script src="/treinamento.js?v=1"></script>
 <script src="/campo-visivel.js?v=3"></script>
-<script src="/nao-em-casa.js?v=11"></script>
+<script src="/nao-em-casa.js?v=12"></script>
 <script src="/mural.js?v=9"></script>
 <script src="/agenda.js?v=campanha-retornos-8"></script>
-<script src="/registros-v2.js?v=7"></script>
+<script src="/registros-v2.js?v=8"></script>
 </body>
 </html>
