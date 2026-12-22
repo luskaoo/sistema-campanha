@@ -444,6 +444,7 @@
     const linha=el("div","v2-situacao v2-situacao-acomp");
     linha.append(seloRegistro(r,r==="nao_visitar"?"Não visitar":estudo?"Estudo":f.estado==="encerrado"?"Encerrado":"Revisita"));
     bloco.append(linha);
+    avisoTransferencia(bloco,f);
     nomeContato(bloco,f);
     acrescentarCompromisso(bloco,f);
     if(!f.dono)bloco.append(el("p","v2-compact","Acompanhando · responsável: "+(f.responsavel||"consulte a ficha")));
@@ -675,6 +676,14 @@
     }
     c.append(linha);
   }
+  function avisoTransferencia(c,f){
+    if(!f.dono||!f.recusada_por)return;
+    const a=el("div","v2-transferencia-recusada");
+    a.setAttribute("role","status");
+    a.append(el("strong","","Transferência recusada"),
+             el("span","",f.recusada_por+" recusou. O acompanhamento continua contigo."));
+    c.append(a);
+  }
   function acoesAcompanhamento(c,f){
     if(!f.dono||(!ativas(f)&&!f.aceito_dia))return;
     const a=el("div","v2-acoes-acomp");
@@ -702,7 +711,7 @@
     if(!meus&&v.nomes.length)c.append(el("p","v2-compact",v.nomes.join(", ")));
     if(v.tentativas.some(t=>t.registro_rapido))c.append(el("p","v2-compact","Registro rápido"));
     if(f){
-      nomeContato(c,f);acrescentarCompromisso(c,f);
+      avisoTransferencia(c,f);nomeContato(c,f);acrescentarCompromisso(c,f);
       if(!f.dono)c.append(el("p","v2-compact","Acompanhando"+(f.responsavel?" · "+f.responsavel:"")));
       acoesAcompanhamento(c,f);
     }
@@ -809,7 +818,9 @@
     for(const v of regBrutos)for(const id of v.fichas||[])idsNosCards.add(id);
     const semCard=minhas.filter(f=>!idsNosCards.has(f.id));
     if(semCard.length){
-      const d=secao("Outros acompanhamentos ("+semCard.length+")");
+      const recusadas=semCard.filter(f=>f.dono&&f.recusada_por).length;
+      const alerta=recusadas?" · "+recusadas+(recusadas===1?" transferência recusada":" transferências recusadas"):"";
+      const d=secao("Outros acompanhamentos ("+semCard.length+")"+alerta);
       d.addEventListener("toggle",()=>{if(d.open&&d.children.length===1)d.append(...semCard.map(miolo));});
       area.append(d);
     }

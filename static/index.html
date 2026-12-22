@@ -1003,7 +1003,7 @@ nav {
 .nc-qr{display:block;width:min(100%,15rem);height:auto;margin:.4rem auto;image-rendering:pixelated}
 </style>
 <link rel="stylesheet" href="/mural.css?v=9">
-<link rel="stylesheet" href="/registros-v2.css?v=12">
+<link rel="stylesheet" href="/registros-v2.css?v=13">
 </head>
 <body>
 <header class="top">
@@ -2874,7 +2874,10 @@ $("#limpar-filtros").addEventListener("click", () => {
   limparFiltrosRegistros(); verSinais("#sinais-busca", ""); carregarRegistros();
 });
 setInterval(() => {
-  if(!document.hidden && paginaRegistrosAberta() && !document.querySelector("dialog[open]") && !document.querySelector(".v2-popup-card:not([hidden])"))carregarRegistros("atualizar");
+  if(!document.hidden && paginaRegistrosAberta() && !document.querySelector("dialog[open]") && !document.querySelector(".v2-popup-card:not([hidden])")){
+    carregarRegistros("atualizar");
+    if(regVisao==="meus" && usarRegistroV2() && navigator.onLine)carregarAgenda("atualizar");
+  }
 },45000);
 
 function botaoFecharModal(dlg, acao = () => fecharAnimado(dlg)) {
@@ -4415,7 +4418,7 @@ $("#excluir").addEventListener("cancel", (e) => {
 <script src="/campo-visivel.js?v=3"></script>
 <script src="/nao-em-casa.js?v=17"></script>
 <script src="/mural.js?v=10"></script>
-<script src="/agenda.js?v=campanha-retornos-14"></script>
-<script src="/registros-v2.js?v=14"></script>
+<script src="/agenda.js?v=campanha-retornos-15"></script>
+<script src="/registros-v2.js?v=15"></script>
 </body>
 </html>

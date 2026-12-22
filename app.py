@@ -2675,7 +2675,15 @@ NAO_ACHOU = "Acompanhamento não encontrado."
 def agenda():
     with closing(db()) as c:
         nomes = dict(c.execute("SELECT id,nome FROM usuarios WHERE congregacao_id=? OR tipo='master'", (g.cong,)))
-        minhas = c.execute("SELECT * FROM fichas_vivas WHERE responsavel_id=? ORDER BY dia, hora, id", (g.eu["id"],)).fetchall()
+        minhas = c.execute("""
+            SELECT a.*, CASE WHEN t.estado='recusada' THEN COALESCE(u.nome,'Publicador') END AS recusada_por
+            FROM fichas_vivas a
+            LEFT JOIN transferencias t ON t.id=(
+                SELECT MAX(x.id) FROM transferencias x WHERE x.acomp_id=a.id
+            ) AND t.de=a.responsavel_id AND a.estado IN ('ativo','aceito')
+            LEFT JOIN usuarios u ON u.id=t.para AND u.congregacao_id=a.congregacao_id
+            WHERE a.responsavel_id=? ORDER BY a.dia,a.hora,a.id
+        """, (g.eu["id"],)).fetchall()
         outras = c.execute("SELECT a.* FROM fichas_vivas a JOIN acessos x ON x.acomp_id=a.id WHERE x.usuario_id=? ORDER BY a.dia, a.hora", (g.eu["id"],)).fetchall()
         pedidos = c.execute(
             "SELECT t.id AS pedido, u.nome AS de_nome, a.* FROM transferencias t JOIN fichas_vivas a ON a.id=t.acomp_id JOIN usuarios u ON u.id=t.de WHERE t.para=? AND t.estado='pendente'",
@@ -2683,7 +2691,8 @@ def agenda():
         ).fetchall()
     return jsonify(
         campanha_fim=CAMPANHA_FIM, campanha_aberta=CAMPANHA_INICIO <= hoje_pt() <= CAMPANHA_FIM,
-        minhas=[{**resumo_ficha(f), "dono": True} for f in minhas],
+        minhas=[{**resumo_ficha(f), "dono": True,
+                 **({"recusada_por": f["recusada_por"]} if f["recusada_por"] else {})} for f in minhas],
         compartilhadas=[{**resumo_ficha(f), "dono": False, "responsavel": nomes.get(f["responsavel_id"], "")} for f in outras],
         pedidos=[{**resumo_ficha(p, completo=False), "pedido": p["pedido"], "de": p["de_nome"]} for p in pedidos],
     )

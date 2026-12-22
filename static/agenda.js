@@ -278,7 +278,7 @@ function desenharAgenda() {
   }
 }
 
-async function carregarAgenda() {
+async function carregarAgenda(modo) {
   const vez = ++agendaVez, conta = eu?.id, cong = eu?.congregacao?.id;
   if (!conta) return;
   const atual = () => vez === agendaVez && conta === eu?.id && cong === eu?.congregacao?.id;
@@ -289,6 +289,7 @@ async function carregarAgenda() {
     if (!r.ok) throw Error();
     const dados = await r.json();
     if (!atual()) return;
+    if (modo==="atualizar" && JSON.stringify(agenda)===JSON.stringify(dados)) return;
     agenda = dados;
   } catch {
     if (atual() && !agenda) $("#agenda-lista").replaceChildren(el("div", "vazio", "Sem conexão: a agenda aparece quando o sinal voltar."));
