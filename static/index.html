@@ -1471,7 +1471,7 @@ nav {
       </details>
         <details id="ag-card" hidden>
           <summary id="ag-abrir">Ativação em grupo</summary>
-    <p>Gere um QR para convidados que ainda não criaram senha.</p>
+    <p>Gere um QR para publicadores que ainda não criaram senha.</p>
     <form class="ag-form" id="ag-form">
       <p class="resumo" id="ag-cong-atual"></p>
       <details id="ag-datas" class="u-periodo ag-periodo">
@@ -1487,6 +1487,7 @@ nav {
       <details id="ag-filtros" class="u-periodo ag-periodo">
         <summary id="ag-filtro-resumo">Filtros</summary>
         <label>Nome <input id="ag-filtro-nome" type="search" maxlength="80" placeholder="Buscar por nome"></label>
+        <label>Vínculo <select id="ag-filtro-vinculo"><option value="todos">Todos</option><option value="fora" selected>Convidado (Fora)</option><option value="sarandi">Voluntário</option></select></label>
         <label>Privilégio <select id="ag-filtro-priv"><option value="">Todos</option></select></label>
         <label>Congregação de origem <input id="ag-filtro-origem" type="search" maxlength="100" placeholder="Buscar por origem"></label>
       </details>
@@ -4414,7 +4415,7 @@ $("#excluir").addEventListener("cancel", (e) => {
 
 </script>
 <script src="/qrcode.js"></script>
-<script src="/ativacao_grupo_master.js?v=6"></script>
+<script src="/ativacao_grupo_master.js?v=7"></script>
 <script src="/treinamento.js?v=1"></script>
 <script src="/campo-visivel.js?v=3"></script>
 <script src="/nao-em-casa.js?v=17"></script>

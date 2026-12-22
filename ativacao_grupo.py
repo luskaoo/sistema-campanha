@@ -1,4 +1,4 @@
-"""Ativação presencial de convidados. O QR inicia, mas nunca libera uma conta."""
+"""Ativação presencial de publicadores. O QR inicia, mas nunca libera uma conta."""
 import os
 import re
 import secrets
@@ -30,8 +30,9 @@ DDL = (
     "CREATE INDEX IF NOT EXISTS ix_ag_pedidos_usuario ON ativacao_grupo_pedidos(usuario_id, estado)",
 )
 ATIVA = """NOT EXISTS (SELECT 1 FROM congregacoes_inativas i WHERE i.congregacao_id=cg.id)"""
-ELEGIVEL = """u.tipo='publicador' AND u.vinculo='fora' AND u.senha='' AND u.ativo=1
-              AND u.chegada<>'' AND u.saida<>'' AND u.chegada<=? AND u.saida>=?"""
+ELEGIVEL = """u.tipo='publicador' AND u.senha='' AND u.ativo=1
+              AND (u.vinculo='sarandi' OR (u.vinculo='fora'
+              AND u.chegada<>'' AND u.saida<>'' AND u.chegada<=? AND u.saida>=?))"""
 GRUPO = """SELECT s.*,cg.nome AS congregacao FROM ativacao_grupos s
            JOIN congregacoes cg ON cg.id=s.congregacao_id
            JOIN usuarios m ON m.id=s.criado_por AND m.tipo='master' AND m.ativo=1"""
@@ -77,17 +78,21 @@ def registrar(app, db, exige, corpo, resumo, chave_nome, senha_valida,
             raise ValueError
         if privilegio not in ("", "anciao", "servo", "pioneiro", "publicador"):
             raise ValueError
-        return chave_nome(nome.strip()), chave_nome(origem.strip()), privilegio
+        vinculo = j.get("vinculo", "fora")
+        if vinculo not in ("todos", "sarandi", "fora"):
+            raise ValueError
+        return chave_nome(nome.strip()), chave_nome(origem.strip()), privilegio, vinculo
 
     def elegiveis(c, cid, inicio, fim, filtros_ag):
-        nome, origem, privilegio = filtros_ag
+        nome, origem, privilegio, vinculo = filtros_ag
         rows = c.execute(
-            f"SELECT u.id,u.nome,u.privilegio,u.congregacao_origem FROM usuarios u WHERE u.congregacao_id=? AND {ELEGIVEL} ORDER BY u.chave_nome,u.id",
+            f"SELECT u.id,u.nome,u.privilegio,u.congregacao_origem,u.vinculo FROM usuarios u WHERE u.congregacao_id=? AND {ELEGIVEL} ORDER BY u.chave_nome,u.id",
             (cid, fim, inicio),
         )
         return [r for r in rows if (not nome or nome in chave_nome(r["nome"])) and
                 (not origem or origem in chave_nome(r["congregacao_origem"] or "")) and
-                (not privilegio or privilegio == r["privilegio"])]
+                (not privilegio or privilegio == r["privilegio"]) and
+                (vinculo == "todos" or vinculo == r["vinculo"])]
 
     def publico(c, token):
         if not token_valido(token):
@@ -166,7 +171,7 @@ def registrar(app, db, exige, corpo, resumo, chave_nome, senha_valida,
                 if len(conferidos)!=len(contas) or set(conferidos)!={u["id"] for u in contas}:
                     return falha("A lista mudou. Confira os participantes novamente.",409)
             if not contas:
-                return falha("Nenhum convidado pendente nesse período.", 400)
+                return falha("Nenhum publicador pendente nesse período.", 400)
             for tabela in ("ativacao_grupo_pedidos", "ativacao_grupo_elegiveis"):
                 c.execute(f"DELETE FROM {tabela} WHERE grupo_id IN (SELECT id FROM ativacao_grupos WHERE expira<?)", (agora - 86400,))
             c.execute("DELETE FROM ativacao_grupos WHERE expira<?", (agora - 86400,))

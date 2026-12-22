@@ -70,6 +70,12 @@ def run(browser=False):
                       ("2027-01-04", "2027-01-06", local["id"]))
 
         dia = {"congregacao_id": 1, "inicio": "2027-01-05"}
+        voluntario = convite("Voluntario Local QR", chegada="", saida="", vinculo="sarandi")
+        p_local = expect(master.post(API + "/prever", json={**dia, "vinculo":"sarandi"}), 200)
+        assert p_local["participantes"] == [{"id":voluntario["id"], "nome":voluntario["nome"]}]
+        assert expect(master.post(API + "/prever", json={**dia, "vinculo":"todos"}), 200)["total"] == 3
+        assert expect(master.post(API + "/prever", json={**dia, "vinculo":"fora"}), 200)["total"] == 2
+        expect(master.post(API + "/prever", json={**dia, "vinculo":"invalido"}), 400)
         assert expect(master.post(API + "/prever", json=dia), 200)["total"] == 2
         assert expect(master.post(API + "/prever", json={
             **dia, "inicio": "2027-01-04", "fim": "2027-01-06",
@@ -195,6 +201,18 @@ def run(browser=False):
         with patch("time.time", return_value=expira["expira"] + 2):
             estado(cli_expira, ped_expira, "encerrado")
             refused(cli_expira.post(API + "/finalizar", json={**ped_expira, **senha}))
+        grupo_local = expect(master.post(API, json={**dia, "vinculo":"sarandi", "conferidos":[voluntario["id"]]}), 201)
+        token_local = parse_qs(urlsplit(grupo_local["link"]).fragment)["grupo"][0]
+        cli_local, ped_local, cod_local = solicitar(voluntario["nome"], token_do_lote=token_local)
+        solicitar("Carla Exemplo QR", token_do_lote=token_local)
+        rota_local = API + "/" + str(grupo_local["id"])
+        pedidos_locais = expect(master.get(rota_local), 200)["pedidos"]
+        assert len(pedidos_locais)==1 and pedidos_locais[0]["codigo"]==str(cod_local)
+        expect(master.post(rota_local+"/liberar", json={"pedidos":[pedidos_locais[0]["id"]]}),200)
+        expect(cli_local.post(API+"/finalizar", json={**ped_local, **senha}),201)
+        assert expect(cli_local.get("/api/eu"),200)["id"]==voluntario["id"]
+        assert expect(master.post(API+"/prever",json={**dia,"vinculo":"sarandi"}),200)["total"]==0
+        print("ATIVACAO_GRUPO_VINCULO_OK")
         print("ATIVACAO_GRUPO_OK")
 
 
@@ -216,6 +234,14 @@ def verificar_filtro_pendentes(app):
                 page.locator("#tab-mais").click()
                 page.locator('#mais-abas [data-p="usuarios"]').click()
                 page.locator("#ag-abrir").click()
+                page.locator("#ag-filtro-resumo").click()
+                vinculo=page.locator("#ag-filtro-vinculo")
+                check(vinculo).to_have_value("fora")
+                vinculo.select_option("sarandi")
+                check(vinculo).to_have_value("sarandi")
+                vinculo.select_option("todos")
+                check(vinculo).to_have_value("todos")
+                page.locator("#ag-filtro-resumo").click()
                 filtro=page.locator("#ag-so-pendentes")
                 lista=page.locator("#ag-pedidos")
                 check(filtro).to_be_checked()

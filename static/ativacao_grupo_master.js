@@ -11,7 +11,7 @@
   const pedidos = el("ag-pedidos"), liberar = el("ag-liberar"), atualizar = el("ag-atualizar");
   const projetar = el("ag-projetar"), encerrar = el("ag-encerrar"), confirmar = el("ag-conf-encerrar");
   const filtroNome=el("ag-filtro-nome"), filtroOrigem=el("ag-filtro-origem"), filtroPriv=el("ag-filtro-priv"), filtroResumo=el("ag-filtro-resumo");
-  const participantes=el("ag-participantes"), soPendentes=el("ag-so-pendentes");
+  const participantes=el("ag-participantes"), soPendentes=el("ag-so-pendentes"), filtroVinculo=el("ag-filtro-vinculo");
   let todosPedidos = [];
   filtroPriv.append(...Object.entries(disponibilidade.privilegios).map(([k,n])=>new Option(n,k)));
   const rota = "/api/ativacao-grupo";
@@ -57,7 +57,7 @@
   function dadosFormulario() {
     const dia = disponibilidade.hoje();
     const {inicio,fim} = calendario.valor() || {inicio:dia,fim:dia};
-    return {congregacao_id:conta?.congregacao?.id, inicio, fim, nome:filtroNome.value.trim(), origem:filtroOrigem.value.trim(), privilegio:filtroPriv.value};
+    return {congregacao_id:conta?.congregacao?.id, inicio, fim, nome:filtroNome.value.trim(), origem:filtroOrigem.value.trim(), privilegio:filtroPriv.value, vinculo:filtroVinculo.value};
   }
   function atualizarAcoes() {
     prever.disabled = ocupado;
@@ -73,7 +73,7 @@
   }
   function invalidarPrevia() {
     preview = null; previa.textContent = ""; participantes.replaceChildren(); participantes.hidden=true;
-    const n=[filtroNome.value.trim(),filtroOrigem.value.trim(),filtroPriv.value].filter(Boolean).length;
+    const n=[filtroNome.value.trim(),filtroOrigem.value.trim(),filtroPriv.value,filtroVinculo.value==="todos"?"":filtroVinculo.value].filter(Boolean).length;
     filtroResumo.textContent=n ? "Filtros ("+n+")" : "Filtros";
     atualizarAcoes();
   }
@@ -182,7 +182,7 @@
     if (!vigentes()) { limparPainel(); return; }
     const etapa = ++versao;
     cong.textContent = conta.congregacao?.nome || "";
-    filtroNome.value=filtroOrigem.value=filtroPriv.value=""; el("ag-filtros").open=false; soPendentes.checked=true;
+    filtroNome.value=filtroOrigem.value=filtroPriv.value=""; filtroVinculo.value="fora"; el("ag-filtros").open=false; soPendentes.checked=true;
     const dia = disponibilidade.hoje(); calendario.abrir({inicio:dia,fim:dia}); invalidarPrevia();
     atualizarGrupos([]); marcarAtivo(null); mensagem("Buscando ativações abertas…");
     try { await listar(null,etapa); if (vigentes() && etapa === versao && status.textContent === "Buscando ativações abertas…") mensagem(""); }
@@ -197,7 +197,7 @@
     if (confirma.open) confirma.close();
     atualizarGrupos([]); marcarAtivo(null); assinatura = ""; preview = null; mensagem("");
   }
-  for(const campo of [filtroNome,filtroOrigem,filtroPriv])campo.addEventListener("input",invalidarPrevia);
+  for(const campo of [filtroNome,filtroOrigem,filtroPriv,filtroVinculo])campo.addEventListener("input",invalidarPrevia);
   form.addEventListener("submit",e=>{
     e.preventDefault();
     if (!form.reportValidity()) return;
@@ -211,8 +211,8 @@
       preview = {total:lista.length,chave,ids:lista.map(p=>p.id)};
       participantes.replaceChildren(...lista.map(p=>linha(p.nome,"li")));
       participantes.hidden=!lista.length;
-      previa.textContent = total === 1 ? "1 convidado com cadastro pendente neste período." :
-        total ? total + " convidados com cadastro pendente neste período." : "Nenhum convidado com cadastro pendente neste período.";
+      previa.textContent = total === 1 ? "1 publicador com cadastro pendente neste período." :
+        total ? total + " publicadores com cadastro pendente neste período." : "Nenhum publicador com cadastro pendente neste período.";
     });
   });
   gerar.addEventListener("click",()=>{
