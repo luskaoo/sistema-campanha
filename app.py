@@ -2697,7 +2697,8 @@ def agenda():
     with closing(db()) as c:
         nomes = dict(c.execute("SELECT id,nome FROM usuarios WHERE congregacao_id=? OR tipo='master'", (g.cong,)))
         minhas = c.execute("""
-            SELECT a.*, CASE WHEN t.estado='recusada' THEN COALESCE(u.nome,'Publicador') END AS recusada_por
+            SELECT a.*, CASE WHEN t.estado='recusada' THEN COALESCE(u.nome,'Publicador') END AS recusada_por,
+                   CASE WHEN t.estado='pendente' THEN COALESCE(u.nome,'Publicador') END AS pendente_para
             FROM fichas_vivas a
             LEFT JOIN transferencias t ON t.id=(
                 SELECT MAX(x.id) FROM transferencias x WHERE x.acomp_id=a.id
@@ -2714,7 +2715,8 @@ def agenda():
     return jsonify(
         campanha_fim=CAMPANHA_FIM, campanha_aberta=CAMPANHA_INICIO <= hoje_pt() <= CAMPANHA_FIM,
         minhas=[{**resumo_ficha(f), **metas[f["id"]], "dono": True, "responsavel": g.eu["nome"],
-                 **({"recusada_por": f["recusada_por"]} if f["recusada_por"] else {})} for f in minhas],
+                 **({"recusada_por": f["recusada_por"]} if f["recusada_por"] else {}),
+                 **({"pendente_para": f["pendente_para"]} if f["pendente_para"] else {})} for f in minhas],
         compartilhadas=[{**resumo_ficha(f), **metas[f["id"]], "dono": False, "responsavel": nomes.get(f["responsavel_id"], "")} for f in outras],
         pedidos=[{**resumo_ficha(p, completo=False), "pedido": p["pedido"], "de": p["de_nome"]} for p in pedidos],
     )

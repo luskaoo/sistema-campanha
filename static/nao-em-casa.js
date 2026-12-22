@@ -57,7 +57,22 @@ function filaTela(container,usuario,chavePublica=null,digest="",demo=null){
   const s=E("p","","nc-status"), wrap=E("div");
   s.setAttribute("role","status");container.replaceChildren(s,wrap);
   let listas=[], mandando=false, repetir=false, final=!!demo?.feito(), enviandoTreino=false;
-  const resultados=new Map();
+  const resultados=new Map(), rodadas=new Map(), abertas=new Set();
+  const chaveVoltas=key+":voltas";
+  const salvas=demo?{}:ler(chaveVoltas,{});
+  for(const [id,d] of Object.entries(salvas||{})){
+    if(d?.expira>Date.now()&&Array.isArray(d.casas))rodadas.set(Number(id),new Map(d.casas));
+  }
+  function guardarVolta(l,casas){
+    rodadas.set(l.id,casas);
+    if(demo)return;
+    const atual=ler(chaveVoltas,{});
+    for(const [id,d] of Object.entries(atual))if(d.expira<=Date.now())delete atual[id];
+    atual[l.id]={expira:l.expira*1000,casas:[...casas]};
+    salvar(chaveVoltas,atual);
+  }
+  const ultimo=(a,q)=>q.filter(x=>x.casa===a.id).at(-1)||resultados.get(a.id);
+  const tentativas=(a,q)=>Math.max(a.tentativas||0,a.estado?1:0,ultimo(a,q)?.tentativa||0);
   async function concluirTreino(){
     if(enviandoTreino||!resultados.size)return;
     enviandoTreino=true;render();
@@ -81,20 +96,39 @@ function filaTela(container,usuario,chavePublica=null,digest="",demo=null){
     for(const l of listas){
       const card=E("article","","nc-card");
       card.append(E("h3",externo?l.nome:"Minha lista"),E("p","Válida até "+dia(l.expira),"nc-nota"));
-      let rua="";
-      for(const a of l.casas){
+      const feito=a=>!!(a.estado||ultimo(a,q));
+      const concluidas=l.casas.filter(feito).length;
+      card.append(E("p",concluidas+" de "+l.casas.length+" endereços anotados","nc-nota"));
+      const det=E("details"), pendentes=E("div"), rodada=rodadas.get(l.id);
+      det.open=abertas.has(l.id);
+      const resumo=E("summary"), seta=E("span",det.open?"⌄":"›");seta.setAttribute("aria-hidden","true");
+      resumo.style.display="flex";resumo.style.justifyContent="space-between";
+      resumo.append(E("span","Anotações feitas ("+concluidas+")"),seta);
+      det.ontoggle=()=>{if(det.open)abertas.add(l.id);else abertas.delete(l.id);seta.textContent=det.open?"⌄":"›"};
+      det.append(resumo);
+      const possiveis=l.casas.filter(a=>(ultimo(a,q)?.resultado||a.resultado)==="nc"&&tentativas(a,q)<4&&a.estado!=="arquivado");
+      const emVolta=a=>possiveis.includes(a)&&rodada?.get(a.id)===tentativas(a,q);
+      const marcada=a=>feito(a)&&!emVolta(a);
+      const faltam=l.casas.filter(emVolta).length;
+      resumo.firstElementChild.textContent="Anotações feitas ("+l.casas.filter(marcada).length+")";
+      if(faltam)card.append(E("p","Nova volta · "+faltam+(faltam===1?" endereço falta":" endereços faltam"),"nc-nota"));
+      const ruas=new Map();
+      for(const a of [...l.casas.filter(a=>!marcada(a)),...l.casas.filter(marcada)]){
         const titulo=a.rua+" · Território "+a.territorio;
-        if(titulo!==rua){rua=titulo;card.append(E("h4",rua))}
+        const alvo=marcada(a)?det:pendentes;
+        if(ruas.get(alvo)!==titulo){ruas.set(alvo,titulo);alvo.append(E("h4",titulo))}
         const row=E("div","","nc-casa"), n=E("span",a.numero+(a.unidade?" · "+a.unidade:""));
         if(a.unidade||String(a.numero).trim().length>5)row.classList.add("nc-casa-longa");
-        const p=q.find(x=>x.casa===a.id);
+        const p=ultimo(a,q);
         row.append(n);
-        if(a.estado||p||resultados.has(a.id)){
-          const marcado=resultados.get(a.id)||p?.resultado||a.resultado;
+        if(marcada(a)){
+          const marcado=p?.resultado||a.resultado;
           const status=E("div"), selo=E("span",rotulosNC[marcado],"nc-selo");
           selo.dataset.res=marcado;
           status.append(selo);
-          if(p||a.estado==="revisar")status.append(E("small",p?"Aguardando envio":"Em conferência","nc-selo-status"));
+          if((p&&!demo)||a.estado==="revisar")status.append(E("small",p?"Aguardando envio":"Em conferência","nc-selo-status"));
+          const n=tentativas(a,q);
+          if(n>1)status.append(E("small",n+" tentativas","nc-selo-status"));
           row.append(status);
         }else{
           const b1=B("Não em casa",()=>marcar(l,a,"nc"),"nc-ausente");
@@ -108,7 +142,14 @@ function filaTela(container,usuario,chavePublica=null,digest="",demo=null){
             row.append(outro);
           }
         }
-        card.append(row);
+        alvo.append(row);
+      }
+      card.append(pendentes);
+      if(l.casas.some(marcada))card.append(det);
+      if(concluidas===l.casas.length&&possiveis.length&&!l.casas.some(emVolta)&&Date.now()<l.expira*1000){
+        card.append(B("Tentar novamente ("+possiveis.length+")",()=>{
+          guardarVolta(l,new Map(possiveis.map(a=>[a.id,tentativas(a,q)])));render();
+        },"nc-primario"));
       }
       if(!l.casas.length)card.append(E("p","Não há endereços disponíveis nesta lista.","nc-nota"));
       wrap.append(card);
@@ -147,9 +188,10 @@ function filaTela(container,usuario,chavePublica=null,digest="",demo=null){
       if(!navigator.onLine){msg.textContent="Conecte-se à internet para salvar este resultado.";return;}
       confirmar.disabled=true;msg.textContent="";
       try{
-        await api("/minhas/"+l.id,{casa:a.id,resultado,quando:Date.now(),contato:nome.value.trim(),contato_tel:tel.value.trim(),
+        const tentativa=tentativas(a,ler(fila,[]))+1;
+        await api("/minhas/"+l.id,{casa:a.id,tentativa,resultado,quando:Date.now(),contato:nome.value.trim(),contato_tel:tel.value.trim(),
           consentiu:cons.checked,proximo_dia:dia.value,proximo_hora:hora.value,obs:obs.value.trim()});
-        a.resultado=resultado;a.estado="enviado";render();d.close();s.textContent="Resultado salvo.";await carregar();
+        a.resultado=resultado;a.estado="enviado";a.tentativas=tentativa;render();d.close();s.textContent="Resultado salvo.";await carregar();
       }catch(e){msg.textContent=e.message;}
       finally{confirmar.disabled=false;}
     },"nc-primario");
@@ -157,13 +199,14 @@ function filaTela(container,usuario,chavePublica=null,digest="",demo=null){
   }
   async function marcar(l,a,resultado){
     if(demo){
-      if(!final&&!enviandoTreino&&Date.now()<l.expira*1000){resultados.set(a.id,resultado);render()}
+      if(!final&&!enviandoTreino&&Date.now()<l.expira*1000){resultados.set(a.id,{resultado,tentativa:tentativas(a,[])+1});render()}
       return;
     }
     const q=ler(fila,[]);
-    if(q.some(x=>x.casa===a.id))return;
+    const n=tentativas(a,q), anterior=ultimo(a,q)?.resultado||a.resultado;
+    if(n && (n>=4||anterior!=="nc"||rodadas.get(l.id)?.get(a.id)!==n))return;
     if(Date.now()>=l.expira*1000){s.textContent="Esta lista já terminou.";return}
-    q.push({lista:l.id,casa:a.id,resultado,quando:Date.now()});
+    q.push({lista:l.id,casa:a.id,tentativa:n+1,resultado,quando:Date.now()});
     if(!salvar(fila,q)){s.textContent="Não consegui guardar no aparelho. Não feche a tela e tente novamente.";return}
     s.textContent="Anotado neste aparelho.";render();
     await carregar(true);
@@ -187,8 +230,13 @@ function filaTela(container,usuario,chavePublica=null,digest="",demo=null){
       if(sincronizar){
         for(const x of ler(fila,[])){
           try{
-            await (externo?api("/externo",{token:chavePublica,...x},true):api("/minhas/"+x.lista,x));
-            if(!salvar(fila,ler(fila,[]).filter(a=>a.casa!==x.casa)))throw new Error("Não consegui atualizar a fila deste aparelho.");
+            const retorno=await (externo?api("/externo",{token:chavePublica,...x},true):api("/minhas/"+x.lista,x));
+            if(!salvar(fila,ler(fila,[]).filter(a=>a.casa!==x.casa || (a.tentativa||1)!==(x.tentativa||1))))throw new Error("Não consegui atualizar a fila deste aparelho.");
+            const casa=listas.find(l=>l.id===x.lista)?.casas.find(a=>a.id===x.casa);
+            if(casa&&(casa.tentativas||0)<=(x.tentativa||1)){
+              Object.assign(casa,{estado:retorno.estado,resultado:x.resultado,tentativas:x.tentativa||1});
+              const guardado=ler(cache,{});salvar(cache,{...guardado,listas,guardado:Date.now()});
+            }
             enviados++;
           }catch(e){falha=e.message;if(!e.status||e.status===429||e.status>=500)break}
         }
@@ -234,7 +282,11 @@ function painel(container){
       limite:Number(limite.value),territorio:Number(territorio.value)||null,horas:Number(horas.value)};
     const d=await api("/gerar",req);mostrarPrevia(d,req);
   }),"nc-primario");
-  const atualiza=B("Atualizar",()=>acao(atualiza,carregar));
+  const atualiza=B("Atualizar",()=>acao(atualiza,async()=>{
+    atualiza.textContent="Atualizando…";
+    try{await carregar();status.textContent="Listas atualizadas.";}
+    finally{atualiza.textContent="Atualizar";}
+  }));
   const fs=E("div","","nc-acoes nc-painel-botoes");fs.append(gerar,atualiza);
   form.append(E("h3","Listas do turno"),total,configs,presentes,fs);
   container.replaceChildren(status,form,previa,listas);
@@ -336,8 +388,9 @@ function painel(container){
       for(const a of l.casas){
         const linha=E("div","","nc-linha");linha.append(E("span",casaTexto(a)+" · T"+a.territorio));
         if(a.estado==="revisar"){
-          const btn=B(rotulosNC[a.resultado]+" · conferir",()=>{
+          const btn=B(rotulosNC[a.resultado]+" · conferir"+(a.tentativas>1?" ("+a.tentativas+" tentativas)":"") ,()=>{
             const box=E("div");box.append(E("p",casaTexto(a)),E("p",l.nome+" marcou "+rotulosNC[a.resultado]+"."));
+            if(a.tentativas>1)box.append(E("p",a.tentativas+" tentativas nesta lista; publicar inclui as tentativas pendentes em ordem."));
             const mensagem=E("p","","nc-status");box.append(mensagem);
             const revisar=async ac=>{try{await api("/revisar/"+a.id,{acao:ac});d.close();await carregar()}catch(e){mensagem.textContent=e.message}};
             const d=modal("Conferir retorno",box,[B("Arquivar sem publicar",()=>confirmar("Arquivar retorno?","O retorno fica no histórico, sem criar uma tentativa em Registros.","Arquivar",()=>revisar("arquivar"))),B("Enviar para Registros",()=>revisar("confirmar"),"nc-primario")]);
@@ -364,7 +417,8 @@ function painel(container){
       }else if(!l.pode_anotar&&l.ativa){
         info.append(E("span","Convite pendente: usar link ou QR Code"));
       }
-      card.append(top,info,det);
+      const feitos=l.casas.filter(x=>x.estado).length, conferir=l.casas.filter(x=>x.estado==="revisar").length;
+      card.append(top,info,E("p",feitos+" de "+l.casas.length+" trabalhados · "+conferir+" aguardando conferência","nc-nota"),det);
       if(l.ativa)card.append(B("Encerrar lista",()=>confirmar("Encerrar lista?","Ela some do menu do publicador. Casas sem atendimento voltam à fila quando não houver envio para conferir.","Encerrar",()=>operar(l,{acao:"encerrar"}))));
       if(!l.ativa&&l.casas.some(x=>x.estado==="revisar"))ativos.append(card);else(l.ativa?ativos:arq).append(card);
     }

@@ -7,7 +7,7 @@ from datetime import date, timedelta
 from unittest.mock import patch
 from threading import Thread
 
-def run(browser=False, transfer_ui=False):
+def run(browser=False, transfer_ui=False, turno_ui=False):
     with TemporaryDirectory(prefix="anotar-v2-") as tmp:
         os.environ["DB_PATH"] = str(Path(tmp)/"isolado.db")
         import app
@@ -176,6 +176,8 @@ def run(browser=False, transfer_ui=False):
             achados=ok(master.get("/api/visitas?agrupar=1&unificado=1&resultado="+resultado))
             assert achados,resultado
         assert "credito" not in ok(b.get("/api/visitas?agrupar=1&aparelho=teste"))[0]["tentativas"][0]
+        if turno_ui:
+            web_turno(app)
         if transfer_ui:
             web_transferencias(app)
         if browser:
@@ -186,6 +188,85 @@ def run(browser=False, transfer_ui=False):
                           (uid,agora-3600,agora+3600,agora-10))
             web(app,day)
     print("REGISTROS_V2_BASE_E_MURAL_OK")
+
+def web_turno(app):
+    from playwright.sync_api import sync_playwright, expect
+    from werkzeug.serving import make_server
+    srv=make_server("127.0.0.1",0,app.app,threaded=True)
+    Thread(target=srv.serve_forever,daemon=True).start()
+    url=f"http://127.0.0.1:{srv.server_port}"
+    try:
+        with sync_playwright() as pw:
+            b=pw.chromium.launch(channel="msedge",headless=True)
+            ctx=b.new_context(viewport={"width":320,"height":850},is_mobile=True,has_touch=True)
+            p=ctx.new_page();p.set_default_timeout(9000)
+            assert p.request.post(url+"/api/entrar",data={"nome":"Autor Vdois","senha":"9876"}).ok
+            p.goto(url)
+            p.locator("#v2-terr-opcoes [data-terr='4']").click()
+            p.locator("#v2-rua").fill("Rua Turno Ficticio A")
+            p.get_by_role("button",name="Confirmar rua",exact=True).click()
+            num=p.locator("#v2-numero")
+            for n,resultado in [("101","Não em casa"),("102","Não em casa"),("103","Atendeu")]:
+                num.fill(n)
+                p.locator("#v2-registrar .v2-resultados").get_by_role("button",name=resultado,exact=True).click()
+            expect(p.locator("#v2-progresso")).to_contain_text("3 casas · 3 tentativas · 1ª volta")
+            p.get_by_role("button",name="Nova rua",exact=True).click()
+            p.locator("#v2-rua").fill("Rua Turno Ficticio B")
+            p.get_by_role("button",name="Confirmar rua",exact=True).click()
+            num.fill("21 ac 3")
+            p.reload()
+            expect(p.locator("#v2-rua")).to_have_value("Rua Turno Ficticio B")
+            expect(num).to_have_value("21 ac 3")
+            p.locator("#v2-registrar .v2-resultados").get_by_role("button",name="Não em casa",exact=True).click()
+            p.get_by_role("button",name="Tentar de novo",exact=True).click()
+            pend=p.locator(".v2-repetir")
+            expect(pend).to_have_count(3)
+            pend.first.get_by_role("button",name="Não em casa",exact=True).click()
+            expect(pend).to_have_count(2)
+            p.reload()
+            expect(p.locator("#v2-progresso")).to_contain_text("2ª volta")
+            expect(pend).to_have_count(2)
+            expect(pend.first).to_contain_text("102")
+            p.get_by_role("button",name="Voltar às ruas",exact=True).click()
+            expect(p.locator("#v2-rua")).to_have_value("Rua Turno Ficticio B")
+            p.get_by_role("button",name="Continuar volta",exact=True).click()
+            expect(pend).to_have_count(2)
+            pend.first.get_by_role("button",name="Atendeu",exact=True).click()
+            pend.first.get_by_role("button",name="Atendeu",exact=True).click()
+            p.get_by_role("button",name="Outra volta",exact=True).click()
+            expect(pend).to_have_count(1)
+            expect(pend.first).to_contain_text("101")
+            expect(p.locator("#v2-progresso")).to_contain_text("3ª volta")
+            ctx.set_offline(True)
+            pend.first.get_by_role("button",name="Atendeu",exact=True).click()
+            p.get_by_text("Enviar e encerrar",exact=True).click()
+            p.locator("#excluir-ok").click()
+            expect(p.locator("#v2-envio-status")).to_contain_text("8 visitas guardadas, falta enviar")
+            expect(p.locator("#v2-status")).not_to_have_text("Enviado!")
+            expect(p.locator("#v2-rua")).to_have_value("")
+            ctx.set_offline(False)
+            expect(p.locator("#v2-envio-status")).to_be_hidden(timeout=25000)
+            # The server records all attempts, including the three visits to number 101.
+            v=p.request.get(url+"/api/visitas?agrupar=1&unificado=1&periodo=campanha&aparelho=teste").json()
+            visitas=[x for x in v if x["endereco"].startswith("Rua Turno Ficticio")]
+            assert len(visitas)==4 and sum(len(x["tentativas"]) for x in visitas)==8
+            p.locator('#tabs [data-p="meus"]').click()
+            atalho=p.locator("#v2-revisitas-atalho")
+            expect(atalho).to_be_visible()
+            atalho.click()
+            expect(atalho).to_have_attribute("aria-pressed","true")
+            expect(p.locator("#reg-filtros-contador")).to_have_text("1")
+            expect(p.locator("#lista .v2-selo").first).to_have_text("Revisita")
+            assert all(x=="Revisita" for x in p.locator("#lista .v2-selo").all_text_contents())
+            expect(p.locator("#lista .v2-transferencia-pendente").filter(has_text="Colega Vdois")).to_be_visible()
+            atalho.click()
+            expect(p.locator("#reg-filtros-contador")).to_be_hidden()
+            assert p.evaluate("document.documentElement.scrollWidth<=innerWidth")
+            ctx.close();b.close()
+        print("TURNO_RETOMADO_OFFLINE_E_ATALHOS_OK")
+    finally:
+        srv.shutdown()
+
 
 def web_transferencias(app):
     from playwright.sync_api import sync_playwright, expect
@@ -800,4 +881,4 @@ def web(app,day):
 
 if __name__ == "__main__":
     import sys
-    run("--browser" in sys.argv, "--transfer-ui" in sys.argv)
+    run("--browser" in sys.argv, "--transfer-ui" in sys.argv, "--turno-ui" in sys.argv)

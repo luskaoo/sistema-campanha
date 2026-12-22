@@ -228,3 +228,78 @@ assert post(m,f"/listas/{redistribuida}",acao="anotar").status_code==200
 houses=next(l["casas"] for l in b.get(x+"/minhas").json["listas"] if l["id"]==redistribuida)
 assert "925 ac 3. 25" in {h["numero"] for h in houses}
 print("NAO_EM_CASA_NUMERO_ALFANUMERICO_OK")
+
+# Reenvios não duplicam; cada volta conserva sua própria tentativa.
+interno=next(h for h in houses if h["numero"]=="925 ac 3. 25")
+for tentativa in range(1,5):
+    dados=dict(casa=interno["id"],tentativa=tentativa,resultado="nc",quando=time.time()*1000)
+    assert post(b,f"/minhas/{redistribuida}",**dados).status_code==201
+    assert post(b,f"/minhas/{redistribuida}",**dados).status_code==200
+assert post(b,f"/minhas/{redistribuida}",**dict(dados,tentativa=5)).status_code==400
+externo=next(h for h in houses if h["numero"]=="926")
+chave=post(m,f"/listas/{redistribuida}",acao="link").json["link"].split("#nc-")[1]
+for tentativa,resultado in ((1,"nc"),(2,"atendeu")):
+    dados=dict(token=chave,casa=externo["id"],tentativa=tentativa,resultado=resultado,quando=time.time()*1000)
+    assert post(guest,"/externo",**dados).status_code==201
+    assert post(guest,"/externo",**dados).status_code==200
+assert post(guest,"/externo",**dict(dados,tentativa=3)).status_code==409
+assert post(m,f"/revisar/{externo['id']}",acao="confirmar").status_code==200
+with closing(app.db()) as c:
+    for casa,n in ((interno,4),(externo,2)):
+        tentativas=c.execute("SELECT visita FROM nc_voltas WHERE casa=? UNION ALL SELECT visita FROM nc_retornos WHERE casa=?",
+                             (casa["id"],casa["id"])).fetchall()
+        assert len(tentativas)==n and len({r[0] for r in tentativas if r[0]})==n
+print("NAO_EM_CASA_VOLTAS_E_IDEMPOTENCIA_OK")
+
+
+def testar_interface_voltas():
+    from playwright.sync_api import sync_playwright, expect
+    from werkzeug.serving import make_server
+    from threading import Thread
+    cli,uid=login("Pessoa Voltas")
+    for numero in (9874,9875):
+        ins(uid,numero,terr=29)
+    req,planos=gerar([uid],2,29)
+    lid=confirmar(req,planos).json["listas"][0]
+    assert post(m,f"/listas/{lid}",acao="anotar").status_code==200
+    srv=make_server("127.0.0.1",0,app.app,threaded=True)
+    Thread(target=srv.serve_forever,daemon=True).start()
+    url=f"http://127.0.0.1:{srv.server_port}"
+    try:
+        with sync_playwright() as pw:
+            browser=pw.chromium.launch(channel="msedge",headless=True)
+            ctx=browser.new_context(viewport={"width":390,"height":844},is_mobile=True,has_touch=True,service_workers="block")
+            page=ctx.new_page()
+            page.set_default_timeout(8000)
+            assert page.request.post(url+"/api/entrar",data={"nome":"Pessoa Voltas","senha":"senha123"}).ok
+            page.goto(url)
+            page.locator('#tabs [data-p="nao-em-casa"]').click()
+            card=page.locator("#nc-app .nc-card").filter(has_text="9874")
+            expect(card.get_by_text("0 de 2 endereços anotados")).to_be_visible()
+            page.route("**/api/nao-em-casa/**",lambda route:route.abort())
+            casa=lambda n:card.locator(".nc-casa").filter(has_text=str(n))
+            casa(9874).locator(".nc-ausente").click()
+            casa(9875).get_by_role("button",name="Atendeu",exact=True).click()
+            expect(card.get_by_text("2 de 2 endereços anotados")).to_be_visible()
+            expect(card.get_by_text("Anotações feitas (2)")).to_be_visible()
+            expect(casa(9874)).to_be_hidden()
+            card.get_by_role("button",name="Tentar novamente (1)").click()
+            page.reload()
+            page.locator('#tabs [data-p="nao-em-casa"]').click()
+            expect(casa(9875)).to_be_hidden()
+            casa(9874).get_by_role("button",name="Atendeu",exact=True).click()
+            page.unroute("**/api/nao-em-casa/**")
+            page.locator("#nc-app").get_by_role("button",name="Sincronizar anotações").click()
+            expect(page.locator("#nc-app").get_by_role("button",name="Sincronizar anotações")).to_have_count(0)
+            casas=next(l["casas"] for l in cli.get(x+"/minhas").json["listas"] if l["id"]==lid)
+            assert [(h["numero"],h["tentativas"],h["resultado"]) for h in casas]==[("9874",2,"atendeu"),("9875",1,"atendeu")]
+            ctx.close();browser.close()
+    finally:
+        srv.shutdown()
+    print("NAO_EM_CASA_INTERFACE_OFFLINE_OK")
+
+
+if __name__=="__main__":
+    import sys
+    if "--browser" in sys.argv:
+        testar_interface_voltas()

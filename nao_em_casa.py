@@ -19,6 +19,10 @@ DDL = (
     """CREATE TABLE IF NOT EXISTS nc_retornos (
         casa INTEGER PRIMARY KEY, resultado TEXT NOT NULL, quando REAL NOT NULL, recebido REAL NOT NULL,
         por_link INTEGER NOT NULL, estado TEXT NOT NULL, visita INTEGER)""",
+    """CREATE TABLE IF NOT EXISTS nc_voltas (
+        casa INTEGER NOT NULL, tentativa INTEGER NOT NULL, resultado TEXT NOT NULL,
+        quando REAL NOT NULL, recebido REAL NOT NULL, por_link INTEGER NOT NULL,
+        estado TEXT NOT NULL, visita INTEGER, PRIMARY KEY(casa,tentativa))""",
     """CREATE TABLE IF NOT EXISTS nc_listas_ocultas (
         lista INTEGER PRIMARY KEY, por INTEGER NOT NULL, quando REAL NOT NULL)""",
     "CREATE INDEX IF NOT EXISTS nc_listas_cong ON nc_listas(cong,expira)",
@@ -53,7 +57,7 @@ def registrar(app, db, exige, corpo, resumo, candidatos, gravar):
 
     def resumo_lista(c,lst,agora,gestao=False,validas=None):
         casas=[]
-        for csa in c.execute("""SELECT a.*,r.estado,r.resultado,r.quando FROM nc_casas a LEFT JOIN nc_retornos r ON r.casa=a.id
+        for csa in c.execute("""SELECT a.*,r.estado,r.resultado,r.quando,(SELECT COUNT(*) FROM nc_voltas v WHERE v.casa=a.id) AS anteriores FROM nc_casas a LEFT JOIN nc_retornos r ON r.casa=a.id
             WHERE a.lista=? AND (a.retirada IS NULL OR r.estado='revisar') ORDER BY a.territorio,a.rua,CAST(a.numero AS INTEGER),a.numero COLLATE NOCASE,a.unidade,a.id""",(lst["id"],)):
             if not gestao and csa["retirada"] is not None:
                 continue
@@ -61,6 +65,7 @@ def registrar(app, db, exige, corpo, resumo, candidatos, gravar):
                     csa["local"] not in validas or validas[csa["local"]]["origem"]!=csa["origem"]):
                 continue
             item={k:csa[k] for k in ("id","rua","numero","unidade","territorio","estado","resultado")}
+            item["tentativas"]=csa["anteriores"]+int(csa["estado"] is not None)
             if gestao:
                 item["local"]=csa["local"]
             casas.append(item)
@@ -337,20 +342,32 @@ def registrar(app, db, exige, corpo, resumo, candidatos, gravar):
         if not casa:
             return erro("Casa não encontrada nesta lista.",404)
         anterior=c.execute("SELECT * FROM nc_retornos WHERE casa=?",(cid,)).fetchone()
-        if anterior:
-            if anterior["resultado"]!=resultado:
+        anteriores=c.execute("SELECT COUNT(*) FROM nc_voltas WHERE casa=?",(cid,)).fetchone()[0]
+        tentativa=j.get("tentativa",1)
+        if type(tentativa) is not int or not 1<=tentativa<=4:
+            return erro("Confira o número da tentativa.")
+        atual_n=anteriores+int(anterior is not None)
+        if tentativa<=atual_n:
+            repetida=anterior if tentativa==atual_n else c.execute(
+                "SELECT * FROM nc_voltas WHERE casa=? AND tentativa=?",(cid,tentativa)).fetchone()
+            if not repetida or repetida["resultado"]!=resultado:
                 return erro("Já foi recebido outro resultado para esta casa. Confira com o Master.",409)
-            return resp({"ok":True,"estado":anterior["estado"]})
+            return resp({"ok":True,"estado":repetida["estado"]})
+        if tentativa!=atual_n+1 or (anterior and (anterior["resultado"]!="nc" or anterior["estado"]=="arquivado" or anterior["por_link"]!=int(por_link) or casa["retirada"] is not None)):
+            return erro("Esta casa não aceita outra tentativa.",409)
+        origem=(anterior["visita"] if anterior and anterior["estado"]=="enviado" else casa["origem"])
         limite=min(fim(lst),casa["retirada"] or fim(lst))
         quando=quando/1000
+        if anterior and quando<anterior["quando"]:
+            return erro("A nova tentativa precisa ser posterior à anterior.",409)
         if agora>limite+RETENCAO or quando>limite or quando<max(casa["designada"],lst["link_criado"] if por_link else 0)-300:
             return erro("A lista não aceita esta tentativa. Avise o Master para conferir.",410)
         quando=min(agora,max(casa["designada"],quando))
         atual=candidatos(c).get(casa["local"])
         outra_pendente=c.execute("""SELECT 1 FROM nc_casas a JOIN nc_listas l ON l.id=a.lista
-          JOIN nc_retornos r ON r.casa=a.id WHERE l.cong=? AND a.local=? AND r.estado='revisar'""",
-          (g.cong,casa["local"])).fetchone()
-        pendente=por_link or agora>=limite or atual is None or atual["origem"]!=casa["origem"] or outra_pendente
+          JOIN nc_retornos r ON r.casa=a.id WHERE l.cong=? AND a.local=? AND r.estado='revisar' AND a.id<>?""",
+          (g.cong,casa["local"],cid)).fetchone()
+        pendente=por_link or agora>=limite or atual is None or atual["origem"]!=origem or outra_pendente or (anterior and anterior["estado"]=="revisar")
         if outros and pendente:
             return erro("Este endereço mudou ou a lista expirou. Confira antes de registrar.",409)
         try:
@@ -361,6 +378,10 @@ def registrar(app, db, exige, corpo, resumo, candidatos, gravar):
         if outros and visita is None:
             return erro("Este endereço mudou. Confira antes de registrar.",409)
         estado="revisar" if visita is None else "enviado"
+        if anterior:
+            c.execute("""INSERT INTO nc_voltas SELECT casa,?,resultado,quando,recebido,por_link,estado,visita
+                FROM nc_retornos WHERE casa=?""",(atual_n,cid))
+            c.execute("DELETE FROM nc_retornos WHERE casa=?",(cid,))
         c.execute("INSERT INTO nc_retornos VALUES(?,?,?,?,?,?,?)",(cid,resultado,quando,agora,int(por_link),estado,visita))
         return resp({"ok":True,"estado":estado},201)
 
@@ -376,20 +397,32 @@ def registrar(app, db, exige, corpo, resumo, candidatos, gravar):
                 return erro("Retorno pendente não encontrado.",404)
             if j.get("acao")=="arquivar":
                 c.execute("UPDATE nc_retornos SET estado='arquivado' WHERE casa=?",(cid,))
+                c.execute("UPDATE nc_voltas SET estado='arquivado' WHERE casa=? AND estado='revisar'",(cid,))
                 return resp({"ok":True})
             if j.get("acao")!="confirmar":
                 return erro("Confira a ação.")
             lst=escopo_lista(c,casa["lista"])
             atual=candidatos(c).get(casa["local"])
-            if not atual or atual["origem"]!=casa["origem"] or lst["usuario"] not in membros(c):
+            ultimo=c.execute("""SELECT visita FROM nc_voltas WHERE casa=? AND estado='enviado'
+                                ORDER BY tentativa DESC LIMIT 1""",(cid,)).fetchone()
+            esperado=ultimo["visita"] if ultimo else casa["origem"]
+            if not atual or atual["origem"]!=esperado or lst["usuario"] not in membros(c):
                 return erro("Já existe outro resultado, o endereço está bloqueado ou o usuário mudou. Confira o histórico antes de arquivar este retorno.",409)
             outra=c.execute("""SELECT 1 FROM nc_casas a JOIN nc_listas l ON l.id=a.lista
               WHERE l.cong=? AND a.local=? AND a.id<>? AND l.fechada IS NULL AND l.expira>? AND a.retirada IS NULL""",
               (g.cong,casa["local"],cid,time.time())).fetchone()
             if outra:
                 return erro("Endereço em outra lista ativa. Retire de lá ou encerre a lista antes de confirmar.",409)
+            for anterior in c.execute("SELECT * FROM nc_voltas WHERE casa=? AND estado='revisar' ORDER BY tentativa",(cid,)).fetchall():
+                vid=gravar(c,lst,casa,atual,anterior["resultado"],anterior["quando"],g.eu["id"])
+                if not vid:
+                    c.rollback()
+                    return erro("Confira a ordem das tentativas antes de publicar.",409)
+                c.execute("UPDATE nc_voltas SET estado='enviado',visita=? WHERE casa=? AND tentativa=?",(vid,cid,anterior["tentativa"]))
+                atual=dict(atual,origem=vid)
             vid=gravar(c,lst,casa,atual,casa["resultado"],casa["quando"],g.eu["id"])
             if not vid:
+                c.rollback()
                 return erro("O horário não é posterior ao registro de origem. Confira antes de arquivar.",409)
             c.execute("UPDATE nc_retornos SET estado='enviado',visita=? WHERE casa=?",(vid,cid))
         return resp({"ok":True})

@@ -202,3 +202,14 @@ html:has(#ficha.v2-editar[open]) {overflow-y:hidden}
 #ficha .retorno-opcoes [data-resultado="re"],.v2-selo.v2-cor-resultado[data-resultado="re"]{--resultado-bg:#e6f0fb;--resultado-fg:#154b79;--resultado-borda:#8babcb}
 .v2-history li p{overflow-wrap:anywhere;white-space:pre-wrap}
 @media(max-width:370px){#ficha .retorno-compromisso:not([hidden]){grid-template-columns:minmax(0,1fr)}}
+
+.v2-progresso,.v2-envio-status{font-size:.83rem;color:var(--muted);line-height:1.35;margin:.3rem 0;padding:.3rem .5rem;overflow-wrap:anywhere}
+.v2-envio-status{background:var(--soft);border-radius:.55rem;color:var(--ink)}
+.v2-filtros-contador{position:absolute;top:.06rem;right:.12rem;min-width:1.1rem;height:1.1rem;padding:0 .16rem;border-radius:99px;font-size:.68rem;line-height:1.1rem;font-weight:800;color:white;background:#a6460b;text-align:center}
+.v2-filtros-contador[hidden],#v2-revisitas-atalho[hidden],#v2-progresso[hidden],#v2-envio-status[hidden]{display:none!important}
+button.v2-revisitas-atalho{display:flex;align-items:center;gap:.35rem;width:max-content;max-width:100%;min-height:44px;border:0;background:none;color:#224e78;padding:.25rem .15rem;box-shadow:none;font-size:.88rem;font-weight:700;margin:0 0 .25rem}
+button.v2-revisitas-atalho[aria-pressed=true]{background:#e6f0fb;border-radius:.55rem;padding-inline:.45rem}
+.v2-responsavel-meta{display:grid;gap:.18rem;min-width:0}
+.v2-vinculo-ficha{display:inline-block;width:max-content;max-width:100%;font-size:.72rem;line-height:1.3;font-weight:700;border-radius:.35rem;padding:.1rem .35rem;color:var(--muted);background:var(--bg)}
+.v2-vinculo-ficha.compartilhada{color:#224e78;background:#e6f0fb}
+.v2-transferencia-pendente{background:var(--soft);color:#834400;padding:.35rem .55rem;border-radius:.5rem;font-size:.82rem;overflow-wrap:anywhere}

@@ -1003,7 +1003,7 @@ nav {
 .nc-qr{display:block;width:min(100%,15rem);height:auto;margin:.4rem auto;image-rendering:pixelated}
 </style>
 <link rel="stylesheet" href="/mural.css?v=9">
-<link rel="stylesheet" href="/registros-v2.css?v=13">
+<link rel="stylesheet" href="/registros-v2.css?v=14">
 </head>
 <body>
 <header class="top">
@@ -1257,6 +1257,7 @@ nav {
           <button class="funil solo" id="abrir-filtros" type="button" aria-label="Filtros dos registros" title="Filtros" aria-expanded="false" aria-controls="filtros" aria-describedby="reg-filtros-estado">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 5h18l-7 8v5l-4 2v-7z"/></svg>
             <span class="sr-only" id="reg-filtros-estado">Nenhum filtro adicional ativo</span>
+            <span id="reg-filtros-contador" class="v2-filtros-contador" aria-hidden="true" hidden></span>
           </button>
           <button id="v2-lixeira-meus" class="v2-icone-livre" type="button" aria-label="Lixeira" title="Lixeira" hidden><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2m3 0-1 14H6L5 6m5 4v6m4-6v6"/></svg></button>
         </div>
@@ -1283,6 +1284,9 @@ nav {
           </details>
           <button class="ghost" id="limpar-filtros" type="button">Limpar filtros</button>
         </div>
+        <button id="v2-revisitas-atalho" class="v2-revisitas-atalho" type="button" aria-pressed="false" hidden>
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18m-14 5h3"/></svg><span>Revisitas pendentes</span><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+        </button>
         <div id="v2-meus-acomp" hidden></div>
         <p class="resumo" id="resumo" aria-live="polite"></p>
         <div id="lista"></div>
@@ -2332,6 +2336,7 @@ function mostrarFila() {
   $("#fila-btn").hidden = !minhas.length;
   $("#fila-descartar").hidden = !recusadas.length;
   $("#fila-revisar").hidden = !duvidas.length;
+  window.AnRegistroV2?.situacaoEnvios?.();
 }
 // só é "enviado" com o número do registro devolvido pelo servidor (página de Wi-Fi com login responde 200 sem ele)
 const enviado = (res) => res.ok && !!res.id;
@@ -2683,6 +2688,8 @@ function marcarFiltrosRegistros() {
     regPeriodo === "personalizado" && "datas personalizadas"
   ].filter(Boolean);
   regFunil.classList.toggle("ativo", !!ativos.length);
+  const contador=$("#reg-filtros-contador");
+  contador.hidden=!ativos.length;contador.textContent=ativos.length||"";
   $("#reg-filtros-estado").textContent = ativos.length ? "Filtros ativos: " + ativos.join(", ") : "Nenhum filtro adicional ativo";
 }
 function limparFiltrosRegistros() {
@@ -2710,7 +2717,11 @@ function buscaCasa(v, busca) {
 }
 function desenharRegistros() {
   const lista = $("#lista"), mine = regVisao === "meus", q = norm(regBusca.value.trim());
-  const painel = $("#v2-meus-acomp");
+  const painel = $("#v2-meus-acomp"), atalho=$("#v2-revisitas-atalho");
+  const pendentes=mine&&usarRegistroV2()?window.AnRegistroV2?.totalPendentes()||0:0, ativo=mine&&!!window.AnRegistroV2?.pendentes;
+  atalho.hidden=!(mine&&usarRegistroV2()&&(pendentes||ativo));
+  atalho.setAttribute("aria-pressed",String(ativo));
+  atalho.querySelector("span").textContent="Revisitas pendentes ("+pendentes+")";
   if (painel) { painel.hidden = !usarRegistroV2() || !mine; if (!painel.hidden) window.AnRegistroV2?.painel(painel); }
   if(modoResponsaveis()) {window.AnRegistroV2?.gestao(lista,regBrutos);return;}
   const origem=mine&&usarRegistroV2()?window.AnRegistroV2.completarRegistros(regBrutos):regBrutos;
@@ -2889,6 +2900,16 @@ regBusca.addEventListener("input", () => {
 for (const f of [regTerr, regRes, regPub]) f.addEventListener("change", () => { regDias.clear(); aplicarFiltroRegistros(); });
 regResp.addEventListener("change",()=>{
   regPub.value="";escolherVisaoRegistros(regVisao);regDias.clear();aplicarFiltroRegistros();
+});
+$("#v2-revisitas-atalho").addEventListener("click",()=>{
+  if(regVisao!=="meus"||!usarRegistroV2())return;
+  const filtrar=!window.AnRegistroV2.pendentes;
+  if(filtrar){
+    regBusca.value=regTerr.value=regRes.value="";regNC.checked=false;
+    marcarPeriodoRegistros("campanha");
+  }
+  window.AnRegistroV2.pendentes=filtrar;$("#v2-pendentes").checked=filtrar;
+  regDias.clear();marcarFiltrosRegistros();carregarRegistros();
 });
 regOrdem.addEventListener("change", () => { marcarFiltrosRegistros(); carregarRegistros(); });
 regNC.addEventListener("change", () => {
@@ -4442,9 +4463,9 @@ $("#excluir").addEventListener("cancel", (e) => {
 <script src="/ativacao_grupo_master.js?v=7"></script>
 <script src="/treinamento.js?v=1"></script>
 <script src="/campo-visivel.js?v=3"></script>
-<script src="/nao-em-casa.js?v=17"></script>
+<script src="/nao-em-casa.js?v=18"></script>
 <script src="/mural.js?v=10"></script>
 <script src="/agenda.js?v=campanha-retornos-16"></script>
-<script src="/registros-v2.js?v=17"></script>
+<script src="/registros-v2.js?v=18"></script>
 </body>
 </html>

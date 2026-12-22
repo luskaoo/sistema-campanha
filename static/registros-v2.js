@@ -14,6 +14,9 @@
   }
   const seloRegistro=(r,txt)=>corResultado(selo(r,txt),r);
   const status = el("p","msg"); status.id="v2-status"; status.setAttribute("role","status");
+  const progresso=el("p","v2-progresso"), envioStatus=el("p","v2-envio-status");
+  progresso.id="v2-progresso";progresso.setAttribute("role","status");progresso.hidden=true;
+  envioStatus.id="v2-envio-status";envioStatus.setAttribute("role","status");envioStatus.hidden=true;
   const rows = el("div","v2-ruas"), resultados = el("div","resultados v2-resultados");
   const acoes = el("div","v2-acoes"), linhaAcoes=el("div","v2-linha-acoes"), voltas = el("div","v2-bloco v2-voltas");
   const instrucao=el("p","v2-coleta-instrucao"), linha = el("strong","","Informe o número e resultado"), nota = el("small","v2-compact","O campo aceita números, letras");
@@ -31,34 +34,63 @@
   const confirmarRua=botao("Confirmar rua","v2-primario",()=>{
     const r=ruaInput.value.trim();
     if(!territorio||!r){status.textContent="Escolha o território e informe a rua.";ruaInput.focus();return;}
-    ruaFixa=r; origemPin=false; limparSugestoesRegistro(); opcoesRua.replaceChildren(); pintar(); window.focarCampoAnotar(numInput);
+    if(!confereRascunho())return;
+    ruaFixa=r; origemPin=false; limparSugestoesRegistro(); opcoesRua.replaceChildren(); salvarFluxo(); pintar(); window.focarCampoAnotar(numInput);
   });
-  let k="", estadoLido="", itens=[], modoVolta=false, feito=new Set(), ocupado=false;
+  let k="", estadoLido="", fluxoLido="", itens=[], modoVolta=false, volta=1, feito=new Set(), ocupado=false, falhaFluxo=false;
   let envioVez=0;
   function contexto(){return "anotar-registro-v2:"+eu?.id+":"+eu?.congregacao?.id;}
-  function confirmarEstado(novos) {
+  const chaveFluxo=()=>k+":fluxo";
+  const refFluxo=()=>itens.at(-1)?.chave||"";
+  function salvarFluxo(ajustes={}, aposGravar=false){
+    if(!eu||k!==contexto())return false;
+    if(!aposGravar&&!confereRascunho())return false;
+    const salvo=JSON.stringify({ref:refFluxo(),territorio,ruaFixa,ruaDigitada:ruaInput.value,
+      numero:emNome()?"":numInput.value,origemPin,modoVolta,volta,feito:[...feito],...ajustes});
+    falhaFluxo=!guardar(chaveFluxo(),salvo);
+    if(!falhaFluxo)fluxoLido=salvo;
+    return !falhaFluxo;
+  }
+  function confirmarEstado(novos, ajustes={}) {
     if (!confereRascunho()) return false;
     const serializado=JSON.stringify(novos);
     if (!guardar(k,serializado)) {
       status.textContent="O aparelho não conseguiu guardar este rascunho. Não feche a tela.";
       return false;
     }
-    estadoLido=serializado; itens=novos; return true;
+    estadoLido=serializado; itens=novos; salvarFluxo(ajustes,true); return true;
   }
   function lerRascunho(){
     estadoLido=ler(k)||"";
     itens=[];
     try { const l=JSON.parse(estadoLido||"[]"); if(Array.isArray(l)) itens=l.filter(minha); } catch {}
+    fluxoLido=ler(chaveFluxo())||"";let f={};
+    try{f=JSON.parse(fluxoLido)||{};}catch{}
+    const atual=itens.at(-1), valido=f.ref===refFluxo();
+    const ultimaVolta=Math.max(1,...itens.map(v=>Number(v.volta_turno)||1));
+    volta=(!itens.length&&!valido)?1:Math.max(ultimaVolta,Number.isInteger(f.volta)&&f.volta>=1?f.volta:1);
+    feito=new Set([...(Array.isArray(f.feito)&&f.volta===volta?f.feito:[]),...itens.filter(v=>v.volta_turno===volta&&volta>1).map(primeiro)]);
+    modoVolta=!!(itens.length&&(valido&&f.modoVolta||!valido&&atual?.volta_turno>1));
+    let guardado="";
+    try{guardado=sessionStorage.getItem(chaveTerr())||"";}catch{}
+    territorio=valido?(f.territorio||""):(atual?.territorio||guardado);
+    if(!TERRITORIOS.includes(territorio))territorio=atual?.territorio||"";
+    ruaFixa=valido?String(f.ruaFixa||"").slice(0,160):(atual?.endereco||"");
+    origemPin=valido&&!!f.origemPin;mostraTerr=false;
+    ruaInput.value=ruaFixa||(valido?String(f.ruaDigitada||"").slice(0,160):"");
+    numInput.value=valido&&ruaFixa?String(f.numero||"").slice(0,60):"";
+    falhaFluxo=false;
+    avisoContato.hidden=true;opcoesRua.replaceChildren();
   }
   function confereRascunho(){
-    if ((ler(k)||"")===estadoLido)return true;
+    if ((ler(k)||"")===estadoLido&&(ler(chaveFluxo())||"")===fluxoLido)return true;
     lerRascunho();pintar();
     status.textContent="O rascunho mudou em outra aba. Confira a lista e tente de novo.";
     return false;
   }
   function atualizarContexto(){
     if (k===contexto()) return;
-    k=contexto(); itens=[]; feito=new Set(); modoVolta=false;
+    k=contexto(); itens=[]; feito=new Set(); modoVolta=false;volta=1;
     lerRascunho();
     status.textContent="";
   }
@@ -102,6 +134,11 @@
     const casas=new Map();
     for (const v of itens) casas.set(primeiro(v),[v,(casas.get(primeiro(v))?.[1]||0)+1]);
     const ausentes=[...casas].filter(([id,[v,n]])=>v.resultado==="nc"&&n<4);
+    progresso.hidden=!itens.length&&!falhaFluxo;
+    const faltam=ausentes.filter(([id])=>!feito.has(id)).length;
+    progresso.textContent=itens.length?casas.size+(casas.size===1?" casa":" casas")+" · "+itens.length+(itens.length===1?" tentativa":" tentativas")+" · "+volta+"ª volta"+(modoVolta?" · "+faltam+" faltam nesta volta":"")+" · guardado no celular":"";
+    if(falhaFluxo)progresso.textContent+=(itens.length?" · ":"")+"Não consegui guardar a etapa atual.";
+    api.situacaoEnvios();
     btnVolta.hidden=!ausentes.length;
     voltas.replaceChildren(); voltas.hidden=!modoVolta;
     resultados.hidden=extra.hidden=modoVolta;
@@ -117,11 +154,11 @@
         voltas.append(el("strong","",rua));
         for(const [v,n] of lista){
           const row=el("div","v2-linha v2-repetir");
-          const preparar=r=>({...v,casa:primeiro(v),continua_chave:v.chave,chave:novaChave(),data:hoje(),hora:agora(),resultado:r,
+          const preparar=r=>({...v,casa:primeiro(v),continua_chave:v.chave,chave:novaChave(),data:hoje(),hora:agora(),resultado:r,volta_turno:volta,
             contato:"",contato_tel:"",consentiu:false,proximo_dia:"",proximo_hora:"",obs:"",estudo_aceito:false});
           row.append(el("span","",v.numero+" · "+(n+1)+"ª tentativa"),
             ...["nc","conversa"].map(r=>botao(rotulos[r],"v2-botao v2-"+r,()=>{
-              if(confirmarEstado([...itens,preparar(r)])){feito.add(primeiro(v));pintar();}
+              if(confirmarEstado([...itens,preparar(r)],{feito:[...feito,primeiro(v)],numero:""})){feito.add(primeiro(v));pintar();}
             })));
           const x=el("div","v2-extra-repetir"), y=el("div","v2-resultados v2-secundarios");
           y.hidden=true;
@@ -135,7 +172,7 @@
     }
     const pendentesDaVolta=ausentes.some(([id])=>!feito.has(id));
     btnVolta.disabled=modoVolta&&pendentesDaVolta;
-    btnVolta.textContent=modoVolta?"Outra volta":"Tentar de novo";
+    btnVolta.textContent=modoVolta?"Outra volta":volta>1&&pendentesDaVolta?"Continuar volta":"Tentar de novo";
     btnNova.textContent=modoVolta?"Voltar às ruas":"Nova rua";
     btnEnviar.disabled=ocupado||!itens.length;
     btnEnviar.hidden=!itens.length;
@@ -167,17 +204,18 @@
     if(emNome()&&!quem){status.textContent="Escolha quem fez a visita.";$("#quem").focus();return null;}
     return {chave:novaChave(),usuario:eu.id,cong:eu.congregacao.id,aparelho,territorio,endereco,numero,
       nome_papel:quem ? $("#quem").selectedOptions[0]?.textContent : "",
-      resultado:res,numero_livre:true,data:emNome()?$("#v2-data-papel").value:hoje(),hora:emNome()?$("#v2-hora-papel").value:agora(),em_nome:quem,
+      resultado:res,volta_turno:volta,numero_livre:true,data:emNome()?$("#v2-data-papel").value:hoje(),hora:emNome()?$("#v2-hora-papel").value:agora(),em_nome:quem,
       bloco:"",apto:"",complemento:"",obs:""};
   }
-  function registrar(v, ajustar) {
+  function registrar(v, ajustar, voltaCasa="") {
     if(!v.data){status.textContent="Informe a data da visita.";return false;}
     if(!ajustar&&!v.continua_chave&&v.numero!=="S/N"&&itens.some(t=>t.territorio===v.territorio&&norm(t.endereco)===norm(v.endereco)&&norm(t.numero)===norm(v.numero)&&t.complemento===v.complemento)){
       status.textContent="Essa casa já foi anotada. Usa Tentar de novo para registrar outra tentativa.";
       return false;
     }
-    if(!confirmarEstado(ajustar?itens.map(x=>x.chave===v.chave?v:x):[...itens,v]))return false;
-    status.textContent=rotulos[v.resultado]+" · "+v.numero+" anotado.";
+    if(!confirmarEstado(ajustar?itens.map(x=>x.chave===v.chave?v:x):[...itens,v],{numero:ajustar?numInput.value:"",feito:voltaCasa?[...feito,voltaCasa]:[...feito]}))return false;
+    if(voltaCasa)feito.add(voltaCasa);
+    status.textContent=rotulos[v.resultado]+" · "+v.numero+" guardado no celular.";
     if(!ajustar){numInput.value="";numInput.disabled=false;avisoContato.hidden=true;}
     pintar(); if(!ajustar && !$("#ficha").open)window.focarCampoAnotar(numInput);
     return true;
@@ -227,7 +265,7 @@
           contato:ident.hidden?"":nome.value.trim(),contato_tel:ident.hidden?"":tel.value.trim(),consentiu:!ident.hidden&&cons.checked,
           proximo_dia:ag.hidden?"":dia.value,proximo_hora:ag.hidden?"":hora.value,estudo_aceito:res.value==="eb",obs:obs.value.trim()};
         if(mudou){delete x.casa;delete x.continua_chave;}
-        if(registrar(x,ajustando)){fechar(); if(voltaCasa){feito.add(voltaCasa);pintar();}else if(!ajustando)window.focarCampoAnotar(numInput);}
+        if(registrar(x,ajustando,voltaCasa)){fechar(); if(voltaCasa)pintar();else if(!ajustando)window.focarCampoAnotar(numInput);}
         else msg.textContent=status.textContent;
       });
       confirmar.addEventListener("pointerdown",e=>{
@@ -253,9 +291,9 @@
     ocupado=true;
     try{
       // A fila oficial envia na ordem e conserva cada chave para recuperação sem duplicar.
-      if (!confirmarEstado([])) {status.textContent="As visitas estão na fila. O rascunho ainda aparece neste aparelho."; return true;}
+      if (!confirmarEstado([],{ruaFixa:"",ruaDigitada:"",numero:"",origemPin:false,modoVolta:false,volta:1,feito:[]})) {status.textContent="As visitas estão na fila. O rascunho ainda aparece neste aparelho."; return true;}
       // A fila já é durável; limpar o endereço sem mexer no território escolhido.
-      modoVolta=false; feito.clear(); limparEnderecoRegistro(); pintar(); mostrarFila();
+      modoVolta=false;volta=1; feito.clear(); limparEnderecoRegistro(); pintar(); mostrarFila();
       const c=contexto(), vez=++envioVez;
       status.textContent=navigator.onLine?"Enviando visitas.":"Guardado neste aparelho. Envia quando a internet voltar.";
       const mensagem=status.textContent;
@@ -277,21 +315,26 @@
     avisoContato.hidden=true;opcoesRua.replaceChildren();limparSugestoesRegistro();
   }
   const btnNova=botao("Nova rua","ghost",()=>{
-    if(modoVolta){modoVolta=false;pintar();return;}
+    if(!confereRascunho())return;
+    if(modoVolta){modoVolta=false;salvarFluxo();pintar();return;}
     if(numInput.value.trim()){status.textContent="Marque o resultado do número atual ou limpe o campo.";return;}
-    limparEnderecoRegistro();pintar();window.focarCampoAnotar(ruaInput);
+    limparEnderecoRegistro();salvarFluxo();pintar();window.focarCampoAnotar(ruaInput);
   });
   const btnVolta=botao("Tentar novamente","ghost",()=>{
     if(numInput.value.trim()){status.textContent="Marque o resultado do número atual ou limpe o campo.";return;}
-    if(btnVolta.disabled)return;
-    numInput.blur();modoVolta=true;feito=new Set();pintar();
+    if(btnVolta.disabled||!confereRascunho())return;
+    const ultimas=new Map();for(const v of itens)ultimas.set(primeiro(v),[v,(ultimas.get(primeiro(v))?.[1]||0)+1]);
+    const retomar=!modoVolta&&volta>1&&[...ultimas].some(([id,[v,n]])=>v.resultado==="nc"&&n<4&&!feito.has(id));
+    if(!retomar){volta++;feito=new Set();}
+    numInput.blur();modoVolta=true;salvarFluxo();pintar();
     voltas.scrollIntoView({block:"nearest",behavior:"instant"});
   });
   const btnEnviar=botao("Enviar e encerrar","send",()=>{
     if(numInput.value.trim()){status.textContent="Marque o resultado do número atual ou limpe o campo antes de enviar."; return;}
     const creditos=new Map();
     for(const v of itens){const nome=nomeDaAnotacao(v);creditos.set(nome,(creditos.get(nome)||0)+1);}
-    const texto=[...creditos].map(([nome,n])=>nome+": "+n+(n===1?" anotação":" anotações")).join(" · ");
+    const nCasas=new Set(itens.map(primeiro)).size;
+    const texto=nCasas+(nCasas===1?" casa":" casas")+" · "+itens.length+(itens.length===1?" tentativa. ":" tentativas. ")+[...creditos].map(([nome,n])=>nome+": "+n+(n===1?" anotação":" anotações")).join(" · ");
     confirmar({titulo:"Enviar e encerrar?",texto,rotulo:"Enviar",acao:mandar});
   });
   const extra=el("div","v2-outros");
@@ -317,10 +360,11 @@
   terrTopo.append(terrRotulo,trocarTerr);terrBloco.append(terrTopo,grade);
   for(const n of TERRITORIOS){
     const b=botao(n,"",()=>{
+      if(!confereRascunho())return;
       if(territorio!==n){ruaFixa="";origemPin=false;opcoesRua.replaceChildren();}
       territorio=n;mostraTerr=false;
       try{sessionStorage.setItem(chaveTerr(),n);}catch{}
-      pintar();
+      salvarFluxo();pintar();
     });
     b.setAttribute("aria-label","Território "+n);b.dataset.terr=n;grade.append(b);
   }
@@ -336,8 +380,8 @@
       if(!r.ok||!r.ruas?.length){status.textContent=r.erro||"Não encontrei a rua. Digita o nome.";return;}
       status.textContent="Confere qual é a rua.";
       opcoesRua.replaceChildren(...r.ruas.map(n=>botao(n,"v2-botao v2-found",()=>{
-        if(!valido())return;
-        ruaInput.value=ruaFixa=n;origemPin=true;limparSugestoesRegistro();
+        if(!valido()||!confereRascunho())return;
+        ruaInput.value=ruaFixa=n;origemPin=true;limparSugestoesRegistro();salvarFluxo();
         status.textContent="";pintar();window.focarCampoAnotar(numInput);
       })));
       pintar();
@@ -354,20 +398,25 @@
   confirmarRua.id="v2-confirmar-rua";ruaCampo.append(label,rota,sugestoesRegistro,opcoesRua,confirmarRua);
   entrada.append(terrBloco,rows,ruaCampo);resultados.prepend(numInput);
   linhaAcoes.append(btnNova,btnVolta);acoes.append(linhaAcoes,btnEnviar);
-  coleta.append(instrucao,atualRua,papel,resultados,extra,avisoContato);raiz.append(entrada,coleta,voltas,acoes,status);
+  coleta.append(instrucao,atualRua,papel,resultados,extra,avisoContato);raiz.append(progresso,envioStatus,entrada,coleta,voltas,acoes,status);
+  api.situacaoEnvios=()=>{
+    const fila=eu?lerFila().filter(minha):[], pendentes=fila.filter(v=>!v.erro&&!v.duvida).length, conferir=fila.length-pendentes;
+    envioStatus.hidden=!fila.length;
+    envioStatus.textContent=[pendentes?pendentes+(pendentes===1?" visita guardada, falta enviar":" visitas guardadas, falta enviar"):"",conferir?conferir+(conferir===1?" visita precisa de conferência":" visitas precisam de conferência"):""].filter(Boolean).join(" · ");
+  };
   api.layout=ativa=>{simples.hidden=!usarRegistroV2()||ativa;};
   const limparSugestoesRegistro=ligarSugestoesEditor(ruaInput,sugestoesRegistro,{
     ativo:()=>!raiz.hidden&&!ruaFixa,
     escolher:()=>confirmarRua.click()
   });
   ruaInput.addEventListener("input",()=>{
-    ++gpsVez;opcoesRua.replaceChildren();opcoesRua.hidden=true;status.textContent="";
+    ++gpsVez;opcoesRua.replaceChildren();opcoesRua.hidden=true;status.textContent="";salvarFluxo();
   });
   ruaInput.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();if(!confirmarRua.hidden)confirmarRua.click();}});
   // Uma consulta por vez, sem compartilhar os elementos do formulário antigo.
   numInput.addEventListener("input",()=>{
     clearTimeout(tempoAviso);const vez=++consultaVez;
-    avisoContato.hidden=true;
+    avisoContato.hidden=true;salvarFluxo();
     const numero=numInput.value.trim(), endereco=ruaFixa, c=contexto();
     if(!numero||!endereco||!navigator.onLine)return;
     tempoAviso=setTimeout(async()=>{
@@ -386,17 +435,13 @@
     const novo=k!==contexto();atualizarContexto();
     if(novo){
       ++gpsVez;++consultaVez;
-      try{territorio=sessionStorage.getItem(chaveTerr())||"";}catch{territorio="";}
-      const atual=itens.at(-1);
-      if(atual){territorio=atual.territorio;ruaFixa=atual.endereco;}else ruaFixa="";
-      modoVolta=false;mostraTerr=false;origemPin=false;ruaInput.value=ruaFixa;numInput.value="";
       avisoContato.hidden=true;opcoesRua.replaceChildren();
     }
     api.situacaoTerritorios();
   };
   api.situacaoTerritorios=()=>{
     if(raiz.hidden)return;
-    if(!ruaFixa&&territorioInativo(territorio)){territorio="";mostraTerr=true;}
+    if(!ruaFixa&&territorioInativo(territorio)){territorio="";mostraTerr=true;salvarFluxo();}
     pintar();
   };
   window.addEventListener("online",()=>{if(!raiz.hidden)pintar();});
@@ -681,7 +726,12 @@
     c.append(linha);
   }
   function avisoTransferencia(c,f){
-    if(!f.dono||!f.recusada_por)return;
+    if(!f.dono)return;
+    if(f.pendente_para){
+      const a=el("p","v2-transferencia-pendente","Transferência aguardando aceite de "+f.pendente_para);
+      a.setAttribute("role","status");c.append(a);return;
+    }
+    if(!f.recusada_por)return;
     const a=el("div","v2-transferencia-recusada");
     a.setAttribute("role","status");
     a.append(el("strong","","Transferência recusada"),
@@ -709,17 +759,22 @@
     cab.append(el("strong","",v.endereco+", "+v.numero),icons);
     const situacao=el("div","v2-situacao");
     const data=v.data?dataCard(v.data,v.hora,v.tentativas.at(-1)?.territorio||v.territorio):null;
-    if(f) situacao.append(el("p","v2-compact","Responsável: "+(f.responsavel||eu.nome||"Não informado")));
+    if(f) {
+      const meta=el("div","v2-responsavel-meta");
+      meta.append(el("p","v2-compact","Responsável: "+(f.responsavel||eu.nome||"Não informado")),
+        el("span",f.dono?"v2-vinculo-ficha propria":"v2-vinculo-ficha compartilhada",f.dono?"Minha ficha":"Acompanhando"));
+      situacao.append(meta);
+    }
     else situacao.append(data||el("span",""));
     const resultado=f&&!v.nao_visitar?seloFicha(f):statusDoCard(v);
     situacao.append(seloRegistro(...resultado));c.append(cab,situacao);
     if(f&&data)c.append(data);
     if(v.unidade)c.append(el("p","v2-compact",v.unidade));
-    if(!f&&v.nomes.length)c.append(el("p","v2-compact",v.nomes.join(", ")));
+    const ultimoAutor=v.tentativas.at(-1)?.nomes||v.nomes;
+    if(ultimoAutor?.length&&(!f||ultimoAutor.join(", ")!==f.responsavel))c.append(el("p","v2-compact","Última tentativa: "+ultimoAutor.join(", ")));
     if(v.tentativas.some(t=>t.registro_rapido))c.append(el("p","v2-compact","Registro rápido"));
     if(f){
       avisoTransferencia(c,f);nomeContato(c,f);acrescentarCompromisso(c,f);
-      if(!f.dono)c.append(el("p","v2-compact","Acompanhando"));
       acoesAcompanhamento(c,f);
     }
     c.append(linhaDoTempo(v.tentativas,fs,v.chave,t=>{
@@ -843,9 +898,14 @@
         fichas:[f.id],tentativas:[],nomes:[],resultado:selo[0],fichaEstado:selo};
       resultado.push(v);porChave.set(k,v);
     }
+    if(api.pendentes){
+      const proxima=v=>vinculos(v).filter(ativas).map(f=>(f.dia||"9999-12-31")+" "+(f.hora||"")).sort()[0]||"9999-12-31";
+      return resultado.sort((a,b)=>proxima(a).localeCompare(proxima(b))||a.endereco.localeCompare(b.endereco)||a.numero.localeCompare(b.numero));
+    }
     return resultado.sort((a,b)=>b.data.localeCompare(a.data)||(regOrdem.value==="antigos"?a.hora.localeCompare(b.hora):b.hora.localeCompare(a.hora)));
   };
   api.filtroPendente=v=>vinculos(v).some(ativas);
+  api.totalPendentes=()=>new Set([...(agenda?.minhas||[]),...(agenda?.compartilhadas||[])].filter(ativas).map(f=>f.chave_registro||"ficha-"+f.id)).size;
   api.painel=(area)=>{
     area.replaceChildren();
     area.hidden=!agenda?.pedidos.length;
