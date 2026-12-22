@@ -25,6 +25,10 @@ body:has(#mural:not([hidden]))>.app{padding-top:env(safe-area-inset-top,0px)}
 .mural-autor{display:grid;min-width:0;flex:1;line-height:1.25;overflow-wrap:anywhere}
 .mural-autor strong{font-size:.93rem}
 .mural-card time,.mural-recado{font-size:.8rem;color:var(--muted)}
+.mural-lixeira{flex:none;box-shadow:none;border:0}
+#mural-excluir .mural-linha-titulo{flex-wrap:nowrap}
+#mural-excluir .mural-linha-titulo button{flex:none;border:0;background:none;box-shadow:none;font-size:1.5rem}
+#mural-excluir-aviso:empty{display:none}
 .mural-post-menu{position:relative}
 .mural-post-menu summary{list-style:none}
 .mural-post-menu summary::-webkit-details-marker{display:none}

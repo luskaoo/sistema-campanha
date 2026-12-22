@@ -7,6 +7,32 @@
   let pedidoReacoes=0,reacoesDe=null;
   const painelVistas=$m("mural-visualizacoes"),pessoasVistas=$m("mural-visualizacoes-pessoas"),avisoVistas=$m("mural-visualizacoes-aviso");
   let pedidoVistas=0;
+  const painelExcluir=$m("mural-excluir"), confirmarExcluir=$m("mural-excluir-confirmar"), avisoExcluir=$m("mural-excluir-aviso");
+  let exclusao=null, excluindo=false;
+  function abrirExclusao(p,card){
+    if(!p.pode_excluir||p.oculto||excluindo)return;
+    exclusao={p,card,vez:geracao};
+    const objeto=quantidade(p)>1?"este carrossel com "+quantidade(p)+" fotos":p.tipo==="video"?"este vídeo":"esta foto";
+    $m("mural-excluir-texto").textContent="Excluir "+objeto+" do Mural? O Master poderá restaurar a publicação.";
+    aviso("",avisoExcluir);painelExcluir.showModal();
+  }
+  painelExcluir.addEventListener("close",()=>{exclusao=null;aviso("",avisoExcluir);});
+  confirmarExcluir.addEventListener("click",async()=>{
+    const e=exclusao;if(!e||excluindo)return;
+    excluindo=true;confirmarExcluir.disabled=true;
+    try{
+      await api("POST",idUrl(e.p)+"/excluir",{confirmar:true});
+      if(ativo&&e.vez===geracao){
+        if(painelExcluir.open)painelExcluir.close();
+        e.card.remove();
+        sessao(true); // invalida uma leitura do feed que ainda esteja em andamento
+        const vez=geracao;
+        await carregar(true);
+        if(ativo&&vez===geracao)aviso("Publicação excluída do Mural.");
+      }
+    }catch(err){if(exclusao===e&&painelExcluir.open)aviso(err.message,avisoExcluir);}
+    finally{excluindo=false;confirmarExcluir.disabled=false;}
+  });
   function fecharVistas(){
     pedidoVistas++;
     pessoasVistas.replaceChildren();aviso("",avisoVistas);
@@ -31,6 +57,7 @@
     publicar:'<rect x="3" y="3" width="18" height="18" rx="4"/><path d="M12 7v10m-5-5h10"/>',
     moderar:'<path d="M12 22s7-3 7-9V6l-7-3-7 3v7c0 6 7 9 7 9Z"/><path d="m9 12 2 2 4-4"/>',
     voltar:'<path d="m12 19-7-7 7-7m-7 7h15"/>',
+    lixeira:'<path d="M3 6h18M8 6V3h8v3m3 0-1 15H6L5 6m5 4v7m4-7v7"/>',
     mais:'<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
     expandir:'<path d="m6 9 6 6 6-6"/>',
   };
@@ -125,16 +152,10 @@
     marca.setAttribute("aria-hidden","true");
     nome.append(el("strong",autor),el("time",fmt(p.criado)));
     cab.append(marca,nome);
-    if(podeModerar && !moderacao && !p.oculto && p.estado==="pronto"){
-      const op=el("details",null,"mural-post-menu"), gatilho=el("summary",null,"mural-icone");
-      gatilho.setAttribute("aria-label","Opções da publicação");gatilho.title="Opções da publicação";gatilho.append(icone("mais"));
-      const ocultar=btn("Ocultar publicação",()=>acaoSeguro(ocultar,async()=>{
-        await api("POST",idUrl(p)+"/moderacao",{oculto:true});
-        await carregar(true);$m("mural-modo").focus({preventScroll:true});aviso("Publicação ocultada.");
-      }),"");
-      op.append(gatilho,ocultar);cab.append(op);
-      op.addEventListener("focusout",()=>setTimeout(()=>{if(!op.contains(document.activeElement))op.open=false;},0));
-      op.addEventListener("keydown",e=>{if(e.key==="Escape"){op.open=false;gatilho.focus();}});
+    if(p.pode_excluir && !moderacao && !p.oculto && p.estado==="pronto"){
+      const excluir=btn(null,()=>abrirExclusao(p,n),"mural-icone mural-lixeira");
+      excluir.setAttribute("aria-label","Excluir publicação");excluir.title="Excluir publicação";
+      excluir.setAttribute("aria-haspopup","dialog");excluir.append(icone("lixeira"));cab.append(excluir);
     }
     n.append(cab);
     if (moderacao && (p.oculto || p.denuncias)) {
@@ -356,7 +377,7 @@
   };
   window.muralFechar = () => {
     if(!ativo)return;
-    sessao(false);[viewer,envio,conversa,painelReacoes].forEach(d=>{if(d.open)d.close();});
+    sessao(false);[viewer,envio,conversa,painelReacoes,painelExcluir].forEach(d=>{if(d.open)d.close();});
     feed.replaceChildren();aviso("");
   };
   mais.addEventListener("click",()=>carregar(false));

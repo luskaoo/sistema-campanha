@@ -1034,7 +1034,7 @@ nav {
 #form.form-v2 > #erro,#form.form-v2 > #ultima,#form.form-v2 > #sinais-form,#form.form-v2 > button[type=submit],#form.form-v2 > #v2-voltar-simples {display:none!important}
 #app-iniciando[hidden],#app-iniciando button[hidden],nav[hidden]{display:none!important}
 </style>
-<link rel="stylesheet" href="/mural.css?v=9">
+<link rel="stylesheet" href="/mural.css?v=10">
 <link rel="stylesheet" href="/registros-v2.css?v=14">
 </head>
 <body>
@@ -1861,6 +1861,14 @@ nav {
       <button type="button" id="mapa-compartilhar" disabled>Compartilhar no WhatsApp</button>
       <p id="mapa-compartilhar-dica" role="status" hidden><button type="button" id="mapa-baixar">Salvar imagem</button> e anexar pelo <a href="https://web.whatsapp.com/" target="_blank" rel="noopener noreferrer">WhatsApp Web</a>.</p>
     </div>
+  </div>
+</dialog>
+<dialog id="mural-excluir" class="mural-dialogo" aria-labelledby="mural-excluir-t">
+  <div class="mural-dialogo-corpo">
+    <div class="mural-linha-titulo"><h3 id="mural-excluir-t">Excluir publicação</h3><button class="mural-icone" type="button" data-mural-fechar aria-label="Fechar confirmação" autofocus>×</button></div>
+    <p id="mural-excluir-texto"></p>
+    <p id="mural-excluir-aviso" role="status"></p>
+    <button class="send" type="button" id="mural-excluir-confirmar">Excluir</button>
   </div>
 </dialog>
 <dialog id="mural-envio" class="mural-dialogo" aria-labelledby="mural-envio-t">
@@ -4531,7 +4539,7 @@ $("#excluir").addEventListener("cancel", (e) => {
 <script src="/treinamento.js?v=1"></script>
 <script src="/campo-visivel.js?v=3"></script>
 <script src="/nao-em-casa.js?v=19"></script>
-<script src="/mural.js?v=11"></script>
+<script src="/mural.js?v=12"></script>
 <script src="/agenda.js?v=campanha-retornos-17"></script>
 <script src="/registros-v2.js?v=19"></script>
 <script>

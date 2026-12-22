@@ -205,7 +205,7 @@ def registrar(app, db, exige, corpo, chave_nome, db_path, auditar, muitos_envios
                        WHERE d.post_id=p.id AND d.resolvido=0) OR EXISTS(
                            SELECT 1 FROM mural_comentarios mc WHERE mc.post_id=p.id AND mc.oculto=1))""" if modo else "p.oculto=0"
             rows = c.execute(
-                f"""SELECT p.id,p.criado,p.tipo,p.estado,p.erro,p.oculto,COALESCE(a.fotos,1) AS fotos,
+                f"""SELECT p.id,p.usuario_id,p.criado,p.tipo,p.estado,p.erro,p.oculto,COALESCE(a.fotos,1) AS fotos,
                    p.compartilhamentos,COALESCE(u.nome,'Conta removida') AS autor,
                    (SELECT COUNT(*) FROM mural_visualizacoes v WHERE v.post_id=p.id) AS visualizacoes,
                    (SELECT COUNT(*) FROM mural_comentarios m WHERE m.post_id=p.id AND m.oculto=0) AS comentarios,
@@ -224,6 +224,9 @@ def registrar(app, db, exige, corpo, chave_nome, db_path, auditar, muitos_envios
                 p["reacoes"] = reacoes[p["id"]]
                 p["curtidas"] = sum(p["reacoes"].values())
                 p["oculto"] = bool(p["oculto"])
+                autor_id = p.pop("usuario_id")
+                p["pode_excluir"] = bool(not p["oculto"] and p["estado"] == "pronto" and
+                                         (autor_id == g.eu["id"] or g.eu["tipo"] == "master"))
                 suffix = "?modo=moderacao" if modo else ""
                 for campo in ("midia","miniatura"):
                     p[campo] = f"{BASE}/{p['id']}/{campo}{suffix}" if p["estado"] == "pronto" else None
@@ -437,6 +440,26 @@ def registrar(app, db, exige, corpo, chave_nome, db_path, auditar, muitos_envios
                    WHERE m.post_id=? {incluir} ORDER BY m.id LIMIT 100""",(pid,)
             ).fetchall()
             return jsonify(comentarios=[dict(m) for m in rows])
+
+    @app.post(BASE + "/<int:pid>/excluir")
+    @exige()
+    def mural_excluir(pid):
+        # Remoção recuperável: mantém mídia e histórico somente na moderação.
+        with closing(db()) as c, c:
+            problema = limiar_json(c, 25, interacao=False)
+            if problema:
+                return problema
+            if corpo().get("confirmar") is not True:
+                return erro("Confirme a exclusão da publicação.", 400)
+            c.execute("BEGIN IMMEDIATE")
+            p = buscar(c, pid, ocultos=True)
+            if not p or (p["usuario_id"] != g.eu["id"] and g.eu["tipo"] != "master"):
+                return erro("Publicação indisponível.", 404)
+            if not p["oculto"]:
+                c.execute("UPDATE mural_posts SET oculto=1 WHERE id=?", (pid,))
+                c.execute("UPDATE mural_denuncias SET resolvido=1 WHERE post_id=? AND comentario_id=0", (pid,))
+                auditar(c,"mural_exclusao",f"Publicação {pid} removida do Mural.",cong=g.cong)
+            return jsonify(ok=True)
 
     @app.post(BASE + "/<int:pid>/denunciar")
     @app.post(BASE + "/<int:pid>/comentarios/<int:cid>/denunciar")
