@@ -33,7 +33,7 @@ function modal(t,content,actions){
 }
 function icone(tipo,rotulo,fn){
   const b=B("",fn,"nc-icone");
-  const paths={app:"M3 5h18v14H3z M3 5l9 8 9-8",link:"M10 13a3.5 3.5 0 0 0 5 0l4-4a3.5 3.5 0 0 0-5-5l-2 2m2 5a3.5 3.5 0 0 0-5 0l-4 4a3.5 3.5 0 0 0 5 5l2-2",qr:"M3 3h6v6H3zm12 0h6v6h-6zM3 15h6v6H3zm12 0h2m4 0v6h-6v-2",lixeira:"M3 6h18M8 6V4h8v2m3 0-1 14H6L5 6m5 4v6m4-6v6"};
+  const paths={enviar:"M22 2 9.5 14.5M22 2l-8 20-4.5-7.5L2 10 22 2Z",link:"M10 13a3.5 3.5 0 0 0 5 0l4-4a3.5 3.5 0 0 0-5-5l-2 2m2 5a3.5 3.5 0 0 0-5 0l-4 4a3.5 3.5 0 0 0 5 5l2-2",qr:"M3 3h6v6H3zm12 0h6v6h-6zM3 15h6v6H3zm12 0h2m4 0v6h-6v-2",lixeira:"M3 6h18M8 6V4h8v2m3 0-1 14H6L5 6m5 4v6m4-6v6"};
   b.title=rotulo;b.setAttribute("aria-label",rotulo);
   b.innerHTML='<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="'+paths[tipo]+'"/></svg>';
   return b;
@@ -269,10 +269,10 @@ function painel(container){
       const card=E("article","","nc-card"), top=E("div","","nc-top"), botoes=E("div","","nc-icones");
       top.append(E("h4",l.nome+" · "+l.casas.length+" casa(s)"),botoes);
       if(l.ativa){
-        const app=icone("app","Enviar pelo Anotar",()=>acao(app,async()=>{await operar(l,{acao:"anotar"});status.textContent="Lista disponível no Anotar de "+l.nome+"."}));
+        const app=icone("enviar","Enviar pelo Anotar",()=>acao(app,async()=>{await operar(l,{acao:"anotar"});status.textContent="Lista disponível no Anotar de "+l.nome+"."}));
         const link=icone("link","Link da lista",()=>acao(link,()=>compartilhar(l,false)));
         const qr=icone("qr","QR Code da lista",()=>acao(qr,()=>compartilhar(l,true)));
-        if(l.pode_anotar)botoes.append(app);
+        if(l.pode_anotar&&!l.no_app)botoes.append(app);
         botoes.append(link,qr);
       }else if(l.pode_excluir){
         const excluir=icone("lixeira","Excluir lista encerrada",()=>confirmar("Excluir lista?",
@@ -304,7 +304,15 @@ function painel(container){
         }
         det.append(linha);
       }
-      card.append(top,E("p",(l.ativa?"Até ":"Encerrada em ")+dia(l.expira)+(l.no_app?" · No Anotar":!l.pode_anotar&&l.ativa?" · Convite pendente: usar link ou QR Code":""),"nc-nota"),det);
+      const info=E("p",(l.ativa?"Até ":"Encerrada em ")+dia(l.expira),"nc-nota nc-info-lista");
+      if(l.no_app){
+        const selo=E("span","","nc-enviada");
+        const check=E("span","✓");check.setAttribute("aria-hidden","true");
+        selo.append(check,"Enviada pelo Anotar");info.append(selo);
+      }else if(!l.pode_anotar&&l.ativa){
+        info.append(E("span","Convite pendente: usar link ou QR Code"));
+      }
+      card.append(top,info,det);
       if(l.ativa)card.append(B("Encerrar lista",()=>confirmar("Encerrar lista?","Ela some do menu do publicador. Casas sem atendimento voltam à fila quando não houver envio para conferir.","Encerrar",()=>operar(l,{acao:"encerrar"}))));
       if(!l.ativa&&l.casas.some(x=>x.estado==="revisar"))ativos.append(card);else(l.ativa?ativos:arq).append(card);
     }
