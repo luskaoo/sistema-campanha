@@ -66,7 +66,7 @@ def run():
                     post=page.locator(".mural-card").first
                     expect(post.locator(".mural-preview").first).to_be_visible(timeout=15000)
                     pre=post.locator(".mural-preview img").first
-                    page.wait_for_function("()=>document.querySelector('.mural-preview img')?.naturalWidth>0")
+                    page.wait_for_function("(alvo)=>document.querySelector('.mural-preview img')?.naturalWidth===alvo",arg=480 if largura==320 else 1920)
                     src=pre.get_attribute("src")
                     if largura==320:
                         assert "/miniatura" in src and pre.evaluate("(i)=>i.naturalWidth")==480

@@ -103,18 +103,37 @@
     Promise.resolve().then(acao).catch(e=>aviso(e.message,alvo)).finally(()=>b.disabled=false);
   }
   function quantidade(p){return Math.min(MAX_FOTOS,Math.max(1,Math.trunc(Number(p.fotos)||1)));}
+  // Lazy nativo sem dimensões na imagem considera muitos cards próximos da tela.
+  // Observa o espaço real de cada card, inclusive o recorte horizontal do álbum.
+  const iniciarMidia = new WeakMap();
+  const observadorMidia = typeof IntersectionObserver==="function" ? new IntersectionObserver(entradas=>{
+    for(const e of entradas)if(e.isIntersecting&&e.intersectionRatio>0){
+      observadorMidia.unobserve(e.target);const iniciar=iniciarMidia.get(e.target);
+      iniciarMidia.delete(e.target);if(e.target.isConnected)iniciar?.();
+    }
+  },{threshold:.01}) : null;
   function miniatura(p,foto,rotulo){
     const pre=btn(null,()=>abrirMidia(p,pre,foto),"mural-preview");
     pre.setAttribute("aria-label",rotulo);
     const pequena=urlMidia(p,true,false,foto), grande=urlMidia(p,false,false,foto);
-    // A miniatura tem 480 px no lado maior (não necessariamente na largura).
-    // Nas telas densas, reutiliza o arquivo existente; não cria cópias no servidor.
     const pixels=Math.min(innerWidth,34*16)*Math.max(1,devicePixelRatio||1);
-    const src=p.tipo==="foto"&&pixels>480&&grande?grande:pequena;
+    const alta=p.tipo==="foto"&&pixels>480&&pequena&&grande&&grande!==pequena;
+    const src=pequena||grande;
     if(src){
-      const img=el("img");img.alt="";img.loading="lazy";img.decoding="async";
-      if(pequena&&src!==pequena)img.addEventListener("error",()=>{img.src=pequena;},{once:true});
-      img.src=src;pre.append(img);
+      pre.classList.add("mural-preparando-foto");
+      const img=el("img");img.alt="";img.decoding="async";
+      const visivel=()=>{if(pre.isConnected)pre.classList.remove("mural-preparando-foto");};
+      const promover=()=>{
+        if(!alta||!pre.isConnected)return;
+        const n=el("img");n.alt="";n.decoding="async";
+        n.addEventListener("load",()=>{if(pre.isConnected){img.replaceWith(n);visivel();}},{once:true});
+        n.src=grande;
+      };
+      img.addEventListener("load",()=>{visivel();promover();},{once:true});
+      img.addEventListener("error",()=>{visivel();promover();},{once:true});
+      const iniciar=()=>{img.src=src;pre.prepend(img);};
+      if(observadorMidia){iniciarMidia.set(pre,iniciar);observadorMidia.observe(pre);}
+      else {img.loading="lazy";iniciar();}
     }
     if(p.tipo==="video")pre.append(el("span","▶ Vídeo","mural-play"));
     else if(!src)pre.textContent="Abrir foto";
@@ -335,7 +354,8 @@
     }
     return n;
   }
-  async function carregar(reiniciar) {
+  let assinaturaFeed="";
+  async function carregar(reiniciar,consultando=false) {
     if(!ativo||carregando)return;
     const vez=geracao;carregando=true;mais.disabled=true;
     const query=new URLSearchParams();
@@ -349,17 +369,23 @@
       publicar.hidden=somente||moderacao;
       $m("mural-arquivo-aviso").hidden=!somente;
       const posts=Array.isArray(r.posts)?r.posts:[];
-      if(reiniciar) feed.replaceChildren();
-      feed.append(...posts.map(cartao));
-      cursor=r.proximo;mais.hidden=cursor==null;
+      const assinatura=JSON.stringify(posts);
+      // Durante o processamento, evita reconstruir o feed e baixar novamente fotos
+      // que já foram vistas só porque o timer conferiu o status do envio.
+      if(!consultando||assinatura!==assinaturaFeed){
+        if(reiniciar){observadorMidia?.disconnect();feed.replaceChildren();}
+        feed.append(...posts.map(cartao));
+        cursor=r.proximo;mais.hidden=cursor==null;
+      }
+      if(reiniciar)assinaturaFeed=assinatura;
       if(!feed.childElementCount)feed.append(el("p",moderacao?"Nenhuma publicação para revisar.":"Ainda não há publicações.","mural-recado"));
       if(reiniciar)aviso("");
       clearTimeout(timer);
-      if(!moderacao&&posts.some(p=>p.estado==="processando"))timer=setTimeout(()=>carregar(true),3500);
+      if(!moderacao&&posts.some(p=>p.estado==="processando"))timer=setTimeout(()=>carregar(true,true),3500);
     }catch(e){if(ativo&&vez===geracao)aviso(e.message);}
     finally{if(vez===geracao){carregando=false;mais.disabled=false;}}
   }
-  function sessao(abrir) {fecharVistas();geracao++;ativo=abrir;carregando=false;cursor=null;clearTimeout(timer);}
+  function sessao(abrir) {fecharVistas();observadorMidia?.disconnect();assinaturaFeed="";geracao++;ativo=abrir;carregando=false;cursor=null;clearTimeout(timer);}
   function topo(){
     const modoBtn=$m("mural-modo"), nome=congregacao?.trim()||"Congregação Sarandi";
     const nomeCompleto=/^congregação\s/i.test(nome)?nome:"Congregação "+nome;

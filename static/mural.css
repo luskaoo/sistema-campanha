@@ -35,6 +35,8 @@ body:has(#mural:not([hidden]))>.app{padding-top:env(safe-area-inset-top,0px)}
 .mural-post-menu[open] button{position:absolute;z-index:2;right:0;top:100%;min-height:44px;padding:.45rem .8rem;border:1px solid var(--line);border-radius:.7rem;background:#fff;color:var(--ink);box-shadow:var(--sombra-s)}
 .mural-preview{display:block;position:relative;width:100%;padding:0;border:0;border-radius:0;background:#f7f5f1;color:var(--ink);overflow:hidden;cursor:pointer}
 .mural-preview img{display:block;width:100%;height:auto;max-height:min(68dvh,34rem);object-fit:contain}
+.mural-preview.mural-preparando-foto{min-height:min(72vw,18rem)}
+.mural-preview.mural-preparando-foto img:not([src]){visibility:hidden}
 .mural-play{position:absolute;bottom:.65rem;left:.65rem;padding:.25rem .65rem;border-radius:2rem;background:#111d;color:white}
 .mural-acoes,.mural-card>p,.mural-reacoes{padding:.25rem .5rem;margin:0}
 .mural-acoes:not(.mural-acoes-feed){flex-wrap:wrap}
