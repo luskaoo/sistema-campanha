@@ -314,6 +314,10 @@ form[hidden] { display: none; }
 #d-periodo[open] { grid-column: 1 / -1; }
 #d-periodo .u-cal-grade { padding-block-end: .35rem; }
 .dash-atalhos { display: flex; flex-wrap: wrap; gap: .4rem; grid-column: 1 / -1; }
+@media(max-width:480px) {
+  .dash-atalhos { display:grid; grid-template-columns: 1fr 1fr 1fr 1.25fr; gap:.25rem; }
+  .dash-atalhos .ghost { min-width:0; min-height:44px; padding-inline:.12rem; font-size:clamp(.76rem,3.4vw,.92rem); white-space:nowrap; }
+}
 .dash-cards { display: grid; gap: .6rem; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); margin: .6rem 0; }
 .dash-cards button { position: relative; display: block; min-width: 0; min-height: 44px; text-align: left; color: var(--indicador-ink, var(--ink)); background: var(--indicador-bg, var(--card, #fff)); border: 1px solid var(--indicador-borda, var(--line)); border-radius: 12px; padding: .65rem .75rem; box-shadow: 0 1px 3px rgba(0,0,0,.08); cursor: pointer; }
 .dash-cards button[data-tom="estudo"] { --indicador-bg: var(--green-soft); --indicador-ink: #00700f; --indicador-borda: #97c59f; }
@@ -1324,7 +1328,8 @@ nav {
         <div class="field"><label for="d-terr">Território</label><select id="d-terr"><option value="">Todos</option></select></div>
         <div class="dash-atalhos">
           <button type="button" class="ghost" id="d-hoje">Hoje</button>
-          <button type="button" class="ghost" id="d-semana">Últimos 7 dias</button>
+          <button type="button" class="ghost" id="d-ontem">Ontem</button>
+          <button type="button" class="ghost" id="d-semana" title="Últimos 7 dias">Semana</button>
           <button type="button" class="ghost" id="d-campanha">Campanha</button>
         </div>
       </div>
@@ -3007,6 +3012,7 @@ function prepararDashboard() {
   $("#d-terr").append(...Array.from({ length: 30 }, (_, i) => new Option(i + 1, i + 1)));
   for (const id of ["#d-terr", "#d-ordem"]) $(id).addEventListener("change", carregarDashboard);
   $("#d-hoje").onclick = () => { const dia=hojePT(); ajustar(dia,dia); };
+  $("#d-ontem").onclick = () => { const dia=somarDias(hojePT(),-1); ajustar(dia,dia); };
   $("#d-semana").onclick = () => { const dia=hojePT(); ajustar(somarDias(dia,-6),dia); };
   const periodoCampanha = () => ({inicio:campanhaInicio, fim:[campanhaInicio,hojePT(),campanhaFim].sort()[1]});
   $("#d-campanha").onclick = () => { const p=periodoCampanha(); ajustar(p.inicio,p.fim); };

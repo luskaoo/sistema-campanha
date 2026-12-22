@@ -2,6 +2,7 @@
 import os
 import re
 from contextlib import closing
+from datetime import date, timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Thread
@@ -131,6 +132,18 @@ def run():
                     p.locator('#mais-abas [data-p="dashboard"]').click()
                     expect(p.locator("#dashboard")).to_be_visible()
                     expect(p.locator("#d-de, #d-ate, #d-cong")).to_have_count(0)
+                    atalhos=p.locator(".dash-atalhos button")
+                    assert atalhos.all_text_contents()==["Hoje","Ontem","Semana","Campanha"]
+                    assert atalhos.evaluate_all("bs=>bs.every(b=>Math.abs(b.getBoundingClientRect().top-bs[0].getBoundingClientRect().top)<1&&b.scrollWidth<=b.clientWidth+1)")
+                    ontem=(date.fromisoformat(data)-timedelta(days=1)).isoformat()
+                    with p.expect_response(lambda r:"/api/dashboard?" in r.url and "de="+ontem in r.url and "ate="+ontem in r.url) as ontem_resp:
+                        p.locator("#d-ontem").click()
+                    assert ontem_resp.value.ok
+                    semana=(date.fromisoformat(data)-timedelta(days=6)).isoformat()
+                    with p.expect_response(lambda r:"/api/dashboard?" in r.url and "de="+semana in r.url and "ate="+data in r.url) as semana_resp:
+                        p.locator("#d-semana").click()
+                    assert semana_resp.value.ok
+                    p.locator("#d-hoje").click()
                     if w==320:
                         cal=p.locator("#d-periodo")
                         cal.locator("summary").tap()
