@@ -2212,8 +2212,8 @@ function decorarTerritorio(b) {
   b.classList.toggle("terr-inativo",inativo);
   const recente=!inativo&&situacaoTerr.dia===diaSituacaoTerr()&&situacaoTerr.recentes.has(String(n));
   b.classList.toggle("terr-recente",recente);
-  b.title=inativo?"Inativo":recente?"Atividade nos últimos 15 dias":"";
-  b.setAttribute("aria-label","Território "+n+(inativo?", inativo":recente?", atividade nos últimos 15 dias":""));
+  b.title=inativo?"Inativo":recente?"Atendeu nos últimos 15 dias":"";
+  b.setAttribute("aria-label","Território "+n+(inativo?", inativo":recente?", atendeu nos últimos 15 dias":""));
 }
 async function carregarSituacaoTerritorios(){
   const cid=eu?.congregacao?.id, chave=chaveSituacaoTerr(), vez=++pedidoTerr;

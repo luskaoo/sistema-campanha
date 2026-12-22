@@ -2281,8 +2281,11 @@ def territorios_situacao_registro():
     de, ate = (datetime.combine(d, datetime.min.time(), tz).timestamp()
                for d in (inicio, hoje + timedelta(days=1)))
     with closing(db()) as c:
-        recentes = {str(r[0]) for r in c.execute("""
+        # Só o atendimento comum sinaliza território trabalhado. Retornos
+        # podem ter resultado interno "conversa", mas não são visitas iniciais.
+        recentes = {str(r[0]) for r in c.execute(f"""
             SELECT DISTINCT territorio FROM vivas WHERE data BETWEEN ? AND ?
+            AND {RESULTADO_SQL}='conversa' AND retorno_campanha=0 AND acomp_id IS NULL
             """, (inicio.isoformat(), hoje.isoformat()))}
         # Inclui ruas já enviadas por Registro Rápido, sem contar rascunhos,
         # treinamento, exclusões ou registros que já foram transferidos.
@@ -2292,7 +2295,8 @@ def territorios_situacao_registro():
             JOIN rapido_linhas v ON (v.link_id,v.lote)=(b.link_id,b.lote)
             LEFT JOIN rapido_territorios rt ON rt.link_id=t.id
             LEFT JOIN rapido_ajustes a ON (a.link_id,a.lote,a.ordem)=(v.link_id,v.lote,v.ordem)
-            WHERE t.congregacao_id=? AND v.anotado>=? AND v.anotado<?
+            WHERE t.congregacao_id=? AND v.resultado='atendeu' AND v.anotado>=? AND v.anotado<?
+              AND NOT EXISTS(SELECT 1 FROM rapido_sem_visita e WHERE (e.link_id,e.lote,e.ordem)=(v.link_id,v.lote,v.ordem))
               AND NOT EXISTS(SELECT 1 FROM rapido_exclusoes e WHERE (e.link_id,e.lote,e.ordem)=(v.link_id,v.lote,v.ordem))
               AND NOT EXISTS(SELECT 1 FROM rapido_transferencias e WHERE (e.link_id,e.lote,e.ordem)=(v.link_id,v.lote,v.ordem))
             """, (g.cong, de, ate)))

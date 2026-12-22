@@ -29,14 +29,25 @@ def run():
         uid=local.get("/api/eu").json["id"]
         assert app.app.test_client().get("/api/territorios/situacao").status_code==401
         with closing(app.db()) as c,c:
-            for terr,idade,cid,excluido in [(1,0,1,None),(2,14,1,None),(3,15,1,None),(4,-1,1,None),(5,0,1,time.time()),(6,0,outra,None),(7,0,1,None)]:
-                c.execute("""INSERT INTO visitas(data,hora,nome,endereco,numero,resultado,falou,congregacao_id,territorio,usuario_id,excluido)
-                      VALUES(?,'09:00','Local Terr QA',?,?,'nc',0,?,?,?,?)""",
-                      ((hoje-timedelta(days=idade)).isoformat(),"Rua Teste "+str(terr),str(terr),cid,str(terr),uid,excluido))
+            for terr,idade,cid,excluido,res,retorno,acomp in [
+                    (1,0,1,None,"conversa",0,None),(2,14,1,None,"conversa",0,None),
+                    (3,15,1,None,"conversa",0,None),(4,-1,1,None,"conversa",0,None),
+                    (5,0,1,time.time(),"conversa",0,None),(6,0,outra,None,"conversa",0,None),
+                    (7,0,1,None,"conversa",0,None),(9,0,1,None,"nc",0,None),
+                    (10,0,1,None,"re",0,None),(11,0,1,None,"eb",0,None),
+                    (12,0,1,None,"nao_visitar",0,None),(13,0,1,None,"conversa",1,None),
+                    (14,0,1,None,"conversa",0,100)]:
+                c.execute("""INSERT INTO visitas(data,hora,nome,endereco,numero,resultado,falou,congregacao_id,territorio,usuario_id,excluido,retorno_campanha,acomp_id)
+                      VALUES(?,'09:00','Local Terr QA',?,?,?,?,?,?,?,?,?,?)""",
+                      ((hoje-timedelta(days=idade)).isoformat(),"Rua Teste "+str(terr),str(terr),res,int(res!="nc"),cid,str(terr),uid,excluido,retorno,acomp))
             lid=c.execute("INSERT INTO rapido_links(chave,congregacao_id,autor_id,criado,expira) VALUES ('teste',1,?,?,?)",(uid,time.time(),time.time()+3600)).lastrowid
             c.execute("INSERT INTO rapido_territorios VALUES (?,8)",(lid,))
             c.execute("INSERT INTO rapido_lotes VALUES (?, 'lote','Teste','Rua Oito','rua oito','turno',?)",(lid,time.time()))
-            c.execute("INSERT INTO rapido_linhas VALUES (?, 'lote', 0, '8', 'nc', ?, 1)",(lid,time.time()))
+            c.execute("INSERT INTO rapido_linhas VALUES (?, 'lote', 0, '8', 'atendeu', ?, 1)",(lid,time.time()))
+            lid_nc=c.execute("INSERT INTO rapido_links(chave,congregacao_id,autor_id,criado,expira) VALUES ('teste-nc',1,?,?,?)",(uid,time.time(),time.time()+3600)).lastrowid
+            c.execute("INSERT INTO rapido_territorios VALUES (?,15)",(lid_nc,))
+            c.execute("INSERT INTO rapido_lotes VALUES (?, 'lote','Teste','Rua Quinze','rua quinze','turno',?)",(lid_nc,time.time()))
+            c.execute("INSERT INTO rapido_linhas VALUES (?, 'lote', 0, '15', 'nc', ?, 1)",(lid_nc,time.time()))
         mapa=Path(app.pasta_mapas(1)); mapa.mkdir(parents=True,exist_ok=True)
         (mapa/"7.inativo").touch()
         expected={"congregacao":1,"inativos":[7],"recentes":[1,2,7,8],"dia":hoje.isoformat()}
