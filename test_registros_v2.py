@@ -172,9 +172,14 @@ def run(browser=False, transfer_ui=False, turno_ui=False):
         assert cards[0]["tentativas"][0]["digitado_por"]=="Master Vdois"
         assert cards[0]["tentativas"][0]["correcoes"] and not cards[0]["tentativas"][1]["correcoes"]
         assert ok(master.get("/api/visitas?agrupar=1&unificado=1&resultado=nc&q=Rua+Credito+Vdois"))==[]
+        # A revisita sem retorno é o controle positivo do filtro RE. As outras
+        # fichas receberam retornos com a hora real, que podem mudar o último resultado.
+        controle_re=ok(a.post("/api/visitas",json={**velho,"numero":"1024","proximo_dia":"","proximo_hora":""}),201)["id"]
         for resultado in ("re","eb","nao_visitar"):
             achados=ok(master.get("/api/visitas?agrupar=1&unificado=1&resultado="+resultado))
             assert achados,resultado
+            if resultado=="re":
+                assert any(x["id"]==controle_re for x in achados)
         assert "credito" not in ok(b.get("/api/visitas?agrupar=1&aparelho=teste"))[0]["tentativas"][0]
         if turno_ui:
             web_turno(app)
