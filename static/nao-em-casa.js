@@ -429,10 +429,52 @@ function painel(container){
     opcoesPresentes.scrollTop=reiniciar?0:topo;
     contarPresentes();
   }
+  function metricaDetalhes(rotulo,grupo){
+    const numero=E("strong",String(estado[grupo]));
+    const botao=B("",()=>abrirDetalhes(rotulo,grupo,numero),"nc-metrica nc-metrica-detalhes");
+    const linha=E("span",rotulo,"nc-metrica-rotulo");
+    const seta=E("span");seta.setAttribute("aria-hidden","true");
+    seta.innerHTML='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg>';
+    linha.append(seta);
+    botao.append(numero,linha);botao.setAttribute("aria-haspopup","dialog");
+    return botao;
+  }
+  function abrirDetalhes(rotulo,grupo,numero){
+    const corpo=E("div","","nc-metrica-corpo");
+    const desc=E("p",grupo==="total"?"Inclui os endereços já reservados em listas e os que aguardam revisão.":"Endereços que podem entrar numa nova lista.","nc-nota");
+    const aviso=E("p","Carregando…","nc-nota");aviso.setAttribute("role","status");
+    const casas=E("ul","","nc-metrica-lista");
+    const mais=B("Carregar mais",()=>buscar(),"nc-metrica-mais");mais.hidden=true;
+    corpo.append(desc,aviso,casas,mais);
+    const dlg=modal(rotulo,corpo,[]);dlg.classList.add("nc-metrica-modal");
+    let pos=0, carregando=false;
+    async function buscar(){
+      if(carregando||pos===null)return;
+      carregando=true;mais.disabled=true;
+      try{
+        const d=await api("/gestao/detalhes?grupo="+grupo+"&offset="+pos);
+        if(!dlg.open)return;
+        const primeira=pos===0;
+        for(const a of d.casas){
+          const li=E("li");
+          li.append(E("strong",casaTexto(a)));
+          const info="Território "+a.territorio+(grupo==="total"?(a.disponivel?" · Disponível":" · Em lista ou revisão"):"");
+          li.append(E("small",info));casas.append(li);
+        }
+        pos=d.proximo;mais.hidden=pos===null;mais.textContent="Carregar mais";
+        if(primeira)numero.textContent=String(d.total);
+        aviso.textContent=d.total?(d.total===1?"1 endereço":d.total+" endereços"):"Nenhum endereço neste total.";
+      }catch(e){
+        if(!dlg.open)return;
+        aviso.textContent=e.message;mais.hidden=false;mais.textContent="Tentar novamente";
+      }finally{carregando=false;mais.disabled=false}
+    }
+    buscar();
+  }
   async function carregar(){
     const terr=territorio.value;
     estado=await api("/gestao");
-    total.replaceChildren(metrica("Não em casa · total",estado.total),metrica("Disponíveis",estado.disponiveis));
+    total.replaceChildren(metricaDetalhes("Não em casa · total","total"),metricaDetalhes("Disponíveis","disponiveis"));
     territorio.replaceChildren(opt("Todos",""),...Object.entries(estado.territorios).map(([n,q])=>opt("Território "+n+" ("+q+")",n)));
     if(Object.hasOwn(estado.territorios,terr))territorio.value=terr;
     desenharPresentes();

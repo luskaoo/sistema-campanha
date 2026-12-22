@@ -147,6 +147,26 @@ def registrar(app, db, exige, corpo, resumo, candidatos, gravar):
                     (g.cong,g.cong,agora-14*86400,agora))]
         return resp(dict(usuarios=list(usuarios_atuais.values()),territorios=cont,total=len(todas),disponiveis=len(fila),listas=listas))
 
+    @app.get("/api/nao-em-casa/gestao/detalhes")
+    @exige("master", "admin", "dirigente")
+    def nc_gestao_detalhes():
+        grupo=request.args.get("grupo", "")
+        pos=request.args.get("offset", "0")
+        if grupo not in ("total","disponiveis") or not re.fullmatch(r"[0-9]{1,9}",pos):
+            return erro("Confira os detalhes solicitados.")
+        offset=int(pos)
+        passo=50
+        with closing(db()) as c, c:
+            c.execute("BEGIN")
+            todas=candidatos(c)
+            fila=disponiveis(c,todas,time.time())
+            origem=todas if grupo=="total" else fila
+            ordenadas=sorted(origem.items(),key=lambda x:(
+                x[1]["territorio"],x[1]["rua"].casefold(),numero_para_ordenar(x[1]["numero"]),x[1]["unidade"],x[0]))
+            casas=[dict({campo:r[campo] for campo in ("rua","numero","unidade","territorio")},disponivel=k in fila)
+                   for k,r in ordenadas[offset:offset+passo]]
+        return resp(dict(casas=casas,total=len(ordenadas),proximo=offset+passo if offset+passo<len(ordenadas) else None))
+
     @app.post("/api/nao-em-casa/gerar")
     @exige("master", "admin", "dirigente")
     def nc_gerar():

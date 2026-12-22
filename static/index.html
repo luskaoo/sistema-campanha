@@ -928,6 +928,14 @@ nav {
 .nc-metrica{display:grid;gap:.15rem;align-content:start;padding:.5rem;border-radius:.65rem;background:var(--soft);overflow-wrap:anywhere}
 .nc-metrica strong{font-size:1.3rem;line-height:1.05;font-variant-numeric:tabular-nums}
 .nc-metrica span{font-size:.8rem;line-height:1.15}
+#nc-app .nc-metrica-detalhes{width:100%;text-align:left;min-width:0}
+.nc-metrica-rotulo{display:flex;align-items:center;justify-content:space-between;gap:.2rem}
+.nc-metrica-rotulo svg{display:block}
+.nc-metrica-modal .nc-acoes:empty,.nc-metrica-modal [hidden]{display:none}
+.nc-metrica-corpo p{margin:.35rem 0}
+.nc-metrica-lista{list-style:none;padding:0;margin:.4rem 0}
+.nc-metrica-lista li{display:grid;gap:.18rem;padding:.5rem 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.nc-metrica-lista small{color:var(--muted)}
 .nc-card button,.nc-modal button,#nc-publico button,#nc-app button{min-height:44px;border:1px solid #a89075;border-radius:.65rem;background:var(--soft);color:var(--ink);font:inherit;font-weight:700;padding:.38rem .62rem}
 .nc-card .nc-primario,.nc-modal .nc-primario,#nc-app .nc-primario{background:var(--orange);border-color:#a35400}
 #nc-app .nc-icone{width:44px;display:grid;place-items:center;padding:0}
@@ -4345,7 +4353,7 @@ $("#excluir").addEventListener("cancel", (e) => {
 <script src="/ativacao_grupo_master.js?v=4"></script>
 <script src="/treinamento.js?v=1"></script>
 <script src="/campo-visivel.js?v=3"></script>
-<script src="/nao-em-casa.js?v=16"></script>
+<script src="/nao-em-casa.js?v=17"></script>
 <script src="/mural.js?v=10"></script>
 <script src="/agenda.js?v=campanha-retornos-13"></script>
 <script src="/registros-v2.js?v=12"></script>

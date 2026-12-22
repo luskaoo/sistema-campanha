@@ -70,6 +70,22 @@ assert post(a,f"/minhas/{la}",**q).status_code==200
 g=m.get(x+"/gestao").json
 assert g["territorios"]=={"3":1}
 assert g["total"]==5 and g["disponiveis"]==1
+detalhes=x+"/gestao/detalhes?grupo="
+r=m.get(detalhes+"total")
+assert r.status_code==200 and "no-store" in r.headers["Cache-Control"]
+assert r.json["total"]==5 and r.json["proximo"] is None
+assert {c["numero"]:c["disponivel"] for c in r.json["casas"]}=={
+    "10":False,"12":False,"14":False,"16":False,"17":True}
+assert set(r.json["casas"][0])=={"rua","numero","unidade","territorio","disponivel"}
+assert m.get(detalhes+"disponiveis").json["casas"]==[{
+    "rua":"Rua Piloto","numero":"17","territorio":3,"unidade":"","disponivel":True}]
+assert m.get(detalhes+"total&offset=50").json==dict(casas=[],total=5,proximo=None)
+assert m.get(detalhes+"total&offset=-1").status_code==400
+assert m.get(detalhes+"outro").status_code==400
+assert a.get(detalhes+"total").status_code==403
+assert app.app.test_client().get(detalhes+"total").status_code==401
+admin,_=login("Admin Beta","admin",beta)
+assert [v["numero"] for v in admin.get(detalhes+"total").json["casas"]]==["999"]
 assert post(m,f"/listas/{la}",acao="encerrar").status_code==200
 assert a.get(x+"/minhas").json=={"listas":[]}
 assert m.get(x+"/gestao").json["territorios"]=={"1":2,"3":1}
