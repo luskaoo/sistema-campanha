@@ -83,6 +83,22 @@ def run():
         ):
             refused(master.post(API + "/prever", json=ruim))
 
+        with app.closing(app.db()) as c, c:
+            c.execute("UPDATE usuarios SET privilegio=?, congregacao_origem=? WHERE id=?",
+                      ("pioneiro", "Congregação Beta", alvo["id"]))
+        filtro = {**dia, "nome":"jose", "origem":"congregacao beta", "privilegio":"pioneiro"}
+        p = expect(master.post(API + "/prever", json=filtro), 200)
+        assert p["total"] == 1 and p["participantes"] == [{"id":alvo["id"], "nome":alvo["nome"]}]
+        assert expect(master.post(API + "/prever", json={**filtro,"privilegio":"servo"}), 200)["total"] == 0
+        expect(master.post(API + "/prever", json={**filtro,"privilegio":"invalido"}), 400)
+        expect(master.post(API, json={**filtro,"conferidos":[outro["id"]]}), 409)
+        filtrado = expect(master.post(API, json={**filtro,"conferidos":[alvo["id"]]}), 201)
+        with app.closing(app.db()) as c:
+            rows = c.execute("SELECT usuario_id FROM ativacao_grupo_elegiveis WHERE grupo_id=?",
+                             (filtrado["id"],)).fetchall()
+            assert [r[0] for r in rows] == [alvo["id"]]
+        expect(master.post(f"{API}/{filtrado['id']}/encerrar",json={}), 200)
+
         lote = expect(master.post(API, json=dia), 201)
         assert lote["total"] == 2 and lote["inicio"] == lote["fim"] == dia["inicio"]
         rota = API + "/" + str(lote["id"])

@@ -71,11 +71,23 @@ def registrar(app, db, exige, corpo, resumo, chave_nome, senha_valida,
             raise ValueError
         return cid, inicio, fim
 
-    def elegiveis(c, cid, inicio, fim):
-        return c.execute(
-            f"SELECT u.id FROM usuarios u WHERE u.congregacao_id=? AND {ELEGIVEL}",
+    def filtros(j):
+        nome, origem, privilegio = (j.get(k, "") for k in ("nome", "origem", "privilegio"))
+        if not all(isinstance(v, str) for v in (nome, origem, privilegio)) or len(nome)>80 or len(origem)>100:
+            raise ValueError
+        if privilegio not in ("", "anciao", "servo", "pioneiro", "publicador"):
+            raise ValueError
+        return chave_nome(nome.strip()), chave_nome(origem.strip()), privilegio
+
+    def elegiveis(c, cid, inicio, fim, filtros_ag):
+        nome, origem, privilegio = filtros_ag
+        rows = c.execute(
+            f"SELECT u.id,u.nome,u.privilegio,u.congregacao_origem FROM usuarios u WHERE u.congregacao_id=? AND {ELEGIVEL} ORDER BY u.chave_nome,u.id",
             (cid, fim, inicio),
-        ).fetchall()
+        )
+        return [r for r in rows if (not nome or nome in chave_nome(r["nome"])) and
+                (not origem or origem in chave_nome(r["congregacao_origem"] or "")) and
+                (not privilegio or privilegio == r["privilegio"])]
 
     def publico(c, token):
         if not token_valido(token):
@@ -118,19 +130,24 @@ def registrar(app, db, exige, corpo, resumo, chave_nome, senha_valida,
     @exige("master")
     def prever_ativacao_grupo():
         try:
-            cid, inicio, fim = periodo(corpo())
+            j = corpo()
+            cid, inicio, fim = periodo(j)
+            filtros_ag = filtros(j)
         except ValueError:
             return falha("Confira a congregação e as datas.", 400)
         with closing(db()) as c:
             if not c.execute(f"SELECT 1 FROM congregacoes cg WHERE cg.id=? AND {ATIVA}", (cid,)).fetchone():
                 return falha("Congregação indisponível.", 400)
-            return jsonify(total=len(elegiveis(c, cid, inicio, fim)))
+            contas = elegiveis(c, cid, inicio, fim, filtros_ag)
+            return jsonify(total=len(contas), participantes=[{"id":u["id"],"nome":u["nome"]} for u in contas])
 
     @app.post(BASE)
     @exige("master")
     def criar_ativacao_grupo():
         try:
-            cid, inicio, fim = periodo(corpo())
+            j = corpo()
+            cid, inicio, fim = periodo(j)
+            filtros_ag = filtros(j)
         except ValueError:
             return falha("Confira a congregação e as datas.", 400)
         if muitos_envios(f"ag-criar:{g.eu['id']}", 12):
@@ -141,7 +158,13 @@ def registrar(app, db, exige, corpo, resumo, chave_nome, senha_valida,
             cg = c.execute(f"SELECT nome FROM congregacoes cg WHERE cg.id=? AND {ATIVA}", (cid,)).fetchone()
             if not cg:
                 return falha("Congregação indisponível.", 400)
-            contas = elegiveis(c, cid, inicio, fim)
+            contas = elegiveis(c, cid, inicio, fim, filtros_ag)
+            conferidos = j.get("conferidos")
+            if conferidos is not None:
+                if not isinstance(conferidos,list) or len(conferidos)>10000 or any(type(uid) is not int or uid<1 for uid in conferidos):
+                    return falha("Confira os participantes novamente.",400)
+                if len(conferidos)!=len(contas) or set(conferidos)!={u["id"] for u in contas}:
+                    return falha("A lista mudou. Confira os participantes novamente.",409)
             if not contas:
                 return falha("Nenhum convidado pendente nesse período.", 400)
             for tabela in ("ativacao_grupo_pedidos", "ativacao_grupo_elegiveis"):

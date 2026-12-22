@@ -856,6 +856,9 @@ nav {
 .ag-form label { min-width: 0; display: grid; gap: .3rem; font-weight: 700; }
 .ag-periodo { margin: 0; }
 .ag-form input, .ag-form select { width: 100%; min-width: 0; }
+#ag-filtros label { margin:.6rem 0; }
+#ag-participantes { max-height:12rem; overflow:auto; overscroll-behavior:contain; padding:.45rem .6rem .45rem 1.8rem; margin:0; border:1px solid var(--line); border-radius:.55rem; }
+#ag-participantes li { overflow-wrap:anywhere; padding:.16rem 0; }
 .ag-acoes { display: flex; flex-wrap: wrap; gap: .45rem; align-items: center; }
 .ag-acoes > button { min-height: 44px; max-width: 100%; white-space: normal; }
 .ag-bloco { border-top: 1px solid var(--line); padding: .9rem 0 0; margin-top: .75rem; }
@@ -1508,7 +1511,7 @@ nav {
       <h3 id="ag-titulo">Ativação em grupo</h3>
       <button class="ghost ag-sair" id="ag-fechar" type="button" aria-label="Fechar ativação em grupo">×</button>
     </div>
-    <p>Gere um QR temporário para convidados que ainda não criaram senha. Não redefine senhas existentes.</p>
+    <p>Gere um QR para convidados que ainda não criaram senha.</p>
     <form class="ag-form" id="ag-form">
       <label>Congregação <select id="ag-cong" required></select></label>
       <details id="ag-datas" class="u-periodo ag-periodo">
@@ -1521,11 +1524,18 @@ nav {
         </div>
         <div id="ag-cal-grade" class="u-cal-grade" role="group" aria-label="Dias do mês"></div>
       </details>
+      <details id="ag-filtros" class="u-periodo ag-periodo">
+        <summary id="ag-filtro-resumo">Filtros</summary>
+        <label>Nome <input id="ag-filtro-nome" type="search" maxlength="80" placeholder="Buscar por nome"></label>
+        <label>Privilégio <select id="ag-filtro-priv"><option value="">Todos</option></select></label>
+        <label>Congregação de origem <input id="ag-filtro-origem" type="search" maxlength="100" placeholder="Buscar por origem"></label>
+      </details>
       <div class="ag-acoes">
         <button class="ghost" id="ag-prever" type="submit">Conferir participantes</button>
         <button class="send" id="ag-gerar" type="button" disabled>Gerar QR Code</button>
       </div>
       <p id="ag-previa" class="resumo" role="status"></p>
+      <ul id="ag-participantes" aria-label="Participantes elegíveis" hidden></ul>
     </form>
     <div class="ag-bloco" id="ag-sessoes" hidden>
       <label for="ag-grupos">Ativações abertas</label>
@@ -4142,7 +4152,7 @@ $("#excluir").addEventListener("cancel", (e) => { e.preventDefault(); fecharAnim
 
 </script>
 <script src="/qrcode.js"></script>
-<script src="/ativacao_grupo_master.js?v=2"></script>
+<script src="/ativacao_grupo_master.js?v=3"></script>
 <script src="/treinamento.js?v=1"></script>
 <script src="/campo-visivel.js?v=3"></script>
 <script src="/nao-em-casa.js?v=12"></script>

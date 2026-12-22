@@ -10,6 +10,9 @@
   const prever = el("ag-prever"), gerar = el("ag-gerar"), grupos = el("ag-grupos");
   const pedidos = el("ag-pedidos"), liberar = el("ag-liberar"), atualizar = el("ag-atualizar");
   const projetar = el("ag-projetar"), encerrar = el("ag-encerrar"), confirmar = el("ag-conf-encerrar");
+  const filtroNome=el("ag-filtro-nome"), filtroOrigem=el("ag-filtro-origem"), filtroPriv=el("ag-filtro-priv"), filtroResumo=el("ag-filtro-resumo");
+  const participantes=el("ag-participantes");
+  filtroPriv.append(...Object.entries(disponibilidade.privilegios).map(([k,n])=>new Option(n,k)));
   const rota = "/api/ativacao-grupo";
   const dataBR = iso => /^\d{4}-\d{2}-\d{2}$/.test(iso || "") ? iso.split("-").reverse().join("/") : "";
   const horaBR = s => new Intl.DateTimeFormat("pt-BR", {hour:"2-digit", minute:"2-digit", timeZone:"America/Sao_Paulo"}).format(s * 1000);
@@ -53,7 +56,7 @@
   function dadosFormulario() {
     const dia = disponibilidade.hoje();
     const {inicio,fim} = calendario.valor() || {inicio:dia,fim:dia};
-    return {congregacao_id:Number(cong.value), inicio, fim};
+    return {congregacao_id:Number(cong.value), inicio, fim, nome:filtroNome.value.trim(), origem:filtroOrigem.value.trim(), privilegio:filtroPriv.value};
   }
   function atualizarAcoes() {
     prever.disabled = ocupado;
@@ -68,7 +71,9 @@
     projetar.disabled = ocupado;
   }
   function invalidarPrevia() {
-    preview = null; previa.textContent = "";
+    preview = null; previa.textContent = ""; participantes.replaceChildren(); participantes.hidden=true;
+    const n=[filtroNome.value.trim(),filtroOrigem.value.trim(),filtroPriv.value].filter(Boolean).length;
+    filtroResumo.textContent=n ? "Filtros ("+n+")" : "Filtros";
     atualizarAcoes();
   }
   function linha(txt, tag="span") { const n = document.createElement(tag); n.textContent = txt; return n; }
@@ -176,6 +181,7 @@
     cong.replaceChildren(...(conta.congregacoes||[]).map(c=>new Option(c.nome,String(c.id))));
     if (conta.congregacao?.id) cong.value = String(conta.congregacao.id);
     if (!cong.value && cong.options.length) cong.selectedIndex = 0;
+    filtroNome.value=filtroOrigem.value=filtroPriv.value=""; el("ag-filtros").open=false;
     const dia = disponibilidade.hoje(); calendario.abrir({inicio:dia,fim:dia}); invalidarPrevia();
     atualizarGrupos([]); marcarAtivo(null); mensagem("Buscando ativações abertas…");
     modal.showModal();
@@ -193,7 +199,7 @@
     if (!entrada.hidden) entrada.focus({preventScroll:true});
   });
   el("ag-fechar").addEventListener("click",()=>modal.close());
-  cong.addEventListener("input",invalidarPrevia);
+  for(const campo of [cong,filtroNome,filtroOrigem,filtroPriv])campo.addEventListener("input",invalidarPrevia);
   form.addEventListener("submit",e=>{
     e.preventDefault();
     if (!form.reportValidity()) return;
@@ -203,7 +209,10 @@
       const r = await api("POST","/prever",dados);
       if (!atual() || calendario.pendente() || chave !== JSON.stringify(dadosFormulario())) return;
       const total = Number(r.total) || 0;
-      preview = {total,chave};
+      const lista=Array.isArray(r.participantes)?r.participantes:[];
+      preview = {total:lista.length,chave,ids:lista.map(p=>p.id)};
+      participantes.replaceChildren(...lista.map(p=>linha(p.nome,"li")));
+      participantes.hidden=!lista.length;
       previa.textContent = total === 1 ? "1 convidado com cadastro pendente neste período." :
         total ? total + " convidados com cadastro pendente neste período." : "Nenhum convidado com cadastro pendente neste período.";
     });
@@ -212,7 +221,9 @@
     if (gerar.disabled || !form.reportValidity()) return;
     const dados = dadosFormulario();
     mutar(async atual=>{
-      const g = await api("POST","",dados);
+      let g;
+      try{g=await api("POST","",{...dados,conferidos:preview.ids});}
+      catch(e){if(atual()&&e.status===409)invalidarPrevia();throw e;}
       if (!atual()) return;
       salvarLink(g.id,g.link,g.expira);
       atualizarGrupos([g,...gruposAtuais.filter(x=>x.id!==g.id)],g.id);
