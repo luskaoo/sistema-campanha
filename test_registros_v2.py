@@ -229,6 +229,14 @@ def web(app,day):
             if os.getenv("ANOTAR_CAPTURAS") and w==320:p.screenshot(path="local-v2-registrar.png",full_page=True)
             p.locator("#v2-numero").fill("925 ac 3. 25")
             expect(p.locator("#v2-numero")).to_have_value("925 ac 3. 25")
+            if w==320:
+                p.locator("#v2-registrar .v2-outros").get_by_role("button",name="Outros resultados").click()
+                m=p.locator("#ficha")
+                expect(m.get_by_role("heading",name="Outros resultados")).to_be_visible()
+                assert m.get_by_role("button",name="Não visitar",exact=True).evaluate("e=>getComputedStyle(e).backgroundColor")=="rgb(253, 236, 234)"
+                assert m.get_by_role("button",name="Estudo",exact=True).evaluate("e=>getComputedStyle(e).backgroundColor")=="rgb(229, 244, 232)"
+                m.get_by_role("button",name="Fechar",exact=True).click()
+                expect(m).to_be_hidden()
             p.locator("#v2-registrar .v2-resultados button.v2-nc").click()
             p.locator("#v2-numero").fill("927")
             p.locator("#v2-registrar .v2-resultados button.v2-nc").click()
@@ -321,7 +329,7 @@ def web(app,day):
                 editor.locator(".v2-editor-resultados summary").click()
                 expect(editor.get_by_role("button",name="Revisita",exact=True)).to_be_visible()
                 assert editor.get_by_role("button",name="Estudo",exact=True).evaluate("e=>getComputedStyle(e).backgroundColor")=="rgb(229, 244, 232)"
-                assert editor.get_by_role("button",name="Não visitar",exact=True).evaluate("e=>getComputedStyle(e).backgroundColor")=="rgb(229, 244, 232)"
+                assert editor.get_by_role("button",name="Não visitar",exact=True).evaluate("e=>getComputedStyle(e).backgroundColor")=="rgb(253, 236, 234)"
                 editor.get_by_role("button",name="Atendeu",exact=True).click()
                 assert editor.locator(".v2-editor-resultados summary").evaluate("e=>getComputedStyle(e).backgroundColor")=="rgb(230, 240, 251)"
                 expect(editor.locator(".v2-editor-resultados")).to_have_js_property("open",False)
@@ -399,6 +407,7 @@ def web(app,day):
                 expect(x).to_be_in_viewport()
                 assert x.evaluate("e=>getComputedStyle(e).borderTopWidth==='0px'&&!!e.querySelector('svg')")
                 expect(modal.get_by_role("button",name="Cancelar",exact=True)).to_have_count(0)
+                assert modal.get_by_role("button",name="Não visitar",exact=True).evaluate("e=>getComputedStyle(e).backgroundColor")=="rgb(253, 236, 234)"
                 modal.get_by_role("button",name="Não visitar",exact=True).click()
                 expect(modal.locator("#retorno-dia")).to_be_hidden()
                 modal.get_by_role("button",name="Salvar retorno").click()

@@ -940,8 +940,8 @@ nav {
 /* Safari amplifies controls below 16px when the keyboard opens. */
 #nc-app :is(input:not([type=checkbox]),select,textarea),.nc-modal :is(input:not([type=checkbox]),select,textarea){font-size:max(16px,1em)}
 .nc-modal .nc-opcoes [data-res="re"],.nc-selo[data-res="re"],#ficha .v2-secundarios button.v2-re{background:#e8f1fa;color:#15446d;border-color:#82a5c7}
-.nc-modal .nc-opcoes [data-res="nao_visitar"]{background:#fdecea;color:#a1222c;border-color:#c95d5d}
-.nc-modal .nc-opcoes [data-res="eb"],.nc-selo:is([data-res="eb"],[data-res="nao_visitar"]),#ficha .v2-secundarios button:is(.v2-eb,.v2-nao_visitar){background:var(--green-soft);color:#00700f;border-color:#97c59f}
+.nc-modal .nc-opcoes [data-res="nao_visitar"],#ficha .v2-secundarios button.v2-nao_visitar{background:#fdecea;color:#a1222c;border-color:#c95d5d}
+.nc-modal .nc-opcoes [data-res="eb"],.nc-selo:is([data-res="eb"],[data-res="nao_visitar"]),#ficha .v2-secundarios button.v2-eb{background:var(--green-soft);color:#00700f;border-color:#97c59f}
 #nc-app .nc-atendeu,#nc-publico .nc-atendeu,.nc-selo[data-res="atendeu"]{background:#e8f1fa;color:#15446d;border-color:#82a5c7}
 #ficha .anotar-consentimento,.nc-modal .anotar-consentimento{display:grid;grid-template-columns:1.25rem minmax(0,1fr);gap:.55rem;align-items:center;min-height:44px;margin:0;cursor:pointer}
 #ficha .anotar-consentimento input[type=checkbox],.nc-modal .anotar-consentimento input[type=checkbox]{width:1.125rem;height:1.125rem;min-height:0;margin:0;padding:0;justify-self:start}
@@ -961,7 +961,7 @@ nav {
 .nc-qr{display:block;width:min(100%,15rem);height:auto;margin:.4rem auto;image-rendering:pixelated}
 </style>
 <link rel="stylesheet" href="/mural.css?v=8">
-<link rel="stylesheet" href="/registros-v2.css?v=10">
+<link rel="stylesheet" href="/registros-v2.css?v=11">
 </head>
 <body>
 <header class="top">

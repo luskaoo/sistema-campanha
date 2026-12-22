@@ -171,10 +171,11 @@ html:has(#ficha.v2-editar[open]) {overflow-y:hidden}
 #ficha .v2-editor-resultados summary{padding:.62rem .7rem;cursor:pointer;min-height:44px}
 #ficha .v2-editor-resultados .v2-editor-sugestoes{margin:0 .45rem .4rem}
 
-/* Um resultado tem a mesma cor no card, no histórico e nas ações dessas telas. */
+/* Paleta dos resultados. Não visitar usa vermelho nas ações, sem mudar o selo do registro. */
 .v2-cor-resultado[data-resultado="nc"] {--resultado-bg:var(--soft);--resultado-fg:#8a4500;--resultado-borda:#dbad80}
 .v2-cor-resultado[data-resultado="conversa"] {--resultado-bg:#e6f0fb;--resultado-fg:#154b79;--resultado-borda:#8babcb}
 .v2-cor-resultado:is([data-resultado="eb"],[data-resultado="nao_visitar"]) {--resultado-bg:var(--green-soft);--resultado-fg:#00700f;--resultado-borda:#97c59f}
+#ficha button.v2-cor-resultado[data-resultado="nao_visitar"]{--resultado-bg:#fdecea;--resultado-fg:#a1222c;--resultado-borda:#c95d5d}
 .v2-selo.v2-cor-resultado[data-resultado],
 #ficha .v2-editor-resultados .v2-cor-resultado[data-resultado],
 #ficha .retorno-opcoes .v2-cor-resultado[data-resultado] {
