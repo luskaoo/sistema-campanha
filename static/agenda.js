@@ -434,6 +434,7 @@ async function acaoFicha(nome, corpo, feito) {
 
 /* preenche o formulário com o local; o resultado quem escolhe é a pessoa */
 function abrirTentativa(local) {
+  if (!versaoUm()) { aviso("Use Meus registros para registrar o retorno ou Não em Casa para uma nova tentativa."); return false; }
   formularioV1 = true;
   ir("registrar", true);
   limparCampos(); $("#em-nome").checked = false;
@@ -443,16 +444,17 @@ function abrirTentativa(local) {
   $("#data").value = hoje(); $("#hora").value = agora();
   chave = null;
   ajustarForm(); verUltima();
+  return true;
 }
 function registrarTentativa(f) {
   $("#ficha").close();
-  abrirTentativa(f);
+  if (!abrirTentativa(f)) return;
   acompFicha = f.id;
   ajustarForm();
   aviso("Preencha a tentativa. Se quiser, marque o próximo retorno.");
 }
 function novaTentativa(card) {
-  abrirTentativa(card);
+  if (!abrirTentativa(card)) return;
   continua = card.id; acompFicha = card.acomp;
   ajustarForm();
   aviso("Endereço preenchido. Escolha o resultado.");
@@ -763,10 +765,18 @@ async function carregarSemAcesso() {
 }
 
 /* ---------- início (depois de tudo definido) ---------- */
-aplicarConta(paginaDoHash());
-if (convite) abrirConvite();
-else if (redefinicao) abrirRedefinicao();
-enviarFila();
+function iniciarAnotar() {
+  aplicarConta(paginaDoHash());
+  if (convite) abrirConvite();
+  else if (redefinicao) abrirRedefinicao();
+  enviarFila();
+  atualizarPerfilRede();
+  if ("serviceWorker" in navigator && !convite && !redefinicao && !location.search && navigator.onLine) {
+    const prepararOffline = () => navigator.serviceWorker.register("/offline.js",{updateViaCache:"none"}).catch(() => {});
+    if (document.readyState === "complete") prepararOffline();
+    else window.addEventListener("load", prepararOffline, {once:true});
+  }
+}
 function atualizarPerfilRede() {
   return chamar("GET", "/api/eu").then((res) => {
     if (res.ok && (res.id !== eu?.id || res.nome !== eu.nome || res.tipo !== eu.tipo || res.congregacao?.id !== eu.congregacao?.id || res.localizar_rua !== eu.localizar_rua)) entrou(res);
@@ -776,9 +786,3 @@ window.addEventListener("offline", () => { if (eu && !convite && !redefinicao) a
 window.addEventListener("online", () => {
   if (eu && !convite && !redefinicao) { aplicarConta(paginaDoHash()); atualizarPerfilRede(); }
 });
-atualizarPerfilRede();
-if ("serviceWorker" in navigator && !convite && !redefinicao && !location.search && navigator.onLine) {
-  const prepararOffline = () => navigator.serviceWorker.register("/offline.js").catch(() => {});
-  if (document.readyState === "complete") prepararOffline();
-  else window.addEventListener("load", prepararOffline, {once:true});
-}
