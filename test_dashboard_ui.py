@@ -1,5 +1,6 @@
 """Dashboard cards: isolated records and the real Master UI."""
 import os
+import re
 from contextlib import closing
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -109,6 +110,10 @@ def run():
         outro=master.get(f"/api/dashboard?escopo=atual&de={data}&ate={data}&detalhe=tentativas").json
         assert outro["total"]==1 and outro["itens"][0]["titulo"].endswith(", 777")
         assert master.post("/api/congregacao/selecionar",json={"id":1}).status_code==200
+        mes_nc=app.datetime.now(app.timezone(app.timedelta(hours=-3))).date().isoformat()[:8]
+        with closing(app.db()) as c,c:
+            c.execute("UPDATE usuarios SET chegada=?, saida=? WHERE id=?",
+                      (mes_nc+"03",mes_nc+"07",convidado.get("/api/eu").json["id"]))
         srv = make_server("127.0.0.1", 0, app.app, threaded=True)
         t = Thread(target=srv.serve_forever, daemon=True)
         t.start()
@@ -217,6 +222,32 @@ def run():
                         expect(m.locator(".dash-detalhe-lista li")).to_have_count(26)
                         expect(m.get_by_role("button",name="Ver mais")).to_be_hidden()
                         m.get_by_role("button",name="Fechar").tap()
+                    if w==320:
+                        p.get_by_role("button",name="Não em Casa",exact=True).tap()
+                        cal=p.locator("#nc-datas")
+                        expect(cal).to_be_visible()
+                        lista=p.locator(".nc-lista-presentes")
+                        local_nc=lista.get_by_role("checkbox",name=re.compile("Local Dashboard",re.I))
+                        expect(local_nc).to_be_visible()
+                        local_nc.check()
+                        cal.locator("summary").tap()
+                        cal.locator(f'[data-dia="{mes_nc}02"]').tap()
+                        expect(cal.get_by_text("Agora toque no último dia.")).to_be_visible()
+                        assert cal.evaluate("e=>e.open")
+                        cal.locator(f'[data-dia="{mes_nc}04"]').tap()
+                        expect(cal.locator("summary")).to_have_text(re.compile(r"^02/.* a 04/"))
+                        expect(lista.get_by_text("Convidado Dashboard",exact=False)).to_be_visible()
+                        expect(local_nc).to_be_checked()
+                        cal.locator("summary").tap()
+                        cal.locator(f'[data-dia="{mes_nc}08"]').tap()
+                        cal.locator(f'[data-dia="{mes_nc}08"]').tap()
+                        expect(cal.locator("summary")).to_have_text(re.compile(r"^Dia 08/"))
+                        expect(lista.get_by_text("Convidado Dashboard",exact=False)).to_have_count(1)
+                        expect(lista.get_by_text("Convidado Dashboard",exact=False)).to_be_hidden()
+                        expect(local_nc).to_be_checked()
+                        cal.locator("summary").tap()
+                        cal.get_by_role("button",name="Todas as datas").tap()
+                        expect(lista.get_by_text("Convidado Dashboard",exact=False)).to_be_visible()
                     assert p.evaluate("document.documentElement.scrollWidth <= innerWidth")
                     assert not erros, erros
                     if w==1024:

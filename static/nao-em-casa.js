@@ -369,8 +369,32 @@ function painel(container){
       if(!l.ativa&&l.casas.some(x=>x.estado==="revisar"))ativos.append(card);else(l.ativa?ativos:arq).append(card);
     }
   }
-  const filtroNC=disponibilidade.filtro(()=>desenharPresentes(true));
-  filtroNC.box.classList.add("nc-filtro-presentes");
+  const filtroNC=E("div","","nc-filtro-presentes"), buscaNC=E("input");
+  buscaNC.type="search";buscaNC.placeholder="Buscar por nome";buscaNC.setAttribute("aria-label","Buscar por nome");
+  buscaNC.addEventListener("input",()=>desenharPresentes(true));
+  const datasNC=E("details","","u-periodo");datasNC.id="nc-datas";
+  datasNC.innerHTML=`
+    <summary id="nc-cal-resumo">Selecionar período</summary>
+    <p id="nc-cal-orienta" aria-live="polite"></p>
+    <div class="u-cal-nav">
+      <button id="nc-cal-anterior" type="button" aria-label="Mês anterior">‹</button>
+      <strong id="nc-cal-mes" aria-live="polite"></strong>
+      <button id="nc-cal-proximo" type="button" aria-label="Próximo mês">›</button>
+    </div>
+    <div class="u-cal-grade" id="nc-cal-grade" role="group" aria-label="Dias do mês"></div>`;
+  const resumoNC=datasNC.querySelector("summary");
+  const fecharDatasNC=()=>{datasNC.open=false;resumoNC.focus({preventScroll:true});};
+  const calendarioNC=disponibilidade.calendario(datasNC,()=>{
+    desenharPresentes(true);
+    // O calendário compartilhado restaura o foco no dia ao redesenhar.
+    queueMicrotask(fecharDatasNC);
+  },{prefixo:"nc-cal"});
+  const hojeNC=disponibilidade.hoje();
+  calendarioNC.abrir({inicio:hojeNC,fim:hojeNC});
+  datasNC.append(B("Todas as datas",()=>{
+    calendarioNC.limpar();
+  },""));
+  filtroNC.append(buscaNC,datasNC);
   const opcoesPresentes=E("div","","nc-lista-presentes"), contagem=E("p","","nc-presentes-contagem");
   opcoesPresentes.tabIndex=0;
   opcoesPresentes.setAttribute("role","group");
@@ -381,25 +405,27 @@ function painel(container){
     contagem.textContent=n===1?"1 pessoa selecionada":n+" pessoas selecionadas";
   }
   opcoesPresentes.addEventListener("change",contarPresentes);
-  presentes.append(E("legend","Quem está presente?"),filtroNC.box,opcoesPresentes,contagem);
+  presentes.append(E("legend","Quem está presente?"),filtroNC,opcoesPresentes,contagem);
   function desenharPresentes(reiniciar=false){
     if(!Array.isArray(estado.usuarios))return;
     const topo=opcoesPresentes.scrollTop;
     const selecionados=new Set([...opcoesPresentes.querySelectorAll("input:checked")].map(x=>Number(x.value)));
-    const data=filtroNC.data(), busca=filtroNC.busca();
+    const datas=calendarioNC.valor(), busca=disponibilidade.norm(buscaNC.value);
     opcoesPresentes.replaceChildren();
-    const lista=disponibilidade.ordenar(estado.usuarios,data);
+    const lista=[...estado.usuarios].sort((a,b)=>a.nome.localeCompare(b.nome,"pt-BR"));
     let visiveis=0;
     for(const p of lista){
       const chk=E("input");chk.type="checkbox";chk.value=p.id;chk.checked=selecionados.has(p.id);
       const periodo=disponibilidade.periodo(p);
       const lab=E("label");
-      lab.hidden=!chk.checked&&!disponibilidade.norm(p.nome).includes(busca);
+      const disponivel=!datas || p.vinculo!=="fora" ||
+        Boolean(p.chegada&&p.saida&&p.chegada<=datas.fim&&p.saida>=datas.inicio);
+      lab.hidden=!chk.checked&&(!disponivel||!disponibilidade.norm(p.nome).includes(busca));
       if(lab.hidden)lab.style.display="none";else visiveis++;
       lab.append(chk,E("span",p.nome+(!p.entra?" · Pendente":"")+(periodo?" · "+periodo:"")));
       opcoesPresentes.append(lab);
     }
-    if(!visiveis)opcoesPresentes.append(E("p","Nenhum nome encontrado.","nc-presentes-vazia"));
+    if(!visiveis)opcoesPresentes.append(E("p","Nenhum nome neste filtro.","nc-presentes-vazia"));
     opcoesPresentes.scrollTop=reiniciar?0:topo;
     contarPresentes();
   }
