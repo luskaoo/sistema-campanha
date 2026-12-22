@@ -723,6 +723,13 @@ nav {
 .cg-nome { display: flex; flex: 1 1 8rem; min-width: 0; align-items: flex-start; flex-direction: column; gap: .25rem; }
 .cg-nome .endereco { flex: none; }
 .cg-acoes button { min-height: 2.75rem; }
+.cg-acoes:has(.cg-convite) { width: 100%; margin-inline-start: 0; justify-content: flex-start; }
+.cg-acoes .cg-convite { margin-inline-end: auto; }
+#lixeira .filtros-u { grid-template-columns: repeat(2, minmax(0,1fr)); align-items: start; }
+#lx-periodo summary { overflow-wrap: anywhere; }
+#lx-periodo[open] { grid-column: 1 / -1; }
+#lx-cal-limpar { margin: .4rem 0; }
+@media (max-width: 360px) { #lixeira .filtros-u { grid-template-columns: minmax(0,1fr); } }
 .u-rodape .u-login { display: block; margin-bottom: .2rem; color: var(--muted); font-size: .8rem; }
 .u-acoes .perigo { margin-inline-start: .35rem; }
 
@@ -1380,8 +1387,17 @@ nav {
         <p class="resumo">Acompanhamentos arquivados. O Master pode restaurar ou excluir de vez. As visitas registradas são mantidas.</p>
         <div class="filtros-u" role="group" aria-label="Filtrar a lixeira">
           <select id="lx-autor" aria-label="Quem enviou para a lixeira"></select>
-          <input id="lx-de" type="date" aria-label="Enviadas a partir de">
-          <input id="lx-ate" type="date" aria-label="Enviadas até">
+          <details class="u-periodo" id="lx-periodo">
+            <summary id="lx-cal-resumo">Selecionar período</summary>
+            <p id="lx-cal-orienta" class="resumo" aria-live="polite">Toque no primeiro e no último dia.</p>
+            <div class="u-cal-nav">
+              <button id="lx-cal-anterior" type="button" aria-label="Mês anterior">‹</button>
+              <strong id="lx-cal-mes" aria-live="polite"></strong>
+              <button id="lx-cal-proximo" type="button" aria-label="Próximo mês">›</button>
+            </div>
+            <div class="u-cal-grade" id="lx-cal-grade" role="group" aria-label="Dias do mês"></div>
+            <button id="lx-cal-limpar" class="ghost" type="button">Limpar período</button>
+          </details>
         </div>
         <p class="resumo" id="lx-resumo" aria-live="polite"></p>
         <div id="lixeira-lista" class="dia-cards"></div>
@@ -3927,7 +3943,7 @@ async function carregarCongregacoes() {
     nome.append(el("p", "endereco", c.nome));
     if (!c.ativo) nome.append(el("span", "pill inativo", "Inativa"));
     if (c.ativo) {
-      const b = botao("Convidar admin", "ghost", () => convidarAdmin(c)); b.setAttribute("aria-label", `Convidar admin para ${c.nome}`);
+      const b = botao("Convidar admin", "ghost cg-convite", () => convidarAdmin(c)); b.setAttribute("aria-label", `Convidar admin para ${c.nome}`);
       acoes.append(b);
     }
     acoes.append(
@@ -4358,7 +4374,7 @@ $("#excluir").addEventListener("cancel", (e) => {
 <script src="/campo-visivel.js?v=3"></script>
 <script src="/nao-em-casa.js?v=17"></script>
 <script src="/mural.js?v=10"></script>
-<script src="/agenda.js?v=campanha-retornos-13"></script>
+<script src="/agenda.js?v=campanha-retornos-14"></script>
 <script src="/registros-v2.js?v=12"></script>
 </body>
 </html>

@@ -694,11 +694,22 @@ $("#ficha").addEventListener("cancel", (e) => {
   e.preventDefault(); if (!$("#ficha .modal-fechar-x:disabled")) fecharAnimado($("#ficha"));
 });
 
-/* ---------- lixeira da agenda (Admin, só master) ---------- */
+/* ---------- lixeira (Admin, só master) ---------- */
+const lxPeriodo = $("#lx-periodo");
+let lxVez = 0;
+const lxCalendario = disponibilidade.calendario(lxPeriodo, () => {
+  lxPeriodo.open = false;
+  $("#lx-cal-resumo").focus({preventScroll:true});
+  carregarLixeira();
+}, {prefixo:"lx-cal"});
+$("#lx-cal-limpar").addEventListener("click", () => lxCalendario.limpar());
 async function carregarLixeira() {
-  const q = new URLSearchParams({escopo:"atual"});
-  for (const [k, id] of [["autor", "#lx-autor"], ["de", "#lx-de"], ["ate", "#lx-ate"]]) if ($(id).value) q.set(k, $(id).value);
+  const vez=++lxVez, q = new URLSearchParams({escopo:"atual"});
+  const periodo=lxCalendario.valor(), autor=$("#lx-autor").value;
+  if (autor) q.set("autor",autor);
+  if (periodo) { q.set("de",periodo.inicio); q.set("ate",periodo.fim); }
   const r = await chamar("GET", "/api/lixeira?" + q);
+  if (vez!==lxVez) return;
   if (!r.ok) { $("#lx-resumo").textContent = r.rede ? SEM_REDE : r.erro; return; }
   const sa = $("#lx-autor"), saAtual = sa.value;
   sa.replaceChildren(new Option("Todos os autores", ""), ...r.autores.map((a) => new Option(a.nome, a.id))); sa.value = saAtual;
@@ -725,7 +736,7 @@ async function carregarLixeira() {
     return it;
   }));
 }
-["#lx-autor", "#lx-de", "#lx-ate"].forEach((x) => $(x).addEventListener("change", carregarLixeira));
+$("#lx-autor").addEventListener("change", carregarLixeira);
 
 /* ---------- publicadores sem acesso (Admin, só master) ---------- */
 async function carregarSemAcesso() {
