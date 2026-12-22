@@ -7,7 +7,7 @@ from datetime import date, timedelta
 from unittest.mock import patch
 from threading import Thread
 
-def run(browser=False):
+def run(browser=False, transfer_ui=False):
     with TemporaryDirectory(prefix="anotar-v2-") as tmp:
         os.environ["DB_PATH"] = str(Path(tmp)/"isolado.db")
         import app
@@ -170,6 +170,8 @@ def run(browser=False):
             achados=ok(master.get("/api/visitas?agrupar=1&unificado=1&resultado="+resultado))
             assert achados,resultado
         assert "credito" not in ok(b.get("/api/visitas?agrupar=1&aparelho=teste"))[0]["tentativas"][0]
+        if transfer_ui:
+            web_transferencias(app)
         if browser:
             import time
             agora=time.time()
@@ -178,6 +180,47 @@ def run(browser=False):
                           (uid,agora-3600,agora+3600,agora-10))
             web(app,day)
     print("REGISTROS_V2_BASE_E_MURAL_OK")
+
+def web_transferencias(app):
+    from playwright.sync_api import sync_playwright, expect
+    from werkzeug.serving import make_server
+    srv=make_server("127.0.0.1",0,app.app,threaded=True)
+    Thread(target=srv.serve_forever,daemon=True).start()
+    url=f"http://127.0.0.1:{srv.server_port}"
+    try:
+        with sync_playwright() as pw:
+            b=pw.chromium.launch(channel="msedge",headless=True)
+            for w,nome in [(320,"Master Vdois"),(390,"Master Vdois"),(1024,"Master Vdois"),(390,"Lider Vdois"),(390,"Admin Vdois")]:
+                ctx=b.new_context(viewport={"width":w,"height":850},is_mobile=w<400,has_touch=w<400)
+                p=ctx.new_page();p.set_default_timeout(8000)
+                assert p.request.post(url+"/api/entrar",data={"nome":nome,"senha":"9876"}).ok
+                p.goto(url)
+                p.locator("#tab-mais").click()
+                p.locator('#mais-abas [data-p="meus"]').click()
+                sec=p.locator("#v2-meus-acomp details").filter(has=p.get_by_text("Responsáveis e transferências",exact=True))
+                sec.locator("summary").click()
+                card=sec.locator("article").first
+                expect(card.locator(".v2-card-head strong")).to_be_visible()
+                expect(card).to_contain_text("Responsável:")
+                menu=card.get_by_role("button",name="Mais ações da transferência")
+                if nome=="Master Vdois":
+                    expect(menu).to_be_visible()
+                    assert card.evaluate("""c=>{
+                        const head=c.querySelector('.v2-card-head').getBoundingClientRect(), title=c.querySelector('strong').getBoundingClientRect(), menu=c.querySelector('.v2-menu-card button').getBoundingClientRect();
+                        return menu.right<=head.right+1&&menu.left>=title.right-1&&Math.abs(menu.top-head.top)<=2&&document.documentElement.scrollWidth<=innerWidth;
+                    }""")
+                    menu.click()
+                    expect(card.get_by_role("button",name="Mover ficha para a lixeira")).to_be_visible()
+                    p.keyboard.press("Escape")
+                    expect(card.get_by_role("button",name="Mover ficha para a lixeira")).to_be_hidden()
+                else:
+                    expect(menu).to_have_count(0)
+                ctx.close()
+            b.close()
+        print("MENU_TRANSFERENCIAS_320_390_1024_OK")
+    finally:
+        srv.shutdown()
+
 
 def web(app,day):
     from playwright.sync_api import sync_playwright, expect
@@ -706,4 +749,4 @@ def web(app,day):
 
 if __name__ == "__main__":
     import sys
-    run("--browser" in sys.argv)
+    run("--browser" in sys.argv, "--transfer-ui" in sys.argv)

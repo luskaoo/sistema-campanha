@@ -832,10 +832,15 @@
         if(!d.isConnected||!d.open)return;
         if(!r.ok){lista.replaceChildren(el("p","msg",r.erro||SEM_REDE));return;}
         lista.replaceChildren(...r.itens.map(f=>{
-          const a=el("article","item");
-          a.append(el("strong","",lugar(f)),el("p","data","Responsável: "+(f.responsavel||"Não informado")));
-          if(f.estado!=="encerrado")a.append(botao(f.proximo?"Gerenciar transferência":"Indicar responsável","ghost",()=>fichaTransferencia(f)));
-          if(eu.tipo==="master")a.append(menu("Mais ações",[["Mover ficha para a lixeira",()=>confirmarLixeiraAgenda(f),"perigo"]]));
+          const a=el("article","v2-bloco v2-card-registro v2-ficha"), cab=el("div","v2-card-head"), icones=el("div","v2-grupo-icones");
+          if(eu.tipo==="master")icones.append(menuVisual([["Mover ficha para a lixeira","arquivar",()=>confirmarLixeiraAgenda(f),true]],"Mais ações da transferência"));
+          cab.append(el("strong","",lugar(f)),icones);
+          a.append(cab,el("p","v2-compact","Responsável: "+(f.responsavel||"Não informado")));
+          if(f.estado!=="encerrado"){
+            const acoes=el("div","v2-acoes-acomp");
+            acoes.append(botao(f.proximo?"Gerenciar transferência":"Indicar responsável","v2-botao",()=>fichaTransferencia(f)));
+            a.append(acoes);
+          }
           return a;
         }));
       };
