@@ -1587,6 +1587,31 @@ def cards(meu, item, *, piloto=False):
         lista.sort(key=lambda x: x[0], reverse=not antigos)
         if antigos:
             lista.sort(key=lambda x: x[0][0], reverse=True)  # dia mais novo em cima; dentro dele, horas crescentes
+        # Agrupa o card pela data e pelo turno da última tentativa dentro dos filtros.
+        # O detalhe continua trazendo o histórico do endereço, sem duplicar cards entre turnos.
+        if unificado and not meu and not piloto:
+            def turno(x):
+                hora = x[0][1]
+                return ("manha" if hora < "12:00" else "tarde") if hora else "sem_hora"
+            if a.get("resumo_dias") == "1":
+                dias = {}
+                for x in lista:
+                    d = dias.setdefault(x[0][0], {"dia": x[0][0], "locais": 0, "tentativas": 0, "turnos": {}})
+                    t = d["turnos"].setdefault(turno(x), {"turno": turno(x), "locais": 0, "tentativas": 0})
+                    for grupo in (d, t):
+                        grupo["locais"] += 1
+                        grupo["tentativas"] += len(x[2])
+                for d in dias.values():
+                    d["turnos"] = [d["turnos"][k] for k in ("manha","tarde","sem_hora") if k in d["turnos"]]
+                return jsonify(dias=list(dias.values()), total=len(lista), tentativas=sum(len(x[2]) for x in lista))
+            dia_grupo, turno_grupo = a.get("dia_grupo"), a.get("turno_grupo")
+            if dia_grupo is not None or turno_grupo is not None:
+                try:
+                    if not dia_grupo or date.fromisoformat(dia_grupo).isoformat() != dia_grupo or turno_grupo not in (None,"manha","tarde","sem_hora"):
+                        raise ValueError()
+                except (ValueError, TypeError):
+                    return jsonify(erro="Dia ou turno inválido."), 400
+                lista = [x for x in lista if x[0][0] == dia_grupo and (turno_grupo is None or turno(x) == turno_grupo)]
         total, tentativas, atendidos = len(lista), sum(len(x[2]) for x in lista), sum(x[2][-1]["falou"] for x in lista)
         mais = False
         if not meu:
@@ -1596,6 +1621,8 @@ def cards(meu, item, *, piloto=False):
             mais, lista = len(lista) > limite, lista[:limite]
 
         master = g.eu["tipo"] == "master"
+        contatos_lideranca = unificado and not meu and not piloto and g.eu["tipo"] in LIDERANCA
+        contatos = {r["id"]: r for r in c.execute("SELECT id,contato,telefone FROM fichas_vivas WHERE estado IN ('ativo','aceito')")} if contatos_lideranca else {}
         libero_ids = {r[0] for r in c.execute(
             "SELECT a.id FROM fichas_vivas a WHERE a.responsavel_id=? OR EXISTS (SELECT 1 FROM acessos x WHERE x.acomp_id=a.id AND x.usuario_id=?)",
             (g.eu["id"],g.eu["id"]))} if meu else set()
@@ -1608,6 +1635,18 @@ def cards(meu, item, *, piloto=False):
                 for tentativa, r in zip(itens, rows):
                     tentativa["credito"] = ("pub:" + str(r["publicador_id"]) if r["publicador_id"] else
                                             "id:" + str(r["usuario_id"]) if r["usuario_id"] else "")
+            morador = {}
+            if contatos_lideranca and not s["nao_visitar"]:
+                # Só a ficha viva explicitamente vinculada ao card. Nunca buscar contato por
+                # semelhança de rua/número; se uma união deixar duas fichas, não adivinhar.
+                ids = {r["acomp_id"] for r in todos if r["acomp_id"] in contatos}
+                if len(ids) == 1:
+                    f = contatos[next(iter(ids))]
+                    morador = {"morador":{"contato": f["contato"] or "", "telefone": f["telefone"] or ""}}
+                elif len(ids) > 1:
+                    morador = {"morador":{"ambiguo":True}}
+                elif s["estudo_aceito"] or ultima["resultado"] in ("re","eb"):
+                    morador = {"morador":{"indisponivel":True}}
             if piloto:
                 s["pode_tentar"] = False
                 for tentativa in itens:
@@ -1615,6 +1654,7 @@ def cards(meu, item, *, piloto=False):
             saida.append({
                 **{x: ultima[x] for x in ("id", "data", "hora", "endereco", "numero", "complemento", "bloco", "apto", "territorio", "unidade", "falou", "resultado", "nomes", "autor_tipo", "visita")},
                 **s,
+                **morador,
                 "chave": k,
                 "tentativas": itens,
                 **({"fichas": sorted({r["acomp_id"] for r in todos if r["acomp_id"] in libero_ids})} if meu else {}),

@@ -14,8 +14,8 @@
   }
   const seloRegistro=(r,txt)=>corResultado(selo(r,txt),r);
   const status = el("p","msg"); status.id="v2-status"; status.setAttribute("role","status");
-  const progresso=el("p","v2-progresso"), envioStatus=el("p","v2-envio-status"), topoRascunho=el("div","v2-rascunho-topo"), acoesRascunho=el("div","v2-rascunho-menu");
-  topoRascunho.append(progresso,acoesRascunho);
+  const progresso=el("p","v2-progresso"), envioStatus=el("p","v2-envio-status"), topoRascunho=el("div","v2-rascunho-topo"), acoesRascunho=$("#v2-rascunho-menu");
+  topoRascunho.append(progresso);
   progresso.id="v2-progresso";progresso.setAttribute("role","status");progresso.hidden=true;
   envioStatus.id="v2-envio-status";envioStatus.setAttribute("role","status");envioStatus.hidden=true;
   const rows = el("div","v2-ruas"), resultados = el("div","resultados v2-resultados");
@@ -134,8 +134,8 @@
       if(podeRecuperar&&!ocupado)op.push(["Recuperar rascunho","arquivar",recuperarTurno,false]);
       acoesRascunho.replaceChildren(...(op.length?[menuVisual(op,"Opções do rascunho")]:[]));
     }
-    acoesRascunho.hidden=!acoesRascunho.childElementCount;
-    topoRascunho.hidden=progresso.hidden&&acoesRascunho.hidden;
+    acoesRascunho.hidden=!usarRegistroV2()||formularioV1||!acoesRascunho.childElementCount;
+    topoRascunho.hidden=progresso.hidden;
   }
   const refFluxo=()=>itens.at(-1)?.chave||"";
   function salvarFluxo(ajustes={}, aposGravar=false){
@@ -576,7 +576,7 @@
     envioStatus.hidden=!fila.length;
     envioStatus.textContent=[pendentes?pendentes+(pendentes===1?" visita guardada, falta enviar":" visitas guardadas, falta enviar"):"",conferir?conferir+(conferir===1?" visita precisa de conferência":" visitas precisam de conferência"):""].filter(Boolean).join(" · ");
   };
-  api.layout=ativa=>{simples.hidden=!usarRegistroV2()||ativa;};
+  api.layout=ativa=>{simples.hidden=!usarRegistroV2()||ativa;acoesRascunho.hidden=!ativa||!acoesRascunho.childElementCount;if(!ativa&&acoesRascunho.contains(menuV2?.grupo))fecharMenu();};
   const limparSugestoesRegistro=ligarSugestoesEditor(ruaInput,sugestoesRegistro,{
     ativo:()=>!raiz.hidden&&!ruaFixa,
     escolher:()=>confirmarRua.click()
@@ -924,6 +924,19 @@
     }
     c.append(linha);
   }
+  function mostrarMoradorLideranca(c,m){
+    if(!m)return;
+    if(m.ambiguo){c.append(el("p","v2-compact v2-contato","Mais de uma ficha vinculada a este endereço."));return;}
+    if(m.indisponivel){c.append(el("p","v2-compact v2-contato","Ficha do morador indisponível."));return;}
+    const linha=el("p","v2-compact v2-contato","Morador: "+(m.contato||"Não informado"));
+    const tel=el("p","v2-compact v2-contato","WhatsApp: ");
+    if(m.telefone){
+      const digitos=m.telefone.replace(/\D/g,""),a=el("a","",m.telefone);
+      if(digitos.length>=10){a.href="https://wa.me/"+(digitos.length<=11?"55":"")+digitos;a.target="_blank";a.rel="noopener noreferrer";}
+      tel.append(a);
+    }else tel.append("Não informado");
+    c.append(linha,tel);
+  }
   function avisoTransferencia(c,f){
     if(!f.dono)return;
     if(f.pendente_para){
@@ -972,6 +985,7 @@
     const ultimoAutor=v.tentativas.at(-1)?.nomes||v.nomes;
     if(ultimoAutor?.length&&(!f||ultimoAutor.join(", ")!==f.responsavel))c.append(el("p","v2-compact","Última tentativa: "+ultimoAutor.join(", ")));
     if(v.tentativas.some(t=>t.registro_rapido))c.append(el("p","v2-compact","Registro rápido"));
+    if(!meus&&["master","admin","dirigente"].includes(eu?.tipo))mostrarMoradorLideranca(c,v.morador);
     if(f){
       avisoTransferencia(c,f);nomeContato(c,f);acrescentarCompromisso(c,f);
       acoesAcompanhamento(c,f);

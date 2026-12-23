@@ -1035,7 +1035,7 @@ nav {
 #app-iniciando[hidden],#app-iniciando button[hidden],nav[hidden]{display:none!important}
 </style>
 <link rel="stylesheet" href="/mural.css?v=12">
-<link rel="stylesheet" href="/registros-v2.css?v=17">
+<link rel="stylesheet" href="/registros-v2.css?v=18">
 </head>
 <body>
 <header class="top">
@@ -1122,7 +1122,7 @@ nav {
     <section id="registrar" class="page" aria-labelledby="t-registrar" hidden>
       <div class="visita-topo">
         <h2 id="t-registrar">Nova visita</h2>
-        <span id="em-nome-campo" hidden><button id="em-nome-btn" type="button" aria-label="Registrar em nome de outro publicador" title="Registrar em nome de outro publicador" aria-controls="quem-bloco" aria-expanded="false"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="9" cy="7" r="3"/><path d="M3 19v-1a5 5 0 0 1 5-5h2a5 5 0 0 1 5 5v1m4-9v6m-3-3h6"/></svg></button></span>
+        <div class="visita-topo-acoes"><span id="em-nome-campo" hidden><button id="em-nome-btn" type="button" aria-label="Registrar em nome de outro publicador" title="Registrar em nome de outro publicador" aria-controls="quem-bloco" aria-expanded="false"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="9" cy="7" r="3"/><path d="M3 19v-1a5 5 0 0 1 5-5h2a5 5 0 0 1 5 5v1m4-9v6m-3-3h6"/></svg></button></span><div id="v2-rascunho-menu" class="v2-rascunho-menu" hidden></div></div>
       </div>
       <form id="form" class="form-v2" novalidate>
         <input type="checkbox" id="em-nome" hidden tabindex="-1" aria-hidden="true">
@@ -2712,6 +2712,7 @@ const regBusca = $("#busca"), regDatas = $("#reg-datas"), regFunil = $("#abrir-f
 const regDias = new Map();
 let regVisao = "meus", regPeriodo = "hoje", regPedido = 0, regEspera, regBuscando = false;
 let regBrutos = [], regTotal = 0, regTentativas = 0, regTemMais = false, regAmpliada = false, regPronta = false;
+let regResumoDias = null;
 let regEquipeContexto = "";
 const regCalendario = disponibilidade.calendario(regDatas, periodo => {
   regNC.checked = false; regDias.clear();
@@ -2781,7 +2782,7 @@ function limparFiltrosRegistros() {
 function limparListas() {
   limparContatoRecente();
   clearTimeout(regEspera); regPedido++;
-  regBrutos = []; regTotal = regTentativas = 0;
+  regBrutos = []; regResumoDias=null; regTotal = regTentativas = 0;
   regPronta = regBuscando = regTemMais = regAmpliada = false;
   regEquipeContexto = ""; regPub.replaceChildren(new Option("Todos", ""));
   regResp.replaceChildren(new Option("Todos os registros",""),new Option("Todos os responsáveis","todos"));
@@ -2793,6 +2794,56 @@ function buscaCasa(v, busca) {
   const q = norm(busca).trim(), m = q.match(/^(.*\D) ?(\d+)$/), rua = norm(v.endereco);
   if (!m) return norm(v.endereco + " " + v.numero).includes(q);
   return rua.includes(q) || (rua.includes(m[1].trim()) && norm(v.numero).replace(/^0+/, "") === m[2].replace(/^0+/, ""));
+}
+function desenharDiasRegistros(lista, resumo) {
+  const uid=eu.id,cid=eu.congregacao?.id,hoje=hojePT(),turnos={manha:"Manhã",tarde:"Tarde",sem_hora:"Sem horário"};
+  for(const grupo of resumo.dias){
+    const dia=grupo.dia,d=el("details","dia"),sum=el("summary"),t=el("span");
+    d.dataset.dia=dia;
+    const titulo=dia===hoje?"Hoje":quando(dia).replace(/^./,c=>c.toUpperCase());
+    t.append(titulo,el("small","",(dia===hoje?quando(dia)+" · ":"")+locais(grupo.locais)));
+    sum.append(t);d.append(sum);
+    const itens=el("div","dia-itens");d.append(itens);
+    const montarTurnos=[];
+    for(const turno of grupo.turnos){
+      const chave=dia+"|"+turno.turno,sec=el("details","reg-turno"),cab=el("summary"),nome=el("span");
+      sec.dataset.turno=turno.turno;
+      nome.append(turnos[turno.turno]||"Turno",el("small","",locais(turno.locais)));
+      cab.append(nome);sec.append(cab);
+      const cards=el("div","dia-cards"),controles=el("div","reg-turno-controle");
+      sec.append(cards,controles);itens.append(sec);
+      let carregando=false, carregado=false, cursor="", chaves=new Set();
+      const atual=()=>regResumoDias===resumo&&uid===eu?.id&&cid===eu?.congregacao?.id&&regVisao==="congregacao"&&sec.isConnected;
+      async function buscar(mais=false){
+        if(!atual()||carregando||(!mais&&carregado))return;
+        carregando=true;controles.replaceChildren(el("p","data","Carregando…"));
+        const q=new URLSearchParams(resumo.consulta);q.delete("resumo_dias");
+        q.set("dia_grupo",dia);q.set("turno_grupo",turno.turno);
+        if(mais&&cursor)q.set("antes",cursor);
+        try{
+          const r=await fetch("/api/visitas?"+q,{cache:"no-store"});
+          if(!atual())return;
+          if(r.status===401)return deslogar();
+          if(!r.ok)throw Error();
+          const dados=await r.json();if(!atual())return;
+          const ultimo=dados.at(-1);if(ultimo)cursor=[ultimo.data,ultimo.hora,ultimo.id].join("|");
+          for(const v of dados)if(!chaves.has(v.chave)){chaves.add(v.chave);cards.append(cartao(v,chaves.size-1,false));}
+          carregado=true;controles.replaceChildren();
+          if(!chaves.size)controles.append(el("p","data","Nenhum registro neste turno."));
+          if(r.headers.get("X-Mais")==="1"&&ultimo)controles.append(botao("Mostrar mais deste turno","ghost",()=>buscar(true)));
+        }catch{
+          if(atual())controles.replaceChildren(botao("Tentar de novo","ghost",()=>buscar(mais)));
+        }finally{carregando=false;}
+      }
+      const abrir=()=>{if(d.open&&sec.open)buscar();};
+      sec.open=regDias.get(chave)===true||grupo.turnos.length===1;
+      sec.addEventListener("toggle",()=>{regDias.set(chave,sec.open);abrir();});
+      montarTurnos.push(abrir);
+    }
+    d.open=regDias.get(dia)===true;
+    d.addEventListener("toggle",()=>{regDias.set(dia,d.open);if(d.open)montarTurnos.forEach(f=>f());});
+    lista.append(d);if(d.open)montarTurnos.forEach(f=>f());
+  }
 }
 function desenharRegistros() {
   const lista = $("#lista"), mine = regVisao === "meus", q = norm(regBusca.value.trim());
@@ -2813,6 +2864,7 @@ function desenharRegistros() {
   const n = mine ? dados.reduce((t, v) => t + v.tentativas.length, 0) : regTentativas;
   $("#resumo").textContent = total ? locais(total) + " · " + nTentativas(n) : "";
   lista.replaceChildren();
+  if(!mine&&regVisao==="congregacao"&&regResumoDias?.dias.length){lista.classList.remove("v2-cards-lista");desenharDiasRegistros(lista,regResumoDias);return;}
   if (!dados.length) {
     const msg = mine && regNC.checked ? "Nenhum NC em aberto hoje." : "Nenhum registro encontrado.";
     const vazio = el("div", "vazio", msg);
@@ -2905,7 +2957,7 @@ async function carregarRegistros(modo = "novo") {
   const b = $("#lista .mais"); if (b) b.disabled = true;
   if (modo === "novo") {
     regPronta = regAmpliada = regTemMais = false;
-    regBrutos = []; $("#lista").replaceChildren(); $("#resumo").textContent = "Carregando…";
+    regBrutos = []; regResumoDias=null; $("#lista").replaceChildren(); $("#resumo").textContent = "Carregando…";
   }
   const q = new URLSearchParams({ agrupar: 1, unificado: 1, periodo: regPeriodo, ordem: regOrdem.value });
   const periodo = regCalendario.valor();
@@ -2917,13 +2969,22 @@ async function carregarRegistros(modo = "novo") {
   }
   if (modo === "mais" && ultimo) q.set("antes", [ultimo.data, ultimo.hora, ultimo.id].join("|"));
   try {
-    const gestao=modoResponsaveis();
+    const gestao=modoResponsaveis(), porDias=!mine&&regVisao==="congregacao"&&usarRegistroV2()&&!gestao;
+    if(porDias)q.set("resumo_dias","1");
     const r = await fetch(gestao?"/api/agenda/responsaveis":(regVisao === "piloto" ? "/api/piloto-registros?" : "/api/visitas?") + q, regVisao === "piloto" || gestao ? { cache: "no-store" } : undefined);
     if (!atual()) return;
     if (r.status === 401) return deslogar();
     if (!r.ok) throw Error();
     const resposta = await r.json();
     if (!atual()) return;
+    if(porDias){
+      const dias=Array.isArray(resposta.dias)?resposta.dias:[];
+      const total=Number(resposta.total)||0,n=Number(resposta.tentativas)||0,consulta=q.toString();
+      if(modo==="atualizar"&&regResumoDias?.consulta===consulta&&regTotal===total&&regTentativas===n&&JSON.stringify(regResumoDias.dias)===JSON.stringify(dias))return;
+      regResumoDias={dias,consulta};regBrutos=[];regTotal=total;regTentativas=n;regTemMais=false;regPronta=true;
+      desenharRegistros();return;
+    }
+    regResumoDias=null;
     const pagina=gestao?resposta.itens:resposta;
     if(gestao){
       const antesResp=regResp.value, valores=new Set([...regResp.options].map(o=>o.value));
@@ -4546,7 +4607,7 @@ $("#excluir").addEventListener("cancel", (e) => {
 <script src="/nao-em-casa.js?v=19"></script>
 <script src="/mural.js?v=15"></script>
 <script src="/agenda.js?v=campanha-retornos-18"></script>
-<script src="/registros-v2.js?v=23"></script>
+<script src="/registros-v2.js?v=24"></script>
 <script>
 (() => {
   const erro = () => {

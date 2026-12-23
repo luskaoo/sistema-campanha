@@ -17,9 +17,9 @@ def run():
         try:
             with sync_playwright() as pw:
                 b=pw.chromium.launch(channel="msedge",headless=True)
-                for w in (320,390):
-                    nome=f"Publicador Descarte QA {w}"
-                    uid=app.salvar_usuario(nome,"","9876","publicador",1)["id"]
+                for w,papel in ((320,"publicador"),(390,"publicador"),(320,"master"),(390,"master")):
+                    nome=f"{papel} Descarte QA {w}"
+                    uid=app.salvar_usuario(nome,"","9876",papel,1)["id"]
                     k=f"anotar-registro-v2:{uid}:1"
                     ctx=b.new_context(viewport={"width":w,"height":700},is_mobile=True,has_touch=True)
                     p=ctx.new_page();p.set_default_timeout(12000)
@@ -37,7 +37,7 @@ def run():
                     def escolher(r):
                         if grade.is_hidden():p.locator("#v2-terr-trocar").click()
                         grade.locator("[data-terr='4']").click()
-                        rua.fill(r)
+                        rua.fill(r+" "+papel+str(w))
                         p.get_by_role("button",name="Confirmar rua",exact=True).click()
                     def marcar(n,res):
                         num.fill(n)
@@ -52,7 +52,7 @@ def run():
                     menu("Descartar anotações");conf.locator("#excluir-ok").click()
                     expect(grade).to_be_visible()
                     menu("Recuperar rascunho");conf.locator("#excluir-ok").click()
-                    expect(rua).to_have_value("Rua Sem Numero QA");expect(num).to_have_value("999 ac #")
+                    expect(rua).to_have_value("Rua Sem Numero QA "+papel+str(w));expect(num).to_have_value("999 ac #")
                     assert raw(":descartado") is None
                     num.fill("")
                     p.get_by_role("button",name="Alterar rua atual").click()
@@ -69,7 +69,11 @@ def run():
                     registro.locator(".v2-repetir").filter(has_text="21").get_by_role("button",name="Atendeu",exact=True).click()
                     expect(progresso).to_contain_text("2 casas · 3 tentativas · 2ª volta")
                     original=raw();fluxo=raw(":fluxo")
-                    assert op.evaluate("b=>b.getBoundingClientRect().right<=innerWidth&&document.documentElement.scrollWidth<=innerWidth")
+                    assert op.evaluate("""b=>{const a=b.getBoundingClientRect(),h=document.querySelector('#t-registrar').getBoundingClientRect();return a.right<=innerWidth&&document.documentElement.scrollWidth<=innerWidth&&Math.abs((a.top+a.bottom-h.top-h.bottom)/2)<2}""")
+                    if papel=="master":
+                        assert op.evaluate("""b=>{const a=b.getBoundingClientRect(),c=document.querySelector('#em-nome-btn').getBoundingClientRect();return a.left>=c.right&&Math.abs((a.top+a.bottom-c.top-c.bottom)/2)<2}""")
+                    else:
+                        expect(p.locator("#em-nome-campo")).to_be_hidden()
                     menu("Descartar anotações")
                     expect(conf).to_contain_text("2 casas e 3 tentativas")
                     conf.locator("#excluir-x").click();expect(conf).to_be_hidden()

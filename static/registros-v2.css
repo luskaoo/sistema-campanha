@@ -230,5 +230,16 @@ button.v2-revisitas-atalho[aria-pressed=true]{background:#e6f0fb;border-radius:.
 
 #v2-registrar .v2-rascunho-topo{display:flex;align-items:center;justify-content:space-between;gap:.25rem;min-width:0}
 #v2-registrar .v2-rascunho-topo .v2-progresso{flex:1;min-width:0;margin:.3rem 0}
-#v2-registrar .v2-rascunho-menu{flex:none;margin-left:auto}
-#v2-registrar .v2-rascunho-topo[hidden],#v2-registrar .v2-rascunho-menu[hidden]{display:none!important}
+#registrar .visita-topo-acoes{display:flex;align-items:center;justify-content:flex-end;gap:.25rem;flex:none;margin-left:auto}
+#registrar .v2-rascunho-menu{flex:none}
+#v2-registrar .v2-rascunho-topo[hidden],#registrar .v2-rascunho-menu[hidden]{display:none!important}
+
+#reg-layout .reg-turno{margin:.35rem 0;border:0;padding:0;background:transparent;box-shadow:none}
+#reg-layout .reg-turno>summary{display:flex;align-items:center;justify-content:space-between;gap:.4rem;min-height:44px;cursor:pointer;padding:.4rem .55rem;list-style:none;background:var(--soft);border-radius:.55rem;font-weight:750}
+#reg-layout .reg-turno>summary::-webkit-details-marker{display:none}
+#reg-layout .reg-turno>summary:after{content:"";width:.5rem;height:.5rem;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg);margin-right:.35rem}
+#reg-layout .reg-turno[open]>summary:after{transform:rotate(225deg)}
+#reg-layout .reg-turno>summary span{display:flex;flex:1;min-width:0;justify-content:space-between;align-items:center;gap:.35rem}
+#reg-layout .reg-turno>summary small{color:var(--muted);font-weight:500;font-size:.82rem;white-space:nowrap}
+#reg-layout .reg-turno-controle{margin:.35rem 0;text-align:center}
+#reg-layout .reg-turno-controle:empty{display:none}
