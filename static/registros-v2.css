@@ -195,6 +195,13 @@ html:has(#ficha.v2-editar[open]) {overflow-y:hidden}
 #ficha .v2-campo-rotulo{font-weight:700;font-size:.9rem}
 
 #ficha.v2-editar .v2-editar-corpo > * {flex:0 0 auto}
+#ficha .v2-editor-territorios {display:grid;grid-template-columns:repeat(auto-fit,minmax(2.45rem,1fr));gap:.35rem;padding:.45rem;border:1px solid var(--line);border-radius:.85rem;min-width:0}
+#ficha .v2-editor-territorios[hidden] {display:none}
+#ficha .v2-editor-territorios button {min-height:2.75rem;min-width:0;padding:0;border:1px solid var(--line);border-radius:.55rem;background:#fff;font-weight:700}
+#ficha .v2-editor-territorios button[aria-pressed="true"] {background:var(--soft);border-color:var(--orange)}
+#ficha .v2-editor-terr-abrir {min-height:44px;text-align:left;width:100%}
+#ficha .v2-editor-terr-abrir::after {content:"⌄";float:right}
+
 
 /* Resultado e reagendamento sem competir com o foco dos campos. */
 #ficha .retorno-compromisso:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:.5rem}

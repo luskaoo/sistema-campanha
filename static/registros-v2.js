@@ -624,7 +624,7 @@
     const extra=el("div","fields");extra.append(campo("Torre/Bloco",bloco),campo("Apartamento/Unidade",apto),campo("Complemento",comp));
     const unidade=secao("Complemento e unidade",extra);
     const msg=el("p","msg");msg.setAttribute("role","alert");
-    let confirmar=false, enviando=false;
+    let confirmar=false, enviando=false, novoTerritorio=null;
     const reseta=()=>{if(!enviando&&dlg.open)dlg.close();};
     const textoSalvar=enderecoCard?"Salvar endereço":"Salvar correção";
     const salvar=botao(textoSalvar,"send",async()=>{
@@ -639,6 +639,9 @@
         const campos=["endereco","numero","complemento","bloco","apto"];
         dados={chave:t.chave,referencia:t.id,anterior:Object.fromEntries(campos.map(k=>[k,t[k]||""])),
           ...Object.fromEntries(campos.map(k=>[k,corpo[k]]))};
+        if(eu?.tipo==="master"&&novoTerritorio!==null){
+          dados.territorio=novoTerritorio;dados.anterior.territorio=t.territorio||"";
+        }
       }
       enviando=true;salvar.disabled=fechar.disabled=true;
       const r=await chamar("PUT",rota,dados);
@@ -671,7 +674,29 @@
     }
     atualizaSelecao();
     op.append(sum,lista);resultado.append(rot,op);
-    if(enderecoCard)conteudo.append(campo("Rua",rua),sugestoes,campo("Número",numero),unidade);
+    if(enderecoCard){
+      if(eu?.tipo==="master"){
+        const terrCampo=el("div","field"), rotulo=el("span","v2-campo-rotulo","Território");
+        const opcoes=el("div","v2-editor-territorios");opcoes.id="v2-ed-territorios";opcoes.hidden=true;
+        opcoes.setAttribute("role","group");opcoes.setAttribute("aria-label","Selecionar território");
+        const escolher=botao(t.territorio?"Território "+t.territorio:"Selecionar território","v2-editor-terr-abrir",()=>{
+          opcoes.hidden=!opcoes.hidden;escolher.setAttribute("aria-expanded",String(!opcoes.hidden));
+        });
+        escolher.setAttribute("aria-controls",opcoes.id);escolher.setAttribute("aria-expanded","false");
+        for(const n of TERRITORIOS){
+          const b=botao(n,"",()=>{
+            novoTerritorio=n;escolher.textContent="Território "+n;
+            for(const x of opcoes.children)x.setAttribute("aria-pressed",String(x.dataset.terr===n));
+            opcoes.hidden=true;escolher.setAttribute("aria-expanded","false");resetConfirm();escolher.focus({preventScroll:true});
+          });
+          b.dataset.terr=n;b.setAttribute("aria-label","Território "+n);
+          b.setAttribute("aria-pressed",String(n===String(t.territorio||"")));
+          opcoes.append(b);
+        }
+        terrCampo.append(rotulo,escolher,opcoes);conteudo.append(terrCampo);
+      }
+      conteudo.append(campo("Rua",rua),sugestoes,campo("Número",numero),unidade);
+    }
     else conteudo.append(el("p","v2-compact",lugar(t)),resultado,campo("Observações",obs));
     if(!enderecoCard&&eu?.tipo==="master"&&typeof t.credito==="string"){
       const parte=el("div","fields"), atualizar=el("p","msg");

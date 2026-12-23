@@ -129,10 +129,12 @@ def run(browser=False, transfer_ui=False, turno_ui=False):
             ar=BytesIO();Image.new("RGB",(64,64),"red").save(ar,format="JPEG")
             pid=ok(a.post("/api/mural",data=ar.getvalue(),content_type="application/octet-stream",headers={"X-Mural-Tipo":"foto"}),201)["id"]
             for _ in range(120):
-                post=ok(b.get("/api/mural"))["posts"][0]
+                # Envios em processamento são visíveis apenas para o autor e o Master.
+                post=ok(a.get("/api/mural"))["posts"][0]
                 if post["estado"]!="processando":break
                 time.sleep(.05)
             assert post["estado"]=="pronto",post
+            assert ok(b.get("/api/mural"))["posts"][0]["id"]==pid
             url=f"/api/mural/{pid}"
             assert ok(d.get("/api/mural"))["posts"]==[]
             assert d.get(url+"/midia").status_code==404

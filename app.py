@@ -1612,7 +1612,7 @@ def cards(meu, item, *, piloto=False):
                 for tentativa in itens:
                     tentativa.update(pode_corrigir=False, pode_excluir=False)
             saida.append({
-                **{x: ultima[x] for x in ("id", "data", "hora", "endereco", "numero", "complemento", "bloco", "apto", "unidade", "falou", "resultado", "nomes", "autor_tipo", "visita")},
+                **{x: ultima[x] for x in ("id", "data", "hora", "endereco", "numero", "complemento", "bloco", "apto", "territorio", "unidade", "falou", "resultado", "nomes", "autor_tipo", "visita")},
                 **s,
                 "chave": k,
                 "tentativas": itens,
@@ -3130,11 +3130,17 @@ def cards_parecidos():
 @app.put("/api/cards/endereco")
 @exige()
 def corrigir_endereco_card():
-    """Corrige o endereço de todo o card na congregação, sem alterar as tentativas ou os vínculos."""
+    """Corrige o endereço de todo o card; só o Master pode corrigir seu território."""
     j = corpo()
     k = j.get("chave")
     if not isinstance(k, str) or not k:
         return jsonify(erro="Card inválido."), 400
+    corrigir_terr = "territorio" in j
+    if corrigir_terr and g.eu["tipo"] != "master":
+        return jsonify(erro="Somente o Master pode corrigir o território."), 403
+    terr = j.get("territorio")
+    if corrigir_terr and (not isinstance(terr, str) or not re.fullmatch(r"[1-9]|[12]\d|30", terr, re.ASCII)):
+        return jsonify(erro="Escolha o território (1 a 30)."), 400
     campos = ("endereco", "numero", "complemento", "bloco", "apto")
     bruto = {x: " ".join(str(j.get(x) or "").split()) for x in campos}
     if not bruto["endereco"] or len(bruto["endereco"]) > 160:
@@ -3159,10 +3165,38 @@ def corrigir_endereco_card():
             (rua_limpa(ref[x]) if x == "endereco" else ref[x]) != anterior.get(x) for x in campos
         ):
             return jsonify(erro="Esse endereço mudou. Atualize a lista antes de editar."), 409
+        if corrigir_terr and ref["territorio"] != anterior.get("territorio"):
+            return jsonify(erro="O território mudou. Atualize a lista antes de editar."), 409
+        ids = {r["id"] for r in rows}
+
+        def aplicar_territorio():
+            # Preserva identidade, ordem, resultado, autoria e ficha. As listas já
+            # distribuídas também usam o território corrigido nas novas tentativas.
+            if not corrigir_terr:
+                return
+            mudadas = [r for r in rows if r["territorio"] != terr]
+            for r in mudadas:
+                c.execute("UPDATE visitas SET territorio=? WHERE id=? AND congregacao_id=?", (terr, r["id"], g.cong))
+                c.execute("INSERT INTO correcoes(visita_id,quando,autor,texto) VALUES (?,?,?,?)",
+                          (r["id"], time.time(), g.eu["nome"], f"Território: {r['territorio'] or '—'} → {terr}"))
+            # Inclui listas e retornos em revisão, sem retirar, reatribuir ou
+            # alterar o resultado de nenhuma casa.
+            marcas = ",".join("?" for _ in ids)
+            c.execute(f"""UPDATE nc_casas SET territorio=? WHERE origem IN ({marcas})
+                          AND lista IN (SELECT id FROM nc_listas WHERE cong=?) AND territorio<>?""",
+                      (int(terr), *ids, g.cong, int(terr)))
+            if mudadas:
+                auditar(c, "corrigir_territorio_card", f"{len(mudadas)} tentativa(s): {lugar_txt(ref)} → Território {terr}")
+
+        # Uma mudança só de território não desfaz uma união, nem reescreve
+        # endereços históricos que tenham grafias distintas dentro deste card.
+        if corrigir_terr and all(novo[x] == (rua_limpa(ref[x]) if x == "endereco" else ref[x]) for x in campos):
+            aplicar_territorio()
+            return jsonify(ok=True, tentativas=len(rows))
         tocadas = [r for r in rows if any(r[x] != novo[x] for x in campos)]
         if not tocadas:
+            aplicar_territorio()
             return jsonify(ok=True)
-        ids = {r["id"] for r in rows}
         locais_antigos = {ident(r) for r in rows} - {""}
         local = ident(novo)
         destino = local or f"v{rows[0]['id']}"
@@ -3207,6 +3241,7 @@ def corrigir_endereco_card():
             c.execute(f"UPDATE acompanhamentos SET {sets}, local=? WHERE id=? AND congregacao_id=?",
                       (*novo.values(), local, f["id"], g.cong))
             anotar(c, f["id"], "Endereço do card corrigido. Compromisso e responsável preservados.")
+        aplicar_territorio()
         auditar(c, "corrigir_endereco_card", f"{len(rows)} tentativa(s): {lugar_txt(rows[-1])} → {lugar_txt(novo)}")
     return jsonify(ok=True, tentativas=len(rows))
 
@@ -3860,7 +3895,7 @@ def registrar_tentativa_nc(c, lista, casa, atual, res, quando, digitador, detalh
     seq=max((x["visita"] or 0 for x in c.execute(f"SELECT {COLUNAS} FROM visitas WHERE congregacao_id=?",(g.cong,))
              if chave(x)==atual["card"]),default=0)
     v={k:origem[k] for k in ("endereco","numero","bloco","apto","complemento")}
-    v.update(data=data,hora=hora,nome=lista["nome"],territorio=str(casa["territorio"]),visita=seq+1,
+    v.update(data=data,hora=hora,nome=lista["nome"],territorio=str(origem["territorio"] or casa["territorio"]),visita=seq+1,
              card=atual["card"],resultado="nc" if res=="nc" else "conversa",falou=int(res!="nc"),
              usuario_id=lista["usuario"],digitado_por=digitador,congregacao_id=g.cong)
     if detalhes is not None:
