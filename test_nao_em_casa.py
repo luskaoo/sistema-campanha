@@ -51,6 +51,19 @@ assert post(m,"/gerar",usuarios=[outra],limite=2,horas=4).status_code==400
 g=m.get(x+"/gestao").json
 assert g["territorios"]=={"1":2,"2":2,"3":1}
 assert g["total"]==5 and g["disponiveis"]==5
+# Seleção unitária, múltipla e Todos; rejeição de escopo alargado na confirmação.
+for filtro,esperados in [(1,{1}),([2],{2}),([3,1],{1,3}),(None,{1,2,3}),([999],set())]:
+    req_terr,pre=gerar([alice,beto],10,filtro)
+    casas=[c for l in pre for c in l["casas"]]
+    assert {c["territorio"] for c in casas}==esperados
+    assert len({c["local"] for c in casas})==len(casas)
+    assert all(c["numero"]!="999" for c in casas)
+for invalido in ([],[0],[1000],[True],[1,"2"],[{}],{},True):
+    assert post(m,"/gerar",usuarios=[alice],limite=10,territorio=invalido,horas=4).status_code==400
+req_terr,pre=gerar([alice,beto],10,[1,3])
+_,fora_filtro=gerar([alice,beto],10,2)
+assert confirmar(req_terr,fora_filtro).status_code==409
+assert not m.get(x+"/gestao").json["listas"]
 req,p=gerar([alice,beto])
 assert [set(c["numero"] for c in z["casas"]) for z in p]==[{"10","12"},{"14","16"}]
 ret=confirmar(req,p)

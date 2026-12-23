@@ -272,15 +272,63 @@ function painel(container){
   const status=E("p","","nc-status"), form=E("div","","nc-card"), listas=E("div"), previa=E("div"), presentes=E("fieldset","","nc-presentes");
   status.setAttribute("role","status");
   const limite=E("input");limite.type="number";limite.min=1;limite.max=80;limite.value=20;
-  const territorio=E("select"), horas=E("select");
+  let territoriosSelecionados=null;
+  const territorio=B("Todos",abrirTerritorios,"nc-territorio-abrir"), horas=E("select");
+  territorio.setAttribute("aria-haspopup","dialog");
+  territorio.setAttribute("aria-label","Selecionar territórios: Todos");
+  function chaveTerritorios(){return JSON.stringify(territoriosSelecionados)}
+  function atualizarTerritorio(){
+    const ns=territoriosSelecionados;
+    territorio.textContent=ns===null?"Todos":ns.length===1?"T"+ns[0]:ns.length+" territ.";
+    territorio.setAttribute("aria-label","Selecionar territórios: "+(ns===null?"Todos":ns.join(", ")));
+  }
+  function abrirTerritorios(){
+    let selecao=territoriosSelecionados===null?null:new Set(territoriosSelecionados);
+    const box=E("div","","nc-territorio-box"),grade=E("div","","nc-territorio-grade");
+    const resumo=E("p","","nc-nota");resumo.setAttribute("role","status");
+    const numeros=[...new Set([...Object.keys(estado.territorios||{}).map(Number),...(selecao||[])])].sort((a,b)=>a-b);
+    const todos=B("Todos",()=>{selecao=null;desenhar()});
+    const aplicar=B("Aplicar",()=>{
+      const anterior=chaveTerritorios();
+      territoriosSelecionados=selecao===null?null:[...selecao].sort((a,b)=>a-b);
+      atualizarTerritorio();
+      if(anterior!==chaveTerritorios())previa.replaceChildren();
+      dlg.close();
+    },"nc-primario");
+    const tiles=numeros.map(n=>{
+      const q=estado.territorios?.[n]||0;
+      const b=B("",()=>{
+        if(selecao===null)selecao=new Set([n]);
+        else if(selecao.has(n))selecao.delete(n);
+        else selecao.add(n);
+        desenhar();
+      });
+      b.setAttribute("aria-label","Território "+n+" ("+q+" disponíveis)");
+      b.append(E("strong",String(n)),E("small",String(q)));
+      return [n,b];
+    });
+    grade.setAttribute("role","group");grade.setAttribute("aria-label","Territórios disponíveis");
+    grade.append(...tiles.map(x=>x[1]));
+    function desenhar(){
+      todos.setAttribute("aria-pressed",String(selecao===null));
+      for(const [n,b] of tiles)b.setAttribute("aria-pressed",String(selecao!==null&&selecao.has(n)));
+      const q=selecao===null?(estado.disponiveis||0):[...selecao].reduce((s,n)=>s+(estado.territorios?.[n]||0),0);
+      resumo.textContent=(selecao===null?"Todos os territórios":selecao.size+" selecionado(s)")+" · "+q+" disponíveis";
+      aplicar.disabled=selecao!==null&&!selecao.size;
+    }
+    box.append(todos,grade,resumo);
+    const dlg=modal("Selecionar territórios",box,[aplicar]);dlg.classList.add("nc-territorio-modal");
+    desenhar();
+  }
   horas.append(...[2,4,8,12].map(h=>opt(h+" horas",h)));horas.value="8";
   const configs=E("div","","nc-config");
   configs.append(campo("Limite",limite),campo("Território",territorio),campo("Validade",horas));
   const total=E("div","","nc-totais");
   const gerar=B("Gerar prévia",()=>acao(gerar,async()=>{
     const req={usuarios:[...presentes.querySelectorAll("input:checked")].map(x=>Number(x.value)),
-      limite:Number(limite.value),territorio:Number(territorio.value)||null,horas:Number(horas.value)};
-    const d=await api("/gerar",req);mostrarPrevia(d,req);
+      limite:Number(limite.value),territorio:territoriosSelecionados===null?null:[...territoriosSelecionados],horas:Number(horas.value)};
+    const chave=chaveTerritorios();
+    const d=await api("/gerar",req);if(chave===chaveTerritorios())mostrarPrevia(d,req);
   }),"nc-primario");
   const atualiza=B("Atualizar",()=>acao(atualiza,async()=>{
     atualiza.textContent="Atualizando…";
@@ -552,11 +600,9 @@ function painel(container){
     buscar();
   }
   async function carregar(){
-    const terr=territorio.value;
     estado=await api("/gestao");
     total.replaceChildren(metricaDetalhes("Não em casa · total","total"),metricaDetalhes("Disponíveis","disponiveis"));
-    territorio.replaceChildren(opt("Todos",""),...Object.entries(estado.territorios).map(([n,q])=>opt("Território "+n+" ("+q+")",n)));
-    if(Object.hasOwn(estado.territorios,terr))territorio.value=terr;
+    atualizarTerritorio();
     desenharPresentes();
     render();
   }

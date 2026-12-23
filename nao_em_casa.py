@@ -177,9 +177,19 @@ def registrar(app, db, exige, corpo, resumo, candidatos, gravar):
     def nc_gerar():
         j=corpo()
         ids,limite,terr,horas=(j.get(k) for k in ("usuarios","limite","territorio","horas"))
+        # O cliente antigo envia um número ou null; o novo também permite uma lista não vazia.
+        if isinstance(terr,list):
+            valido_terr=0<len(terr)<=999 and all(inteiro(n) and n<=999 for n in terr)
+            territorios=set(terr) if valido_terr else set()
+        elif terr is None:
+            valido_terr=True
+            territorios=None
+        else:
+            valido_terr=inteiro(terr) and terr<=999
+            territorios={terr} if valido_terr else set()
         if (not isinstance(ids,list) or not 1<=len(ids)<=80 or not all(inteiro(x) for x in ids)
             or len(set(ids))!=len(ids) or not inteiro(limite) or limite>LIMITE or
-            not (terr is None or inteiro(terr) and terr<=999) or type(horas) is not int or horas not in (2,4,8,12)):
+            not valido_terr or type(horas) is not int or horas not in (2,4,8,12)):
             return erro("Confira quem está presente, o limite de casas e a validade.")
         agora=time.time()
         with closing(db()) as c,c:
@@ -188,9 +198,10 @@ def registrar(app, db, exige, corpo, resumo, candidatos, gravar):
             if any(u not in users for u in ids):
                 return erro("Escolha usuários ativos da congregação.")
             fila=disponiveis(c,candidatos(c),agora)
-            if terr:
-                fila={k:v for k,v in fila.items() if v["territorio"]==terr}
-            sugeridas=plano(fila,ids,limite,terr)
+            if territorios is not None:
+                fila={k:v for k,v in fila.items() if v["territorio"] in territorios}
+            centro=next(iter(territorios)) if territorios and len(territorios)==1 else None
+            sugeridas=plano(fila,ids,limite,centro)
             confirmadas=j.get("listas")
             if confirmadas is None:
                 return resp(dict(listas=[{"usuario":u,"nome":users[u]["nome"],"casas":sugeridas[u]} for u in ids],
