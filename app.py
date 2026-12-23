@@ -1462,8 +1462,9 @@ def listar_visitas(*, piloto=False):
     def item(r):
         autor = meu or r["usuario_id"] == g.eu["id"] or r["publicador_id"] in meus_pubs
         alheio = g.eu["tipo"] == "publicador" and not autor  # o que é de outro publicador: só o necessário para achar o endereço
-        # visita de um acompanhamento: observações só para quem fez, responde ou recebeu acesso
-        ve_obs = autor or (r["acomp_id"] in libero if r["acomp_id"] else responsaveis)
+        # A liderança já consulta as tentativas da congregação (vivas limita o escopo).
+        # Publicadores continuam vendo só suas próprias observações ou as fichas compartilhadas.
+        ve_obs = responsaveis or autor or (r["acomp_id"] is not None and r["acomp_id"] in libero)
         local = ident(r)
         tem = lambda e: r["acomp_id"] in marcados[e][0] or local in marcados[e][1]
         digitou = r["digitado_por"]
@@ -1664,6 +1665,16 @@ def corrigir(vid):
         meus_pubs = {x["id"] for x in c.execute("SELECT id FROM publicadores WHERE usuario_id=?", (g.eu["id"],))}
         if not r or not pode_corrigir(c, r, meus_pubs):
             return jsonify(erro="Registro não encontrado."), 404
+        # Uma interface antiga podia entregar observação vazia à liderança, mesmo se gravada.
+        # Exigir a observação lida pelo editor quando ele altera uma anotação alheia vinculada.
+        autor = r["usuario_id"] == g.eu["id"] or r["publicador_id"] in meus_pubs
+        if "obs" not in j:
+            j["obs"] = r["obs"]
+        if (("obs_anterior" in j and j["obs_anterior"] != r["obs"]) or
+                ("obs_anterior" not in j and not autor and r["acomp_id"] is not None
+                 and r["obs"] and str(j["obs"]).strip() != r["obs"])):
+            return jsonify(erro="A observação pode ter mudado. Feche e abra o histórico novamente antes de editar.",
+                           recarregar=True), 409
         if j.get("so_tentativa") is True:
             # A ficha de tentativa não altera endereço nem sobrescreve uma correção feita em outra tela.
             for campo in ("endereco", "numero", "complemento", "bloco", "apto", "data", "hora", "territorio"):

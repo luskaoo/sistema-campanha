@@ -481,13 +481,13 @@ acao(ana, fichas[0]["id"], "estudo")
 assert ficha(ana, fichas[0]["id"])["tipo"] == "estudo"
 evolui = fichas[0]["id"]
 
-# privacidade: outra conta não vê nada além de "Já tem acompanhamento"
+# Privacidade: liderança vê observações da própria congregação, sem acesso ao contato ou ficha.
 reg(ana, resultado="re", endereco="Rua Segredo", contato="Dona Rosa", consentiu=True, obs="doente")
 seg = next(x for x in agenda(ana)["minhas"] if x["endereco"] == "Rua Segredo")["id"]
 assert beto.get("/api/visitas?q=segredo").status_code == 403
 for cli in (beto, d, m):
     for v in (da_lista(cli, "segredo") if cli is not beto else []):
-        assert v["acompanhado"] and v["obs"] == "" and not v["nao_visitar"]
+        assert v["acompanhado"] and v["obs"] == "doente" and not v["nao_visitar"]
         assert not {"tipo", "resultado", "contato", "telefone", "acomp_id"} & set(v), v
     assert cli.get(f"/api/acompanhamentos/{seg}").status_code == 404
     for nome, corpo_ in (("agendar", {}), ("encerrar", {"motivo": "outro"}), ("transferir", {"para": bid}), ("acesso", {"usuario": bid, "pode": True}), ("estudo", {})):

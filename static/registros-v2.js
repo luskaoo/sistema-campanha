@@ -805,7 +805,7 @@
       const corpo={data:t.data,hora:t.hora||"",territorio:t.territorio||"",endereco:rua.value.trim(),numero:numero.value.trim().replace(/^s\/?n$/i,"S/N"),
         bloco:bloco.value.trim(),apto:apto.value.trim(),complemento:comp.value.trim(),resultado:res.value,obs:obs.value.trim(),numero_livre:true,confirmar};
       let rota="/api/visitas/"+t.id;
-      let dados={...corpo,so_tentativa:true};
+      let dados={...corpo,obs_anterior:t.obs||"",so_tentativa:true};
       if(enderecoCard){
         rota="/api/cards/endereco";
         const campos=["endereco","numero","complemento","bloco","apto"];
@@ -818,6 +818,7 @@
       enviando=true;salvar.disabled=fechar.disabled=true;
       const r=await chamar("PUT",rota,dados);
       enviando=false;salvar.disabled=fechar.disabled=false;
+      if(!enderecoCard&&r.status===409&&r.recarregar){msg.textContent=r.erro;salvar.disabled=true;recarregar();return;}
       if(!enderecoCard&&r.status===409){confirmar=true;msg.textContent=r.erro;salvar.textContent="Confirmar correção";return;}
       if(!r.ok){msg.textContent=r.rede?"Sem conexão. Tenta de novo quando voltar.":r.erro;return;}
       reseta();aviso(enderecoCard?"Endereço corrigido.":"Tentativa corrigida.");recarregar();
