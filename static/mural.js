@@ -55,6 +55,8 @@
     coracao:'<path d="M20.8 4.9a5.5 5.5 0 0 0-7.8 0l-1 1-1-1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.3a5.5 5.5 0 0 0 0-7.8Z"/>',
     comentario:'<path d="M21 11.5a8.8 8.8 0 0 1-9 8.5 9.9 9.9 0 0 1-3.3-.6L3 21l1.6-4.6A8.1 8.1 0 0 1 3 11.5 8.8 8.8 0 0 1 12 3a8.8 8.8 0 0 1 9 8.5Z"/>',
     enviar:'<path d="m22 2-7 20-4-9-9-4 20-7ZM22 2 11 13"/>',
+    compartilhar:'<path d="M12 15V3m-5 5 5-5 5 5M5 12v8a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-8"/>',
+    baixar:'<path d="M12 3v12m-5-5 5 5 5-5M4 16v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/>',
     olho:'<path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.5"/>',
     publicar:'<rect x="3" y="3" width="18" height="18" rx="4"/><path d="M12 7v10m-5-5h10"/>',
     moderar:'<path d="M12 22s7-3 7-9V6l-7-3-7 3v7c0 6 7 9 7 9Z"/><path d="m9 12 2 2 4-4"/>',
@@ -78,6 +80,46 @@
     const q=el("span");q.dataset.muralNumero="";q.setAttribute("aria-hidden","true");
     b.append(icone(nome),q);return b;
   }
+  const viewerReagir=$m("mural-viewer-reagir"), viewerComentar=$m("mural-viewer-comentar"), viewerReacoes=$m("mural-viewer-reacoes");
+  for(const [b,icon] of [[share,"compartilhar"],[download,"baixar"]]){
+    b.replaceChildren(icone(icon));b.title=b.getAttribute("aria-label");
+  }
+  function atualizarViewer(p){
+    if(!viewer.open||atual!==p)return;
+    viewerReagir.disabled=!!(p.oculto||somente||moderacao);
+    viewerReagir.classList.toggle("mural-curtiu",!!p.reacao);
+    viewerReagir.dataset.reacao=p.reacao||"";
+    viewerReagir.replaceChildren(icone("coracao"),el("span",String(Number(p.curtidas||0))));
+    viewerReagir.setAttribute("aria-label","Curtir · "+contar(p.curtidas,"reação","reações"));
+    viewerComentar.replaceChildren(icone("comentario"),el("span",String(Number(p.comentarios||0))));
+    viewerComentar.setAttribute("aria-label",(somente||moderacao||p.oculto?"Abrir comentários":"Comentar")+" · "+contar(p.comentarios,"comentário","comentários"));
+    viewerReagir.title=viewerReagir.getAttribute("aria-label");viewerComentar.title=viewerComentar.getAttribute("aria-label");
+    for(const b of viewerReacoes.querySelectorAll("[data-reacao]"))b.setAttribute("aria-pressed",String(b.dataset.reacao===p.reacao));
+    const antiga=viewerReacoes.querySelector(".mural-retirar-antiga");
+    if(antiga)antiga.hidden=!p.reacao||!!novasReacoes[p.reacao];
+  }
+  function escolhaViewer(abrir){
+    viewerReacoes.hidden=!abrir;viewerReagir.setAttribute("aria-expanded",String(abrir));
+  }
+  function prepararReacoesViewer(p){
+    viewerReacoes.replaceChildren();escolhaViewer(false);
+    const criar=(key,emoji,nome)=>{
+      const b=btn(null,()=>acaoSeguro(b,async()=>{
+        if(atual!==p||!viewer.open||p.oculto||somente||moderacao)return;
+        await p.aplicarReacao?.(key);
+        if(atual!==p||!viewer.open)return;
+        atualizarViewer(p);escolhaViewer(false);viewerReagir.focus({preventScroll:true});
+      },$m("mural-viewer-status")),key?"":"mural-retirar-antiga");
+      if(key){b.dataset.reacao=key;b.setAttribute("aria-label",nome);b.title=nome;b.append(el("span",emoji));}
+      else b.textContent=nome;
+      viewerReacoes.append(b);
+    };
+    for(const [key,[emoji,nome]] of Object.entries(novasReacoes))criar(key,emoji,nome);
+    criar(null,"","Remover reação");
+    atualizarViewer(p);
+  }
+  viewerReagir.addEventListener("click",()=>{if(atual&&!viewerReagir.disabled)escolhaViewer(viewerReacoes.hidden);});
+  viewerComentar.addEventListener("click",()=>{if(atual){escolhaViewer(false);abrirComentarios(atual,viewerComentar);}});
   const modo = () => moderacao ? "?modo=moderacao" : "";
   const idUrl = p => BASE + "/" + Number(p.id);
   async function api(method, url, body) {
@@ -195,6 +237,16 @@
         stickers.hidden=!abrir;reagir?.setAttribute("aria-expanded",String(abrir));
       }
       if(!p.oculto && !somente){
+        let reagindo=false;
+        p.aplicarReacao=async key=>{
+          if(reagindo)return;
+          reagindo=true;
+          try{
+            const r=await api("POST",idUrl(p)+"/reacao",{reacao:p.reacao===key?null:key});
+            p.reacao=r.reacao;p.curtidas=r.curtidas;p.reacoes=r.reacoes;
+            fecharReacoesInline();p.atualizarContadores();
+          }finally{reagindo=false;}
+        };
         reagir=acaoIcone("coracao",()=>escolha(stickers.hidden));
         reagir.setAttribute("aria-expanded","false");
         stickers.id="mural-reacoes-"+Number(p.id);
@@ -202,8 +254,7 @@
         stickers.setAttribute("role","group");stickers.setAttribute("aria-label","Escolhe uma reação");
         for(const [key,[emoji,nome]] of Object.entries(novasReacoes)){
           const b=btn(null,()=>acaoSeguro(b,async()=>{
-            const r=await api("POST",idUrl(p)+"/reacao",{reacao:p.reacao===key?null:key});
-            p.reacao=r.reacao;p.curtidas=r.curtidas;p.reacoes=r.reacoes;fecharReacoesInline();p.atualizarContadores();
+            await p.aplicarReacao(key);
             for(const item of stickers.children)item.setAttribute("aria-pressed",String(item.dataset.reacao===p.reacao));
             escolha(false);reagir.focus({preventScroll:true});
             reagir.classList.remove("mural-anima");void reagir.offsetWidth;reagir.classList.add("mural-anima");
@@ -212,8 +263,7 @@
           const icon=el("span",emoji);icon.setAttribute("aria-hidden","true");b.append(icon);stickers.append(b);
         }
         const limparAntiga=btn("Remover reação",()=>acaoSeguro(limparAntiga,async()=>{
-          const r=await api("POST",idUrl(p)+"/reacao",{reacao:null});
-          p.reacao=r.reacao;p.curtidas=r.curtidas;p.reacoes=r.reacoes;fecharReacoesInline();p.atualizarContadores();
+          await p.aplicarReacao(null);
           escolha(false);reagir.focus({preventScroll:true});
         }),"mural-retirar-antiga");
         limparAntiga.hidden=!p.reacao||!!novasReacoes[p.reacao];
@@ -269,6 +319,7 @@
       p.atualizarComentarios=(total,lista)=>{
         p.comentarios=total;atualizarRotulo();
         if(lista)mostrarInline(lista);
+        atualizarViewer(p);
       };
       atualizarRotulo();
       const enviar=acaoIcone("enviar",()=>{abrirMidia(p,enviar);if(viewer.open&&!share.disabled)share.focus();});
@@ -318,6 +369,8 @@
         reagir.classList.toggle("mural-curtiu",!!p.reacao);
         reagir.dataset.reacao=p.reacao||"";
         p.esconderReacaoAntiga?.();
+        for(const item of stickers.querySelectorAll("[data-reacao]"))item.setAttribute("aria-pressed",String(item.dataset.reacao===p.reacao));
+        atualizarViewer(p);
         const chaves=Object.keys(reacoes).filter(k=>Number(p.reacoes?.[k])>0);
         resumo.hidden=!chaves.length;
         atualizarResumo();
@@ -372,6 +425,9 @@
       const assinatura=JSON.stringify(posts);
       // Durante o processamento, evita reconstruir o feed e baixar novamente fotos
       // que já foram vistas só porque o timer conferiu o status do envio.
+      if(consultando&&assinatura!==assinaturaFeed&&(viewer.open||conversa.open)){
+        clearTimeout(timer);timer=setTimeout(()=>carregar(true,true),3500);return;
+      }
       if(!consultando||assinatura!==assinaturaFeed){
         if(reiniciar){observadorMidia?.disconnect();feed.replaceChildren();}
         feed.append(...posts.map(cartao));
@@ -484,7 +540,7 @@
     if(!urlMidia(p,false,false,foto)||viewer.open)return;
     atual=p;abrirDe=gatilho;
     $m("mural-viewer-t").textContent=p.autor||"Publicação";
-    viewer.showModal();mostrarMidia(foto);
+    viewer.showModal();prepararReacoesViewer(p);mostrarMidia(foto);
     if(!p.oculto)api("POST",idUrl(p)+"/visualizar",{}).then(r=>{p.visualizacoes=r.visualizacoes;p.atualizarContadores?.();}).catch(()=>{});
   }
   function liberarFoto(){
@@ -552,17 +608,17 @@
   }
   share.addEventListener("click",()=>{
     const p=atual;if(!p)return;
-    const msg=$m("mural-viewer-status"),alternativa=()=>aviso("Toca em Baixar e anexa o arquivo numa conversa do WhatsApp.",msg);
-    contarCompartilhar(p);
+    const msg=$m("mural-viewer-status"),alternativa=()=>aviso("Toca no ícone de baixar e compartilha o arquivo na rede social que preferir.",msg);
     if(!midiaArquivo)return alternativa();
     try{
-      navigator.share({files:[midiaArquivo]}).then(()=>aviso("",msg)).catch(e=>{if(e.name!=="AbortError")alternativa();});
+      navigator.share({files:[midiaArquivo]}).then(()=>{contarCompartilhar(p);if(atual===p&&viewer.open)aviso("",msg);}).catch(e=>{if(e.name!=="AbortError")alternativa();});
     }catch{alternativa();}
   });
   viewer.addEventListener("click",e=>{if(e.target===viewer||e.target===visual)viewer.close();});
   viewer.addEventListener("close",()=>{
     prepara?.abort();prepara=null;liberarFoto();midiaArquivo=null;atual=null;download.removeAttribute("href");
     const v=visual.querySelector("video");if(v){v.pause();v.removeAttribute("src");v.load();}
+    escolhaViewer(false);viewerReacoes.replaceChildren();
     visual.replaceChildren();aviso("",$m("mural-viewer-status"));abrirDe?.focus({preventScroll:true});abrirDe=null;
   });
   async function abrirVistas(p){

@@ -1034,7 +1034,7 @@ nav {
 #form.form-v2 > #erro,#form.form-v2 > #ultima,#form.form-v2 > #sinais-form,#form.form-v2 > button[type=submit],#form.form-v2 > #v2-voltar-simples {display:none!important}
 #app-iniciando[hidden],#app-iniciando button[hidden],nav[hidden]{display:none!important}
 </style>
-<link rel="stylesheet" href="/mural.css?v=11">
+<link rel="stylesheet" href="/mural.css?v=12">
 <link rel="stylesheet" href="/registros-v2.css?v=16">
 </head>
 <body>
@@ -1890,8 +1890,13 @@ nav {
       <span id="mural-viewer-pos" aria-live="polite"></span>
       <button id="mural-viewer-proxima" class="mural-visual-btn" type="button" aria-label="Próxima foto">›</button>
     </div>
-    <button class="mural-visual-btn" id="mural-compartilhar" type="button" aria-label="Compartilhar no WhatsApp"><span aria-hidden="true">↗</span> WhatsApp</button>
-    <a class="mural-visual-btn" id="mural-baixar" download><span aria-hidden="true">↓</span> Baixar</a>
+    <div class="mural-viewer-barra" role="group" aria-label="Ações da publicação">
+      <button class="mural-visual-btn" id="mural-viewer-reagir" type="button" aria-label="Curtir" aria-expanded="false" aria-controls="mural-viewer-reacoes"></button>
+      <button class="mural-visual-btn" id="mural-viewer-comentar" type="button" aria-label="Comentar"></button>
+      <button class="mural-visual-btn" id="mural-compartilhar" type="button" aria-label="Compartilhar"></button>
+      <a class="mural-visual-btn" id="mural-baixar" aria-label="Baixar" download></a>
+    </div>
+    <div id="mural-viewer-reacoes" class="mural-reacoes mural-viewer-reacoes" role="group" aria-label="Escolhe uma reação" hidden></div>
     <p id="mural-viewer-status" role="status"></p>
   </footer>
 </dialog>
@@ -1912,7 +1917,7 @@ nav {
 </dialog>
 <dialog id="mural-conversa" class="mural-dialogo" aria-labelledby="mural-conversa-t">
   <div class="mural-dialogo-corpo">
-    <div class="mural-linha-titulo"><h3 id="mural-conversa-t">Comentários</h3><button class="ghost" type="button" data-mural-fechar aria-label="Fechar comentários">×</button></div>
+    <div class="mural-linha-titulo"><h3 id="mural-conversa-t">Comentários</h3><button class="mural-icone" type="button" data-mural-fechar aria-label="Fechar comentários">×</button></div>
     <p id="mural-conversa-status" role="status"></p>
     <div id="mural-comentarios"></div>
     <form id="mural-comentar">
@@ -4539,7 +4544,7 @@ $("#excluir").addEventListener("cancel", (e) => {
 <script src="/treinamento.js?v=1"></script>
 <script src="/campo-visivel.js?v=3"></script>
 <script src="/nao-em-casa.js?v=19"></script>
-<script src="/mural.js?v=14"></script>
+<script src="/mural.js?v=15"></script>
 <script src="/agenda.js?v=campanha-retornos-17"></script>
 <script src="/registros-v2.js?v=21"></script>
 <script>

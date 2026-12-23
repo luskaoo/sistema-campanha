@@ -33,6 +33,7 @@ def run():
             return compactar_original(origem,*args)
         mural.compactar=capturar
         assert app.salvar_usuario("Master Mural QA","","1234","master",1)
+        assert app.salvar_usuario("Publicador Mural QA","","1234","publicador",1)
         server=make_server("127.0.0.1",0,app.app)
         base=f"http://127.0.0.1:{server.server_port}"
         Thread(target=server.serve_forever,daemon=True).start()
@@ -41,7 +42,7 @@ def run():
                 browser=pw.chromium.launch(channel="msedge",headless=True)
                 for largura,dpr in ((390,3),(320,1),(1024,1)):
                     ctx=browser.new_context(viewport={"width":largura,"height":800},device_scale_factor=dpr,accept_downloads=True)
-                    ctx.add_init_script("""Object.defineProperty(navigator,'share',{value:async v=>{window.compartilhado={nome:v.files[0].name,tamanho:v.files[0].size};}}); Object.defineProperty(navigator,'canShare',{value:()=>true});""")
+                    ctx.add_init_script("""Object.defineProperty(navigator,'share',{value:async v=>{if(window.simularCancelar)throw new DOMException("Cancelado","AbortError");window.compartilhado={nome:v.files[0].name,tamanho:v.files[0].size};}}); Object.defineProperty(navigator,'canShare',{value:()=>true});""")
                     page=ctx.new_page()
                     errors=[]; downloads=[]; uploads=[]
                     page.on("pageerror",lambda e:errors.append(str(e)))
@@ -52,7 +53,7 @@ def run():
                             downloads.append((u.path,parse_qs(u.query).get("foto",["1"])[0]))
                     page.on("request",req)
                     page.goto(base,wait_until="domcontentloaded",timeout=30000)
-                    assert page.evaluate("""async()=> (await fetch('/api/entrar',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({nome:'Master Mural QA',senha:'1234'})})).ok""")
+                    assert page.evaluate("""async nome=> (await fetch('/api/entrar',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({nome,senha:'1234'})})).ok""", "Publicador Mural QA" if largura==320 else "Master Mural QA")
                     page.goto(base+"?mural=qa",wait_until="domcontentloaded",timeout=30000)
                     page.locator("#tab-mais").click()
                     page.locator("button[data-p=mural]").click()
@@ -83,6 +84,48 @@ def run():
                     page.locator("#mural-compartilhar").click()
                     assert page.evaluate("window.compartilhado.nome").endswith(".jpg")
                     assert 0<page.evaluate("window.compartilhado.tamanho")<=500*1024
+                    # Same post-level reaction and comments from the full-screen viewer.
+                    dialog=page.locator("#mural-viewer")
+                    assert dialog.evaluate("""d=>[...d.querySelectorAll('.mural-visual-btn')].every(b=>getComputedStyle(b).borderWidth==='0px'&&getComputedStyle(b).boxShadow==='none')""")
+                    assert dialog.evaluate("d=>d.scrollWidth<=innerWidth")
+                    assert dialog.locator("#mural-compartilhar").get_attribute("aria-label")=="Compartilhar"
+                    assert dialog.locator("#mural-baixar svg").count()==1
+                    total=page.locator("#mural-viewer-reagir span")
+                    reacao=dialog.locator("#mural-viewer-reagir")
+                    reacao.click()
+                    expect(dialog.locator("#mural-viewer-reacoes")).to_be_visible()
+                    assert dialog.locator("#mural-viewer-reacoes").evaluate("d=>d.scrollWidth<=d.clientWidth")
+                    emoji=dialog.locator("#mural-viewer-reacoes [data-reacao=palmas]")
+                    antes=int(total.inner_text()); marcado=emoji.get_attribute("aria-pressed")=="true"
+                    emoji.click()
+                    expect(total).to_have_text(str(antes-1 if marcado else antes+1))
+                    expect(post.locator(".mural-grupo-reacoes > button:first-child")).to_have_attribute("data-reacao","" if marcado else "palmas")
+                    reacao.click()
+                    expect(emoji).to_have_attribute("aria-pressed",str(not marcado).lower())
+                    reacao.click()
+                    expect(dialog).to_be_visible()
+                    expect(dialog.locator("#mural-viewer-reacoes")).not_to_be_visible()
+                    comentarios=dialog.locator("#mural-viewer-comentar span")
+                    antes_comentarios=int(comentarios.inner_text())
+                    dialog.locator("#mural-viewer-comentar").click()
+                    conversa=page.locator("#mural-conversa")
+                    expect(conversa).to_be_visible()
+                    assert conversa.locator("[data-mural-fechar]").evaluate("b=>getComputedStyle(b).borderWidth")== "0px"
+                    comentario="Comentário QA "+str(largura)
+                    conversa.locator("#mural-texto").fill(comentario)
+                    conversa.get_by_role("button",name="Comentar",exact=True).click()
+                    expect(conversa.locator("#mural-comentarios")).to_contain_text(comentario)
+                    conversa.get_by_role("button",name="Fechar comentários").click()
+                    expect(dialog).to_be_visible()
+                    expect(comentarios).to_have_text(str(antes_comentarios+1))
+                    assert post.locator(".mural-grupo-comentarios .mural-expandir span").inner_text()==str(antes_comentarios+1)
+                    # Cancelled share is not a completed share; no outside link ever generated.
+                    compartilhamentos=post.locator(".mural-acoes-feed > button:not(.mural-vistas) [data-mural-numero]")
+                    valor=compartilhamentos.inner_text()
+                    page.evaluate("window.simularCancelar=true")
+                    dialog.locator("#mural-compartilhar").click()
+                    expect(compartilhamentos).to_have_text(valor)
+                    page.evaluate("window.simularCancelar=false")
                     old=viewer.get_attribute("src")
                     page.get_by_role("button",name="Próxima foto",exact=True).click()
                     expect(page.locator("#mural-compartilhar")).to_be_enabled(timeout=15000)

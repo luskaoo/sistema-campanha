@@ -102,7 +102,24 @@ body:has(#mural:not([hidden]))>.app{padding-top:env(safe-area-inset-top,0px)}
 .mural-viewer-acoes p{width:100%;text-align:center;font-size:.87rem;margin:0}
 .mural-viewer-midia{display:grid;place-items:center;min-height:0;overflow:hidden}
 .mural-viewer-midia img,.mural-viewer-midia video{width:100%;height:100%;max-height:100%;object-fit:contain}
-.mural-visual-btn{display:inline-flex;align-items:center;justify-content:center;gap:.35rem;min-height:44px;min-width:44px;padding:.45rem .75rem;border:1px solid #77736e;border-radius:.65rem;background:#272522;color:#fff;font:inherit;font-weight:700;text-decoration:none}
+.mural-viewer .mural-visual-btn{display:inline-flex;align-items:center;justify-content:center;gap:.28rem;min-height:44px;min-width:44px;padding:.3rem .4rem;border:0!important;border-radius:0;background:transparent!important;box-shadow:none!important;color:#fff;font:inherit;font-weight:700;text-decoration:none;cursor:pointer}
+.mural-viewer .mural-visual-btn svg{width:25px;height:25px;flex:none}
+.mural-viewer .mural-visual-btn:focus:not(:focus-visible){outline:none}
+.mural-viewer .mural-visual-btn:focus-visible{outline:none;text-decoration:underline;text-underline-offset:.16em}
+.mural-viewer .mural-visual-btn:focus-visible svg{stroke-width:2.7}
+.mural-viewer .mural-viewer-reacoes button:focus-visible{outline:none;text-decoration:underline}
+#mural-conversa .mural-linha-titulo [data-mural-fechar]:focus-visible{outline:none;text-decoration:underline}
+.mural-viewer .mural-viewer-topo .mural-visual-btn,.mural-viewer-controle .mural-visual-btn{font-size:1.55rem;font-weight:500}
+.mural-viewer-barra{display:flex;align-items:center;justify-content:center;gap:clamp(.25rem,3vw,1rem);width:100%;min-width:0}
+.mural-viewer-barra button,.mural-viewer-barra a{flex:none}
+.mural-viewer-barra .mural-curtiu{color:#ff777f}
+.mural-viewer-reacoes{width:100%;justify-content:center;flex-wrap:nowrap;padding:0;gap:0}
+.mural-viewer .mural-viewer-reacoes button{border:0!important;box-shadow:none!important;background:transparent!important;color:#fff;min-width:40px;min-height:44px;padding:0}
+.mural-viewer .mural-viewer-reacoes .mural-retirar-antiga{min-width:0;font-size:.76rem;padding:0 .2rem}
+.mural-viewer-reacoes:has(.mural-retirar-antiga:not([hidden])){flex-wrap:wrap}
+#mural-viewer-status:empty{display:none}
+#mural-conversa .mural-linha-titulo [data-mural-fechar]{font-size:1.5rem;border:0!important;background:none!important;box-shadow:none!important}
+
 .mural-visual-btn:disabled{opacity:.75}
 #mural [hidden],.mural-dialogo [hidden],.mural-viewer [hidden]{display:none!important}
 
