@@ -78,7 +78,7 @@
     ruaFixa=valido?String(f.ruaFixa||"").slice(0,160):(atual?.endereco||"");
     origemPin=valido&&!!f.origemPin;mostraTerr=false;
     ruaInput.value=ruaFixa||(valido?String(f.ruaDigitada||"").slice(0,160):"");
-    numInput.value=valido&&ruaFixa?String(f.numero||"").slice(0,60):"";
+    numInput.value=valido?String(f.numero||"").slice(0,60):"";
     falhaFluxo=false;
     avisoContato.hidden=true;opcoesRua.replaceChildren();
   }
@@ -96,25 +96,62 @@
   }
   const primeiro=(v)=>v.casa || v.chave;
   const dados=(v)=>[v.endereco,v.numero,v.bloco,v.apto,v.complemento].filter(Boolean).join(", ");
-  function resumo(v, n) {
-    const d=el("div","v2-linha");
+  function resumo(v) {
+    const d=el("div","v2-linha v2-rascunho");
     d.append(el("span","",v.numero + (v.complemento ? " · "+v.complemento : "")),selo(v.resultado));
-    const b=botaoIcone("lapis","Corrigir anotação no rascunho",()=>editar(v));
-    if(!ocupado) d.append(b);
+    d.classList.toggle("v2-rascunho-longo",v.numero.length>10||!!v.complemento||!!v.em_nome);
+    if(!ocupado){
+      const a=el("div","v2-rascunho-icones");
+      a.append(iconeLivre("lapis","Corrigir anotação no rascunho",()=>editar(v)),
+        iconeLivre("lixeira","Excluir anotação no rascunho",()=>excluirRascunho(v)));
+      d.append(a);
+    }
     if(v.em_nome) d.firstElementChild.append(el("small","v2-compact"," · "+nomeDaAnotacao(v)));
     return d;
+  }
+  // Ao retirar uma tentativa, as próximas continuam ligadas apenas a uma
+  // tentativa ainda existente desta mesma casa; nenhuma outra anotação é apagada.
+  function reencadearRascunho(novos,id,ignorar=""){
+    let raizCasa="", anterior=null;
+    return novos.map(v=>{
+      if(v.chave===ignorar||primeiro(v)!==id)return v;
+      const x={...v};delete x.casa;delete x.continua_chave;
+      if(!raizCasa)raizCasa=x.chave;
+      else {x.casa=raizCasa;if(anterior.resultado==="nc")x.continua_chave=anterior.chave;}
+      anterior=x;return x;
+    });
+  }
+  function guardarEdicaoRascunho(novos){
+    const novaVolta=novos.length?volta:1, novoModo=!!novos.length&&modoVolta;
+    const feitos=new Set(novos.filter(v=>novaVolta>1&&v.volta_turno===novaVolta).map(primeiro));
+    if(!confirmarEstado(novos,{volta:novaVolta,modoVolta:novoModo,feito:[...feitos]}))return false;
+    volta=novaVolta;modoVolta=novoModo;feito=feitos;return true;
+  }
+  function excluirRascunho(v){
+    if(ocupado||k!==contexto()||!confereRascunho())return;
+    confirmar({titulo:"Excluir anotação?",texto:dados(v)+" · "+rotulos[v.resultado]+". Só esta anotação será retirada antes do envio.",
+      rotulo:"Excluir anotação",acao:(_,d)=>{
+        if(ocupado||k!==contexto()||!confereRascunho()||!itens.some(x=>x.chave===v.chave)){
+          d.msg("O rascunho mudou. Feche e confira novamente.");return false;
+        }
+        if(!guardarEdicaoRascunho(reencadearRascunho(itens.filter(x=>x.chave!==v.chave),primeiro(v)))){
+          d.msg(status.textContent);return false;
+        }
+        status.textContent="Anotação excluída do rascunho.";pintar();return true;
+      }});
   }
   function pintar() {
     const escolhida=!!territorio;
     entrada.hidden=modoVolta;
     ruaCampo.hidden=!escolhida;
     terrRotulo.textContent=escolhida?"Território "+territorio+(territorioInativo(territorio)?" · Inativo":""):"Território";
-    grade.hidden=escolhida&&(!mostraTerr||!!ruaFixa);
-    trocarTerr.hidden=!escolhida||!!ruaFixa;
+    grade.hidden=escolhida&&!mostraTerr;
+    trocarTerr.hidden=!escolhida;
     trocarTerr.setAttribute("aria-expanded",String(!grade.hidden));
     for(const b of grade.children){decorarTerritorio(b);b.setAttribute("aria-pressed",String(!b.disabled&&b.dataset.terr===territorio));}
-    pin.hidden=!eu?.localizar_rua||!navigator.geolocation||!navigator.onLine;
+    pin.hidden=!!ruaFixa||!eu?.localizar_rua||!navigator.geolocation||!navigator.onLine;
     pin.disabled=!!ruaFixa;
+    corrigirRuaAtual.hidden=!ruaFixa;
     confirmarRua.hidden=!escolhida||!!ruaFixa;
     opcoesRua.hidden=!!ruaFixa||!opcoesRua.childElementCount;
     ruaInput.readOnly=!!ruaFixa;
@@ -122,13 +159,14 @@
     ruaInput.classList.toggle("v2-rua-do-pin",!!ruaFixa&&origemPin);
     coleta.hidden=!ruaFixa||!escolhida||modoVolta;
     papel.hidden=!emNome()||coleta.hidden;
-    const ruas=new Map();
-    itens.forEach(v=>{if(!ruas.has(v.endereco))ruas.set(v.endereco,[]);ruas.get(v.endereco).push(v);});
+    const ruas=new Map(), abertos=new Set([...rows.querySelectorAll("details[open]")].map(d=>d.dataset.ruaGrupo));
+    itens.forEach(v=>{const chave=JSON.stringify([v.territorio,v.endereco]);if(!ruas.has(chave))ruas.set(chave,[]);ruas.get(chave).push(v);});
     rows.replaceChildren(); atualRua.replaceChildren();
-    for (const [r, lista] of ruas) {
-      if(r===ruaFixa&&!modoVolta){atualRua.append(...lista.map(resumo));continue;}
-      const d=el("details","v2-bloco v2-rua");
-      d.append(el("summary","",r+" · "+lista.length),...lista.map(resumo));
+    for (const [chave, lista] of ruas) {
+      const [terr,r]=JSON.parse(chave);
+      if(r===ruaFixa&&terr===territorio&&!modoVolta){atualRua.append(...lista.map(resumo));continue;}
+      const d=el("details","v2-bloco v2-rua");d.dataset.ruaGrupo=chave;d.open=abertos.has(chave);
+      d.append(el("summary","",r+" · Terr. "+terr+" · "+lista.length),...lista.map(resumo));
       rows.append(d);
     }
     const casas=new Map();
@@ -213,7 +251,15 @@
       status.textContent="Essa casa já foi anotada. Usa Tentar de novo para registrar outra tentativa.";
       return false;
     }
-    if(!confirmarEstado(ajustar?itens.map(x=>x.chave===v.chave?v:x):[...itens,v],{numero:ajustar?numInput.value:"",feito:voltaCasa?[...feito,voltaCasa]:[...feito]}))return false;
+    if(ajustar){
+      const antes=itens.find(x=>x.chave===v.chave);
+      if(!antes)return false;
+      const mudouCasa=["endereco","numero","bloco","apto","complemento"].some(k=>antes[k]!==v[k]);
+      let novos=itens.map(x=>x.chave===v.chave?v:x);
+      if(mudouCasa)novos=reencadearRascunho(novos,primeiro(antes),v.chave);
+      else if(antes.resultado!==v.resultado)novos=reencadearRascunho(novos,primeiro(antes));
+      if(!guardarEdicaoRascunho(novos))return false;
+    }else if(!confirmarEstado([...itens,v],{numero:"",feito:voltaCasa?[...feito,voltaCasa]:[...feito]}))return false;
     if(voltaCasa)feito.add(voltaCasa);
     status.textContent=rotulos[v.resultado]+" · "+v.numero+" guardado no celular.";
     if(!ajustar){numInput.value="";numInput.disabled=false;avisoContato.hidden=true;}
@@ -223,6 +269,7 @@
   function complementar(v, ajustando=false, voltaCasa=""){
     dialogo(ajustando?"Editar anotação":rotulos[v.resultado],(c,fechar)=>{
       const endereco=campoV("edit-rua","text",v.endereco,160), numero=campoV("edit-numInput","text",v.numero,60);
+      let terrEditado=String(v.territorio||"");
       const res=escolha("v2-edit-res",Object.entries(rotulos));res.value=v.resultado;
       const bloco=campoV("edit-bloco","text",v.bloco,30),apto=campoV("edit-apto","text",v.apto,30),comp=campoV("edit-comp","text",v.complemento,60);
       const nome=campoV("edit-nome","text",v.contato,80),tel=campoV("edit-tel","tel",v.contato_tel,20);
@@ -243,7 +290,24 @@
         endereco.placeholder="Buscar rua";
         const cancelar=ligarSugestoesEditor(endereco,lista);
         $("#ficha").addEventListener("close",cancelar,{once:true});
-        c.append(campo("Rua",endereco),lista,campo("Número",numero),campo("Resultado",res),secao("Unidade e complemento",detalhe));
+        const terrCampo=el("div","field"), rotuloTerr=el("span","v2-campo-rotulo","Território");
+        const opcoes=el("div","v2-editor-territorios");opcoes.id="v2-rascunho-territorios";opcoes.hidden=true;
+        opcoes.setAttribute("role","group");opcoes.setAttribute("aria-label","Selecionar território");
+        const trocar=botao(terrEditado?"Território "+terrEditado:"Selecionar território","v2-editor-terr-abrir",()=>{
+          opcoes.hidden=!opcoes.hidden;trocar.setAttribute("aria-expanded",String(!opcoes.hidden));
+        });
+        trocar.setAttribute("aria-expanded","false");trocar.setAttribute("aria-controls",opcoes.id);
+        for(const n of TERRITORIOS){
+          const b=botao(n,"",()=>{
+            if(territorioInativo(n))return;
+            terrEditado=n;trocar.textContent="Território "+n;
+            for(const x of opcoes.children)x.setAttribute("aria-pressed",String(x.dataset.terr===n));
+            opcoes.hidden=true;trocar.setAttribute("aria-expanded","false");trocar.focus({preventScroll:true});
+          });
+          b.dataset.terr=n;decorarTerritorio(b);b.setAttribute("aria-pressed",String(n===terrEditado));opcoes.append(b);
+        }
+        terrCampo.append(rotuloTerr,trocar,opcoes);
+        c.append(terrCampo,campo("Rua",endereco),lista,campo("Número",numero),campo("Resultado",res),secao("Unidade e complemento",detalhe));
       } else c.append(el("p","data",dados(v)));
       function limparAviso(){
         msg.textContent="";
@@ -261,7 +325,8 @@
         if(!ident.hidden && !/^[0-9 ()+-]{0,20}$/.test(tel.value.trim())){msg.textContent="Confira o WhatsApp.";return;}
         if(!ag.hidden && ((hora.value&&!dia.value)||(dia.value&&!dia.checkValidity()))){msg.textContent="Confira o dia da próxima visita.";return;}
         const mudou=endereco.value.trim()!==v.endereco||numero.value.trim()!==v.numero||bloco.value.trim()!==v.bloco||apto.value.trim()!==v.apto||comp.value.trim()!==v.complemento;
-        const x={...v,endereco:endereco.value.trim(),numero:numero.value.trim(),bloco:bloco.value.trim(),apto:apto.value.trim(),complemento:comp.value.trim(),resultado:res.value,
+        if(ajustando&&(!TERRITORIOS.includes(terrEditado)||terrEditado!==v.territorio&&territorioInativo(terrEditado))){msg.textContent="Escolha um território ativo.";return;}
+        const x={...v,territorio:terrEditado,endereco:endereco.value.trim(),numero:numero.value.trim(),bloco:bloco.value.trim(),apto:apto.value.trim(),complemento:comp.value.trim(),resultado:res.value,
           contato:ident.hidden?"":nome.value.trim(),contato_tel:ident.hidden?"":tel.value.trim(),consentiu:!ident.hidden&&cons.checked,
           proximo_dia:ag.hidden?"":dia.value,proximo_hora:ag.hidden?"":hora.value,estudo_aceito:res.value==="eb",obs:obs.value.trim()};
         if(mudou){delete x.casa;delete x.continua_chave;}
@@ -362,7 +427,6 @@
   for(const n of TERRITORIOS){
     const b=botao(n,"",()=>{
       if(!confereRascunho())return;
-      if(territorio!==n){ruaFixa="";origemPin=false;opcoesRua.replaceChildren();}
       territorio=n;mostraTerr=false;
       try{sessionStorage.setItem(chaveTerr(),n);}catch{}
       salvarFluxo();pintar();
@@ -393,8 +457,17 @@
   });
   pin.setAttribute("aria-label","Localizar minha rua");pin.title="Localizar minha rua";
   pin.innerHTML='<svg width="24" height="24" viewBox="0 0 24 28" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 10c0 7-9 15-9 15S3 17 3 10a9 9 0 0 1 18 0Z"/><circle cx="12" cy="10" r="3"/></svg>';
+  const corrigirRuaAtual=botaoIcone("lapis","Alterar rua atual",()=>{
+    if(ocupado||!confereRascunho())return;
+    // Não descarta os números já registrados nem o número ainda digitado.
+    ++gpsVez;++consultaVez;clearTimeout(tempoAviso);
+    ruaFixa="";origemPin=false;ruaInput.readOnly=false;opcoesRua.replaceChildren();
+    avisoContato.hidden=true;limparSugestoesRegistro();salvarFluxo();pintar();
+    window.focarCampoAnotar(ruaInput);
+  },"v2-icone-livre v2-corrigir-rua");
+  corrigirRuaAtual.hidden=true;
   const opcoesRua=el("div","v2-linha-acoes");opcoesRua.setAttribute("aria-label","Sugestões de rua");opcoesRua.hidden=true;
-  const label=el("label","","Rua");label.htmlFor=ruaInput.id;rota.append(ruaInput,pin);
+  const label=el("label","","Rua");label.htmlFor=ruaInput.id;rota.append(ruaInput,pin,corrigirRuaAtual);
   const sugestoesRegistro=el("div","v2-editor-sugestoes");sugestoesRegistro.id="v2-ruas-digitadas";sugestoesRegistro.hidden=true;
   confirmarRua.id="v2-confirmar-rua";ruaCampo.append(label,rota,sugestoesRegistro,opcoesRua,confirmarRua);
   entrada.append(terrBloco,rows,ruaCampo);resultados.prepend(numInput);
