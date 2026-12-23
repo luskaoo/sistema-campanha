@@ -14,7 +14,8 @@
   }
   const seloRegistro=(r,txt)=>corResultado(selo(r,txt),r);
   const status = el("p","msg"); status.id="v2-status"; status.setAttribute("role","status");
-  const progresso=el("p","v2-progresso"), envioStatus=el("p","v2-envio-status");
+  const progresso=el("p","v2-progresso"), envioStatus=el("p","v2-envio-status"), topoRascunho=el("div","v2-rascunho-topo"), acoesRascunho=el("div","v2-rascunho-menu");
+  topoRascunho.append(progresso,acoesRascunho);
   progresso.id="v2-progresso";progresso.setAttribute("role","status");progresso.hidden=true;
   envioStatus.id="v2-envio-status";envioStatus.setAttribute("role","status");envioStatus.hidden=true;
   const rows = el("div","v2-ruas"), resultados = el("div","resultados v2-resultados");
@@ -40,7 +41,102 @@
   let k="", estadoLido="", fluxoLido="", itens=[], modoVolta=false, volta=1, feito=new Set(), ocupado=false, falhaFluxo=false;
   let envioVez=0;
   function contexto(){return "anotar-registro-v2:"+eu?.id+":"+eu?.congregacao?.id;}
-  const chaveFluxo=()=>k+":fluxo";
+  const chaveFluxo=()=>k+":fluxo", chaveDescartado=()=>k+":descartado";
+  const prazoDescartado=24*60*60*1000;
+  let menuRascunhoEstado="", timerDescartado;
+  function lerDescartado(){
+    if(!eu||k!==contexto())return null;
+    const bruto=ler(chaveDescartado());
+    if(!bruto)return null;
+    try{
+      const a=JSON.parse(bruto);
+      if(a.contexto!==k||!Array.isArray(a.itens)||!a.itens.every(minha)||!a.fluxo||!Number.isFinite(a.expira))return null;
+      if(a.expira<=Date.now()){
+        if(ler(chaveDescartado())===bruto)try{localStorage.removeItem(chaveDescartado());}catch{}
+        return null;
+      }
+      return {...a,bruto};
+    }catch{return null;}
+  }
+  const temRascunho=()=>!!(itens.length||ruaFixa||ruaInput.value.trim()||numInput.value.trim());
+  const emFila=lista=>{const ids=new Set(lista.map(v=>v.chave));return lerFila().some(v=>ids.has(v.chave));};
+  const textoQuantidade=lista=>{
+    const n=new Set(lista.map(primeiro)).size;
+    return n+(n===1?" casa":" casas")+" e "+lista.length+(lista.length===1?" tentativa":" tentativas");
+  };
+  // Salva a cópia antes de alterar qualquer parte do turno. A fila oficial nunca é tocada.
+  // Se uma escrita falhar, a cópia permanece disponível e o rascunho não é descartado.
+  function trocarEstadoLocal(novos,fluxo){
+    const novoFluxo=JSON.stringify(fluxo), novoEstado=JSON.stringify(novos);
+    if(!guardar(chaveFluxo(),novoFluxo))return false;
+    if(!guardar(k,novoEstado)){
+      guardar(chaveFluxo(),fluxoLido);
+      return false;
+    }
+    estadoLido=novoEstado;fluxoLido=novoFluxo;
+    ++gpsVez;++consultaVez;clearTimeout(tempoAviso);
+    limparSugestoesRegistro();lerRascunho();
+    try{if(territorio)sessionStorage.setItem(chaveTerr(),territorio);else sessionStorage.removeItem(chaveTerr());}catch{}
+    return true;
+  }
+  function descartarTurno(){
+    if(ocupado||k!==contexto()||!confereRascunho()||(!temRascunho()&&!territorio))return;
+    if(emFila(itens)){status.textContent="Há visitas na fila de envio. Aguarde a conclusão antes de descartar.";return;}
+    const conta=k, estado=estadoLido, fluxo=fluxoLido, anterior=lerDescartado(), rua=ruaInput.value, numero=numInput.value;
+    const guardarCopia=temRascunho();
+    const texto=(itens.length?"Descartar "+textoQuantidade(itens)+" deste turno, sem enviar?":"Descartar o endereço selecionado e reiniciar?")+
+      (guardarCopia?" A cópia fica neste aparelho por 24 horas.":"")+
+      (guardarCopia&&anterior?" Isso substitui o último rascunho descartado.":"")+
+      (emNome()&&numero.trim()?" O número sem resultado lançado em nome de outro usuário não será recuperado.":"");
+    confirmar({titulo:"Descartar anotações?",texto,rotulo:"Descartar",acao:(_,d)=>{
+      if(ocupado||conta!==contexto()||k!==conta||!confereRascunho()||estado!==estadoLido||fluxo!==fluxoLido||rua!==ruaInput.value||numero!==numInput.value||lerDescartado()?.bruto!==anterior?.bruto||emFila(itens)){
+        d.msg("O rascunho mudou. Feche e confira antes de descartar.");return false;
+      }
+      if(guardarCopia){
+        const copia={contexto:k,expira:Date.now()+prazoDescartado,itens,
+          fluxo:{ref:refFluxo(),territorio,ruaFixa,ruaDigitada:rua,numero:emNome()?"":numero,origemPin,modoVolta,volta,feito:[...feito]}};
+        const bruto=JSON.stringify(copia);
+        if(!guardar(chaveDescartado(),bruto)||ler(chaveDescartado())!==bruto){d.msg("Não consegui guardar a cópia. Nada foi descartado.");return false;}
+      }
+      if(!trocarEstadoLocal([],{ref:"",territorio:"",ruaFixa:"",ruaDigitada:"",numero:"",origemPin:false,modoVolta:false,volta:1,feito:[]})){
+        d.msg("Não consegui reiniciar. O rascunho e a cópia continuam neste aparelho.");return false;
+      }
+      fecharMenu();pintar();status.textContent=guardarCopia?"Anotações descartadas. Podes recuperar por 24 horas.":"Registro reiniciado.";
+      return true;
+    }});
+  }
+  function recuperarTurno(){
+    if(ocupado||k!==contexto()||!confereRascunho())return;
+    const a=lerDescartado();
+    if(!a){pintar();return;}
+    if(temRascunho()){dialogo("Recuperar rascunho",(c)=>c.append(el("p","data","Conclua o turno atual antes de recuperar outro. Nada foi alterado.")));return;}
+    if(emFila(a.itens)){status.textContent="Há visitas desta cópia na fila de envio. Não vou duplicá-las.";return;}
+    const conta=k,estado=estadoLido,fluxo=fluxoLido;
+    confirmar({titulo:"Recuperar rascunho?",texto: (a.itens.length?"Recuperar "+textoQuantidade(a.itens):"Recuperar o endereço selecionado")+" e continuar de onde parou? Nada será enviado agora.",rotulo:"Recuperar",acao:(_,d)=>{
+      if(ocupado||k!==conta||contexto()!==conta||!confereRascunho()||estado!==estadoLido||fluxo!==fluxoLido||temRascunho()||lerDescartado()?.bruto!==a.bruto||emFila(a.itens)){
+        d.msg("A cópia ou o turno atual mudou. Feche e confira novamente.");return false;
+      }
+      if(!trocarEstadoLocal(a.itens,a.fluxo)){d.msg("Não consegui recuperar neste aparelho. A cópia continua guardada.");return false;}
+      try{if(ler(chaveDescartado())===a.bruto)localStorage.removeItem(chaveDescartado());}catch{}
+      fecharMenu();pintar();status.textContent="Rascunho recuperado.";return true;
+    }});
+  }
+  function atualizarMenuRascunho(){
+    const a=lerDescartado(), podeDescartar=!!(temRascunho()||territorio), podeRecuperar=!!a;
+    clearTimeout(timerDescartado);
+    if(a)timerDescartado=setTimeout(()=>{if(!raiz.hidden)pintar();else lerDescartado();},Math.max(0,a.expira-Date.now()+50));
+    const assinatura=String(podeDescartar)+":"+String(podeRecuperar)+":"+String(ocupado);
+    if(assinatura!==menuRascunhoEstado){
+      if(acoesRascunho.contains(menuV2?.grupo))fecharMenu();
+      menuRascunhoEstado=assinatura;
+      const op=[];
+      if(podeDescartar&&!ocupado)op.push(["Descartar anotações","lixeira",descartarTurno,true]);
+      if(podeRecuperar&&!ocupado)op.push(["Recuperar rascunho","arquivar",recuperarTurno,false]);
+      acoesRascunho.replaceChildren(...(op.length?[menuVisual(op,"Opções do rascunho")]:[]));
+    }
+    acoesRascunho.hidden=!acoesRascunho.childElementCount;
+    topoRascunho.hidden=progresso.hidden&&acoesRascunho.hidden;
+  }
   const refFluxo=()=>itens.at(-1)?.chave||"";
   function salvarFluxo(ajustes={}, aposGravar=false){
     if(!eu||k!==contexto())return false;
@@ -176,6 +272,8 @@
     const faltam=ausentes.filter(([id])=>!feito.has(id)).length;
     progresso.textContent=itens.length?casas.size+(casas.size===1?" casa":" casas")+" · "+itens.length+(itens.length===1?" tentativa":" tentativas")+" · "+volta+"ª volta"+(modoVolta?" · "+faltam+" faltam nesta volta":"")+" · guardado no celular":"";
     if(falhaFluxo)progresso.textContent+=(itens.length?" · ":"")+"Não consegui guardar a etapa atual.";
+    if(!itens.length&&!falhaFluxo&&lerDescartado()){progresso.hidden=false;progresso.textContent="Rascunho disponível para recuperar";}
+    atualizarMenuRascunho();
     api.situacaoEnvios();
     btnVolta.hidden=!ausentes.length;
     voltas.replaceChildren(); voltas.hidden=!modoVolta;
@@ -472,7 +570,7 @@
   confirmarRua.id="v2-confirmar-rua";ruaCampo.append(label,rota,sugestoesRegistro,opcoesRua,confirmarRua);
   entrada.append(terrBloco,rows,ruaCampo);resultados.prepend(numInput);
   linhaAcoes.append(btnNova,btnVolta);acoes.append(linhaAcoes,btnEnviar);
-  coleta.append(instrucao,atualRua,papel,resultados,extra,avisoContato);raiz.append(progresso,envioStatus,entrada,coleta,voltas,acoes,status);
+  coleta.append(instrucao,atualRua,papel,resultados,extra,avisoContato);raiz.append(topoRascunho,envioStatus,entrada,coleta,voltas,acoes,status);
   api.situacaoEnvios=()=>{
     const fila=eu?lerFila().filter(minha):[], pendentes=fila.filter(v=>!v.erro&&!v.duvida).length, conferir=fila.length-pendentes;
     envioStatus.hidden=!fila.length;
@@ -520,6 +618,7 @@
   };
   window.addEventListener("online",()=>{if(!raiz.hidden)pintar();});
   window.addEventListener("offline",()=>{if(!raiz.hidden)pintar();});
+  window.addEventListener("storage",e=>{if(e.key===chaveDescartado()&&!raiz.hidden&&k===contexto())pintar();});
 
   const ativas = f => f.estado==="ativo" && !f.aceito_dia && !!agenda?.campanha_aberta;
   function acompanharFicha(f){
