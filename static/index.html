@@ -24,6 +24,10 @@
   --orange: #ff8000;
   --green: #008a17;
   --green-soft: #e5f4e8;
+  /* Paleta compartilhada por Registro, Registros, Meus registros e Não em Casa. */
+  --res-nc-bg: var(--soft); --res-nc-fg: #8a4500; --res-nc-borda: #dbad80;
+  --res-atendeu-bg: #e6f0fb; --res-atendeu-fg: #154b79; --res-atendeu-borda: #8babcb;
+  --res-estudo-bg: var(--green-soft); --res-estudo-fg: #00700f; --res-estudo-borda: #97c59f;
   --ease: cubic-bezier(.16, 1, .3, 1);
   --display: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
   --body: "Figtree", "Segoe UI", system-ui, sans-serif;
@@ -1017,15 +1021,14 @@ nav {
 .nc-modal .nc-detalhes textarea{width:100%;min-width:0}
 /* Safari amplifies controls below 16px when the keyboard opens. */
 #nc-app :is(input:not([type=checkbox]),select,textarea),.nc-modal :is(input:not([type=checkbox]),select,textarea){font-size:max(16px,1em)}
-.nc-modal .nc-opcoes [data-res="re"],.nc-selo[data-res="re"],#ficha .v2-secundarios button.v2-re{background:#e8f1fa;color:#15446d;border-color:#82a5c7}
-.nc-modal .nc-opcoes [data-res="nao_visitar"],#ficha .v2-secundarios button.v2-nao_visitar{background:#fdecea;color:#a1222c;border-color:#c95d5d}
-.nc-modal .nc-opcoes [data-res="eb"],.nc-selo:is([data-res="eb"],[data-res="nao_visitar"]),#ficha .v2-secundarios button.v2-eb{background:var(--green-soft);color:#00700f;border-color:#97c59f}
-#nc-app .nc-atendeu,#nc-publico .nc-atendeu,.nc-selo[data-res="atendeu"]{background:#e8f1fa;color:#15446d;border-color:#82a5c7}
+.nc-modal .nc-opcoes [data-res="re"],.nc-selo[data-res="re"],#ficha .v2-secundarios button.v2-re{background:var(--res-atendeu-bg);color:var(--res-atendeu-fg);border-color:var(--res-atendeu-borda)}
+.nc-modal .nc-opcoes :is([data-res="eb"],[data-res="nao_visitar"]),.nc-selo:is([data-res="eb"],[data-res="nao_visitar"]),#ficha .v2-secundarios :is(button.v2-eb,button.v2-nao_visitar){background:var(--res-estudo-bg);color:var(--res-estudo-fg);border-color:var(--res-estudo-borda)}
+#nc-app .nc-atendeu,#nc-publico .nc-atendeu,.nc-selo[data-res="atendeu"]{background:var(--res-atendeu-bg);color:var(--res-atendeu-fg);border-color:var(--res-atendeu-borda)}
 #ficha .anotar-consentimento,.nc-modal .anotar-consentimento{display:grid;grid-template-columns:1.25rem minmax(0,1fr);gap:.55rem;align-items:center;min-height:44px;margin:0;cursor:pointer}
 #ficha .anotar-consentimento input[type=checkbox],.nc-modal .anotar-consentimento input[type=checkbox]{width:1.125rem;height:1.125rem;min-height:0;margin:0;padding:0;justify-self:start}
 
 .nc-selo{display:inline-grid;place-items:center;width:7.25rem;max-width:100%;min-height:32px;text-align:center;line-height:1.15;font-weight:700;border-radius:999px;padding:.25rem .4rem;background:var(--soft)}
-.nc-selo[data-res="nc"],.nc-casa .nc-ausente{background:var(--soft);color:#8a4500;border-color:#dbad80}
+.nc-selo[data-res="nc"],.nc-casa .nc-ausente{background:var(--res-nc-bg);color:var(--res-nc-fg);border-color:var(--res-nc-borda)}
 .nc-casa:not(:has(button)){grid-template-columns:minmax(0,1fr) 7.25rem}
 #nc-app .nc-casa.nc-casa-longa:has(.nc-outro){grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,.75fr)}
 :is(#nc-app,#nc-publico) .nc-casa.nc-casa-longa:has(button):not(:has(.nc-outro)){grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -1043,7 +1046,7 @@ nav {
 #app-iniciando[hidden],#app-iniciando button[hidden],nav[hidden]{display:none!important}
 </style>
 <link rel="stylesheet" href="/mural.css?v=12">
-<link rel="stylesheet" href="/registros-v2.css?v=18">
+<link rel="stylesheet" href="/registros-v2.css?v=19">
 </head>
 <body>
 <header class="top">
@@ -2988,8 +2991,8 @@ async function carregarRegistros(modo = "novo") {
     if(porDias){
       const dias=Array.isArray(resposta.dias)?resposta.dias:[];
       const total=Number(resposta.total)||0,n=Number(resposta.tentativas)||0,consulta=q.toString();
-      if(modo==="atualizar"&&regResumoDias?.consulta===consulta&&regTotal===total&&regTentativas===n&&JSON.stringify(regResumoDias.dias)===JSON.stringify(dias))return;
-      regResumoDias={dias,consulta};regBrutos=[];regTotal=total;regTentativas=n;regTemMais=false;regPronta=true;
+      if(modo==="atualizar"&&regResumoDias?.consulta===consulta&&regTotal===total&&regTentativas===n&&regResumoDias.revisao===resposta.revisao&&JSON.stringify(regResumoDias.dias)===JSON.stringify(dias))return;
+      regResumoDias={dias,consulta,revisao:resposta.revisao};regBrutos=[];regTotal=total;regTentativas=n;regTemMais=false;regPronta=true;
       desenharRegistros();return;
     }
     regResumoDias=null;
@@ -3103,37 +3106,6 @@ function fecharAnimado(dlg) { // anima a saída antes de fechar de fato
   const limite = setTimeout(fechar, 350); // Safari pode não disparar animationend ao ocultar a página.
   dlg.addEventListener("animationend", terminou);
   dlg.addEventListener("close", limpar, { once: true });
-}
-
-// pop-up "adicionar à tela inicial": abre sozinho no máximo 1x por dia
-{
-  const inst = $("#instalar"); let evt = null;
-  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
-  const instalado = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
-  const dispensado = Date.now() - Number(ler("instalar-dispensado")) < 864e5;
-  const txt0 = $("#inst-txt").textContent;
-  const abrir = () => {
-    if (!ios) { // sem prompt do navegador (ainda): mostra o caminho manual
-      $("#inst-ok").hidden = !evt;
-      $("#inst-txt").textContent = evt ? txt0 : "Abra o menu do navegador e escolha “Instalar app” ou “Adicionar à tela inicial”.";
-      $("#inst-fechar").textContent = evt ? "Agora não" : "Entendi";
-    }
-    if (!inst.open) inst.showModal();
-  };
-  const fechar = () => fecharAnimado(inst);
-  if (!instalado) {
-    window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); evt = e; if (!dispensado && !convite) abrir(); });
-    if (ios) { // o iPhone não tem prompt automático: ensina o caminho pelo menu Compartilhar
-      $("#inst-txt").textContent = "No Safari, toque em Compartilhar e depois em “Adicionar à Tela de Início”.";
-      $("#inst-ok").hidden = true; $("#inst-fechar").textContent = "Entendi";
-      if (!dispensado && !convite) setTimeout(abrir, 800);
-    }
-  }
-  inst.addEventListener("cancel", (e) => { e.preventDefault(); fechar(); });
-  inst.addEventListener("click", (e) => { if (e.target === inst) fechar(); });
-  inst.addEventListener("close", () => guardar("instalar-dispensado", Date.now()));
-  $("#inst-fechar").addEventListener("click", fechar);
-  $("#inst-ok").addEventListener("click", () => { fechar(); if (evt) { evt.prompt(); evt = null; } });
 }
 
 /* ---------- dashboard da campanha (só o master; o servidor também recusa) ---------- */
@@ -3377,6 +3349,7 @@ function aplicarConta(pagina) {
   lembrarTerritorio(); mostrarFila(); ajustarForm();
   if (!$("#hora").value) $("#hora").value = agora(); // hora corrente por padrão; pode editar
   ir(pagina);
+  window.anotarInstalacao?.atualizar(!fora);
   // A V2 só precisa dos acompanhamentos ao abrir Meus registros.
   if (!fora && navigator.onLine && !usarRegistroV2() && pagina !== "agenda") carregarAgenda();
 }
@@ -4612,10 +4585,11 @@ $("#excluir").addEventListener("cancel", (e) => {
 <script src="/ativacao_grupo_master.js?v=7"></script>
 <script src="/treinamento.js?v=1"></script>
 <script src="/campo-visivel.js?v=3"></script>
-<script src="/nao-em-casa.js?v=20"></script>
+<script src="/nao-em-casa.js?v=21"></script>
 <script src="/mural.js?v=15"></script>
-<script src="/agenda.js?v=campanha-retornos-18"></script>
-<script src="/registros-v2.js?v=24"></script>
+<script src="/agenda.js?v=campanha-retornos-19"></script>
+<script src="/instalar-anotar.js?v=1"></script>
+<script src="/registros-v2.js?v=25"></script>
 <script>
 (() => {
   const erro = () => {

@@ -50,8 +50,30 @@ def run():
                 p.goto(url)
                 expect(p.locator("#v2-registrar")).to_be_visible()
                 p.wait_for_function("navigator.serviceWorker.controller!==null")
-                assert p.evaluate("async()=> (await caches.keys()).includes('anotar-publico-v86')")
-                assert p.evaluate("async()=>!!(await (await caches.open('anotar-publico-v86')).match('/agenda.js?v=campanha-retornos-17'))")
+                # A versão esperada é a publicada no service worker, não qualquer cache
+                # antigo que por acaso consiga reabrir a página. Os arquivos exigidos
+                # são os referenciados no HTML desta versão, inclusive o query string.
+                import re
+                sw=p.request.get(url+"/offline.js")
+                assert sw.ok
+                m=re.search(r'const NOME\s*=\s*"([^"]+)"',sw.text())
+                assert m and m.group(1).startswith("anotar-publico-")
+                assets=p.evaluate("""() => [...document.querySelectorAll('script[src], link[rel=stylesheet][href]')]
+                    .map(e=>new URL(e.src||e.href)).map(u=>u.pathname+u.search)""")
+                essenciais={}
+                for nome in ("/agenda.js","/registros-v2.js","/registros-v2.css","/nao-em-casa.js","/instalar-anotar.js"):
+                    versoes=[asset for asset in assets if asset.split("?")[0]==nome]
+                    assert len(versoes)==1, (nome,versoes)
+                    essenciais[nome]=versoes[0]
+                assert p.evaluate("""async ({nome,arquivos})=>{
+                    if (!(await caches.keys()).includes(nome)) return false;
+                    const cache=await caches.open(nome);
+                    for (const url of ['/',...arquivos]) {
+                        const r=await cache.match(url);
+                        if (!r || !r.ok) return false;
+                    }
+                    return true;
+                }""",{"nome":m.group(1),"arquivos":list(essenciais.values())}), (m.group(1),essenciais)
                 p.locator("#v2-terr-opcoes [data-terr='1']").click()
                 p.locator("#v2-rua").fill("Rua Teste")
                 p.locator("#v2-confirmar-rua").click()

@@ -208,6 +208,10 @@ def db():
     # chave = código do envio: reenviar o mesmo registro (resposta perdida) não duplica, nem recria o que foi excluído
     c.execute("CREATE UNIQUE INDEX IF NOT EXISTS ix_visitas_chave ON visitas(chave)")
     c.execute("CREATE UNIQUE INDEX IF NOT EXISTS ix_acomp_local_cong ON acompanhamentos(congregacao_id, local) WHERE estado='ativo' AND local<>'' AND lixeira IS NULL")
+    # Índices parciais: mesmos filtros das views; não alteram registros ou a migração.
+    c.execute("CREATE INDEX IF NOT EXISTS ix_visitas_vivas_cong_data ON visitas(congregacao_id,data,hora,id) WHERE excluido IS NULL")
+    c.execute("CREATE INDEX IF NOT EXISTS ix_fichas_vivas_cong_local ON acompanhamentos(congregacao_id,local,id) WHERE lixeira IS NULL")
+    c.execute("CREATE INDEX IF NOT EXISTS ix_correcoes_visita ON correcoes(visita_id,id)")
     versao = c.execute("PRAGMA user_version").fetchone()[0]
     if versao < VERSAO:
         migrar(c, versao)
@@ -1360,30 +1364,56 @@ def resolver(ap, k):
     return k
 
 
-def agrupador(c):
+def ident_por_leitura():
+    """Reaproveita normalização durante uma leitura, sem cache entre pedidos ou congregações."""
+    cache = {}
+    def localizar(r):
+        k = tuple(r[x] for x in ("endereco", "numero", "complemento", "bloco", "apto"))
+        if k not in cache:
+            cache[k] = ident(r)
+        return cache[k]
+    return localizar
+
+
+def agrupador(c, identificar=None):
     """Visitas vivas (da mais antiga à mais nova) e a função que diz o card de cada uma.
     Vínculo explícito (card confirmado, "Nova tentativa", união do Master) vale antes do endereço digitado.
     Sem número, ou sem unidade num número que tem unidades, a visita não se junta sozinha."""
+    identificar = identificar or ident_por_leitura()
     todas = sorted(c.execute(f"SELECT {COLUNAS} FROM vivas").fetchall(), key=ordem)
     ap = dict(c.execute("SELECT de, para FROM unioes WHERE congregacao_id=?", (g.cong,)).fetchall())
-    com = {k.rsplit("|", 3)[0] for k in map(ident, todas) if k and not k.endswith("|||")}
+    com = {k.rsplit("|", 3)[0] for k in map(identificar, todas) if k and not k.endswith("|||")}
 
     def chave(r):
         k = r["card"]
         if not k:
-            k = ident(r)
+            k = identificar(r)
             if not k or (k.endswith("|||") and k[:-3] in com):
                 k = f"v{r['grupo'] or r['id']}"
         return resolver(ap, k)
     return todas, chave
 
 
-def situacao(fichas, rows, meus_pubs, local=""):
+def indice_fichas(fichas):
+    por_id, por_local = {}, {}
+    for i, f in enumerate(fichas):
+        por_id[f["id"]] = i
+        por_local.setdefault(f["local"], []).append(i)
+    def buscar(ids, locais):
+        posicoes = {por_id[i] for i in ids if i in por_id}
+        for local in locais:
+            posicoes.update(por_local.get(local, ()))
+        return [fichas[i] for i in sorted(posicoes)]
+    return buscar
+
+
+def situacao(fichas, rows, meus_pubs, local="", identificar=None):
     """O que vale para o card inteiro: bloqueio, acompanhamento e se a pessoa pode registrar nova tentativa.
     fichas: as não encerradas; entram as ligadas a alguma tentativa do card ou ao mesmo endereço."""
     ids = {r["acomp_id"] for r in rows} - {None}
-    locais = ({ident(r) for r in rows} | {local}) - {""}
-    doc = [f for f in fichas if f["id"] in ids or f["local"] in locais]
+    localizar = identificar or ident
+    locais = ({localizar(r) for r in rows} | {local}) - {""}
+    doc = fichas(ids, locais) if callable(fichas) else [f for f in fichas if f["id"] in ids or f["local"] in locais]
     minhas = [f["id"] for f in doc if f["estado"] == "ativo" and f["responsavel_id"] == g.eu["id"]]
     estudo_aceito = any(f["estado"] == "aceito" for f in doc)
     nao = any(f["estado"] == "nao_visitar" for f in doc)
@@ -1422,11 +1452,16 @@ def listar_visitas(*, piloto=False):
     meu = not piloto and "aparelho" in request.args
     if not meu and g.eu["tipo"] not in LIDERANCA:
         return jsonify(erro="Registros da congregação disponíveis só para a liderança."), 403
+    agrupado = piloto or request.args.get("agrupar")
+    if agrupado and not piloto and not meu and request.args.get("unificado") == "1" and request.args.get("resumo_dias") == "1":
+        return cards(meu, None, piloto=piloto)
     mais = False
     with closing(db()) as c:
         c.create_function("plano", 1, plano, deterministic=True)
         c.create_function("tem_nome", 2, lambda nomes, n: any(chave_nome(x) == n for x in nomes.split("\n")), deterministic=True)
-        if meu:  # os da conta, mais os antigos (sem conta) que saíram deste aparelho
+        if agrupado:
+            pass  # cards prepara os filtros e totais próprios; não ler a mesma base duas vezes.
+        elif meu:  # os da conta, mais os antigos (sem conta) que saíram deste aparelho
             onde = [DA_CONTA + " OR (usuario_id IS NULL AND publicador_id IS NULL AND aparelho<>'' AND aparelho=?)"]
             args = [g.eu["id"], g.eu["id"], request.args.get("aparelho", "")[:64]]
             # dias do mais novo para o mais antigo; dentro do dia, do primeiro ao último feito
@@ -1446,7 +1481,8 @@ def listar_visitas(*, piloto=False):
                 f"SELECT {COLUNAS} FROM vivas{onde_sql(partes_)} ORDER BY data DESC, hora DESC, id DESC LIMIT ?", (*valores, limite + 1)
             ).fetchall()
             mais, rows = len(rows) > limite, rows[:limite]
-        total, atendidos = c.execute(f"SELECT COUNT(*), COALESCE(SUM(falou), 0) FROM vivas{onde_sql(onde)}", args).fetchone()
+        if not agrupado:
+            total, atendidos = c.execute(f"SELECT COUNT(*), COALESCE(SUM(falou), 0) FROM vivas{onde_sql(onde)}", args).fetchone()
         responsaveis = g.eu["tipo"] in LIDERANCA
         nomes = {r["id"]: r["nome"] for r in c.execute("SELECT id, nome FROM usuarios")}
         meus_pubs = {r["id"] for r in c.execute("SELECT id FROM publicadores WHERE usuario_id=?", (g.eu["id"],))}
@@ -1455,7 +1491,8 @@ def listar_visitas(*, piloto=False):
         tipo_autor = quem_e_quem(c)
         do_rapido = {r[0] for r in c.execute(
             """SELECT r.visita_id FROM rapido_transferencias r JOIN vivas v ON v.id=r.visita_id
-                UNION SELECT n.visita FROM nc_retornos n JOIN vivas v ON v.id=n.visita WHERE n.por_link=1"""
+                UNION SELECT n.visita FROM nc_retornos n JOIN vivas v ON v.id=n.visita WHERE n.por_link=1
+                UNION SELECT n.visita FROM nc_voltas n JOIN vivas v ON v.id=n.visita WHERE n.por_link=1"""
         )} if g.eu["tipo"] == "master" else set()
     marcados = {e: ({f["id"] for f in fichas if f["estado"] == e}, {f["local"] for f in fichas if f["estado"] == e and f["local"]}) for e in ("ativo", "nao_visitar")}
 
@@ -1494,7 +1531,7 @@ def listar_visitas(*, piloto=False):
             d["registro_rapido"] = True
         return d
 
-    if piloto or request.args.get("agrupar"):
+    if agrupado:
         return cards(meu, item, piloto=piloto)
     resp = jsonify([item(r) for r in rows])
     # totais reais do que foi filtrado, mesmo com a lista em páginas
@@ -1508,7 +1545,8 @@ def cards(meu, item, *, piloto=False):
     with closing(db()) as c:
         c.create_function("plano", 1, plano, deterministic=True)
         c.create_function("tem_nome", 2, lambda nomes, n: any(chave_nome(x) == n for x in nomes.split("\n")), deterministic=True)
-        todas, chave = agrupador(c)
+        identificar = ident_por_leitura()
+        todas, chave = agrupador(c, identificar)
         periodo = a.get("periodo", "")
         unificado = a.get("unificado") == "1"
         parametros = dict(a)
@@ -1556,9 +1594,7 @@ def cards(meu, item, *, piloto=False):
         servem = {r["id"] for r in c.execute(f"SELECT id FROM vivas{onde_sql(onde)}", args)}
         meus_pubs = {r["id"] for r in c.execute("SELECT id FROM publicadores WHERE usuario_id=?", (g.eu["id"],))}
         fichas = c.execute("SELECT id, local, estado, responsavel_id FROM fichas_vivas WHERE estado<>'encerrado'").fetchall()
-        correcoes = {}
-        for x in c.execute("SELECT visita_id, quando, autor, texto FROM correcoes ORDER BY id"):
-            correcoes.setdefault(x["visita_id"], []).append({"quando": x["quando"], "autor": x["autor"], "texto": x["texto"]})
+        buscar_fichas = indice_fichas(fichas)
 
         grupos = {}
         for r in todas:
@@ -1577,7 +1613,7 @@ def cards(meu, item, *, piloto=False):
                 continue
             if filtro_resultado:
                 # Mesma classificação visível no card, antes da paginação.
-                sit = situacao(fichas, todos, meus_pubs)
+                sit = situacao(buscar_fichas, todos, meus_pubs, identificar=identificar)
                 atual = ("nao_visitar" if sit["nao_visitar"] else "eb" if sit["estudo_aceito"] else
                          ultima["resultado"] or ("conversa" if ultima["falou"] else "nc"))
                 if atual != filtro_resultado:
@@ -1603,7 +1639,16 @@ def cards(meu, item, *, piloto=False):
                         grupo["tentativas"] += len(x[2])
                 for d in dias.values():
                     d["turnos"] = [d["turnos"][k] for k in ("manha","tarde","sem_hora") if k in d["turnos"]]
-                return jsonify(dias=list(dias.values()), total=len(lista), tentativas=sum(len(x[2]) for x in lista))
+                # Contagens iguais não significam conteúdo igual. A revisão é limitada à congregação
+                # e não inclui dados pessoais em claro na resposta de resumo.
+                revisao = hashlib.sha256()
+                for _, k, rows, todos in lista:
+                    revisao.update(repr((k, [r["id"] for r in rows], [tuple(r) for r in todos])).encode("utf-8"))
+                rev_correcao = c.execute("SELECT MAX(x.id) FROM correcoes x JOIN vivas v ON v.id=x.visita_id").fetchone()[0]
+                revisao.update(str(rev_correcao).encode("utf-8"))
+                for f in c.execute("SELECT id,estado,contato,telefone,responsavel_id,aceito_dia FROM fichas_vivas ORDER BY id"):
+                    revisao.update(repr(tuple(f)).encode("utf-8"))
+                return jsonify(dias=list(dias.values()), total=len(lista), tentativas=sum(len(x[2]) for x in lista), revisao=revisao.hexdigest())
             dia_grupo, turno_grupo = a.get("dia_grupo"), a.get("turno_grupo")
             if dia_grupo is not None or turno_grupo is not None:
                 try:
@@ -1620,6 +1665,13 @@ def cards(meu, item, *, piloto=False):
                 lista = [x for x in lista if (x[0][0] < antes[0] or (x[0][0] == antes[0] and x[0][1:] > antes[1:]))] if antigos else [x for x in lista if x[0] < antes]
             mais, lista = len(lista) > limite, lista[:limite]
 
+        # As correções só são necessárias para as tentativas nos cards desta página.
+        correcoes = {}
+        ids_tentativas = [r["id"] for _, _, rows, _ in lista for r in rows]
+        for inicio in range(0, len(ids_tentativas), 500):
+            ids = ids_tentativas[inicio:inicio+500]
+            for x in c.execute(f"SELECT visita_id, quando, autor, texto FROM correcoes WHERE visita_id IN ({','.join('?' for _ in ids)}) ORDER BY id", ids):
+                correcoes.setdefault(x["visita_id"], []).append({"quando": x["quando"], "autor": x["autor"], "texto": x["texto"]})
         master = g.eu["tipo"] == "master"
         contatos_lideranca = unificado and not meu and not piloto and g.eu["tipo"] in LIDERANCA
         contatos = {r["id"]: r for r in c.execute("SELECT id,contato,telefone FROM fichas_vivas WHERE estado IN ('ativo','aceito')")} if contatos_lideranca else {}
@@ -1630,11 +1682,28 @@ def cards(meu, item, *, piloto=False):
         for _, k, rows, todos in lista:
             itens = [{**item(r), **detalhes(c, r, correcoes, meus_pubs)} for r in rows]
             ultima = itens[-1]
-            s = situacao(fichas, todos, meus_pubs)
+            s = situacao(buscar_fichas, todos, meus_pubs, identificar=identificar)
             if master and not piloto:
                 for tentativa, r in zip(itens, rows):
                     tentativa["credito"] = ("pub:" + str(r["publicador_id"]) if r["publicador_id"] else
                                             "id:" + str(r["usuario_id"]) if r["usuario_id"] else "")
+            # Em Meus registros, a autoria e os totais continuam individuais. Para a casa
+            # anteriormente trabalhada, mostram-se somente resultados comuns de terceiros,
+            # sem observações, contatos, ficha, crédito editável ou dados de outras congregações.
+            compartilhado = {}
+            if meu and unificado:
+                ids_proprios = {r["id"] for r in rows}
+                outros = [r for r in todos if r["id"] not in ids_proprios and ordem(r) > ordem(rows[0])
+                          and r["usuario_id"] != g.eu["id"] and r["publicador_id"] not in meus_pubs
+                          and resultado_de(r) in ("nc","conversa")]
+                publica = lambda r: {"id":r["id"],"data":r["data"],"hora":r["hora"],
+                    "resultado":resultado_de(r),"falou":bool(r["falou"]),
+                    "nomes":[titulo_limpo(n) for n in r["nome"].split("\n") if n.strip()],
+                    "compartilhada":True}
+                if outros:
+                    compartilhado["tentativas_compartilhadas"] = [publica(r) for r in outros]
+                    if ordem(outros[-1]) > ordem(rows[-1]) and resultado_de(rows[-1]) in ("nc","conversa"):
+                        compartilhado["ultima_compartilhada"] = publica(outros[-1])
             morador = {}
             if contatos_lideranca and not s["nao_visitar"]:
                 # Só a ficha viva explicitamente vinculada ao card. Nunca buscar contato por
@@ -1655,6 +1724,7 @@ def cards(meu, item, *, piloto=False):
                 **{x: ultima[x] for x in ("id", "data", "hora", "endereco", "numero", "complemento", "bloco", "apto", "territorio", "unidade", "falou", "resultado", "nomes", "autor_tipo", "visita")},
                 **s,
                 **morador,
+                **compartilhado,
                 "chave": k,
                 "tentativas": itens,
                 **({"fichas": sorted({r["acomp_id"] for r in todos if r["acomp_id"] in libero_ids})} if meu else {}),
@@ -1705,6 +1775,9 @@ def corrigir(vid):
         meus_pubs = {x["id"] for x in c.execute("SELECT id FROM publicadores WHERE usuario_id=?", (g.eu["id"],))}
         if not r or not pode_corrigir(c, r, meus_pubs):
             return jsonify(erro="Registro não encontrado."), 404
+        atual_resultado = resultado_de(r)
+        if "resultado_anterior" in j and j["resultado_anterior"] != atual_resultado:
+            return jsonify(erro="O resultado mudou em outra tela. Feche e abra o histórico novamente antes de editar.", recarregar=True), 409
         # Uma interface antiga podia entregar observação vazia à liderança, mesmo se gravada.
         # Exigir a observação lida pelo editor quando ele altera uma anotação alheia vinculada.
         autor = r["usuario_id"] == g.eu["id"] or r["publicador_id"] in meus_pubs
@@ -1754,19 +1827,31 @@ def corrigir(vid):
             ficha = c.execute("SELECT * FROM fichas_vivas WHERE local=? AND estado='ativo'", (local,)).fetchone()
         minha = bool(ficha) and ficha["responsavel_id"] == g.eu["id"]
         cancelar = mudou_resultado and res == "nao_visitar"
-        abrir = mudou_resultado and res in ("re", "eb") and not (ficha and ficha["estado"] == "ativo")
-        subir = mudou_resultado and res == "eb" and minha and ficha["tipo"] == "re" and ficha["estado"] == "ativo"
+        abrir = mudou_resultado and res == "re" and not (ficha and ficha["estado"] == "ativo")
+        aceitar_estudo = mudou_resultado and res == "eb"
+        if aceitar_estudo:
+            if local:
+                bloqueio = c.execute("SELECT 1 FROM fichas_vivas WHERE local=? AND estado='nao_visitar'", (local,)).fetchone()
+                if bloqueio:
+                    return jsonify(erro="Este endereço pediu para não receber visitas. Confira o cadastro antes de corrigir."), 400
+                if not ficha or ficha["estado"] not in ("ativo","aceito"):
+                    ficha = c.execute("SELECT * FROM fichas_vivas WHERE local=? AND estado IN ('ativo','aceito') ORDER BY estado='aceito' DESC,id DESC", (local,)).fetchone()
+            if ficha and ficha["estado"] == "nao_visitar":
+                return jsonify(erro="Este endereço pediu para não receber visitas. Confira o cadastro antes de corrigir."), 400
+            if ficha and ficha["estado"] in ("ativo","aceito") and ficha["responsavel_id"] != g.eu["id"] and g.eu["tipo"] not in ("master","dirigente"):
+                return jsonify(erro="O acompanhamento pertence a outro responsável. Solicite a correção ao dirigente ou Master."), 403
+            minha = bool(ficha) and ficha["responsavel_id"] == g.eu["id"]
         mover = (
             mudou_local and minha and ficha["id"] == r["acomp_id"]
             and c.execute("SELECT COUNT(*) FROM vivas WHERE acomp_id=?", (ficha["id"],)).fetchone()[0] == 1
             and not c.execute("SELECT 1 FROM fichas_vivas WHERE local=? AND local<>'' AND estado<>'encerrado' AND id<>?", (local, ficha["id"])).fetchone()
         )
-        envolve = (mudou_resultado or mudou_local) and (ficha or abrir or cancelar)
+        envolve = (mudou_resultado or mudou_local) and (ficha or abrir or cancelar or aceitar_estudo)
         if (envolve or juntar) and j.get("confirmar") is not True:
             efeitos = [t for t, vale in (
                 ("os retornos deste endereço serão cancelados", cancelar),
                 ("um acompanhamento será aberto, a combinar", abrir),
-                ("o acompanhamento passa de RE para EB", subir),
+                ("o estudo será marcado como aceito, mantendo o responsável e encerrando a revisita pendente", aceitar_estudo),
                 ("o endereço do acompanhamento também será corrigido", mover),
                 ("este endereço já está cadastrado: a tentativa passa para aquele card, com o mesmo número", juntar),
             ) if vale]
@@ -1786,9 +1871,15 @@ def corrigir(vid):
         elif abrir and not (local and c.execute("SELECT 1 FROM fichas_vivas WHERE local=? AND estado='nao_visitar'", (local,)).fetchone()):
             aid = abrir_ficha(c, v, res, r["usuario_id"] or g.eu["id"])
             anotar(c, aid, "Acompanhamento aberto por correção de registro")
-        elif subir:
-            c.execute("UPDATE acompanhamentos SET tipo='eb' WHERE id=?", (ficha["id"],))
-            anotar(c, ficha["id"], "Passou de RE para EB (correção)")
+        elif aceitar_estudo:
+            # Correção explícita de resultado segue a mesma regra da confirmação de estudo.
+            # Não atribui ao digitador de papel nem sobrescreve contatos já consentidos.
+            pub = c.execute("SELECT usuario_id FROM publicadores WHERE id=? AND congregacao_id=?", (r["publicador_id"],g.cong)).fetchone() if r["publicador_id"] else None
+            responsavel = r["usuario_id"] or (pub["usuario_id"] if pub else None) or g.eu["id"]
+            aid = ficha["id"] if ficha and ficha["estado"] in ("ativo","aceito") else abrir_ficha(c, v, "eb", responsavel)
+            c.execute("""UPDATE acompanhamentos SET tipo='eb',estado='aceito',
+                aceito_dia=CASE WHEN aceito_dia<>'' THEN aceito_dia ELSE ? END,dia='',hora='' WHERE id=?""",(v["data"],aid))
+            anotar(c, aid, "Estudo aceito por correção do registro", vid)
         if mover:
             c.execute("UPDATE acompanhamentos SET local=?, endereco=?, numero=?, complemento=?, bloco=?, apto=? WHERE id=?",
                       (local, v["endereco"], v["numero"], v["complemento"], v["bloco"], v["apto"], ficha["id"]))
@@ -3882,7 +3973,8 @@ registrar_mural(app, db, exige, corpo, chave_nome, lambda: DB, auditar, muitos_e
 
 def casas_nao_em_casa(c):
     """Os cards e as restrições têm a mesma identidade da tela Registros."""
-    todas, chave = agrupador(c)
+    identificar = ident_por_leitura()
+    todas, chave = agrupador(c, identificar)
     ativos = set(territorios_registro_rapido(g.cong))
     grupos = {}
     for r in todas:
@@ -3894,7 +3986,7 @@ def casas_nao_em_casa(c):
     papel = dict(c.execute("SELECT id,usuario_id FROM publicadores WHERE congregacao_id=?", (g.cong,)))
     locais_por_unidade = {}
     for r in todas:
-        local = ident(r)
+        local = identificar(r)
         if local:
             locais_por_unidade.setdefault(local.rsplit("|",3)[0],set()).add(local)
     # Não reutiliza um endereço enquanto outra anotação rápida deste local está na revisão.
@@ -3906,13 +3998,13 @@ def casas_nao_em_casa(c):
         WHERE t.congregacao_id=?
         AND NOT EXISTS(SELECT 1 FROM rapido_exclusoes e WHERE (e.link_id,e.lote,e.ordem)=(v.link_id,v.lote,v.ordem))
         AND NOT EXISTS(SELECT 1 FROM rapido_transferencias e WHERE (e.link_id,e.lote,e.ordem)=(v.link_id,v.lote,v.ordem))""",(g.cong,)):
-        if ident(r):
-            locais_bloqueados.add(ident(r))
+        if (local := identificar(r)):
+            locais_bloqueados.add(local)
     vistos, fila = set(), {}
     for card, rows in grupos.items():
         r = rows[-1]
-        locais = {ident(t) for t in rows}
-        local = ident(r)
+        locais = {identificar(t) for t in rows}
+        local = identificar(r)
         if not local or str(r["numero"]).strip().strip("0") == "":
             continue
         # Um endereço que aparece em mais de um card não é distribuído automaticamente.

@@ -194,7 +194,7 @@
   const dados=(v)=>[v.endereco,v.numero,v.bloco,v.apto,v.complemento].filter(Boolean).join(", ");
   function resumo(v) {
     const d=el("div","v2-linha v2-rascunho");
-    d.append(el("span","",v.numero + (v.complemento ? " · "+v.complemento : "")),selo(v.resultado));
+    d.append(el("span","",v.numero + (v.complemento ? " · "+v.complemento : "")),seloRegistro(v.resultado));
     d.classList.toggle("v2-rascunho-longo",v.numero.length>10||!!v.complemento||!!v.em_nome);
     if(!ocupado){
       const a=el("div","v2-rascunho-icones");
@@ -649,27 +649,6 @@
     if(!a.ok)return aviso(a.erro||SEM_REDE);
     fichaTransferencia(a);
   }
-  function miolo(f){
-    const bloco=el("article","v2-bloco v2-card-registro v2-ficha");
-    const cab=el("div","v2-card-head"), icones=el("div","v2-grupo-icones");
-    const estudo=!!f.aceito_dia;
-    const r=f.estado==="nao_visitar"?"nao_visitar":estudo?"eb":"re";
-    if(f.dono&&ativas(f))icones.append(iconeLivre("pessoa","Acompanhar",()=>acompanharFicha(f)));
-    if((f.dono||eu.tipo==="master")&&f.estado!=="nao_visitar"){
-      icones.append(menuVisual([["Mover ficha para a lixeira","arquivar",()=>confirmarLixeiraAgenda(f),true]],"Mais ações do acompanhamento"));
-    }
-    cab.append(el("strong","",lugar(f)),icones);bloco.append(cab);
-    const linha=el("div","v2-situacao v2-situacao-acomp");
-    linha.append(seloRegistro(r,r==="nao_visitar"?"Não visitar":estudo?"Estudo":f.estado==="encerrado"?"Encerrado":"Revisita"));
-    bloco.append(linha);
-    avisoTransferencia(bloco,f);
-    nomeContato(bloco,f);
-    acrescentarCompromisso(bloco,f);
-    if(!f.dono)bloco.append(el("p","v2-compact","Acompanhando · responsável: "+(f.responsavel||"consulte a ficha")));
-    acoesAcompanhamento(bloco,f);
-    bloco.append(linhaDoTempo([], [f]));
-    return bloco;
-  }
   const desenhoV2={
     lapis:'<path d="m4 16-1 5 5-1L20 8l-4-4L4 16Zm10-10 4 4"/>',
     mais:'<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
@@ -740,7 +719,7 @@
     if(v.fichaEstado)return v.fichaEstado;
     if(v.nao_visitar)return ["nao_visitar","Não visitar"];
     if(v.estudo_aceito)return ["eb","Estudo"];
-    const r=v.resultado||(v.falou?"conversa":"nc");
+    const r=v.ultima_compartilhada?.resultado||v.resultado||(v.falou?"conversa":"nc");
     return [r,r==="eb"?"Estudo":r==="sem_interesse"?"Sem interesse":rotulos[r]];
   }
   api.resultadoFiltro=v=>{
@@ -805,7 +784,7 @@
       const corpo={data:t.data,hora:t.hora||"",territorio:t.territorio||"",endereco:rua.value.trim(),numero:numero.value.trim().replace(/^s\/?n$/i,"S/N"),
         bloco:bloco.value.trim(),apto:apto.value.trim(),complemento:comp.value.trim(),resultado:res.value,obs:obs.value.trim(),numero_livre:true,confirmar};
       let rota="/api/visitas/"+t.id;
-      let dados={...corpo,obs_anterior:t.obs||"",so_tentativa:true};
+      let dados={...corpo,obs_anterior:t.obs||"",resultado_anterior:original,so_tentativa:true};
       if(enderecoCard){
         rota="/api/cards/endereco";
         const campos=["endereco","numero","complemento","bloco","apto"];
@@ -982,15 +961,19 @@
     situacao.append(seloRegistro(...resultado));c.append(cab,situacao);
     if(f&&data)c.append(data);
     if(v.unidade)c.append(el("p","v2-compact",v.unidade));
-    const ultimoAutor=v.tentativas.at(-1)?.nomes||v.nomes;
-    if(ultimoAutor?.length&&(!f||ultimoAutor.join(", ")!==f.responsavel))c.append(el("p","v2-compact","Última tentativa: "+ultimoAutor.join(", ")));
+    const ultimoAutor=v.ultima_compartilhada?.nomes||v.tentativas.at(-1)?.nomes||v.nomes;
+    if(ultimoAutor?.length&&(!f||ultimoAutor.join(", ")!==f.responsavel)){
+      const u=v.ultima_compartilhada;
+      c.append(el("p","v2-compact","Última tentativa: "+ultimoAutor.join(", ")+(u?" · "+br(u.data,u.hora):"")));
+    }
     if(v.tentativas.some(t=>t.registro_rapido))c.append(el("p","v2-compact","Registro rápido"));
     if(!meus&&["master","admin","dirigente"].includes(eu?.tipo))mostrarMoradorLideranca(c,v.morador);
     if(f){
       avisoTransferencia(c,f);nomeContato(c,f);acrescentarCompromisso(c,f);
       acoesAcompanhamento(c,f);
     }
-    c.append(linhaDoTempo(v.tentativas,fs,v.chave,t=>{
+    const historico=[...v.tentativas,...(v.tentativas_compartilhadas||[])];
+    c.append(linhaDoTempo(historico,fs,v.chave,t=>{
       const li=el("li"), row=el("div","v2-evento");
       row.append(dataCard(t.data,t.hora),seloRegistro(...seloDaTentativa(t)));
       const acoesTentativa=el("div","v2-grupo-icones");
@@ -1002,9 +985,9 @@
       if(autores.length)li.append(el("p","v2-compact","Publicador: "+autores.join(", ")));
       else if(eu?.tipo!=="publicador")li.append(el("p","v2-compact","Publicador não informado"));
       if(t.digitado_por)li.append(el("p","v2-compact","Digitado por "+t.digitado_por));
-      if(t.unidade!==v.unidade||t.endereco!==v.endereco||t.numero!==v.numero)li.append(el("p","v2-compact","Anotado como: "+t.endereco+", "+t.numero+(t.unidade?" · "+t.unidade:"")));
+      if(!t.compartilhada&&(t.unidade!==v.unidade||t.endereco!==v.endereco||t.numero!==v.numero))li.append(el("p","v2-compact","Anotado como: "+t.endereco+", "+t.numero+(t.unidade?" · "+t.unidade:"")));
       if(t.obs)li.append(el("p","v2-compact",t.obs));
-      for(const x of t.correcoes)li.append(el("p","v2-compact","Correção de "+x.autor+": "+x.texto));
+      for(const x of t.correcoes||[])li.append(el("p","v2-compact","Correção de "+x.autor+": "+x.texto));
       return li;
     }));
     return c;

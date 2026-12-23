@@ -1,16 +1,17 @@
 "use strict";
 // Armazena só os arquivos públicos necessários para reabrir o formulário.
-const NOME = "anotar-publico-v96";
+const NOME = "anotar-publico-v97";
 const PAGINA = "/";
 const RAPIDO = "/registro-rapido";
 const ARQUIVOS = [
+  ["/instalar-anotar.js", "/instalar-anotar.js?v=1"],
   ["/campo-visivel.js", "/campo-visivel.js?v=3"],
   ["/disponibilidade.js", "/disponibilidade.js?v=4"],
   ["/registro-rapido.js", "/registro-rapido.js?v=25"],
-  ["/nao-em-casa.js", "/nao-em-casa.js?v=20"],
+  ["/nao-em-casa.js", "/nao-em-casa.js?v=21"],
   ["/treinamento.js", "/treinamento.js?v=1"],
-  ["/qrcode.js", "/qrcode.js"], ["/agenda.js", "/agenda.js?v=campanha-retornos-18"],
-  ["/registros-v2.js", "/registros-v2.js?v=24"], ["/registros-v2.css", "/registros-v2.css?v=18"],
+  ["/qrcode.js", "/qrcode.js"], ["/agenda.js", "/agenda.js?v=campanha-retornos-19"],
+  ["/registros-v2.js", "/registros-v2.js?v=25"], ["/registros-v2.css", "/registros-v2.css?v=19"],
   ["/manifest.webmanifest", "/manifest.webmanifest"],
   ...["icone-192.png","icone-512.png","berguinha.webp","chiminha.webp","chiminha_e_berguinha.webp"].map(x => ["/img/"+x,"/img/"+x])
 ];

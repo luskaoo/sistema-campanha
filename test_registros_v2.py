@@ -435,7 +435,7 @@ def web(app,day):
               const a=document.querySelector("#v2-numero").getBoundingClientRect(), b=document.querySelector(".v2-resultados button.v2-nc").getBoundingClientRect();
               return Math.abs((a.top+a.bottom)-(b.top+b.bottom))<2 && a.right<=b.left;
             }""")
-            assert p.locator(".v2-resultados button.v2-conversa").evaluate("e=>getComputedStyle(e).backgroundColor")=="rgb(229, 244, 232)"
+            assert p.locator(".v2-resultados button.v2-conversa").evaluate("e=>getComputedStyle(e).backgroundColor")=="rgb(230, 240, 251)"
             if os.getenv("ANOTAR_CAPTURAS") and w==320:p.screenshot(path="local-v2-registrar.png",full_page=True)
             p.locator("#v2-numero").fill("925 ac 3. 25")
             expect(p.locator("#v2-numero")).to_have_value("925 ac 3. 25")
@@ -443,7 +443,7 @@ def web(app,day):
                 p.locator("#v2-registrar .v2-outros").get_by_role("button",name="Outros resultados").click()
                 m=p.locator("#ficha")
                 expect(m.get_by_role("heading",name="Outros resultados")).to_be_visible()
-                assert m.get_by_role("button",name="Não visitar",exact=True).evaluate("e=>getComputedStyle(e).backgroundColor")=="rgb(253, 236, 234)"
+                assert m.get_by_role("button",name="Não visitar",exact=True).evaluate("e=>getComputedStyle(e).backgroundColor")=="rgb(229, 244, 232)"
                 assert m.get_by_role("button",name="Estudo",exact=True).evaluate("e=>getComputedStyle(e).backgroundColor")=="rgb(229, 244, 232)"
                 m.get_by_role("button",name="Fechar",exact=True).click()
                 expect(m).to_be_hidden()
@@ -539,7 +539,7 @@ def web(app,day):
                 editor.locator(".v2-editor-resultados summary").click()
                 expect(editor.get_by_role("button",name="Revisita",exact=True)).to_be_visible()
                 assert editor.get_by_role("button",name="Estudo",exact=True).evaluate("e=>getComputedStyle(e).backgroundColor")=="rgb(229, 244, 232)"
-                assert editor.get_by_role("button",name="Não visitar",exact=True).evaluate("e=>getComputedStyle(e).backgroundColor")=="rgb(253, 236, 234)"
+                assert editor.get_by_role("button",name="Não visitar",exact=True).evaluate("e=>getComputedStyle(e).backgroundColor")=="rgb(229, 244, 232)"
                 editor.get_by_role("button",name="Atendeu",exact=True).click()
                 assert editor.locator(".v2-editor-resultados summary").evaluate("e=>getComputedStyle(e).backgroundColor")=="rgb(230, 240, 251)"
                 expect(editor.locator(".v2-editor-resultados")).to_have_js_property("open",False)
@@ -617,7 +617,7 @@ def web(app,day):
                 expect(x).to_be_in_viewport()
                 assert x.evaluate("e=>getComputedStyle(e).borderTopWidth==='0px'&&!!e.querySelector('svg')")
                 expect(modal.get_by_role("button",name="Cancelar",exact=True)).to_have_count(0)
-                assert modal.get_by_role("button",name="Não visitar",exact=True).evaluate("e=>getComputedStyle(e).backgroundColor")=="rgb(253, 236, 234)"
+                assert modal.get_by_role("button",name="Não visitar",exact=True).evaluate("e=>getComputedStyle(e).backgroundColor")=="rgb(229, 244, 232)"
                 modal.get_by_role("button",name="Não visitar",exact=True).click()
                 expect(modal.locator("#retorno-dia")).to_be_hidden()
                 modal.get_by_role("button",name="Salvar retorno").click()
@@ -718,6 +718,13 @@ def web(app,day):
                 expect(antigo.locator("#coleta")).to_be_visible()
                 antigo.screenshot(path="local-piloto-lado.png",full_page=True)
             ctx.close()
+        def abrir_grupos(p):
+            dias=p.locator("#registros details.dia")
+            expect(dias.first).to_be_visible()
+            for dia in dias.all():
+                if not dia.evaluate("e=>e.open"):dia.locator(":scope > summary").click()
+                for turno in dia.locator("details.reg-turno").all():
+                    if not turno.evaluate("e=>e.open"):turno.locator(":scope > summary").click()
         for w in (320,390):
             ctx=b.new_context(viewport={"width":w,"height":850},is_mobile=True,has_touch=True)
             p=ctx.new_page()
@@ -725,7 +732,7 @@ def web(app,day):
             p.goto(url)
             p.locator('#tabs [data-p="registros"]').click()
             p.locator('#periodos [data-periodo="campanha"], #registros [data-periodo="campanha"]').first.click()
-            p.locator('#registros details.dia > summary').first.click()
+            abrir_grupos(p)
             estudo=p.locator("#registros .v2-card-registro").filter(has_text="925 ac 3. 26")
             expect(estudo.locator(".v2-situacao .v2-selo")).to_have_text("Estudo")
             estudo.locator(".v2-history summary").click()
@@ -758,12 +765,12 @@ def web(app,day):
                 with p.expect_response(lambda r:"/api/visitas?" in r.url and "resultado=eb" in r.url):
                     filtro.select_option("eb")
                 # Reabrir o primeiro grupo após trocar o filtro.
-                p.locator('#registros details.dia > summary').first.click()
+                abrir_grupos(p)
                 expect(estudo).to_be_visible()
                 expect(p.locator("#registros .v2-card-registro").filter(has_text="Rua Credito Vdois")).to_have_count(0)
                 with p.expect_response(lambda r:"/api/visitas?" in r.url and "resultado=" in r.url):
                     filtro.select_option("")
-                p.locator('#registros details.dia > summary').first.click()
+                abrir_grupos(p)
                 corrigir=p.locator("#registros .v2-card-registro").filter(has_text="Rua Credito Vdois")
                 corrigir.locator(".v2-history summary").click()
                 expect(corrigir.locator(".v2-history")).to_contain_text("Publicador: Colega Vdois")

@@ -482,7 +482,7 @@ function corrigirRegistro(t) {
     const corpo = Object.fromEntries(Object.entries(campos).map(([k, x]) => [k, x.value.trim()]));
     if (/^s\/?n$/i.test(corpo.numero)) corpo.numero = "S/N";
     b.disabled = true;
-    const res = await chamar("PUT", `/api/visitas/${t.id}`, { ...corpo, obs_anterior: t.obs || "", confirmar, numero_livre: usarRegistroV2() });
+    const res = await chamar("PUT", `/api/visitas/${t.id}`, { ...corpo, obs_anterior: t.obs || "", resultado_anterior: t.resultado || (t.falou?"conversa":"nc"), confirmar, numero_livre: usarRegistroV2() });
     b.disabled = false;
     if (res.status === 409 && res.recarregar) { msg.textContent = res.erro; b.disabled = true; recarregar(); return; }
     if (res.status === 409) { confirmar = true; msg.textContent = res.erro; b.textContent = "Confirmar correção"; return; }
