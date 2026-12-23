@@ -27,6 +27,7 @@
   /* Paleta compartilhada por Registro, Registros, Meus registros e Não em Casa. */
   --res-nc-bg: var(--soft); --res-nc-fg: #8a4500; --res-nc-borda: #dbad80;
   --res-atendeu-bg: #e6f0fb; --res-atendeu-fg: #154b79; --res-atendeu-borda: #8babcb;
+  --res-revisita-bg: #c6dbf0; --res-revisita-fg: #123c65; --res-revisita-borda: #739ec5;
   --res-estudo-bg: var(--green-soft); --res-estudo-fg: #00700f; --res-estudo-borda: #97c59f;
   --ease: cubic-bezier(.16, 1, .3, 1);
   --display: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
@@ -1021,7 +1022,7 @@ nav {
 .nc-modal .nc-detalhes textarea{width:100%;min-width:0}
 /* Safari amplifies controls below 16px when the keyboard opens. */
 #nc-app :is(input:not([type=checkbox]),select,textarea),.nc-modal :is(input:not([type=checkbox]),select,textarea){font-size:max(16px,1em)}
-.nc-modal .nc-opcoes [data-res="re"],.nc-selo[data-res="re"],#ficha .v2-secundarios button.v2-re{background:var(--res-atendeu-bg);color:var(--res-atendeu-fg);border-color:var(--res-atendeu-borda)}
+.nc-modal .nc-opcoes [data-res="re"],.nc-selo[data-res="re"],#ficha .v2-secundarios button.v2-re{background:var(--res-revisita-bg);color:var(--res-revisita-fg);border-color:var(--res-revisita-borda)}
 .nc-modal .nc-opcoes :is([data-res="eb"],[data-res="nao_visitar"]),.nc-selo:is([data-res="eb"],[data-res="nao_visitar"]),#ficha .v2-secundarios :is(button.v2-eb,button.v2-nao_visitar){background:var(--res-estudo-bg);color:var(--res-estudo-fg);border-color:var(--res-estudo-borda)}
 #nc-app .nc-atendeu,#nc-publico .nc-atendeu,.nc-selo[data-res="atendeu"]{background:var(--res-atendeu-bg);color:var(--res-atendeu-fg);border-color:var(--res-atendeu-borda)}
 #ficha .anotar-consentimento,.nc-modal .anotar-consentimento{display:grid;grid-template-columns:1.25rem minmax(0,1fr);gap:.55rem;align-items:center;min-height:44px;margin:0;cursor:pointer}
@@ -1046,7 +1047,7 @@ nav {
 #app-iniciando[hidden],#app-iniciando button[hidden],nav[hidden]{display:none!important}
 </style>
 <link rel="stylesheet" href="/mural.css?v=12">
-<link rel="stylesheet" href="/registros-v2.css?v=19">
+<link rel="stylesheet" href="/registros-v2.css?v=20">
 </head>
 <body>
 <header class="top">
@@ -4589,7 +4590,7 @@ $("#excluir").addEventListener("cancel", (e) => {
 <script src="/mural.js?v=15"></script>
 <script src="/agenda.js?v=campanha-retornos-19"></script>
 <script src="/instalar-anotar.js?v=1"></script>
-<script src="/registros-v2.js?v=25"></script>
+<script src="/registros-v2.js?v=26"></script>
 <script>
 (() => {
   const erro = () => {

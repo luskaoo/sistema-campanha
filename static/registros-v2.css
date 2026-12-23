@@ -42,7 +42,7 @@
 .v2-nc {background:var(--res-nc-bg);color:var(--res-nc-fg);border-color:var(--res-nc-borda)}
 .v2-conversa {background:var(--res-atendeu-bg);color:var(--res-atendeu-fg);border-color:var(--res-atendeu-borda)}
 .v2-eb {background:var(--res-estudo-bg);color:var(--res-estudo-fg);border-color:var(--res-estudo-borda)}
-.v2-re {background:var(--res-atendeu-bg);color:var(--res-atendeu-fg);border-color:var(--res-atendeu-borda)}
+.v2-re {background:var(--res-revisita-bg);color:var(--res-revisita-fg);border-color:var(--res-revisita-borda)}
 button.v2-eb {background:var(--res-estudo-bg);color:var(--res-estudo-fg);border-color:var(--res-estudo-borda)}
 .v2-nao_visitar {background:var(--res-estudo-bg);color:var(--res-estudo-fg);border-color:var(--res-estudo-borda)}
 .v2-sem_interesse {background:#fdecea;color:#a1222c;border-color:#c95d5d}
@@ -181,6 +181,7 @@ html:has(#ficha.v2-editar[open]) {overflow-y:hidden}
 /* Paleta única de resultados, usada nos botões e selos. */
 .v2-cor-resultado[data-resultado="nc"] {--resultado-bg:var(--res-nc-bg);--resultado-fg:var(--res-nc-fg);--resultado-borda:var(--res-nc-borda)}
 .v2-cor-resultado[data-resultado="conversa"] {--resultado-bg:var(--res-atendeu-bg);--resultado-fg:var(--res-atendeu-fg);--resultado-borda:var(--res-atendeu-borda)}
+.v2-cor-resultado[data-resultado="re"],#ficha .retorno-opcoes [data-resultado="re"] {--resultado-bg:var(--res-revisita-bg);--resultado-fg:var(--res-revisita-fg);--resultado-borda:var(--res-revisita-borda)}
 .v2-cor-resultado:is([data-resultado="eb"],[data-resultado="nao_visitar"]) {--resultado-bg:var(--res-estudo-bg);--resultado-fg:var(--res-estudo-fg);--resultado-borda:var(--res-estudo-borda)}
 .v2-selo.v2-cor-resultado[data-resultado],
 #ficha .v2-editor-resultados .v2-cor-resultado[data-resultado],
@@ -213,7 +214,6 @@ html:has(#ficha.v2-editar[open]) {overflow-y:hidden}
 /* Resultado e reagendamento sem competir com o foco dos campos. */
 #ficha .retorno-compromisso:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:.5rem}
 #ficha .retorno-compromisso input{min-width:0;padding-inline:.55rem}
-#ficha .retorno-opcoes [data-resultado="re"],.v2-selo.v2-cor-resultado[data-resultado="re"]{--resultado-bg:var(--res-atendeu-bg);--resultado-fg:var(--res-atendeu-fg);--resultado-borda:var(--res-atendeu-borda)}
 .v2-history li p{overflow-wrap:anywhere;white-space:pre-wrap}
 @media(max-width:370px){#ficha .retorno-compromisso:not([hidden]){grid-template-columns:minmax(0,1fr)}}
 
@@ -222,7 +222,7 @@ html:has(#ficha.v2-editar[open]) {overflow-y:hidden}
 .v2-filtros-contador{position:absolute;top:.06rem;right:.12rem;min-width:1.1rem;height:1.1rem;padding:0 .16rem;border-radius:99px;font-size:.68rem;line-height:1.1rem;font-weight:800;color:white;background:#a6460b;text-align:center}
 .v2-filtros-contador[hidden],#v2-revisitas-atalho[hidden],#v2-progresso[hidden],#v2-envio-status[hidden]{display:none!important}
 button.v2-revisitas-atalho{display:flex;align-items:center;gap:.35rem;width:max-content;max-width:100%;min-height:44px;border:0;background:none;color:#224e78;padding:.25rem .15rem;box-shadow:none;font-size:.88rem;font-weight:700;margin:0 0 .25rem}
-button.v2-revisitas-atalho[aria-pressed=true]{background:#e6f0fb;border-radius:.55rem;padding-inline:.45rem}
+button.v2-revisitas-atalho[aria-pressed=true]{background:var(--res-revisita-bg);border-radius:.55rem;padding-inline:.45rem}
 .v2-responsavel-meta{display:grid;gap:.18rem;min-width:0}
 .v2-vinculo-ficha{display:inline-block;width:max-content;max-width:100%;font-size:.72rem;line-height:1.3;font-weight:700;border-radius:.35rem;padding:.1rem .35rem;color:var(--muted);background:var(--bg)}
 .v2-vinculo-ficha.compartilhada{color:#224e78;background:#e6f0fb}

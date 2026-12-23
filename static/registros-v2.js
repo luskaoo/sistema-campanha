@@ -5,7 +5,7 @@
   const rotulos = {nc:"Não em casa",conversa:"Atendeu",re:"Revisita",eb:"Estudo",nao_visitar:"Não visitar"};
   const nomeDaAnotacao=v=>v.nome_papel || (v.em_nome ? opcoesPublicadorPapel().find(([id])=>id===v.em_nome)?.[1] || "Publicador selecionado" : eu?.nome || "Minha conta");
   const selo = (r,txt) => el("span","pill v2-selo v2-"+r,txt || rotulos[r]);
-  const coresResultado = new Set(["nc","conversa","eb","nao_visitar"]);
+  const coresResultado = new Set(["nc","conversa","re","eb","nao_visitar"]);
   function corResultado(no,r){
     no.classList.toggle("v2-cor-resultado",coresResultado.has(r));
     if(coresResultado.has(r))no.dataset.resultado=r;
