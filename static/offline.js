@@ -1,6 +1,6 @@
 "use strict";
 // Armazena só os arquivos públicos necessários para reabrir o formulário.
-const NOME = "anotar-publico-v98";
+const NOME = "anotar-publico-v99";
 const PAGINA = "/";
 const RAPIDO = "/registro-rapido";
 const ARQUIVOS = [
@@ -11,7 +11,7 @@ const ARQUIVOS = [
   ["/nao-em-casa.js", "/nao-em-casa.js?v=21"],
   ["/treinamento.js", "/treinamento.js?v=1"],
   ["/qrcode.js", "/qrcode.js"], ["/agenda.js", "/agenda.js?v=campanha-retornos-19"],
-  ["/registros-v2.js", "/registros-v2.js?v=26"], ["/registros-v2.css", "/registros-v2.css?v=20"],
+  ["/registros-v2.js", "/registros-v2.js?v=26"], ["/registros-v2.css", "/registros-v2.css?v=21"],
   ["/manifest.webmanifest", "/manifest.webmanifest"],
   ...["icone-192.png","icone-512.png","berguinha.webp","chiminha.webp","chiminha_e_berguinha.webp"].map(x => ["/img/"+x,"/img/"+x])
 ];

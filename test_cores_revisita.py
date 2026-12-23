@@ -29,7 +29,7 @@ def run():
         def cor(l,c):
             expect(l).to_be_visible()
             expect(l).to_have_css("background-color",c)
-        claro="rgb(230, 240, 251)";escuro="rgb(198, 219, 240)"
+        claro="rgb(230, 240, 251)";escuro="rgb(234, 220, 248)"
         try:
             with sync_playwright() as pw:
                 b=pw.chromium.launch(channel="msedge",headless=True)
@@ -74,8 +74,8 @@ def run():
                     cor(card.locator(".v2-evento .v2-selo").first,escuro)
                     card.get_by_role("button",name="Editar tentativa").click()
                     p.locator("#ficha .v2-editor-resultados summary").click()
-                    # O resultado atual realça a seleção com o azul do texto.
-                    cor(p.locator("#ficha").get_by_role("button",name="Revisita",exact=True),"rgb(18, 60, 101)")
+                    # O resultado atual realça a seleção com o roxo do texto.
+                    cor(p.locator("#ficha").get_by_role("button",name="Revisita",exact=True),"rgb(86, 49, 130)")
                     cor(p.locator("#ficha").get_by_role("button",name="Atendeu",exact=True),claro)
                     p.locator("#ficha").get_by_role("button",name="Atendeu",exact=True).click()
                     p.locator("#ficha .v2-editor-resultados summary").click()
