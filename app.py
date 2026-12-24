@@ -3640,7 +3640,7 @@ def criar():
 DASH_MAX_DIAS = 400
 DASH_VINCULOS = {"voluntarios": "Voluntário", "convidados": "Convidado", "sem_vinculo": "Sem vínculo informado"}
 DASH_CARDS = frozenset((*DASH_VINCULOS, "participantes", "enderecos", "contatadas", "tentativas",
-                        "visitas", "revisitas", "nc", "nao_visitar", "interesses", "aceitos",
+                        "visitas", "revisitas", "nc", "nao_visitar", "interesses", "aceitos", "sem_contato",
                         "conversa", "re", "eb", "sem_interesse"))
 DASH_DETALHE_PAGINA = 25
 DASH_ORDENS = ("tentativas", "conversas", "revisitas", "interesses", "estudos", "aceitos")
@@ -3805,8 +3805,12 @@ def dashboard():
                                    vinculo=DASH_VINCULOS[vinculo_de(r)],
                                    congregacao=nomes_cong.get(cong_de(r), "") if pessoa(r)[0][0] != "u" else "")
                                for r, n in grupos), key=ordenar_nome)
-        elif detalhe in ("enderecos", "contatadas"):
-            registros = periodo if detalhe == "enderecos" else [r for r in periodo if r["falou"]]
+        elif detalhe in ("enderecos", "contatadas", "sem_contato"):
+            if detalhe == "sem_contato":
+                contatadas = {endereco(r) for r in periodo if r["falou"]}
+                registros = [r for r in periodo if endereco(r) not in contatadas]
+            else:
+                registros = periodo if detalhe == "enderecos" else [r for r in periodo if r["falou"]]
             grupos = agrupar_linhas(registros, endereco)
             entradas = [dict(titulo=lugar_txt(r), data=r["data"], quantidade=n,
                              unidade="contato" if detalhe == "contatadas" else "tentativa",
@@ -3861,7 +3865,7 @@ def dashboard():
         k = (d0 + timedelta(days=i)).isoformat()
         x = dia(k)
         serie.append({
-            "dia": k, "enderecos": len(x["enderecos"]), "contatadas": len(x["contatadas"]), "tentativas": x["tentativas"],
+            "dia": k, "enderecos": len(x["enderecos"]), "contatadas": len(x["contatadas"]), "sem_contato": len(x["enderecos"] - x["contatadas"]), "tentativas": x["tentativas"],
             "visitas": x["tentativas"]-x["revisitas"], "revisitas": x["revisitas"], "aceitos": x["aceitos"],
             "voluntarios": len(x["voluntarios"]), "convidados": len(x["convidados"]), "sem_vinculo": len(x["sem_vinculo"]),
             "participantes": len(x["pub"] | x["dir"]), "publicadores": len(x["pub"]), "dirigentes": len(x["dir"]),
@@ -3893,7 +3897,7 @@ def dashboard():
     return jsonify(
         hoje=hoje, de=de, ate=ate, cong=cong, territorio=terr, ordem=ordem, estudos_desde=desde,
         congregacoes=[{"id": k, "nome": v} for k, v in nomes_cong.items()],
-        resumo=dict(enderecos=len(todos_enderecos), contatadas=len(contato), tentativas=len(periodo),
+        resumo=dict(enderecos=len(todos_enderecos), contatadas=len(contato), sem_contato=len(todos_enderecos - contato), tentativas=len(periodo),
                     visitas=len(periodo)-revisitas, revisitas=revisitas, nc=resultados["nc"], nao_visitar=resultados["nao_visitar"],
                     conversa=resultados["conversa"], re=resultados["re"], eb=resultados["eb"], sem_interesse=resultados["sem_interesse"],
                     participantes=len(todas_pessoas), **por_vinculo, interesses=len(interesses), aceitos=len(aceitos), estudos=len(estudos)),

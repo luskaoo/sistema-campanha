@@ -95,6 +95,7 @@ def run():
         assert d6["resumo"]["tentativas"]==4
         assert tuple(d6["resumo"][k] for k in chaves)==(0,2,1,1,0,0),d6
         assert d6["resumo"]["enderecos"]==d6["resumo"]["contatadas"]==2
+        assert d6["resumo"]["sem_contato"]==0
         assert d6["resumo"]["participantes"]==d6["resumo"]["voluntarios"]==1
         assert d6["resumo"]["interesses"]==d6["resumo"]["aceitos"]==1
         for linha in d6["dias"]:
@@ -131,6 +132,16 @@ def run():
         assert tuple(r7[k] for k in chaves)==(0,0,2,0,0,1),r7
         assert r7["interesses"]==1 and r7["aceitos"]==0
         assert master.get(q7+"&detalhe=sem_interesse").json["total"]==1
+        # Um endereço recebeu atendimento depois; outro teve duas ausências.
+        exemplo8={**exemplo,"territorio":"8","endereco":"Rua Não Em Casa QA"}
+        for dia, numero, res in [(ontem,"10","nc"),(data,"10","conversa"),(ontem,"20","nc"),(data,"20","nc")]:
+            rr=local.post("/api/visitas",json={**exemplo8,"data":dia,"numero":numero,"hora":"10:30","resultado":res})
+            assert rr.status_code==201,rr.json
+        q8=f"/api/dashboard?de={ontem}&ate={data}&territorio=8"
+        r8=master.get(q8).json["resumo"]
+        assert (r8["enderecos"],r8["contatadas"],r8["sem_contato"],r8["nc"],r8["tentativas"])==(2,1,1,3,4),r8
+        sem=master.get(q8+"&detalhe=sem_contato").json
+        assert sem["total"]==1 and sem["itens"][0]["titulo"].endswith(", 20") and sem["itens"][0]["quantidade"]==2
         # A segunda página deve trazer apenas o que faltou, excluindo um teste já retirado.
         with closing(app.db()) as c,c:
             origem=c.execute("SELECT id FROM visitas WHERE territorio='4' AND resultado='nc'").fetchone()["id"]
@@ -206,6 +217,13 @@ def run():
                     expect(p.locator("#d-tabela tfoot [data-rot='Estudo']")).to_have_text("1")
                     for cls, cor in [("b-atendeu","rgb(230, 240, 251)"),("b-revisita","rgb(234, 220, 248)"),("b-estudo","rgb(229, 244, 232)")]:
                         expect(p.locator("#g-estudos ."+cls).last).to_have_css("background-color",cor)
+                    p.locator("#d-terr").select_option("8")
+                    expect(p.locator('[data-indicador="sem_contato"] b')).to_have_text("1")
+                    expect(p.locator('[data-indicador="nc"] b')).to_have_text("3")
+                    p.locator('[data-indicador="sem_contato"]').click()
+                    expect(p.locator("#d-detalhe .dash-detalhe-lista li")).to_have_count(1)
+                    expect(p.locator("#d-detalhe .dash-detalhe-lista")).to_contain_text("Rua Não Em Casa Qa, 20")
+                    p.locator("#d-detalhe").get_by_role("button",name="Fechar").click()
                     p.locator("#d-hoje").click()
                     if w==320:
                         cal=p.locator("#d-periodo")
@@ -225,25 +243,24 @@ def run():
                         p.locator("#d-terr").select_option("4")
                     assert resposta.value.ok
                     botoes = p.locator("#d-cards button")
-                    expect(botoes).to_have_count(16)
+                    expect(p.locator("#d-cards .dash-grupo")).to_have_count(4)
+                    expect(botoes).to_have_count(17)
                     cores = {
-                        "Estudos aceitos": "rgb(229, 244, 232)",
-                        "Estudo": "rgb(229, 244, 232)",
-                        "Atendeu": "rgb(230, 240, 251)",
-                        "Revisita": "rgb(234, 220, 248)",
-                        "Pessoas interessadas": "rgb(234, 220, 248)",
-                        "Casas contatadas": "rgb(230, 240, 251)",
-                        "Retornos realizados": "rgb(234, 220, 248)",
-                        "Não em casa": "rgb(255, 241, 224)",
-                        "Pediu para não receber visitas": "rgb(253, 236, 234)",
+                        "aceitos": "rgb(229, 244, 232)", "eb": "rgb(229, 244, 232)",
+                        "conversa": "rgb(230, 240, 251)", "re": "rgb(234, 220, 248)",
+                        "interesses": "rgb(234, 220, 248)", "contatadas": "rgb(230, 240, 251)",
+                        "revisitas": "rgb(234, 220, 248)", "nc": "rgb(255, 241, 224)",
+                        "sem_contato": "rgb(255, 241, 224)", "nao_visitar": "rgb(229, 244, 232)",
                     }
-                    for nome_card, cor in cores.items():
-                        card=botoes.filter(has=p.get_by_text(nome_card,exact=True))
-                        expect(card).to_have_css("background-color",cor)
-                    for nome_card in ("Casas visitadas", "Voluntários", "Tentativas"):
-                        card=botoes.filter(has=p.get_by_text(nome_card,exact=True))
-                        assert card.get_attribute("data-tom") is None
-                    expect(botoes.filter(has_text="Não em casa").locator("b")).to_have_text("1")
+                    for k, cor in cores.items():
+                        expect(p.locator(f'[data-indicador="{k}"]')).to_have_css("background-color",cor)
+                    for k in ("enderecos", "voluntarios", "tentativas"):
+                        assert p.locator(f'[data-indicador="{k}"]').get_attribute("data-tom") is None
+                    expect(p.locator('[data-indicador="nc"] b')).to_have_text("1")
+                    assert not p.locator('[data-grupo="tentativas"] details').evaluate("e=>e.open")
+                    p.locator('[data-grupo="tentativas"] summary').click()
+                    for grupo in p.locator("#d-cards .dash-grupo").all():
+                        assert grupo.evaluate("e=>e.scrollWidth<=e.clientWidth+1")
                     m=p.locator("#d-detalhe")
                     definicoes = [
                         ("Estudos aceitos","Não é o total de sessões",resumo["aceitos"]),
@@ -260,11 +277,13 @@ def run():
                         ("Tentativas","contam duas vezes",resumo["tentativas"]),
                         ("Visitas iniciais","não foram classificados como revisita",resumo["visitas"]),
                         ("Retornos realizados","visitas posteriores",resumo["revisitas"]),
-                        ("Não em casa","inclusive quando houve atendimento depois",resumo["nc"]),
+                        ("Não em casa","nenhum atendimento no período",resumo["sem_contato"]),
+                        ("Tentativas de Não em casa","inclusive quando houve atendimento depois",resumo["nc"]),
                         ("Pediu para não receber visitas","Conta cada registro",resumo["nao_visitar"]),
                     ]
-                    for i,(titulo,trecho,total) in enumerate(definicoes):
-                        b=botoes.nth(i)
+                    keys=("aceitos","interesses","conversa","re","eb","participantes","voluntarios","convidados","sem_vinculo","enderecos","contatadas","tentativas","visitas","revisitas","sem_contato","nc","nao_visitar")
+                    for k,(titulo,trecho,total) in zip(keys,definicoes,strict=True):
+                        b=p.locator(f'[data-indicador="{k}"]')
                         if w==320: b.tap()
                         else: b.press("Enter")
                         expect(m.get_by_role("heading",name=titulo,exact=True)).to_be_visible()
@@ -274,7 +293,7 @@ def run():
                         expect(m.locator(".dash-detalhe-lista li")).to_have_count(total)
                         if titulo == "Convidados":
                             expect(m.locator(".dash-detalhe-lista")).to_contain_text("2 tentativas")
-                        if titulo == "Não em casa":
+                        if titulo == "Tentativas de Não em casa":
                             expect(m.locator(".dash-detalhe-lista")).to_contain_text("Rua Sintética Dashboard, 25")
                         if titulo in ("Estudos aceitos","Estudo"):
                             expect(m.locator(".dash-detalhe-lista")).to_contain_text("Rua Sintética Dashboard, 26")
@@ -296,7 +315,7 @@ def run():
                         expect(b).to_be_focused()
                     if w==320:
                         p.locator("#d-terr").select_option("9")
-                        nc=botoes.filter(has_text="Não em casa")
+                        nc=p.locator('[data-indicador="nc"]')
                         expect(nc.locator("b")).to_have_text("26")
                         nc.tap()
                         expect(m.locator(".dash-detalhe-lista li")).to_have_count(25)

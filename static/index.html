@@ -323,17 +323,26 @@ form[hidden] { display: none; }
   .dash-atalhos { display:grid; grid-template-columns: 1fr 1fr 1fr 1.25fr; gap:.25rem; }
   .dash-atalhos .ghost { min-width:0; min-height:44px; padding-inline:.12rem; font-size:clamp(.76rem,3.4vw,.92rem); white-space:nowrap; }
 }
-.dash-cards { display: grid; gap: .6rem; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); margin: .6rem 0; }
-.dash-cards button { position: relative; display: block; min-width: 0; min-height: 44px; text-align: left; color: var(--indicador-ink, var(--ink)); background: var(--indicador-bg, var(--card, #fff)); border: 1px solid var(--indicador-borda, var(--line)); border-radius: 12px; padding: .65rem .75rem; box-shadow: 0 1px 3px rgba(0,0,0,.08); cursor: pointer; }
-.dash-cards button[data-tom="estudo"] { --indicador-bg: var(--green-soft); --indicador-ink: #00700f; --indicador-borda: #97c59f; }
-.dash-cards button[data-tom="contato"] { --indicador-bg: var(--res-atendeu-bg); --indicador-ink: var(--res-atendeu-fg); --indicador-borda: var(--res-atendeu-borda); }
-.dash-cards button[data-tom="revisita"] { --indicador-bg: var(--res-revisita-bg); --indicador-ink: var(--res-revisita-fg); --indicador-borda: var(--res-revisita-borda); }
-.dash-cards button[data-tom="ausente"] { --indicador-bg: var(--soft); --indicador-ink: #8a4500; --indicador-borda: #dbad80; }
-.dash-cards button[data-tom="nao-visitar"] { --indicador-bg: #fdecea; --indicador-ink: #a1222c; --indicador-borda: #c95d5d; }
-.dash-cards button:hover { border-color: var(--indicador-ink, #a95512); }
-.dash-cards button:focus-visible { outline: 2px solid var(--indicador-ink, #a95512); outline-offset: 2px; }
-.dash-cards button svg { position: absolute; width: 17px; height: 17px; top: .7rem; right: .65rem; color: var(--indicador-ink, #7f512d); pointer-events: none; }
-.dash-cards button b { padding-inline-end: 1.15rem; }
+.dash-cards { display:grid; gap:.65rem; grid-template-columns:1fr; margin:.6rem 0; align-items:start; }
+.dash-grupo { min-width:0; background:var(--card,#fff); border:1px solid var(--line); border-radius:14px; padding:.55rem .65rem; box-shadow:0 1px 3px rgba(0,0,0,.08); }
+.dash-grupo h3 { margin:.35rem .45rem .45rem; font-size:1.1rem; }
+.dash-grupo button { display:flex; align-items:center; gap:.5rem; width:100%; min-width:0; min-height:44px; text-align:left; color:var(--indicador-ink,var(--ink)); background:var(--indicador-bg,transparent); border:1px solid transparent; border-radius:8px; padding:.36rem .48rem; box-shadow:none; cursor:pointer; }
+.dash-grupo button + button { margin-top:.2rem; }
+.dash-grupo button span { flex:1 1 auto; min-width:0; overflow-wrap:anywhere; color:inherit; font-size:.9rem; }
+.dash-grupo button b { flex:0 0 auto; color:inherit; text-align:right; font-size:1.05rem; font-variant-numeric:tabular-nums; }
+.dash-grupo button svg { flex:0 0 15px; width:15px; height:15px; color:inherit; pointer-events:none; }
+.dash-grupo button.dash-principal { border-bottom:1px solid var(--line); border-radius:0; padding:.4rem .48rem .65rem; margin-bottom:.4rem; }
+.dash-grupo button.dash-principal span { font-size:1.1rem; font-weight:700; }
+.dash-grupo button.dash-principal b { font-size:1.65rem; }
+.dash-grupo button[data-tom="estudo"],.dash-grupo button[data-tom="nao-visitar"] { --indicador-bg:var(--res-estudo-bg); --indicador-ink:var(--res-estudo-fg); --indicador-borda:var(--res-estudo-borda); }
+.dash-grupo button[data-tom="contato"] { --indicador-bg:var(--res-atendeu-bg); --indicador-ink:var(--res-atendeu-fg); --indicador-borda:var(--res-atendeu-borda); }
+.dash-grupo button[data-tom="revisita"] { --indicador-bg:var(--res-revisita-bg); --indicador-ink:var(--res-revisita-fg); --indicador-borda:var(--res-revisita-borda); }
+.dash-grupo button[data-tom="ausente"] { --indicador-bg:var(--res-nc-bg); --indicador-ink:var(--res-nc-fg); --indicador-borda:var(--res-nc-borda); }
+.dash-grupo button:hover { border-color:var(--indicador-borda,var(--line)); }
+.dash-grupo button:focus-visible { outline:2px solid var(--indicador-ink,#a95512); outline-offset:2px; }
+.dash-grupo details { margin-top:.4rem; border-top:1px solid var(--line); padding-top:.4rem; }
+.dash-grupo details summary { cursor:pointer; padding:.4rem .48rem; min-height:36px; font-size:.85rem; }
+@media(min-width:720px) { .dash-cards { grid-template-columns:1fr 1fr; } }
 #d-detalhe .dash-modal-total { display: block; font-size: 2rem; font-variant-numeric: tabular-nums; margin: .45rem 0 .65rem; }
 #d-detalhe .dash-modal-escopo { font-size: .85rem; color: var(--muted); margin: 0; }
 .dash-detalhe-lista { margin: .4rem 0 0; padding-inline-start: 1.3rem; }
@@ -341,8 +350,6 @@ form[hidden] { display: none; }
 .dash-detalhe-lista small { display: block; margin-block-start: .2rem; color: var(--muted); }
 .dash-detalhe-status { margin-top: .7rem; }
 .dash-detalhe-mais { margin-top: .65rem; }
-.dash-cards b { display: block; font-size: 1.6rem; font-variant-numeric: tabular-nums; }
-.dash-cards span { color: var(--indicador-ink, var(--muted)); font-size: .85rem; }
 .dash-graficos { display: grid; gap: 1rem; grid-template-columns: 1fr; }
 .dash-graf { margin: 0; min-width: 0; background: var(--card, #fff); border-radius: 12px; padding: .7rem; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
 .dash-destaque { border: 2px solid var(--accent, #e8590c); }
@@ -1381,7 +1388,7 @@ nav {
         </div>
       </div>
       <p class="resumo" id="d-aviso" role="status"></p>
-      <p class="resumo" id="d-guia" hidden>Toque em um card para ver o que ele conta.</p>
+      <p class="resumo" id="d-guia" hidden>Toque em um número para ver os detalhes.</p>
       <div class="dash-cards" id="d-cards"></div>
       <h3 class="grupo">Por dia</h3>
       <div class="dash-graficos">
@@ -3171,12 +3178,13 @@ const D_INDICADORES = [
   ["tentativas","Tentativas","Todos os registros de visita no período. Duas tentativas no mesmo endereço contam duas vezes, mesmo que ninguém tenha atendido."],
   ["visitas","Visitas iniciais","Registros que não foram classificados como revisita. Uma nova tentativa sem acompanhamento pode entrar aqui, mesmo se alguém já passou na casa."],
   ["revisitas","Retornos realizados","Retornos registrados e visitas posteriores ligadas a um acompanhamento. Conta cada retorno, não cada endereço."],
-  ["nc","Não em casa","Tentativas marcadas como Não em casa, inclusive quando houve atendimento depois. Não é o total de casas que ainda aguardam nova tentativa."],
+  ["sem_contato","Não em casa","Casas únicas visitadas sem nenhum atendimento no período selecionado. Se houve atendimento no mesmo período, a casa sai deste total. Não é a lista acumulada de Não em Casa."],
+  ["nc","Tentativas de Não em casa","Tentativas marcadas como Não em casa, inclusive quando houve atendimento depois. Não é o total de casas que ainda aguardam nova tentativa."],
   ["nao_visitar","Pediu para não receber visitas","Registros marcados como Não visitar no período. Conta cada registro com esse resultado, não todos os endereços sinalizados na campanha."]
 ];
 const D_TONS_RESULTADO = Object.freeze({
   aceitos: "estudo", interesses: "revisita", conversa: "contato", re: "revisita", eb: "estudo", contatadas: "contato", revisitas: "revisita",
-  nc: "ausente", nao_visitar: "nao-visitar"
+  nc: "ausente", sem_contato: "ausente", nao_visitar: "nao-visitar"
 });
 const dDetalhe = $("#d-detalhe");
 let dDetalheOrigem;
@@ -3255,17 +3263,34 @@ function abrirDetalheDashboard(k, rotulo, n, descricao, d) {
 function desenharDashboard(d) {
   const r = d.resumo;
   $("#d-guia").hidden = false;
-  $("#d-cards").replaceChildren(...D_INDICADORES.filter(([k]) => !["sem_vinculo","sem_interesse"].includes(k) || r[k]).map(([k, rotulo, descricao]) => {
-    const x = el("button"); x.type = "button"; x.setAttribute("aria-haspopup", "dialog");
+  const indicadores = new Map(D_INDICADORES.map(def => [def[0], def]));
+  function linha(k, rotulo, principal=false) {
+    const [,titulo,descricao] = indicadores.get(k);
+    const x = el("button", principal ? "dash-principal" : "");
+    x.type = "button"; x.dataset.indicador=k; x.setAttribute("aria-haspopup", "dialog");
     if (D_TONS_RESULTADO[k]) x.dataset.tom = D_TONS_RESULTADO[k];
     const info = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     info.setAttribute("viewBox","0 0 24 24"); info.setAttribute("fill","none"); info.setAttribute("stroke","currentColor");
     info.setAttribute("stroke-width","1.7"); info.setAttribute("stroke-linecap","round"); info.setAttribute("aria-hidden","true");
     info.innerHTML = '<circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/>';
-    x.append(el("b", "", dNumero.format(r[k])), el("span", "", rotulo), info);
-    x.onclick = () => { dDetalheOrigem = x; abrirDetalheDashboard(k, rotulo, r[k], descricao, d); };
+    x.append(el("span", "", rotulo || titulo), el("b", "", dNumero.format(r[k])), info);
+    x.onclick = () => { dDetalheOrigem = x; abrirDetalheDashboard(k, titulo, r[k], descricao, d); };
     return x;
-  }));
+  }
+  const grupo = (id) => { const g=el("section","dash-grupo"); g.dataset.grupo=id; return g; };
+  const casas=grupo("casas");
+  casas.append(linha("enderecos","Casas visitadas",true),linha("contatadas","Contatadas"),linha("sem_contato","Não em casa"));
+  const participantes=grupo("participantes");
+  participantes.append(linha("participantes","Participantes",true),linha("voluntarios"),linha("convidados"));
+  if (r.sem_vinculo) participantes.append(linha("sem_vinculo"));
+  const tentativas=grupo("tentativas");
+  tentativas.append(linha("tentativas",null,true),linha("conversa"),linha("re"),linha("eb"),linha("nc"),linha("nao_visitar","Não visitar"));
+  if (r.sem_interesse) tentativas.append(linha("sem_interesse"));
+  const tipos=el("details",""); tipos.append(el("summary","","Tipo de tentativa"),linha("visitas","Demais tentativas"),linha("revisitas"));
+  tentativas.append(tipos);
+  const acompanhamentos=grupo("acompanhamentos");
+  acompanhamentos.append(el("h3","","Acompanhamentos"),linha("interesses","Novos interessados"),linha("aceitos"));
+  $("#d-cards").replaceChildren(casas,participantes,tentativas,acompanhamentos);
   const barras = (id, pares) => {
     const max = Math.max(1, ...d.dias.flatMap((x) => pares.map(([k]) => x[k])));
     $(id).replaceChildren(...d.dias.map((x) => {
@@ -3287,7 +3312,7 @@ function desenharDashboard(d) {
     return linha;
   }) : [el("p", "resumo", "Nenhum território com movimento neste período.")]));
   $("#d-ranking").prepend(el("p", "resumo", `Ordenado por ${nomeOrdem.toLowerCase()}.`));
-  const colunas = [["Dia", null], ["Visitadas", "enderecos"], ["Contatadas", "contatadas"], ["Tentativas", "tentativas"], ["Visitas iniciais", "visitas"], ["Retornos", "revisitas"], ["Pessoas", "participantes"], ["Voluntários", "voluntarios"], ["Convidados", "convidados"], ["Sem vínculo", "sem_vinculo"], ["Não em casa", "nc"], ["Atendeu", "conversa"], ["Revisita", "re"], ["Estudo", "eb"], ["Não visitar", "nao_visitar"], ["Sem interesse", "sem_interesse"], ["Novos interesses", "interesses"], ["Aceites únicos", "aceitos"]];
+  const colunas = [["Dia", null], ["Visitadas", "enderecos"], ["Contatadas", "contatadas"], ["Não em casa (casas)", "sem_contato"], ["Tentativas", "tentativas"], ["Visitas iniciais", "visitas"], ["Retornos", "revisitas"], ["Pessoas", "participantes"], ["Voluntários", "voluntarios"], ["Convidados", "convidados"], ["Sem vínculo", "sem_vinculo"], ["Tent. Não em casa", "nc"], ["Atendeu", "conversa"], ["Revisita", "re"], ["Estudo", "eb"], ["Não visitar", "nao_visitar"], ["Sem interesse", "sem_interesse"], ["Novos interesses", "interesses"], ["Aceites únicos", "aceitos"]];
   const cab = el("thead"), tr0 = el("tr");
   tr0.append(...colunas.map(([rot]) => el("th", "", rot)));
   cab.append(tr0);
