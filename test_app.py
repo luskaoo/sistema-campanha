@@ -1526,30 +1526,39 @@ assert bia.put(f"/api/visitas/{idnc}", json={"data": "2026-12-10", "hora": "10:0
 assert bia.post(f"/api/visitas/{idnc}/excluir", json={"previa": True}).status_code in (403, 404)
 ficha = ana.get("/api/agenda").get_json()["minhas"][0]["id"]
 assert bia.get(f"/api/acompanhamentos/{ficha}").status_code in (403, 404)
-# tutorial: só com sessão válida, também por trechos; sem cache compartilhado; acaba ao sair
+# tutorial: somente Master, também por trechos; sem cache compartilhado; acaba ao sair
 video = os.path.join(tempfile.mkdtemp(), "v.mp4")
 with open(video, "wb") as f:
     f.write(b"0123456789")
 antigo_video, app.TUTORIAL = app.TUTORIAL, video
-assert not bia.get("/api/tutorial/status").get_json()["ativo"]
-assert bia.get("/api/tutorial").status_code == 404
+app.salvar_usuario("Mestre Tutorial", "", "senha1234", "master")
+mt = app.app.test_client()
+assert mt.post("/api/entrar", json={"nome": "Mestre Tutorial", "senha": "senha1234"}).status_code == 200
+assert not mt.get("/api/tutorial/status").get_json()["ativo"]
+assert mt.get("/api/tutorial").status_code == 404
+for visitante in (ana, bia, caio):
+    assert visitante.get("/api/tutorial/status").status_code == 403
+    assert visitante.get("/api/tutorial").status_code == 403
 assert mr.post("/api/admin/tutorial/ativo", json={"ativo": True}).status_code == 200
 assert app.app.test_client().get("/api/tutorial", headers={"Range": "bytes=2-4"}).status_code == 401
-r = bia.get("/api/tutorial")
+r = mt.get("/api/tutorial")
 assert r.status_code == 200 and r.data == b"0123456789" and r.headers["Cache-Control"] == "private, no-store"
-r = bia.get("/api/tutorial", headers={"Range": "bytes=2-4"})
+r = mt.get("/api/tutorial", headers={"Range": "bytes=2-4"})
 assert r.status_code == 206 and r.data == b"234" and r.headers["Cache-Control"] == "private, no-store"
-cookie = bia.get_cookie("sessao").value
-assert bia.post("/api/sair").status_code == 200 and bia.get("/api/tutorial").status_code == 401
-bia.set_cookie("sessao", cookie)
-assert bia.get("/api/tutorial", headers={"Range": "bytes=0-1"}).status_code == 401  # o cookie antigo não vale mais
-bia = app.app.test_client()
-assert bia.post("/api/entrar", json={"nome": "Bia Dois", "senha": "1234"}).status_code == 200 and bia.get("/api/tutorial").status_code == 200
+for visitante in (ana, bia, caio):
+    assert visitante.get("/api/tutorial", headers={"Range": "bytes=2-4"}).status_code == 403
+cookie = mt.get_cookie("sessao").value
+assert mt.post("/api/sair").status_code == 200 and mt.get("/api/tutorial").status_code == 401
+mt.set_cookie("sessao", cookie)
+assert mt.get("/api/tutorial", headers={"Range": "bytes=0-1"}).status_code == 401
+mt = app.app.test_client()
+assert mt.post("/api/entrar", json={"nome": "Mestre Tutorial", "senha": "senha1234"}).status_code == 200 and mt.get("/api/tutorial").status_code == 200
 idbia = next(u["id"] for u in mr.get("/api/usuarios").get_json() if u["nome"] == "Bia Dois")
 assert mr.post(f"/api/usuarios/{idbia}/ativo", json={"ativo": False, "confirmar": True}).status_code == 200
-assert bia.get("/api/tutorial").status_code == 401  # conta inativada perde o vídeo na hora
+assert bia.get("/api/tutorial").status_code == 401  # usuário inativado perde a sessão
 app.TUTORIAL = os.path.join(tempfile.mkdtemp(), "nao-existe.mp4")
-assert caio.get("/api/tutorial").status_code == 404
+assert mt.get("/api/tutorial").status_code == 404
+assert caio.get("/api/tutorial").status_code == 403
 assert caio.post("/api/admin/tutorial/ativo", json={"ativo": True}).status_code == 403
 assert caio.post("/api/admin/tutorial/envio", json={"tamanho": 500}).status_code == 403
 app.TUTORIAL = video
@@ -1565,13 +1574,14 @@ assert mr.put(rota + "/1", data=mp4[:parte], content_type=tipo).status_code in (
 assert mr.put(rota + "/0", data=mp4[:parte], content_type=tipo).get_json()["proxima"] == parte
 assert mr.put(rota + "/0", data=mp4[:parte], content_type=tipo).get_json()["proxima"] == parte
 assert mr.post(rota + "/finalizar", json={}).status_code == 409
-assert caio.get("/api/tutorial").data == b"0123456789"
+assert mt.get("/api/tutorial").data == b"0123456789"
 assert mr.put(rota + "/" + str(parte), data=mp4[parte:], content_type=tipo).get_json()["proxima"] == len(mp4)
 assert not mr.post(rota + "/finalizar", json={}).get_json()["ativo"]
-assert caio.get("/api/tutorial").status_code == 404
+assert mt.get("/api/tutorial").status_code == 404
 assert mr.post("/api/admin/tutorial/ativo", json={"ativo": True}).get_json()["ativo"]
-resp = caio.get("/api/tutorial", headers={"Range": "bytes=4-7"})
+resp = mt.get("/api/tutorial", headers={"Range": "bytes=4-7"})
 assert resp.status_code == 206 and resp.data == b"ftyp"
+assert caio.get("/api/tutorial", headers={"Range": "bytes=4-7"}).status_code == 403
 app.TUTORIAL, app.DB = antigo_video, antigo_db
 
 # ---------- painel da campanha: só o master, contagens por dia e estudos ----------
@@ -1619,7 +1629,7 @@ assert mestre.get("/api/dashboard?ordem=nome").status_code == 400
 assert mestre.get("/api/dashboard?de=2020-01-01&ate=2026-12-01").status_code == 400  # período longo demais
 
 # interesse na segunda, com retorno marcado para quarta
-v_interesse = v_painel(pub_a, endereco="Rua Interesse", numero="3", resultado="eb", proximo_dia=QUA)
+v_interesse = v_painel(pub_a, endereco="Rua Interesse", numero="3", resultado="re", proximo_dia=QUA)
 # ficha de papel lançada pelo dirigente em nome de outro publicador: conta como o publicador
 v_painel(dir_a, em_nome=f"id:{uid_pub_a}", endereco="Rua Painel", numero="9")
 # dois apartamentos no mesmo número: dois endereços; duas tentativas no mesmo apartamento: um endereço
