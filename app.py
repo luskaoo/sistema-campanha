@@ -1382,6 +1382,11 @@ def agrupador(c, identificar=None):
     identificar = identificar or ident_por_leitura()
     todas = sorted(c.execute(f"SELECT {COLUNAS} FROM vivas").fetchall(), key=ordem)
     ap = dict(c.execute("SELECT de, para FROM unioes WHERE congregacao_id=?", (g.cong,)).fetchall())
+    return todas, chave_dos_cards(todas, ap, identificar)
+
+
+def chave_dos_cards(todas, ap, identificar):
+    """Mesma identidade dos cards para os registros e indicadores."""
     com = {k.rsplit("|", 3)[0] for k in map(identificar, todas) if k and not k.endswith("|||")}
 
     def chave(r):
@@ -1391,7 +1396,7 @@ def agrupador(c, identificar=None):
             if not k or (k.endswith("|||") and k[:-3] in com):
                 k = f"v{r['grupo'] or r['id']}"
         return resolver(ap, k)
-    return todas, chave
+    return chave
 
 
 def indice_fichas(fichas):
@@ -3635,7 +3640,8 @@ def criar():
 DASH_MAX_DIAS = 400
 DASH_VINCULOS = {"voluntarios": "Voluntário", "convidados": "Convidado", "sem_vinculo": "Sem vínculo informado"}
 DASH_CARDS = frozenset((*DASH_VINCULOS, "participantes", "enderecos", "contatadas", "tentativas",
-                        "visitas", "revisitas", "nc", "nao_visitar", "interesses", "aceitos"))
+                        "visitas", "revisitas", "nc", "nao_visitar", "interesses", "aceitos",
+                        "conversa", "re", "eb", "sem_interesse"))
 DASH_DETALHE_PAGINA = 25
 DASH_ORDENS = ("tentativas", "conversas", "revisitas", "interesses", "estudos", "aceitos")
 
@@ -3675,14 +3681,17 @@ def dashboard():
             onde += " AND v.congregacao_id=?"
             args.append(cong)
         rows = c.execute(
-            f"""SELECT v.id, v.data, v.hora, v.endereco, v.numero, v.complemento, v.bloco, v.apto, v.territorio, v.resultado, v.falou,
+            f"""SELECT v.id, v.data, v.hora, v.endereco, v.numero, v.complemento, v.bloco, v.apto, v.territorio, v.resultado, v.falou, v.card, v.grupo,
                        v.usuario_id, v.publicador_id, v.acomp_id, v.congregacao_id, v.nome, v.retorno_campanha, v.retorno_opcao,
                        a.lixeira AS lixeira, a.aceito_dia,
-                       CASE WHEN ? IN ('aceitos', 'interesses') THEN a.contato ELSE '' END AS morador,
+                       CASE WHEN ? IN ('aceitos', 'interesses', 're', 'eb') THEN a.contato ELSE '' END AS morador,
                        CASE WHEN ?='nao_visitar' AND v.resultado='nao_visitar' THEN v.obs ELSE '' END AS motivo
                 FROM visitas v LEFT JOIN acompanhamentos a ON a.id=v.acomp_id WHERE {onde} ORDER BY v.data, v.hora, v.id""",
             [detalhe, detalhe, *args],
         ).fetchall()
+        unioes_dash = {}
+        for u in c.execute("SELECT congregacao_id,de,para FROM unioes" + (" WHERE congregacao_id=?" if cong is not None else ""), ([] if cong is None else [cong])):
+            unioes_dash.setdefault(u["congregacao_id"], {})[u["de"]] = u["para"]
         tipos = {r[0]: r[1] for r in c.execute("SELECT id, tipo FROM usuarios")}
         vincs = dict(c.execute("SELECT id,vinculo FROM usuarios"))
         papel_conta = dict(c.execute("SELECT id,usuario_id FROM publicadores WHERE usuario_id IS NOT NULL"))
@@ -3696,7 +3705,12 @@ def dashboard():
     dentro = lambda d: de <= d <= ate
     no_terr = lambda r: not terr or (r["territorio"] or "").lstrip("0") == terr
     cong_de = lambda r: r["congregacao_id"]
-    endereco = lambda r: (cong_de(r), ident(r) or ("visita", r["id"]))  # sem número, cada visita é uma casa: nunca junta casas diferentes
+    por_cong = {}
+    for r in rows:
+        por_cong.setdefault(cong_de(r), []).append(r)
+    identificar = ident_por_leitura()
+    chaves = {cid: chave_dos_cards(rs, unioes_dash.get(cid, {}), identificar) for cid, rs in por_cong.items()}
+    endereco = lambda r: (cong_de(r), chaves[cong_de(r)](r))
     def pessoa(r):  # (quem fez, papel) — quem digitou não conta
         uid = r["usuario_id"] or papel_conta.get(r["publicador_id"])
         if uid:
@@ -3704,26 +3718,35 @@ def dashboard():
         if r["publicador_id"]:
             return (cong_de(r), "p", r["publicador_id"]), "publicador"
         return (cong_de(r), "n", r["nome"]), "publicador"  # registro antigo sem conta: pelo nome, só para não contar a mesma pessoa duas vezes
-    res_de = lambda r: r["resultado"] or ("conversa" if r["falou"] else "nc")
+    bruto = lambda r: r["resultado"] or ("conversa" if r["falou"] else "nc")
+    # Retornos de versões antigas eram armazenados como conversa, mesmo quando
+    # o estudo foi aceito. Identifica somente a tentativa que representa o aceite.
+    legados = {}
+    for r in rows:
+        if (r["acomp_id"] and r["lixeira"] is None and r["retorno_campanha"]
+                and not r["retorno_opcao"] and bruto(r) == "conversa" and r["data"] == r["aceito_dia"]):
+            legados[(cong_de(r), r["acomp_id"])] = r
+    explicitos = {(cong_de(r), r["acomp_id"]) for r in rows if r["acomp_id"] and
+                   (r["retorno_opcao"] == "aceitou" or bruto(r) == "eb")}
+    aceites_legados = {r["id"] for k, r in legados.items() if k not in explicitos}
+    def res_de(r):
+        if r["retorno_opcao"] == "aceitou" or r["id"] in aceites_legados:
+            return "eb"
+        if r["retorno_opcao"] in ("combinar", "remarcar") and bruto(r) == "conversa":
+            return "re"
+        resultado = bruto(r)
+        return resultado if resultado in RESULTADOS else ("conversa" if r["falou"] else "nc")
 
     # Cada acompanhamento conta uma vez por indicador, na data da primeira marcação.
     # Uma Revisita seguida de Estudo soma nos dois; Estudo direto não soma em interessados.
     primeiros = {"re": {}, "eb": {}}
     for r in rows:
-        resultado = res_de(r)
-        if r["retorno_opcao"] == "aceitou":
-            resultado = "eb"
+        # Marcos históricos permanecem na primeira RE/EB explícita ou aceite
+        # legado. Remarcar uma visita não cria um novo interessado.
+        resultado = "eb" if res_de(r) == "eb" else bruto(r)
         if resultado in primeiros and r["lixeira"] is None:
             chave = (cong_de(r), r["acomp_id"]) if r["acomp_id"] else (cong_de(r), "visita", r["id"])
             primeiros[resultado].setdefault(chave, r)
-    # Aceites registrados por versões anteriores sem a opção de retorno gravada.
-    legados = {}
-    for r in rows:
-        if (r["acomp_id"] and r["lixeira"] is None and r["retorno_campanha"]
-                and not r["retorno_opcao"] and res_de(r) == "conversa" and r["data"] == r["aceito_dia"]):
-            legados[(cong_de(r), r["acomp_id"])] = r
-    for chave, r in legados.items():
-        primeiros["eb"].setdefault(chave, r)
     interesses = [r for r in primeiros["re"].values() if dentro(r["data"]) and no_terr(r)]
     aceitos = [r for r in primeiros["eb"].values() if dentro(r["data"]) and no_terr(r)]
 
@@ -3759,7 +3782,7 @@ def dashboard():
             item = dict(titulo=lugar_txt(r), data=r["data"], hora=r["hora"],
                         resultado="Estudo" if detalhe == "aceitos" else rotulo,
                         publicador=credito(r), **contexto(r, r["territorio"]))
-            if detalhe in ("aceitos", "interesses"):
+            if detalhe in ("aceitos", "interesses", "re", "eb"):
                 item.update(morador=r["morador"] or "", vinculo=DASH_VINCULOS[vinculo_de(r)])
             if detalhe == "nao_visitar":
                 item["motivo"] = r["motivo"] or ""
@@ -3842,7 +3865,7 @@ def dashboard():
             "visitas": x["tentativas"]-x["revisitas"], "revisitas": x["revisitas"], "aceitos": x["aceitos"],
             "voluntarios": len(x["voluntarios"]), "convidados": len(x["convidados"]), "sem_vinculo": len(x["sem_vinculo"]),
             "participantes": len(x["pub"] | x["dir"]), "publicadores": len(x["pub"]), "dirigentes": len(x["dir"]),
-            "nc": x["res"]["nc"], "conversa": x["res"]["conversa"], "re": x["res"]["re"], "sem_interesse": x["res"]["sem_interesse"],
+            "nc": x["res"]["nc"], "conversa": x["res"]["conversa"], "re": x["res"]["re"], "eb": x["res"]["eb"], "sem_interesse": x["res"]["sem_interesse"],
             "nao_visitar": x["res"]["nao_visitar"], "interesses": x["interesses"], "estudos": x["estudos"],
         })
 
@@ -3872,6 +3895,7 @@ def dashboard():
         congregacoes=[{"id": k, "nome": v} for k, v in nomes_cong.items()],
         resumo=dict(enderecos=len(todos_enderecos), contatadas=len(contato), tentativas=len(periodo),
                     visitas=len(periodo)-revisitas, revisitas=revisitas, nc=resultados["nc"], nao_visitar=resultados["nao_visitar"],
+                    conversa=resultados["conversa"], re=resultados["re"], eb=resultados["eb"], sem_interesse=resultados["sem_interesse"],
                     participantes=len(todas_pessoas), **por_vinculo, interesses=len(interesses), aceitos=len(aceitos), estudos=len(estudos)),
         dias=serie, territorios=territorios,
     )

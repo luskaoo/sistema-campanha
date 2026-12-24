@@ -60,7 +60,7 @@ def run():
             assert all(x["titulo"] for x in detalhe["itens"])
             assert all(segredo not in resp.get_data(as_text=True) for segredo in
                        ("51999999999", '"contato":', '"obs":'))
-            if k not in ("aceitos", "interesses"):
+            if k not in ("aceitos", "interesses", "eb", "re"):
                 assert "Privad" not in resp.get_data(as_text=True)
             if k != "nao_visitar":
                 assert "Motivo de teste" not in resp.get_data(as_text=True)
@@ -79,6 +79,58 @@ def run():
         assert app.app.test_client().get(query+"&detalhe=nc").status_code == 401
         assert master.get(query+"&detalhe=teste").status_code == 400
         assert master.get(query+"&detalhe=nc&offset=-1").status_code == 400
+        # Mesmo publicador e mesmas duas casas em dois dias.
+        ontem = (date.fromisoformat(data)-timedelta(days=1)).isoformat()
+        exemplo6 = {**exemplo, "territorio":"6", "endereco":"Rua Reconciliação QA"}
+        for dia, numero, res in [(ontem,"10","conversa"),(ontem,"20","re"),(data,"10","conversa")]:
+            rr=local.post("/api/visitas",json={**exemplo6,"data":dia,"numero":numero,"hora":"09:00","resultado":res})
+            assert rr.status_code==201,rr.json
+        with closing(app.db()) as c:
+            aid=c.execute("SELECT acomp_id FROM visitas WHERE territorio='6' AND numero='20'").fetchone()[0]
+        retorno=local.post(f"/api/acompanhamentos/{aid}/retorno-campanha",json={"resultado":"aceitou","chave":"dashboard-reconciliacao-qa"})
+        assert retorno.status_code==201,retorno.json
+        q6=f"/api/dashboard?de={ontem}&ate={data}&territorio=6"
+        d6=master.get(q6).json
+        chaves=("nc","conversa","re","eb","nao_visitar","sem_interesse")
+        assert d6["resumo"]["tentativas"]==4
+        assert tuple(d6["resumo"][k] for k in chaves)==(0,2,1,1,0,0),d6
+        assert d6["resumo"]["enderecos"]==d6["resumo"]["contatadas"]==2
+        assert d6["resumo"]["participantes"]==d6["resumo"]["voluntarios"]==1
+        assert d6["resumo"]["interesses"]==d6["resumo"]["aceitos"]==1
+        for linha in d6["dias"]:
+            assert sum(linha[k] for k in chaves)==linha["tentativas"]
+        assert sum(d6["resumo"][k] for k in chaves)==d6["resumo"]["tentativas"]
+        for k in ("conversa","re","eb","enderecos","contatadas"):
+            assert master.get(q6+"&detalhe="+k).json["total"]==d6["resumo"][k]
+        assert master.get(q6+"&detalhe=eb").json["itens"][0]["resultado"]=="Estudo"
+        # Simula a representação de um aceite legado, sem a opção de retorno.
+        with closing(app.db()) as c,c:
+            c.execute("UPDATE visitas SET retorno_opcao='' WHERE id=?",(retorno.json["id"],))
+        assert master.get(q6).json["resumo"]==d6["resumo"]
+        with closing(app.db()) as c,c:
+            c.execute("UPDATE visitas SET retorno_opcao='aceitou' WHERE id=?",(retorno.json["id"],))
+        # Dois endereços que o Master já confirmou como um só.
+        with closing(app.db()) as c,c:
+            v=c.execute("SELECT id FROM visitas WHERE territorio='6' AND numero='10' ORDER BY id LIMIT 1").fetchone()[0]
+            c.execute("UPDATE visitas SET card='qa-uniao-casa10' WHERE id=?",(v,))
+            c.execute("UPDATE visitas SET card='qa-uniao-casa10',endereco='Rua Grafia Confirmada QA' WHERE territorio='6' AND numero='10' AND id<>?",(v,))
+        assert master.get(q6).json["resumo"]["enderecos"]==2
+        assert master.get(q6+"&detalhe=contatadas").json["total"]==2
+        # Sem interesse é um resultado distinto, não uma solicitação de não visitar.
+        exemplo7={**exemplo,"territorio":"7","endereco":"Rua Resultado Legado QA"}
+        rr=local.post("/api/visitas",json={**exemplo7,"numero":"85","hora":"10:00","resultado":"re"})
+        assert rr.status_code==201,rr.json
+        with closing(app.db()) as c:
+            aid7=c.execute("SELECT acomp_id FROM visitas WHERE territorio='7'").fetchone()[0]
+        for res,cod in [("remarcar","dashboard-remarcar-qa"),("nao_agora","dashboard-sem-interesse-qa")]:
+            rr=local.post(f"/api/acompanhamentos/{aid7}/retorno-campanha",json={"resultado":res,"chave":cod,"obs":"Observação teste"})
+            assert rr.status_code==201,rr.json
+        q7=f"/api/dashboard?de={data}&ate={data}&territorio=7"
+        r7=master.get(q7).json["resumo"]
+        assert r7["enderecos"]==1 and r7["tentativas"]==3
+        assert tuple(r7[k] for k in chaves)==(0,0,2,0,0,1),r7
+        assert r7["interesses"]==1 and r7["aceitos"]==0
+        assert master.get(q7+"&detalhe=sem_interesse").json["total"]==1
         # A segunda página deve trazer apenas o que faltou, excluindo um teste já retirado.
         with closing(app.db()) as c,c:
             origem=c.execute("SELECT id FROM visitas WHERE territorio='4' AND resultado='nc'").fetchone()["id"]
@@ -143,6 +195,17 @@ def run():
                     with p.expect_response(lambda r:"/api/dashboard?" in r.url and "de="+semana in r.url and "ate="+data in r.url) as semana_resp:
                         p.locator("#d-semana").click()
                     assert semana_resp.value.ok
+                    p.locator("#d-terr").select_option("6")
+                    expect(p.locator("#d-tabela tfoot [data-rot='Contatadas']")).to_have_text("2")
+                    expect(p.locator("#d-tabela tfoot [data-rot='Visitadas']")).to_have_text("2")
+                    expect(p.locator("#d-tabela tfoot [data-rot='Pessoas']")).to_have_text("1")
+                    expect(p.locator("#d-tabela tfoot [data-rot='Voluntários']")).to_have_text("1")
+                    expect(p.locator("#d-tabela tfoot [data-rot='Tentativas']")).to_have_text("4")
+                    expect(p.locator("#d-tabela tfoot [data-rot='Atendeu']")).to_have_text("2")
+                    expect(p.locator("#d-tabela tfoot [data-rot='Revisita']")).to_have_text("1")
+                    expect(p.locator("#d-tabela tfoot [data-rot='Estudo']")).to_have_text("1")
+                    for cls, cor in [("b-atendeu","rgb(230, 240, 251)"),("b-revisita","rgb(234, 220, 248)"),("b-estudo","rgb(229, 244, 232)")]:
+                        expect(p.locator("#g-estudos ."+cls).last).to_have_css("background-color",cor)
                     p.locator("#d-hoje").click()
                     if w==320:
                         cal=p.locator("#d-periodo")
@@ -162,12 +225,15 @@ def run():
                         p.locator("#d-terr").select_option("4")
                     assert resposta.value.ok
                     botoes = p.locator("#d-cards button")
-                    expect(botoes).to_have_count(13)
+                    expect(botoes).to_have_count(16)
                     cores = {
-                        "Estudos": "rgb(229, 244, 232)",
-                        "Pessoas interessadas": "rgb(230, 240, 251)",
+                        "Estudos aceitos": "rgb(229, 244, 232)",
+                        "Estudo": "rgb(229, 244, 232)",
+                        "Atendeu": "rgb(230, 240, 251)",
+                        "Revisita": "rgb(234, 220, 248)",
+                        "Pessoas interessadas": "rgb(234, 220, 248)",
                         "Casas contatadas": "rgb(230, 240, 251)",
-                        "Revisitas": "rgb(230, 240, 251)",
+                        "Retornos realizados": "rgb(234, 220, 248)",
                         "Não em casa": "rgb(255, 241, 224)",
                         "Pediu para não receber visitas": "rgb(253, 236, 234)",
                     }
@@ -180,8 +246,11 @@ def run():
                     expect(botoes.filter(has_text="Não em casa").locator("b")).to_have_text("1")
                     m=p.locator("#d-detalhe")
                     definicoes = [
-                        ("Estudos","Não é o total de sessões",resumo["aceitos"]),
+                        ("Estudos aceitos","Não é o total de sessões",resumo["aceitos"]),
                         ("Pessoas interessadas","marcados como Revisita",resumo["interesses"]),
+                        ("Atendeu","sem contar revisitas",resumo["conversa"]),
+                        ("Revisita","incluindo retorno remarcado",resumo["re"]),
+                        ("Estudo","inclusive aceites no retorno",resumo["eb"]),
                         ("Pessoas que trabalharam","Cada pessoa conta uma vez",resumo["participantes"]),
                         ("Voluntários","vínculo de voluntário local",resumo["voluntarios"]),
                         ("Convidados","vínculo de convidado de fora",resumo["convidados"]),
@@ -190,7 +259,7 @@ def run():
                         ("Casas contatadas","pelo menos um atendimento",resumo["contatadas"]),
                         ("Tentativas","contam duas vezes",resumo["tentativas"]),
                         ("Visitas iniciais","não foram classificados como revisita",resumo["visitas"]),
-                        ("Revisitas","visitas posteriores",resumo["revisitas"]),
+                        ("Retornos realizados","visitas posteriores",resumo["revisitas"]),
                         ("Não em casa","inclusive quando houve atendimento depois",resumo["nc"]),
                         ("Pediu para não receber visitas","Conta cada registro",resumo["nao_visitar"]),
                     ]
@@ -207,9 +276,9 @@ def run():
                             expect(m.locator(".dash-detalhe-lista")).to_contain_text("2 tentativas")
                         if titulo == "Não em casa":
                             expect(m.locator(".dash-detalhe-lista")).to_contain_text("Rua Sintética Dashboard, 25")
-                        if titulo == "Estudos":
+                        if titulo in ("Estudos aceitos","Estudo"):
                             expect(m.locator(".dash-detalhe-lista")).to_contain_text("Rua Sintética Dashboard, 26")
-                        if titulo == "Estudos":
+                        if titulo in ("Estudos aceitos","Estudo"):
                             expect(m.locator(".dash-detalhe-lista")).to_contain_text("Morador: Nome Privado Fictício")
                             expect(m.locator(".dash-detalhe-lista")).to_contain_text("Publicador: Convidado Dashboard")
                         if titulo == "Pessoas interessadas":

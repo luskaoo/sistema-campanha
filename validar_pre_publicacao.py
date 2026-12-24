@@ -16,6 +16,7 @@ from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parent
 TESTES = [
+    ("test_dashboard_ui.py", ()),
     ("test_cores_revisita.py", ()),
     ("test_auditoria_registros.py", ()),
     ("test_nc_recuperacao.py", ()),

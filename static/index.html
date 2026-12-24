@@ -326,7 +326,8 @@ form[hidden] { display: none; }
 .dash-cards { display: grid; gap: .6rem; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); margin: .6rem 0; }
 .dash-cards button { position: relative; display: block; min-width: 0; min-height: 44px; text-align: left; color: var(--indicador-ink, var(--ink)); background: var(--indicador-bg, var(--card, #fff)); border: 1px solid var(--indicador-borda, var(--line)); border-radius: 12px; padding: .65rem .75rem; box-shadow: 0 1px 3px rgba(0,0,0,.08); cursor: pointer; }
 .dash-cards button[data-tom="estudo"] { --indicador-bg: var(--green-soft); --indicador-ink: #00700f; --indicador-borda: #97c59f; }
-.dash-cards button[data-tom="contato"] { --indicador-bg: #e6f0fb; --indicador-ink: #154b79; --indicador-borda: #8babcb; }
+.dash-cards button[data-tom="contato"] { --indicador-bg: var(--res-atendeu-bg); --indicador-ink: var(--res-atendeu-fg); --indicador-borda: var(--res-atendeu-borda); }
+.dash-cards button[data-tom="revisita"] { --indicador-bg: var(--res-revisita-bg); --indicador-ink: var(--res-revisita-fg); --indicador-borda: var(--res-revisita-borda); }
 .dash-cards button[data-tom="ausente"] { --indicador-bg: var(--soft); --indicador-ink: #8a4500; --indicador-borda: #dbad80; }
 .dash-cards button[data-tom="nao-visitar"] { --indicador-bg: #fdecea; --indicador-ink: #a1222c; --indicador-borda: #c95d5d; }
 .dash-cards button:hover { border-color: var(--indicador-ink, #a95512); }
@@ -351,6 +352,10 @@ form[hidden] { display: none; }
 .dash-col .par { display: flex; align-items: flex-end; gap: 1px; width: 100%; height: calc(100% - 1.2rem); }
 .dash-b { flex: 1; min-width: 0; border-radius: 3px 3px 0 0; background: var(--sw1, #2b6cb0); }
 .dash-b.b2 { background: var(--sw2, #f08c00); }
+.dash-b.b-atendeu,.sw-atendeu { background:var(--res-atendeu-bg); border:1px solid var(--res-atendeu-borda); box-sizing:border-box; }
+.dash-b.b-revisita,.sw-revisita { background:var(--res-revisita-bg); border:1px solid var(--res-revisita-borda); box-sizing:border-box; }
+.dash-b.b-estudo,.sw-estudo { background:var(--res-estudo-bg); border:1px solid var(--res-estudo-borda); box-sizing:border-box; }
+.dash-b[style="height: 0%;"] { visibility:hidden; }
 .dash-col small { font-size: .6rem; color: var(--muted); height: 1.2rem; overflow: hidden; }
 .dash-legenda { font-size: .8rem; color: var(--muted); margin: .4rem 0 0; }
 .sw { display: inline-block; width: .7rem; height: .7rem; border-radius: 2px; margin: 0 .3rem 0 .6rem; vertical-align: middle; }
@@ -1384,8 +1389,9 @@ nav {
           <p class="dash-legenda"><span class="sw sw-1"></span>Casas visitadas <span class="sw sw-2"></span>Casas contatadas</p></figure>
         <figure class="dash-graf"><figcaption>Participação por dia</figcaption><div class="dash-barras" id="g-part"></div>
           <p class="dash-legenda"><span class="sw sw-1"></span>Voluntários <span class="sw sw-2"></span>Convidados</p></figure>
-        <figure class="dash-graf dash-destaque"><figcaption>Interesses e aceites por dia</figcaption><div class="dash-barras" id="g-estudos"></div>
-          <p class="dash-legenda"><span class="sw sw-1"></span>Pessoas interessadas <span class="sw sw-2"></span>Estudos</p></figure>
+        <figure class="dash-graf dash-destaque"><figcaption>Resultados de contato por dia</figcaption><div class="dash-barras" id="g-estudos"></div>
+          <p class="dash-legenda"><span class="sw sw-atendeu"></span>Atendeu <span class="sw sw-revisita"></span>Revisita <span class="sw sw-estudo"></span>Estudo</p>
+          <p class="resumo">Uma tentativa, um resultado. Os demais resultados estão na tabela.</p></figure>
       </div>
       <h3 class="grupo">Territórios</h3>
       <div class="field"><label for="d-ordem">Ordenar por</label>
@@ -3150,22 +3156,26 @@ async function carregarDashboard() {
   desenharDashboard(res);
 }
 const D_INDICADORES = [
-  ["aceitos","Estudos","Registros marcados como Estudo ou Aceitou estudo. Cada acompanhamento conta uma vez, na primeira marcação. Não é o total de sessões."],
+  ["aceitos","Estudos aceitos","Registros marcados como Estudo ou Aceitou estudo. Cada acompanhamento conta uma vez, na primeira marcação. Não é o total de sessões."],
   ["interesses","Pessoas interessadas","Registros marcados como Revisita. Cada acompanhamento conta uma vez, na primeira marcação. Estudo direto não entra nesta lista."],
+  ["conversa","Atendeu","Tentativas com resultado Atendeu, sem contar revisitas e aceites de estudo."],
+  ["re","Revisita","Tentativas com resultado Revisita, incluindo retorno remarcado. Não é o total de retornos."],
+  ["eb","Estudo","Tentativas com resultado Estudo, inclusive aceites no retorno. O indicador Estudos aceitos conta aceites únicos."],
+  ["sem_interesse","Sem interesse","Tentativas marcadas como Sem interesse no momento."],
   ["participantes","Pessoas que trabalharam","Pessoas que fizeram ao menos uma visita registrada. Cada pessoa conta uma vez no período. Quem apenas digitou em nome de outra pessoa não conta por essa digitação."],
   ["voluntarios","Voluntários","Pessoas com vínculo de voluntário local que fizeram ao menos uma visita registrada. Cada pessoa conta uma vez no período."],
   ["convidados","Convidados","Pessoas com vínculo de convidado de fora que fizeram ao menos uma visita registrada. Não é o total de convidados cadastrados ou presentes."],
   ["sem_vinculo","Sem vínculo informado","Pessoas com visita registrada sem vínculo de voluntário ou convidado identificado, incluindo registros antigos sem conta vinculada."],
-  ["enderecos","Casas visitadas","Endereços com ao menos uma tentativa, tenham atendido ou não. Repetir a visita não soma outra casa. Cada registro sem número é contado separadamente."],
-  ["contatadas","Casas contatadas","Endereços onde houve pelo menos um atendimento, com ou sem interesse. Cada endereço conta uma vez no período. Cada registro sem número é contado separadamente."],
+  ["enderecos","Casas visitadas","Endereços com ao menos uma tentativa, tenham atendido ou não. Repetir a visita não soma outra casa. Endereços confirmados no mesmo card contam uma vez. Sem número e sem vínculo confirmado, cada registro fica separado."],
+  ["contatadas","Casas contatadas","Endereços onde houve pelo menos um atendimento, com ou sem interesse. Cada endereço conta uma vez no período. Endereços confirmados no mesmo card contam uma vez. Sem número e sem vínculo confirmado, cada registro fica separado."],
   ["tentativas","Tentativas","Todos os registros de visita no período. Duas tentativas no mesmo endereço contam duas vezes, mesmo que ninguém tenha atendido."],
   ["visitas","Visitas iniciais","Registros que não foram classificados como revisita. Uma nova tentativa sem acompanhamento pode entrar aqui, mesmo se alguém já passou na casa."],
-  ["revisitas","Revisitas","Retornos registrados e visitas posteriores ligadas a um acompanhamento. Conta cada retorno, não cada endereço."],
+  ["revisitas","Retornos realizados","Retornos registrados e visitas posteriores ligadas a um acompanhamento. Conta cada retorno, não cada endereço."],
   ["nc","Não em casa","Tentativas marcadas como Não em casa, inclusive quando houve atendimento depois. Não é o total de casas que ainda aguardam nova tentativa."],
   ["nao_visitar","Pediu para não receber visitas","Registros marcados como Não visitar no período. Conta cada registro com esse resultado, não todos os endereços sinalizados na campanha."]
 ];
 const D_TONS_RESULTADO = Object.freeze({
-  aceitos: "estudo", interesses: "contato", contatadas: "contato", revisitas: "contato",
+  aceitos: "estudo", interesses: "revisita", conversa: "contato", re: "revisita", eb: "estudo", contatadas: "contato", revisitas: "revisita",
   nc: "ausente", nao_visitar: "nao-visitar"
 });
 const dDetalhe = $("#d-detalhe");
@@ -3193,7 +3203,7 @@ function abrirDetalheDashboard(k, rotulo, n, descricao, d) {
     const li = el("li");
     const data = diaLongo(x.data) + (x.hora ? " às " + x.hora : "");
     const quantidade = x.quantidade ? dNumero.format(x.quantidade) + " " + x.unidade + (x.quantidade===1?"":"s") : "";
-    const pessoas = k === "aceitos" || k === "interesses";
+    const pessoas = ["aceitos","interesses","re","eb"].includes(k);
     const meta = [x.quantidade ? "Último registro: " + data : data,
       x.territorio ? "Território " + x.territorio : "", pessoas ? "" : x.vinculo, quantidade, x.resultado,
       pessoas ? "" : x.publicador].filter(Boolean);
@@ -3245,7 +3255,7 @@ function abrirDetalheDashboard(k, rotulo, n, descricao, d) {
 function desenharDashboard(d) {
   const r = d.resumo;
   $("#d-guia").hidden = false;
-  $("#d-cards").replaceChildren(...D_INDICADORES.filter(([k]) => k !== "sem_vinculo" || r[k]).map(([k, rotulo, descricao]) => {
+  $("#d-cards").replaceChildren(...D_INDICADORES.filter(([k]) => !["sem_vinculo","sem_interesse"].includes(k) || r[k]).map(([k, rotulo, descricao]) => {
     const x = el("button"); x.type = "button"; x.setAttribute("aria-haspopup", "dialog");
     if (D_TONS_RESULTADO[k]) x.dataset.tom = D_TONS_RESULTADO[k];
     const info = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -3260,14 +3270,14 @@ function desenharDashboard(d) {
     const max = Math.max(1, ...d.dias.flatMap((x) => pares.map(([k]) => x[k])));
     $(id).replaceChildren(...d.dias.map((x) => {
       const col = el("div", "dash-col"), par = el("div", "par");
-      for (const [k, cls] of pares) { const b = el("div", `dash-b ${cls}`); b.style.height = `${(x[k] / max) * 100}%`; b.title = `${diaCurto(x.dia)}: ${x[k]}`; par.append(b); }
+      for (const [k, cls, nome] of pares) { const b = el("div", `dash-b ${cls}`); b.style.height = `${(x[k] / max) * 100}%`; b.title = `${diaCurto(x.dia)}: ${nome ? nome + " · " : ""}${x[k]}`; par.append(b); }
       col.append(par, el("small", "", diaCurto(x.dia)));
       return col;
     }));
   };
   barras("#g-visitas", [["enderecos", "b1"], ["contatadas", "b2"]]);
   barras("#g-part", [["voluntarios", "b1"], ["convidados", "b2"]]);
-  barras("#g-estudos", [["interesses", "b1"], ["aceitos", "b2"]]);
+  barras("#g-estudos", [["conversa", "b-atendeu", "Atendeu"], ["re", "b-revisita", "Revisita"], ["eb", "b-estudo", "Estudo"]]);
   const nomeOrdem = $("#d-ordem").selectedOptions[0].textContent;
   const maior = Math.max(1, ...d.territorios.map((t) => t[d.ordem]));
   $("#d-ranking").replaceChildren(...(d.territorios.length ? d.territorios.map((t) => {
@@ -3277,7 +3287,7 @@ function desenharDashboard(d) {
     return linha;
   }) : [el("p", "resumo", "Nenhum território com movimento neste período.")]));
   $("#d-ranking").prepend(el("p", "resumo", `Ordenado por ${nomeOrdem.toLowerCase()}.`));
-  const colunas = [["Dia", null], ["Visitadas", "enderecos"], ["Contatadas", "contatadas"], ["Tentativas", "tentativas"], ["Visitas iniciais", "visitas"], ["Revisitas", "revisitas"], ["Pessoas", "participantes"], ["Voluntários", "voluntarios"], ["Convidados", "convidados"], ["Sem vínculo", "sem_vinculo"], ["Não em casa", "nc"], ["Não visitar", "nao_visitar"], ["Interesses", "interesses"], ["Aceites", "aceitos"]];
+  const colunas = [["Dia", null], ["Visitadas", "enderecos"], ["Contatadas", "contatadas"], ["Tentativas", "tentativas"], ["Visitas iniciais", "visitas"], ["Retornos", "revisitas"], ["Pessoas", "participantes"], ["Voluntários", "voluntarios"], ["Convidados", "convidados"], ["Sem vínculo", "sem_vinculo"], ["Não em casa", "nc"], ["Atendeu", "conversa"], ["Revisita", "re"], ["Estudo", "eb"], ["Não visitar", "nao_visitar"], ["Sem interesse", "sem_interesse"], ["Novos interesses", "interesses"], ["Aceites únicos", "aceitos"]];
   const cab = el("thead"), tr0 = el("tr");
   tr0.append(...colunas.map(([rot]) => el("th", "", rot)));
   cab.append(tr0);
@@ -3287,9 +3297,8 @@ function desenharDashboard(d) {
     tr.append(...colunas.map(([rot, k]) => { const td = el("td", "", k ? x[k] : diaCurto(x.dia)); td.dataset.rot = rot; return td; }));
     corpo.append(tr);
   }
-  const soma = (k) => d.dias.reduce((s, x) => s + x[k], 0);
   const pes = el("tfoot"), tr1 = el("tr");
-  tr1.append(...colunas.map(([rot, k]) => { const v = k === "enderecos" ? r.enderecos : k === "publicadores" || k === "dirigentes" ? "" : k === "tentativas" ? r.tentativas : k === "interesses" ? r.interesses : k === "estudos" ? r.estudos : k ? soma(k) : "Total"; const td = el("td", "", v); td.dataset.rot = rot; return td; }));
+  tr1.append(...colunas.map(([rot, k]) => { const v = k ? r[k] : "Total"; const td = el("td", "", v); td.dataset.rot = rot; return td; }));
   pes.append(tr1);
   $("#d-tabela").replaceChildren(cab, corpo, pes);
 }
