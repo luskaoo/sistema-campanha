@@ -8,16 +8,21 @@
   function ajustar(campo, dialogo) {
     if(document.activeElement!==campo||!campo.getClientRects().length||!escalaNormal()||emGesto)return;
     const topo=vv?.offsetTop||0, alto=altura(), r=campo.getBoundingClientRect();
-    const margem=dialogo?20:v2()?94:64;
-    if(r.top>=topo+12&&r.bottom<=topo+alto-margem)return;
-    const dest=topo+Math.max(12,(alto-r.height)*.25);
+    const area=!dialogo&&root.classList.contains("anotar-ios-app")&&document.getElementById("anotar-area-rolagem");
+    const margem=dialogo?20:area?12:v2()?94:64;
+    const fim=area?Math.min(topo+alto,area.getBoundingClientRect().bottom):topo+alto;
+    if(r.top>=topo+12&&r.bottom<=fim-margem)return;
+    const dest=topo+Math.max(12,(fim-topo-r.height)*.25);
     if(dialogo) {
       // Não move a página atrás do editor. Rola apenas o painel.
       const painel=campo.closest(".v2-editar-corpo")||dialogo;
       const p=painel.getBoundingClientRect(), acima=Math.max(p.top,topo)+12, abaixo=Math.min(p.bottom,topo+alto)-12;
       const delta=r.top<acima?r.top-acima:r.bottom>abaixo?r.bottom-abaixo:0;
       if(delta)painel.scrollBy({top:delta,behavior:"instant"});
-    } else window.scrollBy({left:0,top:r.top-dest,behavior:"instant"});
+    } else {
+      if(area)area.scrollBy({left:0,top:r.top-dest,behavior:"instant"});
+      else window.scrollBy({left:0,top:r.top-dest,behavior:"instant"});
+    }
   }
   function observar(campo, forcar=false) {
     if(atual?.campo===campo){if(forcar&&!atual.aberto)ajustar(campo,campo.closest("dialog"));return;}
