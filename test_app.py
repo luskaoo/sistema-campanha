@@ -2354,3 +2354,56 @@ assert any(x["numero"] == "33" and x["situacao"] == "nao_visitar" for x in cv.po
 app.hoje_pt, app.date = dia_real, classe_data
 
 print("OK")
+
+# Painel de calor: datas reais de novas anotações, não retornos, nem outra congregação.
+app.DB=os.path.join(tempfile.mkdtemp(),"calor.db")
+with app.closing(app.db()) as c,c:
+    beta_calor=c.execute("INSERT INTO congregacoes(nome,chave_nome,criado) VALUES ('Beta Calor','beta calor',0)").lastrowid
+app.salvar_usuario("Master Calor","","1234","master",1)
+app.salvar_usuario("Pub Calor","","1234","publicador",1)
+app.salvar_usuario("Pub Beta Calor","","1234","publicador",beta_calor)
+master_calor,pub_calor,beta_cli=(logar(n,"1234")[0] for n in ("Master Calor","Pub Calor","Pub Beta Calor"))
+for cid in (1,beta_calor):
+    os.makedirs(app.pasta_mapas(cid),exist_ok=True)
+    for n in range(1,9):
+        with open(os.path.join(app.pasta_mapas(cid),f"{n}.img"),"wb") as f:f.write(mini_png)
+hoje_calor=app.date.fromisoformat(app.hoje_pt())
+def dia_calor(d):return (hoje_calor-app.timedelta(days=d)).isoformat()
+with app.closing(app.db()) as c,c:
+    def visita_calor(n,d,cong=1,retorno=0,excluido=None):
+        return c.execute("INSERT INTO visitas(data,nome,endereco,numero,falou,resultado,territorio,congregacao_id,retorno_campanha,excluido) VALUES(?,?,?,?,?,?,?,?,?,?)",
+                         (dia_calor(d),"Teste","Rua Sintética",str(n),0,"nc",str(n),cong,retorno,excluido)).lastrowid
+    visita_calor(1,20);visita_calor(1,7)
+    visita_calor(2,8);visita_calor(3,15)
+    visita_calor(3,0,retorno=1)
+    v_nc=visita_calor(3,0)
+    c.execute("INSERT INTO nc_retornos(casa,resultado,quando,recebido,por_link,estado,visita) VALUES(1,'nc',0,0,0,'enviado',?)",(v_nc,))
+    v_nc2=visita_calor(3,1)
+    c.execute("INSERT INTO nc_voltas(casa,tentativa,resultado,quando,recebido,por_link,estado,visita) VALUES(1,1,'nc',0,0,0,'enviado',?)",(v_nc2,))
+    v_pessoal=visita_calor(3,0)
+    c.execute("INSERT INTO marcos VALUES (?,?)",(f"nc_pessoal:{v_pessoal}","1"))
+    visita_calor(4,0,cong=beta_calor)
+    visita_calor(5,0,excluido=1)
+    visita_calor(6,-1)
+    # RR não importado: horário da anotação, não envio nem criação do link.
+    momento=app.datetime.combine(hoje_calor-app.timedelta(days=2),app.datetime.min.time(),app.timezone(app.timedelta(hours=-3))).timestamp()
+    l=c.execute("INSERT INTO rapido_links(chave,congregacao_id,autor_id,criado,expira) VALUES('calor-teste',1,1,0,0)").lastrowid
+    c.execute("INSERT INTO rapido_territorios VALUES(?,7)",(l,))
+    c.execute("INSERT INTO rapido_lotes VALUES(?,'a','Teste','Rua Sintética','rua sintetica','manha',0)",(l,))
+    c.execute("INSERT INTO rapido_linhas VALUES(?,'a',0,'42','nc',?,1)",(l,momento))
+    c.execute("INSERT INTO rapido_linhas VALUES(?,'a',1,'44','atendeu',?,1)",(l,momento+86400))
+    c.execute("INSERT INTO rapido_exclusoes VALUES(?,'a',1,1,0)",(l,))
+    c.execute("INSERT INTO rapido_linhas VALUES(?,'a',2,'46','atendeu',?,1)",(l,momento+86400))
+    c.execute("INSERT INTO rapido_sem_visita VALUES(?,'a',2)",(l,))
+    importado=visita_calor(8,3)
+    c.execute("INSERT INTO rapido_linhas VALUES(?,'a',3,'48','nc',?,1)",(l,momento+86400))
+    c.execute("INSERT INTO rapido_transferencias VALUES(?,'a',3,?,1,0,'teste')",(l,importado))
+esperado_calor={"1":7,"2":8,"3":15,"4":None,"5":None,"6":None,"7":2,"8":3}
+for cli in (master_calor,pub_calor):
+    r=cli.get("/api/territorios?atividade=1")
+    assert r.status_code==200 and r.get_json()["atividade"]==esperado_calor,r.get_json()
+    assert r.headers["Cache-Control"]=="private, no-store"
+r=beta_cli.get("/api/territorios?atividade=1").get_json()["atividade"]
+assert r["4"]==0 and all(v is None for n,v in r.items() if n!="4"),r
+assert app.app.test_client().get("/api/territorios?atividade=1").status_code==401
+print("PAINEL_CALOR_OK",flush=True)

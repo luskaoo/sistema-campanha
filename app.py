@@ -2559,6 +2559,41 @@ def mapa_dinamico_previa():
         conflitos=d["conflitos_sem_atribuicao"],contorno=d["contorno_indicativo"],ruas=ruas))
 
 
+def atividade_painel_territorios(c, numeros):
+    """Somente novas anotações em Registro/RR; não aquecer pelo retorno de uma lista ou ficha."""
+    hoje=hoje_pt()
+    dias={}
+    def receber(rows):
+        for n,d in rows:
+            if not d or not re.fullmatch(r"[0-9]{1,3}",str(n or "")):continue
+            n=int(n)
+            if n not in numeros:continue
+            try:idade=(date.fromisoformat(hoje)-date.fromisoformat(d)).days
+            except ValueError:continue
+            if idade>=0:dias[n]=min(dias.get(n,idade),idade)
+    receber(c.execute("""
+        SELECT v.territorio,MAX(v.data) FROM vivas v
+        WHERE v.data<=? AND date(v.data) IS NOT NULL AND v.retorno_campanha=0
+          AND v.id NOT IN (SELECT visita FROM nc_retornos WHERE visita IS NOT NULL
+                          UNION SELECT visita FROM nc_voltas WHERE visita IS NOT NULL)
+          AND NOT EXISTS(SELECT 1 FROM marcos m WHERE m.chave='nc_pessoal:'||v.id)
+        GROUP BY v.territorio
+        """,(hoje,)))
+    receber(c.execute("""
+        SELECT COALESCE(a.territorio,rt.numero),MAX(date(v.anotado,'unixepoch','-3 hours'))
+        FROM rapido_links t JOIN rapido_lotes b ON b.link_id=t.id
+        JOIN rapido_linhas v ON (v.link_id,v.lote)=(b.link_id,b.lote)
+        LEFT JOIN rapido_territorios rt ON rt.link_id=t.id
+        LEFT JOIN rapido_ajustes a ON (a.link_id,a.lote,a.ordem)=(v.link_id,v.lote,v.ordem)
+        WHERE t.congregacao_id=? AND date(v.anotado,'unixepoch','-3 hours')<=?
+          AND NOT EXISTS(SELECT 1 FROM rapido_sem_visita e WHERE (e.link_id,e.lote,e.ordem)=(v.link_id,v.lote,v.ordem))
+          AND NOT EXISTS(SELECT 1 FROM rapido_exclusoes e WHERE (e.link_id,e.lote,e.ordem)=(v.link_id,v.lote,v.ordem))
+          AND NOT EXISTS(SELECT 1 FROM rapido_transferencias e WHERE (e.link_id,e.lote,e.ordem)=(v.link_id,v.lote,v.ordem))
+        GROUP BY COALESCE(a.territorio,rt.numero)
+        """,(g.cong,hoje)))
+    return {str(n):dias.get(n) for n in numeros}
+
+
 @app.get("/api/territorios")
 @exige(*PAPEIS_MAPA, "publicador")
 def listar_mapas():
@@ -2569,6 +2604,9 @@ def listar_mapas():
     numeros = sorted(int(x[:-4]) for x in entradas if re.fullmatch(r"[1-9][0-9]{0,2}\.img", x))
     inativos = [n for n in numeros if f"{n}.inativo" in entradas]
     resposta=dict(congregacao=g.cong,numeros=numeros,inativos=inativos)
+    if request.args.get("atividade")=="1":
+        with closing(db()) as c:
+            resposta["atividade"]=atividade_painel_territorios(c,set(numeros))
     previa=rascunho_mapa_dinamico(g.cong)
     if previa:
         resposta["dinamico"]=True
@@ -4088,6 +4126,8 @@ def criar():
         # sequência do card: maior número já dado + 1, contando os excluídos (número nunca se repete) e sem renumerar as antigas
         v["visita"] = 1 + max((r["visita"] or 0 for r in c.execute(f"SELECT {COLUNAS} FROM visitas WHERE congregacao_id=?", (g.cong,)) if chave(r) == meu), default=0)
         novo = c.execute(f"INSERT INTO visitas ({', '.join(v)}) VALUES ({','.join('?' * len(v))})", tuple(v.values())).lastrowid
+        if j.get("tentar_nc_pessoal") is True:
+            c.execute("INSERT INTO marcos(chave,valor) VALUES (?,?)",(f"nc_pessoal:{novo}","1"))
     return jsonify(ok=True, id=novo, visita=v["visita"], **({"aviso": aviso} if aviso else {})), 201
 
 

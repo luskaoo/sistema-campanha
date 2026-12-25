@@ -813,10 +813,19 @@ nav {
 
 .mapas-grade { display:grid; grid-template-columns:repeat(auto-fill,minmax(4.1rem,1fr)); gap:.55rem; }
 .mapas-grade button { aspect-ratio:1; min-height:44px; font-size:1.25rem; }
-.mapas-grade .mapa-dinamico{background:var(--cor-territorio);border:1px solid var(--cor-territorio);color:#fff;font-weight:800;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.15rem;}
-.mapas-grade .mapa-dinamico small{font-size:.65rem;font-weight:600;line-height:1;}
-.mapas-grade .mapa-dinamico[data-revisar="1"]{outline:2px dashed #fff;outline-offset:-5px;}
-.mapas-grade .mapa-dinamico:focus-visible{outline:3px solid #1b1b1b;outline-offset:2px;}
+ .mapas-grade .mapa-calor{background:var(--cor-calor);border:1px solid var(--cor-calor);color:var(--texto-calor);font-weight:800;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.15rem;padding:.2rem;min-width:0;}
+.mapa-calor[data-calor="quente"],.mapas-legenda .quente{--cor-calor:#b3272d;--texto-calor:#fff}
+.mapa-calor[data-calor="morno"],.mapas-legenda .morno{--cor-calor:#f6c64b;--texto-calor:#402600}
+.mapa-calor[data-calor="frio"],.mapas-legenda .frio{--cor-calor:#17569e;--texto-calor:#fff}
+.mapa-calor[data-calor="desconhecido"]{--cor-calor:#f0eee9;--texto-calor:#5c5145}
+.mapas-grade .mapa-calor small{font-size:.65rem;font-weight:600;line-height:1.1;text-align:center;white-space:normal;}
+.mapas-grade .mapa-calor[data-revisar="1"]{outline:2px dashed currentColor;outline-offset:-5px;}
+.mapas-grade .mapa-calor:focus-visible{outline:3px solid #1b1b1b;outline-offset:2px;}
+.mapas-legenda{display:flex;flex-wrap:wrap;gap:.35rem .65rem;font-size:.72rem;margin:0 0 .75rem;align-items:center;}
+.mapas-legenda[hidden]{display:none;}
+.mapas-legenda span{display:inline-flex;align-items:center;gap:.3rem;}
+.mapas-legenda i{width:.85rem;height:.85rem;border-radius:50%;background:var(--cor-calor,#e5e7eb);border:1px solid #999;flex:none;}
+.mapas-legenda .rever{background:transparent;border:2px dashed #665e55;}
 .mapas-grade .mapa-inativo { background:#e5e7eb; color:#374151; border-color:#9ca3af; opacity:1; }
 .mapa-inativo small { display:block; font-size:.62rem; line-height:1.15; }
 #mapa-gerencia { display:flex; flex-wrap:wrap; gap:.4rem; align-items:center; padding:.45rem .55rem; background:#172131; }
@@ -1751,6 +1760,9 @@ html.anotar-ios-app #anotar-estrutura > nav {
         <p id="mapas-cong" class="resumo"></p>
         <p id="mapas-status" aria-live="polite"></p>
         <button class="ghost" id="mapas-geral" type="button" hidden>Mapa geral</button>
+        <div class="mapas-legenda" id="mapas-legenda" hidden aria-label="Tempo desde o último trabalho">
+          <span><i class="frio"></i>15+ dias ou sem registro</span><span><i class="morno"></i>8–14 dias</span><span><i class="quente"></i>0–7 dias</span><span><i></i>Inativo</span><span><i class="rever"></i>Limite a revisar</span>
+        </div>
         <div id="mapas-lista" class="mapas-grade"></div>
       </div>
       <div class="card" id="mapas-upload">
@@ -4003,12 +4015,12 @@ const corTerritorio=n=>coresTerritorio[(Number(n)-1)%coresTerritorio.length]||"#
 async function carregarMapas() {
   const versao = ++mapasVersao, cid = mapasCid();
   const lista = $("#mapas-lista"), status = $("#mapas-status");
-  lista.replaceChildren(); mapasOriginais = new Map(); $("#mapas-geral").hidden=true;
+  lista.replaceChildren(); mapasOriginais = new Map(); $("#mapas-geral").hidden=true; $("#mapas-legenda").hidden=true;
   $("#mapas-upload").hidden=eu?.tipo==="publicador";
   $("#mapas-cong").textContent = eu?.congregacao?.nome || "";
   status.textContent = "Carregando mapas…";
   try {
-    const r = await fetch("/api/territorios", {cache: "no-store"});
+    const r = await fetch("/api/territorios?atividade=1", {cache: "no-store"});
     if (!r.ok) throw Error();
     const dados = await r.json();
     if (versao !== mapasVersao || mapasCid() !== cid) return;
@@ -4018,6 +4030,7 @@ async function carregarMapas() {
     const previa=dados.dinamico===true;
     const revisao=new Map((previa?dados.previa_territorios||[]:[]).map(t=>[Number(t.numero),!!t.revisar]));
     $("#mapas-geral").hidden=!previa;
+    $("#mapas-legenda").hidden=!dados.numeros.length;
     mapasOriginais=new Map(dados.numeros.map(n=>[String(n),{cid,numero:n,inativo:inativos.has(n)}]));
     for (const n of dados.numeros) {
       const b = document.createElement("button");
@@ -4028,13 +4041,22 @@ async function carregarMapas() {
         const selo = document.createElement("small"); selo.textContent = "Inativo"; b.append(selo);
         b.disabled = eu?.tipo !== "master";
       }
-      b.setAttribute("aria-label", (b.disabled ? "Território " : "Abrir território ") + n + (inativo ? ", inativo" : ""));
-      if(previa&&revisao.has(Number(n))&&!inativo){
-        b.classList.add("mapa-dinamico");b.style.setProperty("--cor-territorio",corTerritorio(n));
-        b.dataset.revisar=String(revisao.get(Number(n))?1:0);
-        const detalhe=document.createElement("small");detalhe.textContent=revisao.get(Number(n))?"Revisar":"Prévia";b.append(detalhe);
-        b.addEventListener("click",()=>abrirMapaDinamico(n));
-      }else if (!b.disabled) b.addEventListener("click", () => abrirMapa(cid, n, inativo));
+      let descricao=inativo?", inativo":"";
+      if(!inativo){
+        b.classList.add("mapa-calor");
+        const idade=dados.atividade?.[n];
+        b.dataset.calor=idade===null?"frio":Number.isInteger(idade)&&idade>=0?(idade<=7?"quente":idade<=14?"morno":"frio"):"desconhecido";
+        const detalhe=document.createElement("small");
+        detalhe.textContent=idade===null?"Sem registro":!Number.isInteger(idade)?"Sem dados":idade===0?"Hoje":idade===1?"1 dia":idade+" dias";
+        b.append(detalhe);descricao=", "+detalhe.textContent;
+        if(previa&&revisao.get(Number(n))){
+          b.dataset.revisar="1";descricao+=", limite a revisar";
+        }
+      }
+      b.setAttribute("aria-label", (b.disabled ? "Território " : "Abrir território ") + n + descricao);
+      b.title="Território "+n+descricao;
+      if(previa&&revisao.has(Number(n))&&!inativo) b.addEventListener("click",()=>abrirMapaDinamico(n));
+      else if (!b.disabled) b.addEventListener("click", () => abrirMapa(cid, n, inativo));
       lista.append(b);
     }
   } catch {
