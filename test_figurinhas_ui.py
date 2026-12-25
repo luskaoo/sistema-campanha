@@ -31,9 +31,9 @@ try:
    pg.locator("#tab-mais").click();pg.locator(f"#mais-abas [data-p={p}]").click()
   # Uma versao em memoria avisa ao retomar, sem apagar ou recarregar uma anotacao.
   vctx=b.new_context(viewport={"width":390,"height":844},is_mobile=True,has_touch=True,service_workers="block")
-  vctx.route("**/offline.js?verificar=1",lambda route:route.fulfill(status=200,content_type="application/javascript",body='const NOME = "anotar-publico-v133";'))
+  vctx.route("**/offline.js?verificar=1",lambda route:route.fulfill(status=200,content_type="application/javascript",body='const NOME = "anotar-publico-v134";'))
   assert vctx.request.post(base+"/api/entrar",data={"nome":"Master Fig UI","senha":"1234"}).ok
-  vp=vctx.new_page();vp.goto(base+"/?v=132#/admin")
+  vp=vctx.new_page();vp.goto(base+"/?v=133#/admin")
   expect(vp.locator("#app-atualizacao")).to_be_visible()
   assert "?v=" not in vp.url
   vp.wait_for_selector("#tab-mais",state="visible");ir(vp,"admin");url_atual=vp.url
@@ -47,12 +47,25 @@ try:
   vp.locator("#wa-admin > summary").click();expect(vp.locator("#wa-admin-form")).to_be_visible()
   assert vp.locator("#wa-numero").input_value()=="+15559562395" and vp.locator("#wa-modo").input_value()=="off"
   expect(vp.locator("#wa-teste-envio")).to_be_disabled()
+  for ident in ("wa-token","wa-app-secret","wa-verify"):
+   expect(vp.locator("#"+ident+"-selo")).to_have_text("Não cadastrado")
+  vp.locator("#wa-token").fill("TOKEN-FICTICIO-123456789")
+  vp.locator("#wa-app-secret").fill("SECRET-FICTICIO-123456789")
+  vp.locator("#wa-verify").fill("VERIFY-FICTICIO-123456789")
+  vp.locator("#wa-admin-salvar").click()
+  expect(vp.locator("#wa-admin-status")).to_contain_text("Configuração salva")
+  for ident in ("wa-token","wa-app-secret","wa-verify"):
+   expect(vp.locator("#"+ident+"-selo")).to_have_text("Cadastrado")
+   expect(vp.locator("#"+ident+"-selo")).to_have_class("api-selo cadastrado")
+   expect(vp.locator("#"+ident)).to_have_value("")
+  vp.locator("#wa-app-secret").scroll_into_view_if_needed();vp.screenshot(path=".qa-venv/admin-selos-390.png")
   vp.locator("#wa-admin > summary").click()
   vp.locator("#admin h2").first.scroll_into_view_if_needed()
   vp.screenshot(path=".qa-venv/admin-secoes-390.png",full_page=True)
   vctx.close()
   c,pg,errs=abrir("Master Fig UI",1280,False);ir(pg,"admin");expect(pg.locator("#fig-admin")).to_be_visible()
   pg.locator("#fig-admin summary").click()
+  expect(pg.locator("#fig-admin-chave-selo")).to_have_text("Não cadastrado")
   pg.locator("#fig-admin-chave").fill("sk-proj-TESTE-NAO-E-CHAVE-REAL-123456789")
   pg.locator("#fig-admin-teste").click();expect(pg.locator("#fig-admin-status")).to_contain_text("Conexão OK")
   pg.locator("#fig-admin-acesso").select_option("todos")
@@ -60,6 +73,7 @@ try:
   pg.locator("#fig-admin-ativo").check();pg.locator("#fig-admin-salvar").click()
   expect(pg.locator("#fig-admin-status")).to_contain_text("Configuração salva.")
   assert pg.locator("#fig-admin-chave").input_value()==""
+  expect(pg.locator("#fig-admin-chave-selo")).to_have_text("Cadastrado")
   assert pg.locator("#fig-admin-usuario").input_value()=="25"
   assert pg.locator("#fig-admin-total").input_value()=="1500"
   pg.locator("#fig-admin").scroll_into_view_if_needed();pg.screenshot(path=".qa-venv/fig-admin-pc.png",full_page=True)

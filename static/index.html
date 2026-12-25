@@ -1217,6 +1217,7 @@ nav {
 .fig-acoes .fig-icone{width:100%;min-width:0;height:44px;padding:0;border:0;background:transparent;box-shadow:none;border-radius:8px;}.fig-acao-whats{color:#167847}.fig-acao-excluir{color:#b92121}.fig-acoes svg{width:22px;height:22px}.fig-acoes .fig-icone:focus-visible{outline:2px solid #e57e16;outline-offset:-2px}#fig-exportar{padding:1rem}#fig-exportar .mural-dialogo-cab{display:flex;align-items:center;justify-content:space-between;gap:.3rem}#fig-exportar h3{margin:0}.fig-exportar-opcoes{display:grid;gap:.45rem}.fig-exportar-opcoes a{text-align:center;min-height:44px;display:grid;place-items:center;text-decoration:none;}
 
 .fig-estilos{border:0;padding:0;margin:.6rem 0;min-width:0}.fig-estilos legend{font-weight:700;margin-bottom:.35rem}.fig-estilos-opcoes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.35rem}.fig-estilos-opcoes button{min-width:0;padding:.3rem .1rem;background:#fff;border:1px solid var(--line);border-radius:.65rem;color:var(--ink);font-size:.76rem;font-weight:700;display:flex;flex-direction:column;align-items:center;gap:.2rem;box-shadow:none;overflow:hidden}.fig-estilos-opcoes button[aria-pressed="true"]{border:2px solid #f48e23;background:#fff4e7}.fig-modelo{display:block;width:100%;max-width:124px;aspect-ratio:1;background-image:url('/img/figurinhas-estilos.webp');background-size:200% 200%;background-repeat:no-repeat}.fig-modelo-3d{background-position:0 0}.fig-modelo-cartoon{background-position:100% 0}.fig-modelo-realista{background-position:0 100%}.fig-modelo-caricatura{background-position:100% 100%}
+.api-selo{display:inline-flex;align-items:center;white-space:nowrap;vertical-align:middle;margin-left:.45rem;padding:.16rem .5rem;border-radius:999px;font-size:.69rem;font-weight:700;background:#f0ece6;color:#665d53;line-height:1.4}.api-selo[hidden]{display:none!important}.api-selo.cadastrado{background:#d8f3df;color:#235a37}.api-selo.cadastrado::before{content:"\2713";margin-right:.25rem;font-weight:800}
 .fig-admin-botoes{display:grid;grid-template-columns:1fr 1fr;gap:.6rem;align-items:center;}
 .fig-admin-botoes .send{margin:0;min-height:44px;}
 #fig-admin-form textarea{min-height:160px;}
@@ -1695,7 +1696,7 @@ html.anotar-ios-app #anotar-estrutura > nav {
       <details class="secao admin-secao" id="fig-admin" hidden><summary class="admin-secao-topo"><svg class="admin-icone" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10h16v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM12 10V5m-3 0h6M2 13v4m20-4v4M8 14h.01M16 14h.01M9 17h6"/></svg><span>Agente de figurinhas</span><svg class="admin-seta" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
         <p class="resumo" id="fig-admin-chave-estado" aria-live="polite"></p>
         <form id="fig-admin-form" autocomplete="off">
-          <div class="field"><label for="fig-admin-chave">Chave da API de IA</label><input id="fig-admin-chave" type="password" autocomplete="new-password" maxlength="400" placeholder="Inserir ou trocar chave"><small>Chave armazenada criptografada. Deixa em branco para manter a atual.</small></div>
+          <div class="field"><label for="fig-admin-chave">Chave da API de IA<span class="api-selo" id="fig-admin-chave-selo" hidden aria-live="polite"></span></label><input id="fig-admin-chave" type="password" autocomplete="new-password" maxlength="400" placeholder="Inserir ou trocar chave"><small>Chave armazenada criptografada. Deixa em branco para manter a atual.</small></div>
           <label class="sn consentir"><input id="fig-admin-remover" type="checkbox"><span>Remover a chave cadastrada</span></label>
           <div class="field"><label for="fig-admin-modelo">Modelo</label><select id="fig-admin-modelo"></select></div>
           <div class="field"><label for="fig-admin-qualidade">Qualidade</label><select id="fig-admin-qualidade"><option value="low">Baixa (econômica)</option><option value="medium">Média</option><option value="high">Alta</option></select></div>
@@ -1717,9 +1718,9 @@ html.anotar-ios-app #anotar-estrutura > nav {
           <div class="field"><label for="wa-numero">Número oficial (DDI e número)</label><input id="wa-numero" inputmode="tel" maxlength="20" required></div>
           <div class="field"><label for="wa-phone-id">ID do número de telefone (Meta)</label><input id="wa-phone-id" inputmode="numeric" maxlength="25"></div>
           <div class="field"><label for="wa-waba-id">ID da conta WhatsApp Business (WABA)</label><input id="wa-waba-id" inputmode="numeric" maxlength="25"></div>
-          <div class="field"><label for="wa-token">Token de acesso da Meta</label><input type="password" id="wa-token" autocomplete="new-password" maxlength="2000" placeholder="Deixa em branco para manter"></div>
-          <div class="field"><label for="wa-app-secret">App Secret (segredo do aplicativo)</label><input type="password" id="wa-app-secret" autocomplete="new-password" maxlength="2000" placeholder="Deixa em branco para manter"></div>
-          <div class="field"><label for="wa-verify">Token de verificação do webhook</label><input type="password" id="wa-verify" autocomplete="new-password" maxlength="2000" placeholder="Deixa em branco para manter"><small>Cadastre o mesmo token no Meta Developers. URL: https://anotar.fgc.app.br/api/figurinhas/whatsapp/webhook · Inscrição: messages.</small></div>
+          <div class="field"><label for="wa-token">Token de acesso da Meta<span class="api-selo" id="wa-token-selo" hidden aria-live="polite"></span></label><input type="password" id="wa-token" autocomplete="new-password" maxlength="2000" placeholder="Deixa em branco para manter"></div>
+          <div class="field"><label for="wa-app-secret">App Secret (segredo do aplicativo)<span class="api-selo" id="wa-app-secret-selo" hidden aria-live="polite"></span></label><input type="password" id="wa-app-secret" autocomplete="new-password" maxlength="2000" placeholder="Deixa em branco para manter"></div>
+          <div class="field"><label for="wa-verify">Token de verificação do webhook<span class="api-selo" id="wa-verify-selo" hidden aria-live="polite"></span></label><input type="password" id="wa-verify" autocomplete="new-password" maxlength="2000" placeholder="Deixa em branco para manter"><small>Cadastre o mesmo token no Meta Developers. URL: https://anotar.fgc.app.br/api/figurinhas/whatsapp/webhook · Inscrição: messages.</small></div>
           <div class="field"><label for="wa-limite">Limite de solicitações nas últimas 24h</label><input type="number" id="wa-limite" min="1" max="1500" required></div>
           <div class="field"><label for="wa-modo">Liberação</label><select id="wa-modo"><option value="off">Desativado</option><option value="master">Somente Master (piloto)</option><option value="todos">Todos os usuários liberados para figurinhas</option></select><small>Salva as credenciais, configura o webhook e testa a conexão antes de ativar. Nenhum modelo pago é enviado.</small></div>
           <div class="fig-admin-botoes"><button class="ghost" id="wa-admin-teste" type="button">Testar conexão</button><button class="send" id="wa-admin-salvar" type="submit">Salvar</button></div>
@@ -5377,7 +5378,7 @@ window.AnotarMaps=(()=>{
 </script>
 <script src="/nao-em-casa.js?v=28"></script>
 <script src="/mural.js?v=18"></script>
-<script src="/figurinhas.js?v=8"></script>
+<script src="/figurinhas.js?v=9"></script>
 <script src="/agenda.js?v=campanha-retornos-20"></script>
 <script src="/instalar-anotar.js?v=1"></script>
 <script src="/registros-v2.js?v=32"></script>
@@ -5400,7 +5401,7 @@ window.AnotarMaps=(()=>{
     document.getElementById("app-iniciando").hidden=true;
     document.querySelector("nav").hidden=false;
     // Não recarrega automaticamente: pode haver uma anotação em andamento.
-    const local=132, painel=document.getElementById("app-atualizacao"), botao=document.getElementById("app-atualizar");
+    const local=133, painel=document.getElementById("app-atualizacao"), botao=document.getElementById("app-atualizar");
     let verificada=0, nova=0, conferindo=false;
     async function conferir(){
       if(convite||redefinicao||document.hidden||!navigator.onLine||conferindo||Date.now()-verificada<5000)return;

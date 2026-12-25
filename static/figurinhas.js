@@ -305,15 +305,18 @@ const admin=$("fig-admin");
 const waAdmin=$("wa-admin");let waAdminVez=0,waBusy=false;
 const waSegredos=["wa-token","wa-app-secret","wa-verify"];
 function waLimpar(){for(const id of waSegredos)$(id).value="";}
-function waFechar(){waAdminVez++;waAdmin.hidden=true;waAdmin.open=false;waLimpar();}
+function waFechar(){waAdminVez++;waAdmin.hidden=true;waAdmin.open=false;waLimpar();waSegredos.forEach(limparSeloApi);}
+function seloApi(id,configurado){const s=$(id+"-selo");s.hidden=false;s.textContent=configurado?"Cadastrado":"Não cadastrado";s.classList.toggle("cadastrado",!!configurado);}
+function limparSeloApi(id){const s=$(id+"-selo");s.hidden=true;s.textContent="";s.classList.remove("cadastrado");}
 function waEstado(d){
+ seloApi("wa-token",d.token_configurado);seloApi("wa-app-secret",d.segredo_configurado);seloApi("wa-verify",d.verificacao_configurada);
  $("wa-numero").value=d.numero?"+"+d.numero:"";$("wa-phone-id").value=d.phone_id;$("wa-waba-id").value=d.waba_id;$("wa-limite").value=d.limite;$("wa-modo").value=d.modo;
  texto("wa-admin-estado",(d.token_configurado?"Token cadastrado":"Sem token")+" · "+(d.segredo_configurado?"App Secret cadastrado":"Sem App Secret")+" · "+(d.verificacao_configurada?"Token de verificação cadastrado":"Sem token de verificação")+" · "+(d.testado?"Conexão confirmada":"Conexão não testada")+" · "+(d.webhook?"Webhook confirmado":"Webhook pendente")+" · "+d.pedidos_hoje+" solicitações em 24h.");
  $("wa-teste-envio").disabled=d.modo==="off"||!d.testado||!d.webhook;
  waLimpar();
 }
 async function carregarWaAdmin(){
- const vez=++waAdminVez;if(adminConta?.tipo!=="master"){waFechar();return;}
+ const vez=++waAdminVez;waSegredos.forEach(limparSeloApi);if(adminConta?.tipo!=="master"){waFechar();return;}
  try{const d=await api("/whatsapp/admin");if(vez!==waAdminVez||adminConta?.tipo!=="master")return;waEstado(d);waAdmin.hidden=false;}
  catch(e){if(vez===waAdminVez){waAdmin.hidden=false;texto("wa-admin-estado",e.message);}}
 }
@@ -340,6 +343,7 @@ $("wa-teste-envio").addEventListener("click",async()=>{
 });
 
 function adminEstado(r){
+ seloApi("fig-admin-chave",r.chave_configurada);
  texto("fig-admin-chave-estado",r.chave_configurada?"Chave da IA cadastrada (criptografada).":"Nenhuma chave da IA cadastrada.");
  const modelos=$("fig-admin-modelo");modelos.replaceChildren(...r.modelos.map(m=>new Option(m,m)));
  modelos.value=r.modelo;$("fig-admin-qualidade").value=r.qualidade;$("fig-admin-prompt").value=r.prompt;
@@ -354,12 +358,12 @@ function adminEstado(r){
 }
 async function carregarAdmin(){
  if(adminConta?.tipo!=="master"){admin.hidden=true;return;}
- const vez=++adminPedido;
+ const vez=++adminPedido;limparSeloApi("fig-admin-chave");
  try{const r=await api("/admin");if(vez!==adminPedido||adminConta?.tipo!=="master")return;adminEstado(r);admin.hidden=false;}
  catch(e){if(vez===adminPedido){admin.hidden=false;texto("fig-admin-chave-estado",e.message);}}
 }
 window.figurinhasAdminAbrir=eu=>{adminConta=eu;admin.hidden=true;texto("fig-admin-status","");carregarAdmin();carregarWaAdmin();};
-window.figurinhasAdminFechar=()=>{adminPedido++;adminConta=null;admin.hidden=true;admin.open=false;$("fig-admin-chave").value="";waFechar();};
+window.figurinhasAdminFechar=()=>{adminPedido++;adminConta=null;admin.hidden=true;admin.open=false;$("fig-admin-chave").value="";limparSeloApi("fig-admin-chave");waFechar();};
 function adminTravar(sim){adminOcupado=sim;$("fig-admin-teste").disabled=$("fig-admin-salvar").disabled=sim;}
 $("fig-admin-form").addEventListener("submit",async e=>{
  e.preventDefault();if(adminOcupado||adminConta?.tipo!=="master")return;adminTravar(true);
