@@ -1147,6 +1147,8 @@ nav {
 #geo-svg[data-individual="1"] .geo-area[data-selecionado="0"]{fill-opacity:.10;stroke-opacity:.30}
 #geo-svg .geo-area[data-selecionado="1"]{stroke-width:3px;fill-opacity:.82}
 #geo-svg text.geo-numero{stroke:none;paint-order:normal}
+#geo-svg .geo-rota-pin{cursor:pointer;outline:none}#geo-svg .geo-rota-pin:focus-visible path{stroke:#222;stroke-width:3}
+.geo-topo-acoes{display:flex;align-items:center;gap:.3rem;flex:none}#geo-rota{width:44px;height:44px;display:grid;place-items:center;color:#1b557c;text-decoration:none;background:transparent;border:0}#geo-rota[hidden]{display:none}
 #geo-svg #geo-ruas{pointer-events:none}
 #geo-original{width:100%;min-height:44px;margin:0;border:1px solid var(--line);border-radius:.55rem;background:#fff;color:var(--ink);font-weight:600}
 #geo-original[hidden],#geo-endereco-acoes[hidden]{display:none}
@@ -1209,6 +1211,7 @@ nav {
 .fig-item p{font-size:.78rem;overflow-wrap:anywhere;margin:.2rem 0;}
 .fig-acoes{display:flex;align-items:center;justify-content:space-between;gap:.2rem;flex-wrap:wrap;}
 .fig-acoes a{font-size:.78rem;font-weight:700;color:#1c5473;text-decoration:none;min-height:36px;display:inline-flex;align-items:center;}
+.fig-estilos{border:0;padding:0;margin:.6rem 0;min-width:0}.fig-estilos legend{font-weight:700;margin-bottom:.35rem}.fig-estilos-opcoes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.35rem}.fig-estilos-opcoes button{min-width:0;padding:.3rem .1rem;background:#fff;border:1px solid var(--line);border-radius:.65rem;color:var(--ink);font-size:.76rem;font-weight:700;display:flex;flex-direction:column;align-items:center;gap:.2rem;box-shadow:none;overflow:hidden}.fig-estilos-opcoes button[aria-pressed="true"]{border:2px solid #f48e23;background:#fff4e7}.fig-modelo{display:block;width:100%;max-width:124px;aspect-ratio:1;background-image:url('/img/figurinhas-estilos.webp');background-size:200% 200%;background-repeat:no-repeat}.fig-modelo-3d{background-position:0 0}.fig-modelo-cartoon{background-position:100% 0}.fig-modelo-realista{background-position:0 100%}.fig-modelo-caricatura{background-position:100% 100%}
 .fig-admin-botoes{display:grid;grid-template-columns:1fr 1fr;gap:.6rem;align-items:center;}
 .fig-admin-botoes .send{margin:0;min-height:44px;}
 #fig-admin-form textarea{min-height:160px;}
@@ -1675,7 +1678,8 @@ html.anotar-ios-app #anotar-estrutura > nav {
           <div class="field"><label for="fig-admin-qualidade">Qualidade</label><select id="fig-admin-qualidade"><option value="low">Baixa (econômica)</option><option value="medium">Média</option><option value="high">Alta</option></select></div>
           <div class="field"><label for="fig-admin-prompt">Prompt fixo do agente</label><textarea id="fig-admin-prompt" maxlength="4000" rows="7" required></textarea><small>O publicador não pode modificar o prompt. A figurinha sempre terá fundo transparente, sem cenário.</small></div>
           <div class="field"><label for="fig-admin-acesso">Liberar para</label><select id="fig-admin-acesso"><option value="master">Somente Master (teste)</option><option value="todos">Todos os usuários</option></select></div>
-          <div class="par"><div class="field"><label for="fig-admin-usuario">Limite por usuário/dia</label><input id="fig-admin-usuario" type="number" min="1" step="1" required></div><div class="field"><label for="fig-admin-total">Limite geral/dia</label><input id="fig-admin-total" type="number" min="1" max="100" required></div></div>
+          <div class="par"><div class="field"><label for="fig-admin-usuario">Limite por usuário/dia</label><input id="fig-admin-usuario" type="number" min="0" step="1" required></div><div class="field"><label for="fig-admin-total">Limite geral/dia</label><input id="fig-admin-total" type="number" min="0" step="1" required></div></div>
+          <small>Usa 0 para deixar sem limite de quantidade. O orçamento diário continua protegendo cada geração.</small>
           <div class="field"><label for="fig-admin-gasto">Limite de gasto diário (USD)</label><input id="fig-admin-gasto" type="number" min="0" max="10000000" step="0.01" required><small>Reserva estimada antes de cada geração. Zero pausa novas gerações. O valor final da API pode variar.</small></div>
           <p class="resumo" id="fig-admin-orcamento" aria-live="polite"></p>
           <label class="sn consentir"><input id="fig-admin-ativo" type="checkbox"><span>Ativar geração de figurinhas</span></label>
@@ -1752,7 +1756,7 @@ html.anotar-ios-app #anotar-estrutura > nav {
             <input id="fig-foto" type="file" accept="image/*,.heic,.heif" class="fig-arquivo" aria-label="Selecionar foto de até quatro pessoas">
             <label for="fig-foto" class="fig-upload"><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="9" width="38" height="31" rx="6"/><circle cx="16" cy="20" r="3"/><path d="m6 35 12-10 8 6 8-9 9 9"/><circle cx="39" cy="10" r="7" fill="#fff4e7"/><path d="M39 6v8m-4-4h8"/></svg><strong id="fig-foto-titulo">Escolher foto</strong><small>Uma a quatro pessoas</small><img id="fig-foto-previa" alt="Foto escolhida" hidden></label>
           </div>
-          <div class="field"><label for="fig-estilo">Estilo da figurinha</label><select id="fig-estilo"><option value="3d">3D (mascote)</option><option value="cartoon">Cartoon</option><option value="realista">Realista</option><option value="caricatura">Caricatura</option></select></div>
+          <fieldset class="fig-estilos"><legend>Estilo da figurinha</legend><select id="fig-estilo" hidden><option value="3d">3D</option><option value="cartoon">Cartoon</option><option value="realista">Realista</option><option value="caricatura">Caricatura</option></select><div class="fig-estilos-opcoes"><button type="button" data-fig-estilo="3d" aria-pressed="true"><span class="fig-modelo fig-modelo-3d" aria-hidden="true"></span><span>3D</span></button><button type="button" data-fig-estilo="cartoon" aria-pressed="false"><span class="fig-modelo fig-modelo-cartoon" aria-hidden="true"></span><span>Cartoon</span></button><button type="button" data-fig-estilo="realista" aria-pressed="false"><span class="fig-modelo fig-modelo-realista" aria-hidden="true"></span><span>Realista</span></button><button type="button" data-fig-estilo="caricatura" aria-pressed="false"><span class="fig-modelo fig-modelo-caricatura" aria-hidden="true"></span><span>Caricatura</span></button></div></fieldset>
           <fieldset class="fig-tipos"><legend>Tipo de figurinha</legend>
             <label><input type="radio" name="fig-tipo" value="estatica" checked><span>Estática</span></label>
             <label><input type="radio" name="fig-tipo" value="animada"><span>Animada</span></label>
@@ -2189,7 +2193,7 @@ html.anotar-ios-app #anotar-estrutura > nav {
   </div>
 </dialog>
 <dialog id="geo-dialogo" aria-labelledby="geo-titulo">
-  <div class="geo-topo"><div><h3 id="geo-titulo">Territórios · Mapa geral</h3><p class="geo-revisao">Mapa de consulta. Limites ainda em revisão.</p></div><button type="button" id="geo-fechar" class="modal-fechar-x" aria-label="Fechar"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
+  <div class="geo-topo"><div><h3 id="geo-titulo">Territórios · Mapa geral</h3><p class="geo-revisao">Mapa de consulta. Limites ainda em revisão.</p></div><div class="geo-topo-acoes"><a id="geo-rota" hidden target="_blank" rel="noopener noreferrer" aria-label="Abrir rota no Google Maps" title="Abrir rota no Google Maps"><svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M20 10c0 5-8 10-8 10S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.6"/></svg></a><button type="button" id="geo-fechar" class="modal-fechar-x" aria-label="Fechar"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div></div>
   <div class="geo-controles"><select id="geo-territorio" aria-label="Selecionar território"><option value="">Todos os territórios</option></select><button type="button" id="geo-menos" aria-label="Diminuir mapa">−</button><button type="button" id="geo-mais" aria-label="Ampliar mapa">+</button><button type="button" id="geo-geral" aria-label="Voltar ao mapa geral">Geral</button></div>
   <p id="geo-status" role="status"></p>
   <svg id="geo-svg" role="group" aria-label="Mapa dinâmico. Arraste ou amplie com dois dedos." preserveAspectRatio="xMidYMid meet"><g id="geo-poligonos"></g><g id="geo-ruas"></g><g id="geo-rotulos"></g></svg>
@@ -2356,13 +2360,26 @@ let convite = tokenDoLink(); // enquanto houver convite, a tela é a de aceitar,
 const tokenRedef = () => (location.hash.match(/^#redefinir=([\w-]+)/) || [])[1] || ""; // link de redefinição de senha: "/#redefinir=TOKEN"
 let redefinicao = tokenRedef();
 const permiteMural = () => !!eu?.congregacao?.id;
+let figVisivel=null,figVisivelVez=0;
+const contextoFig=()=>eu?`${eu.id}:${eu.congregacao?.id}`:"";
+const permiteFig=()=>permiteMural()&&(eu.tipo==="master"||figVisivel?.contexto===contextoFig()&&figVisivel.ok);
+async function atualizarVisibilidadeFig(pagina=""){
+ const contexto=contextoFig(),vez=++figVisivelVez,tab=$('#mais-abas [data-p="figurinhas"]');
+ if(!eu||!navigator.onLine){if(tab)tab.hidden=true;return;}
+ if(eu.tipo==="master"){if(tab)tab.hidden=!permiteMural();return;}
+ let ok=false;try{const r=await fetch('/api/figurinhas/visibilidade',{cache:'no-store'});if(r.ok)ok=(await r.json()).visivel===true;}catch{}
+ if(vez!==figVisivelVez||contexto!==contextoFig())return;
+ figVisivel={contexto,ok};if(tab)tab.hidden=!permiteFig();
+ if(!ok&&!$("#figurinhas").hidden)ir("registrar");
+ else if(ok&&pagina==="figurinhas"&&!$("#registrar").hidden&&paginaDoHash()==="registrar")ir("figurinhas");
+}
 // Mantém páginas, permissões e materiais guardados; só pausa o acesso pelos menus.
 const MOSTRAR_ATALHOS_TESTE = false;
 const versaoUm = () => MOSTRAR_ATALHOS_TESTE && eu?.tipo === "master" && ler("anotar-versao:"+eu.id) === "1";
 const usarRegistroV2 = () => !!eu && !versaoUm();
 let formularioV1 = false;
 const permitePilotoRegistros = () => eu?.tipo === "master" && navigator.onLine;
-const permitidas = () => (!convite && !redefinicao && eu && (navigator.onLine ? [...PAGINAS[eu.tipo].filter(p => p !== "agenda" || versaoUm()), ...(permitePilotoRegistros() ? ["piloto-registros"] : []), ...(permiteMural() ? ["mural","figurinhas"] : []), ...(eu.tipo!=="master" && eu.registro_rapido && ["admin","dirigente"].includes(eu.tipo) ? ["rapido"] : [])] : (eu.tipo!=="master"?["registrar","nao-em-casa"]:["registrar"]))) || ["entrar"];
+const permitidas = () => (!convite && !redefinicao && eu && (navigator.onLine ? [...PAGINAS[eu.tipo].filter(p => p !== "agenda" || versaoUm()), ...(permitePilotoRegistros() ? ["piloto-registros"] : []), ...(permiteMural() ? ["mural"] : []), ...(permiteFig() ? ["figurinhas"] : []), ...(eu.tipo!=="master" && eu.registro_rapido && ["admin","dirigente"].includes(eu.tipo) ? ["rapido"] : [])] : (eu.tipo!=="master"?["registrar","nao-em-casa"]:["registrar"]))) || ["entrar"];
 // código anônimo deste aparelho: vai junto com cada registro enviado e alimenta "Meus registros"
 let aparelho = ler("aparelho");
 if (!aparelho) { aparelho = crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2); guardar("aparelho", aparelho); }
@@ -2486,7 +2503,7 @@ function ordenarMais() {
   const nome = b => b.querySelector("span").textContent.trim();
   menu.append(...[...menu.children].sort((a,b)=>nome(a).localeCompare(nome(b),"pt-BR")));
 }
-$("#tab-mais").addEventListener("click", () => { ordenarMais(); const abrir = $("#mais-abas").hidden; $("#mais-abas").hidden = !abrir; $("#tab-mais").setAttribute("aria-expanded", String(abrir)); if (abrir) $("#mais-abas button:not([hidden])").focus({ preventScroll: true }); });
+$("#tab-mais").addEventListener("click", () => { ordenarMais(); const abrir = $("#mais-abas").hidden; $("#mais-abas").hidden = !abrir; $("#tab-mais").setAttribute("aria-expanded", String(abrir)); if (abrir) {atualizarVisibilidadeFig();$("#mais-abas button:not([hidden])").focus({ preventScroll: true });} });
 document.addEventListener("click", e => { if (!$("#mais-abas").contains(e.target) && !$("#tab-mais").contains(e.target)) fecharMais(); });
 document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("#mais-abas").hidden) { fecharMais(); $("#tab-mais").focus(); } });
 const paginaDoHash = () => { const p = location.hash.replace(/^#\/?/, ""); return ["registros", "meus", "piloto-registros", "agenda", "dashboard", "admin", "usuarios", "programacao", "territorios", "rapido", "nao-em-casa", "treinamento", "mural", "figurinhas"].includes(p) ? p : "registrar"; };
@@ -3713,6 +3730,7 @@ function aplicarConta(pagina) {
   lembrarTerritorio(); mostrarFila(); ajustarForm();
   if (!$("#hora").value) $("#hora").value = agora(); // hora corrente por padrão; pode editar
   ir(pagina);
+  atualizarVisibilidadeFig(pagina);
   window.anotarInstalacao?.atualizar(!fora);
   // A V2 só precisa dos acompanhamentos ao abrir Meus registros.
   if (!fora && navigator.onLine && !usarRegistroV2() && pagina !== "agenda") carregarAgenda();
@@ -4231,6 +4249,12 @@ async function carregarMapas() {
   const acoesEndereco=$("#geo-endereco-acoes"),infoEndereco=$("#geo-endereco-info"),btnConfirmar=$("#geo-confirmar-territorio"),btnFoco=$("#geo-foco-endereco"),btnGPS=$("#geo-gps-endereco");
   const confirmaLider=()=>["master","dirigente"].includes(eu?.tipo);
   const pontoValido=p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite);
+  const rotaUrl=t=>{
+    if(enderecoModo||!pontoValido(t?.rota)||territorioInativo(t.numero))return "";
+    const u=new URL("https://www.google.com/maps/dir/");u.search=new URLSearchParams({api:"1",destination:t.rota.join(","),travelmode:"walking",dir_action:"navigate"}).toString();return u.href;
+  };
+  const rotaCab=$("#geo-rota");
+  function atualizarRota(){const t=dados?.territorios.find(q=>String(q.numero)===selecionado),url=rotaUrl(t);rotaCab.hidden=!url;if(url){rotaCab.href=url;rotaCab.setAttribute("aria-label","Google Maps: território "+t.numero);}else rotaCab.removeAttribute("href");}
   const path=g=>{
     if(!g)return "";
     if(g.type==="GeometryCollection")return g.geometries.map(path).join(" ");
@@ -4274,9 +4298,15 @@ async function carregarMapas() {
       occupiedNums.push([x,y]);
       const c=corTerritorio(t.numero);
       if(x!==original[0]||y!==original[1])rotulos.append(mk("line",{x1:original[0],y1:original[1],x2:x,y2:y,stroke:c,"vector-effect":"non-scaling-stroke"}));
-      rotulos.append(mk("circle",{cx:x,cy:y,r,fill:c,stroke:"#fff","stroke-width":1.8,"vector-effect":"non-scaling-stroke","pointer-events":"none",...(t.revisar?{"stroke-dasharray":"3 2"}:{})}));
-      const label=mk("text",{x,y,"dominant-baseline":"central","text-anchor":"middle","font-size":(selecionado===String(t.numero)?13:11)/sc,"font-weight":800,fill:"#fff","class":"geo-numero"});
-      label.textContent=String(t.numero).padStart(2,"0");rotulos.append(label);
+      const url=rotaUrl(t),label=mk("text",{x,y,"dominant-baseline":"central","text-anchor":"middle","font-size":(selecionado===String(t.numero)?13:11)/sc,"font-weight":800,fill:"#fff","class":"geo-numero"});
+      label.textContent=String(t.numero).padStart(2,"0");
+      if(url){
+        const a=mk("a",{href:url,target:"_blank",rel:"noopener noreferrer",tabindex:0,"class":"geo-rota-pin","data-geo-rota":t.numero,"aria-label":"Google Maps: território "+t.numero});
+        const tip=mk("title");tip.textContent="Abrir rota até o território "+t.numero;a.append(tip);
+        const pin=mk("g",{transform:`translate(${x} ${y}) scale(${r/11})`});
+        pin.append(mk("path",{d:"M0 16C-2 12-11 5-11 -1A11 11 0 1 1 11 -1C11 5 2 12 0 16Z",fill:c,stroke:"#fff","stroke-width":1.7,"vector-effect":"non-scaling-stroke"}));
+        const n=mk("text",{x:0,y:-1,"dominant-baseline":"central","text-anchor":"middle","font-size":11,"font-weight":800,fill:"#fff","class":"geo-numero"});n.textContent=label.textContent;pin.append(n);a.append(pin);rotulos.append(a);
+      }else{rotulos.append(mk("circle",{cx:x,cy:y,r,fill:c,stroke:"#fff","stroke-width":1.8,"vector-effect":"non-scaling-stroke","pointer-events":"none",...(t.revisar?{"stroke-dasharray":"3 2"}:{})}));rotulos.append(label);}
     }
     if(enderecoModo){
       if(pontoGps&&inside(pontoGps[0],-pontoGps[1])){
@@ -4332,14 +4362,14 @@ async function carregarMapas() {
       if(!view)focoEndereco();else showLabels();
       return;
     }
-    if(!n){setView(total.slice());status.textContent=dados.territorios.length+" territórios · toque numa área para ampliar.";return;}
+    if(!n){setView(total.slice());status.textContent=dados.territorios.length+" territórios · toque no pin para navegar ou na área para ampliar.";return;}
     const t=dados.territorios.find(q=>String(q.numero)===String(n));
     if(!t){escolhido("");setView(total.slice());return;}
     setView(box(t.bbox,22));
     status.textContent="Território "+t.numero+" · "+(t.revisar?"Limite precisa de revisão.":"Precisão preliminar. Confira antes de aprovar.");
   }
   function escolhido(n){
-    selecionado=String(n||"");select.value=selecionado;
+    selecionado=String(n||"");select.value=selecionado;atualizarRota();
     svg.dataset.individual=selecionado?"1":"0";
     $("#geo-titulo").textContent=selecionado?"Território "+selecionado.padStart(2,"0"):"Territórios · Mapa geral";
     $("#geo-original").hidden=!!enderecoModo||!mapasOriginais.has(selecionado);
@@ -4368,7 +4398,7 @@ async function carregarMapas() {
     if(!mapasCid())return;
     const cid=mapasCid(),n=++vez;pedido?.abort();pedido=new AbortController();
     enderecoModo=endereco;pontosEndereco=[];pontoGps=null;precisaoGps=0;confirmacaoAtual=null;
-    dados=null;view=null;selecionado=String(numero||"");ruasg.replaceChildren();poligonos.replaceChildren();rotulos.replaceChildren();
+    dados=null;view=null;selecionado=String(numero||"");atualizarRota();ruasg.replaceChildren();poligonos.replaceChildren();rotulos.replaceChildren();
     acoesEndereco.hidden=!enderecoModo;btnConfirmar.disabled=true;btnFoco.disabled=true;btnGPS.disabled=true;
     btnConfirmar.textContent="Selecione um território";infoEndereco.textContent=endereco?endereco.rua+", "+endereco.numero:"";
     $("#geo-titulo").textContent=selecionado?"Território "+selecionado.padStart(2,"0"):"Territórios · Mapa geral";
@@ -4444,7 +4474,7 @@ async function carregarMapas() {
   function point(x,y){const p=svg.createSVGPoint();p.x=x;p.y=y;const c=svg.getScreenCTM();if(!c)return null;const q=p.matrixTransform(c.inverse());return [q.x,q.y];}
   svg.addEventListener("wheel",e=>{if(view){e.preventDefault();zoom(e.deltaY>0?1.15:.87,point(e.clientX,e.clientY));}},{passive:false});
   svg.addEventListener("pointerdown",e=>{
-    if(!view||e.button!==0)return;
+    if(!view||e.button!==0||e.target.closest("[data-geo-rota]"))return;
     if(!adj.size){movido=false;alvo=e.target.closest("[data-territorio]")?.dataset.territorio||"";}
     else movido=true;
     adj.set(e.pointerId,[e.clientX,e.clientY]);try{svg.setPointerCapture(e.pointerId);}catch{adj.delete(e.pointerId);}
@@ -5296,7 +5326,7 @@ window.AnotarMaps=(()=>{
 </script>
 <script src="/nao-em-casa.js?v=28"></script>
 <script src="/mural.js?v=16"></script>
-<script src="/figurinhas.js?v=3"></script>
+<script src="/figurinhas.js?v=4"></script>
 <script src="/agenda.js?v=campanha-retornos-20"></script>
 <script src="/instalar-anotar.js?v=1"></script>
 <script src="/registros-v2.js?v=32"></script>

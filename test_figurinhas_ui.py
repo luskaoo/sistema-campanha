@@ -34,12 +34,12 @@ try:
   pg.locator("#fig-admin-chave").fill("sk-proj-TESTE-NAO-E-CHAVE-REAL-123456789")
   pg.locator("#fig-admin-teste").click();expect(pg.locator("#fig-admin-status")).to_contain_text("Conexão OK")
   pg.locator("#fig-admin-acesso").select_option("todos")
-  pg.locator("#fig-admin-usuario").fill("25");pg.locator("#fig-admin-total").fill("20")
+  pg.locator("#fig-admin-usuario").fill("25");pg.locator("#fig-admin-total").fill("1500")
   pg.locator("#fig-admin-ativo").check();pg.locator("#fig-admin-salvar").click()
   expect(pg.locator("#fig-admin-status")).to_contain_text("Configuração salva.")
   assert pg.locator("#fig-admin-chave").input_value()==""
   assert pg.locator("#fig-admin-usuario").input_value()=="25"
-  assert pg.locator("#fig-admin-total").input_value()=="20"
+  assert pg.locator("#fig-admin-total").input_value()=="1500"
   pg.locator("#fig-admin").scroll_into_view_if_needed();pg.screenshot(path=".qa-venv/fig-admin-pc.png",full_page=True)
   assert not errs,errs
   c.close()
@@ -49,7 +49,7 @@ try:
   pg.locator("#fig-foto").set_input_files({"name":"foto.jpg","mimeType":"image/jpeg","buffer":foto.getvalue()})
   pg.locator('label:has(input[value=animada])').click()
   pg.locator("#fig-expressao").fill("pulando")
-  pg.locator("#fig-estilo").select_option("caricatura")
+  pg.locator("[data-fig-estilo=caricatura]").click()
   pg.locator("#fig-consentimento").check()
   pg.screenshot(path=".qa-venv/fig-upload-390.png")
   pg.locator("#fig-gerar").click()
@@ -66,6 +66,7 @@ try:
   expect(pg.locator('input[value=animada]')).to_be_checked()
   expect(pg.locator("#fig-expressao")).to_have_value("pulando")
   expect(pg.locator("#fig-estilo")).to_have_value("caricatura")
+  expect(pg.locator("[data-fig-estilo=caricatura]")).to_have_attribute("aria-pressed","true")
   assert pg.locator("#fig-foto").evaluate("e=>e.files.length")==0
   pg.on("filechooser",lambda _:errs.append("Seletor de arquivo inesperado"))
   pg.locator("#fig-expressao").fill("feliz")
@@ -93,9 +94,10 @@ try:
    pg.locator("#fig-admin summary").click()
    expect(pg.locator("#fig-admin-usuario")).to_have_value("25")
    assert pg.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
-   pg.locator("#fig-admin-gasto").fill("6.00")
+   pg.locator("#fig-admin-gasto").fill("10.00")
+   pg.locator("#fig-admin-total").fill("1500")
    pg.locator("#fig-admin-salvar").click();expect(pg.locator("#fig-admin-status")).to_contain_text("Configura")
-   expect(pg.locator("#fig-admin-gasto")).to_have_value("6.00")
+   expect(pg.locator("#fig-admin-gasto")).to_have_value("10.00")
    assert pg.locator("#fig-admin-chave").input_value()==""
    assert not errs,errs
    c.close()
@@ -104,6 +106,14 @@ try:
   expect(pg.locator(".fig-item")).to_have_count(1)
   assert "Publicador Fig A" in pg.locator(".fig-item").inner_text()
   assert not errs,errs
+  c.close()
+  # Master-only pilot must hide menus and reject deep links even for signed-in users.
+  c,pg,errs=abrir("Master Fig UI",390);ir(pg,"admin");expect(pg.locator("#fig-admin")).to_be_visible();pg.locator("#fig-admin summary").click()
+  pg.locator("#fig-admin-acesso").select_option("master");pg.locator("#fig-admin-salvar").click();expect(pg.locator("#fig-admin-status")).to_contain_text("Configura")
+  c.close()
+  c,pg,errs=abrir("Publicador Fig B",390);pg.locator("#tab-mais").click();expect(pg.locator('#mais-abas [data-p=figurinhas]')).not_to_be_visible()
+  assert c.request.get(base+"/api/figurinhas").status==403
+  pg.goto(base+"/#/figurinhas");expect(pg.locator("#figurinhas")).not_to_be_visible()
   c.close();b.close()
 finally:server.shutdown()
 print("FIGURINHAS_UI_MASTER_PC_MOBILE_GALERIAS_OK",flush=True)

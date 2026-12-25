@@ -191,7 +191,7 @@ def gerar_openai(foto, chave, modelo, qualidade, prompt, expressao, identificado
         if modelo not in ("gpt-image-2.6-flare","gpt-image-2.6-sunburst"):
             raise ValueError("Selecione um modelo GPT Image 2.6 no Admin para gerar animações.")
         payload.update(size="auto",output_format="gif",frame_count=8,frame_duration_ms=300)
-        payload["prompt"] += (" Crie uma animação 3D em loop contínuo de oito quadros, com movimento real "
+        payload["prompt"] += (" Crie uma animação no estilo escolhido em loop contínuo de oito quadros, com movimento real "
                               "do corpo, braços, olhos e expressão conforme solicitado; mantenha identidade, roupa "
                               "e enquadramento consistentes em todos os quadros. Não apenas mova uma imagem rígida; "
                               "anime a pose de verdade. Fundo transparente em todos os quadros.")
@@ -378,6 +378,16 @@ def processar(base, ident, foto, chave, cfg, tipo, expressao, identificador, est
 def registrar(app, exige, db_path):
     def base():
         return Path(db_path()).resolve().parent/"figurinhas"
+    def visivel(cfg):
+        return g.eu["tipo"]=="master" or bool(cfg["ativo"] and cfg["acesso"]=="todos")
+    def restantes_quantidade(cfg,meus,total):
+        limites=[max(0,limite-usado) for limite,usado in ((cfg["limite_usuario"],meus),(cfg["limite_total"],total)) if limite>0]
+        return min(limites) if limites else None
+    @app.get(BASE+"/visibilidade")
+    @exige()
+    def figurinhas_visibilidade():
+        with closing(conectar(base())) as c:
+            return json_priv({"visivel":visivel(config(c))})
     def permitido(cfg):
         return bool(cfg["ativo"] and (cfg["acesso"]=="todos" or g.eu["tipo"]=="master") and api_key(base(),cfg))
     def dados_item(r, master=False):
@@ -389,13 +399,14 @@ def registrar(app, exige, db_path):
     def figurinhas_config():
         with closing(conectar(base())) as c,c:
             estagnados(c);expirar_rascunhos(base(),c);cfg=config(c);meus,total=contagem(c,g.eu["id"])
+            if not visivel(cfg):return erro("Figurinhas indisponíveis para tua conta.",403)
             rascunho=c.execute("SELECT * FROM itens WHERE usuario=? AND salvo=0 AND removido IS NULL AND estado<>'cancelado' ORDER BY id DESC LIMIT 1",(g.eu["id"],)).fetchone()
             gasto,reservado=gastos_hoje(c)
             saldo=limite_orcamento(c)*10000-gasto-reservado
             bloqueado=saldo<RESERVA_USD["estatica"][cfg["qualidade"]]
             return json_priv(dict(ativo=permitido(cfg),configurado=bool(api_key(base(),cfg)),
                 orcamento_atingido=bloqueado,
-                restantes=0 if bloqueado else max(0,min(cfg["limite_usuario"]-meus,cfg["limite_total"]-total)),
+                restantes=0 if bloqueado else restantes_quantidade(cfg,meus,total),
                 master=g.eu["tipo"]=="master",rascunho=dados_item(rascunho) if rascunho else None))
     @app.route(BASE+"/admin",methods=["GET","POST"])
     @exige("master")
@@ -407,8 +418,8 @@ def registrar(app, exige, db_path):
                 if not isinstance(j,dict):return erro("Confira as configurações.")
                 ativo,acesso,modelo,qualidade,prompt,lu,lt=(j.get(k) for k in ("ativo","acesso","modelo","qualidade","prompt","limite_usuario","limite_total"))
                 if (type(ativo) is not bool or acesso not in ("master","todos") or not isinstance(modelo,str) or modelo not in MODELOS or qualidade not in ("low","medium","high")
-                    or not isinstance(prompt,str) or not 20<=len(prompt.strip())<=4000 or type(lu) is not int or not 1<=lu<=2**53-1
-                    or type(lt) is not int or not 1<=lt<=100):return erro("Confira modelo, prompt e limites de geração.")
+                    or not isinstance(prompt,str) or not 20<=len(prompt.strip())<=4000 or type(lu) is not int or not 0<=lu<=2**53-1
+                    or type(lt) is not int or not 0<=lt<=2**53-1):return erro("Confira modelo, prompt e limites de geração.")
                 senha=j.get("api_key","");remover=j.get("remover_chave",False)
                 if type(remover) is not bool or not isinstance(senha,str) or (senha and not re.fullmatch(r"sk-[A-Za-z0-9_-]{17,397}",senha)):
                     return erro("Confira a chave da API de IA.")
@@ -472,7 +483,7 @@ def registrar(app, exige, db_path):
             if existente:return json_priv(dados_item(existente,g.eu["tipo"]=="master"),202)
             if tipo=="animada" and cfg["modelo"] not in ("gpt-image-2.6-flare","gpt-image-2.6-sunburst"):return erro("O modelo atual não permite animações. Fale com o Master.")
             meus,total=contagem(c,uid)
-            if meus>=cfg["limite_usuario"] or total>=cfg["limite_total"]:return erro("Limite diário de gerações atingido. Tenta amanhã.",429)
+            if restantes_quantidade(cfg,meus,total)==0:return erro("Limite diário de gerações atingido. Tenta amanhã.",429)
             if c.execute("SELECT 1 FROM itens WHERE executando=1 AND usuario=?",(uid,)).fetchone():return erro("Já tens uma figurinha sendo preparada.",409)
             pendentes=c.execute("SELECT count(*) FROM itens WHERE executando=1").fetchone()[0]
             if pendentes>=2:return erro("Há figurinhas sendo preparadas. Tenta de novo em instantes.",429)
@@ -508,10 +519,12 @@ def registrar(app, exige, db_path):
         if not todas:filtros.append("usuario=?");args.append(g.eu["id"])
         if antes:filtros.append("id<?");args.append(int(antes))
         with closing(conectar(base())) as c,c:
+            if not visivel(config(c)):return erro("Figurinhas indisponíveis para tua conta.",403)
             estagnados(c)
             rows=c.execute("SELECT * FROM itens WHERE "+" AND ".join(filtros)+" ORDER BY id DESC LIMIT 21",args).fetchall()
             return json_priv({"itens":[dados_item(r,master) for r in rows[:20]],"proximo":rows[19]["id"] if len(rows)>20 else None})
     def achar(c,ident):
+        if not visivel(config(c)):return None
         r=c.execute("SELECT * FROM itens WHERE id=? AND removido IS NULL",(ident,)).fetchone()
         if r and (r["usuario"]==g.eu["id"] or (g.eu["tipo"]=="master" and r["salvo"])):return r
         return None

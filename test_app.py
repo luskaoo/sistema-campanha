@@ -1853,9 +1853,14 @@ prev=mt.get("/api/territorios/dinamico")
 assert prev.status_code==200 and prev.headers["Cache-Control"]=="private, no-store"
 assert prev.get_json()["territorios"][0]["numero"]==7
 assert "Rua Meio da Quadra" in prev.get_json()["ruas"]
+rota=prev.get_json()["territorios"][0]["rota"]
+assert abs(rota[0]-gps_lat)<.00001 and abs(rota[1]-gps_lon)<.00001
+assert app.coordenada_poa(0,0) is None
+assert app.rota_territorio({**rasc["territorios"][0],"rotulo":[0,0]}, {}) is None
 assert mt.get("/api/territorios/1/7").data==novo_png
 assert mt.post(sit,json={"ativo":False}).status_code==200
 assert pt.get("/api/territorios/dinamico").get_json()["territorios"]==[]
+assert mt.get("/api/territorios/dinamico").get_json()["territorios"][0]["rota"] is None
 assert pt.get("/api/territorios/1/7").status_code==403
 assert enviar_mapa(pt).status_code==403
 assert mt.post(sit,json={"ativo":True}).status_code==200

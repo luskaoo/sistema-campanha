@@ -29,10 +29,12 @@ key="sk-proj-TESTE-NAO-E-CHAVE-REAL-123456789"
 args=dict(ativo=False,acesso="todos",modelo="gpt-image-2.6-flare",qualidade="medium",prompt=fig.PROMPT,limite_usuario=1,limite_total=2,api_key=key,remover_chave=False)
 r=m.post(BASE+"/admin",json=args,headers=mobile);assert r.status_code==200,r.json
 assert r.json["chave_configurada"] and "chave" not in r.json and key not in r.get_data(as_text=True)
-assert not a.get(BASE+"/config").json["ativo"]
+assert a.get(BASE+"/config").status_code==403
+assert not a.get(BASE+"/visibilidade").json["visivel"]
+assert a.get(BASE).status_code==403
 # Master pode configurar mais de dez gerações sem alterar o limite geral.
 r=m.post(BASE+"/admin",json={**args,"api_key":"","limite_usuario":250});assert r.status_code==200 and r.json["limite_usuario"]==250 and r.json["limite_total"]==2
-for valor in (0,-1,True,1.5,2**53):
+for valor in (-1,True,1.5,2**53):
  assert m.post(BASE+"/admin",json={**args,"api_key":"","limite_usuario":valor}).status_code==400
 assert a.post(BASE+"/admin",json={**args,"api_key":"","limite_usuario":100}).status_code==403
 assert m.post(BASE+"/admin",json={**args,"api_key":""}).status_code==200
@@ -50,6 +52,11 @@ assert tests==[(key,args["modelo"])]
 args.update(ativo=True,api_key="")
 assert m.post(BASE+"/admin",json=args).status_code==200
 assert a.get(BASE+"/config").json["ativo"]
+assert a.get(BASE+"/visibilidade").json["visivel"]
+assert m.post(BASE+"/admin",json={**args,"acesso":"master"}).status_code==200
+assert m.get(BASE+"/visibilidade").json["visivel"] and not a.get(BASE+"/visibilidade").json["visivel"]
+assert a.get(BASE+"/config").status_code==403 and a.get(BASE).status_code==403
+assert m.post(BASE+"/admin",json=args).status_code==200
 # Resultado fictício e foto sintética. A entrada não é gravada na galeria.
 out=io.BytesIO();im=Image.new("RGBA",(1024,1024),(0,0,0,0));dr=ImageDraw.Draw(im);dr.ellipse((180,150,850,890),fill="#FF9900");im.save(out,"PNG")
 entrada=io.BytesIO();Image.new("RGB",(420,630),"#b7cfee").save(entrada,"JPEG")
@@ -74,8 +81,10 @@ def responder(req,timeout):
  assert payload["store"] is False and payload["moderation"]=="auto"
  assert payload["images"][0]["image_url"]=="data:image/jpeg;base64,"+base64.b64encode(entrada.getvalue()).decode()
  assert "background" not in payload
+ assert "anima\u00e7\u00e3o 3D" not in payload["prompt"].split("ESTILO ESCOLHIDO:")[-1]
  return Resposta(json.dumps({"data":[{"b64_json":base64.b64encode(anim.getvalue()).decode()}]}).encode())
 fig.abrir_openai=responder
+assert fig.gerar_openai(entrada.getvalue(),key,args["modelo"],"medium",fig.PROMPT,"pulando","qa","animada","cartoon")[0]==anim.getvalue()
 assert fig.gerar_openai(entrada.getvalue(),key,args["modelo"],"medium",fig.PROMPT,"pulando","qa", "animada")[0]==anim.getvalue()
 # Error handling must identify request errors without exposing the raw provider message.
 import urllib.error
@@ -160,4 +169,10 @@ assert len(chamadas)==4
 r=m.post(BASE+"/admin",json={**args,"limite_gasto_centavos":600},headers=mobile);assert r.status_code==200
 assert r.json["limite_gasto_centavos"]==600 and r.json["gasto_estimado_micro"]==4*6800
 assert not b.get(BASE+"/config").json["orcamento_atingido"]
+r=m.post(BASE+"/admin",json={**args,"limite_usuario":0,"limite_total":1500,"limite_gasto_centavos":1000},headers=mobile);assert r.status_code==200 and r.json["limite_total"]==1500
+assert b.get(BASE+"/config").json["restantes"]==1496
+r=m.post(BASE+"/admin",json={**args,"limite_usuario":0,"limite_total":0,"limite_gasto_centavos":1000},headers=mobile);assert r.status_code==200
+assert b.get(BASE+"/config").json["restantes"] is None
+assert m.post(BASE+"/admin",json={**args,"limite_usuario":0,"limite_total":0,"limite_gasto_centavos":0},headers=mobile).status_code==200
+assert gerar(b,"teste-orcamento-zero-sem-teto").status_code==429 and len(chamadas)==4
 print("FIGURINHAS_PRIVACIDADE_CUSTOS_CRIPTO_CONEXAO_OK",flush=True)

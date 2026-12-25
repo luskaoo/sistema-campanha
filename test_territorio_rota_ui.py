@@ -1,0 +1,42 @@
+import os,tempfile,threading,sqlite3,json
+from pathlib import Path
+from PIL import Image
+from playwright.sync_api import sync_playwright,expect
+from werkzeug.serving import make_server
+from urllib.parse import urlparse,parse_qs
+root=Path(tempfile.mkdtemp(prefix="geo-rota-ui-"));os.environ["DB_PATH"]=str(root/"teste.db")
+import app
+app.salvar_usuario("Master Geo UI","","1234","master",1)
+app.salvar_usuario("Publicador Geo UI","","1234","publicador",1)
+x,y=app.projetar_poa(-30.0276,-51.2287)
+folder=Path(app.pasta_mapas(1));folder.mkdir(parents=True,exist_ok=True)
+for n in (7,8):Image.new('RGB',(20,20),'white').save(folder/f'{n}.img',format='PNG')
+def quad(cx):return {"type":"Polygon","coordinates":[[[cx-20,y-20],[cx+20,y-20],[cx+20,y+20],[cx-20,y+20],[cx-20,y-20]]]}
+territorios=[{"numero":n,"geometria":quad(cx),"bbox":[cx-20,y-20,cx+20,y+20],"rotulo":[cx,y],"revisar":False} for n,cx in [(7,x),(8,x+100)]]
+rasc={"versao":1,"congregacao":1,"status":"rascunho_nao_homologado","bbox":[x-50,y-60,x+150,y+60],"territorios":territorios,"conflitos_sem_atribuicao":{"type":"GeometryCollection","geometries":[]},"contorno_indicativo":quad(x)}
+(folder/'rascunho-dinamico.json').write_text(json.dumps(rasc),encoding='utf-8')
+with sqlite3.connect(app.base_ruas_poa()) as c:
+ c.executescript('CREATE TABLE ruas(id INTEGER PRIMARY KEY,nome TEXT); CREATE TABLE pontos(id INTEGER PRIMARY KEY,rua INTEGER,ax,ay,bx,by); CREATE VIRTUAL TABLE trechos USING rtree(id,xmin,xmax,ymin,ymax);')
+ c.execute('INSERT INTO ruas VALUES(1,?)',('Rua Ficticia',));c.execute('INSERT INTO pontos VALUES(1,1,?,?,?,?)',(x-20,y,x+120,y));c.execute('INSERT INTO trechos VALUES(1,?,?,?,?)',(x-20,x+120,y,y))
+server=make_server('127.0.0.1',0,app.app,threaded=True);threading.Thread(target=server.serve_forever,daemon=True).start();url=f'http://127.0.0.1:{server.server_port}'
+try:
+ with sync_playwright() as p:
+  b=p.chromium.launch(channel='msedge',headless=True)
+  for w in (320,390,1024):
+   c=b.new_context(viewport={'width':w,'height':844},is_mobile=w<600,has_touch=w<600,service_workers='block');assert c.request.post(url+'/api/entrar',data={'nome':'Publicador Geo UI','senha':'1234'}).ok
+   pg=c.new_page();errors=[];pg.on('pageerror',lambda e:errors.append(str(e)));pg.goto(url);pg.locator('#tab-mais').click();pg.locator('#mais-abas [data-p=territorios]').click();pg.locator('#mapas-geral').click();expect(pg.locator('#geo-dialogo')).to_be_visible();expect(pg.locator('[data-geo-rota]')).to_have_count(2)
+   a=pg.locator('[data-geo-rota="7"]');href=a.get_attribute('href');q=parse_qs(urlparse(href).query);assert urlparse(href).netloc=='www.google.com' and q['travelmode']==['walking'] and q['destination']==['-30.0276,-51.2287'] and 'origin' not in q
+   # A real tap must trigger the anchor rather than the polygon drag/select handler. Block the external navigation in QA.
+   pg.evaluate("document.addEventListener('click',e=>{const a=e.target.closest('[data-geo-rota]');if(a){e.preventDefault();window.lastRota=a.getAttribute('href')}})")
+   if w<600:a.tap()
+   else:a.click()
+   assert pg.evaluate('window.lastRota')==href
+   expect(pg.locator('#geo-territorio')).to_have_value('')
+   pg.locator('#geo-territorio').select_option('8');expect(pg.locator('#geo-rota')).to_be_visible();expect(pg.locator('[data-geo-rota]')).to_have_count(1)
+   assert pg.locator('#geo-rota').get_attribute('href')==pg.locator('[data-geo-rota="8"]').get_attribute('href')
+   assert pg.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
+   pg.locator('#geo-fechar').click();pg.locator('#mapas-lista [data-numero="7"]').click();expect(pg.locator('#geo-rota')).to_be_visible();assert pg.locator('#geo-rota').get_attribute('href')==href
+   assert not errors,errors;c.close()
+  b.close()
+finally:server.shutdown()
+print('ROTA_MAPAS_GERAL_INDIVIDUAL_MOBILE_OK',flush=True)

@@ -2555,6 +2555,7 @@ def mapa_dinamico_previa():
         return mapa_privado(jsonify(erro="Malha de ruas indisponível.")),503
     inativos = {t["numero"] for t in d["territorios"] if os.path.isfile(os.path.join(pasta_mapas(g.cong), f"{t['numero']}.inativo"))}
     visiveis = [t for t in d["territorios"] if g.eu["tipo"]=="master" or t["numero"] not in inativos]
+    visiveis=[{**t,"rota":None if t["numero"] in inativos else rota_territorio(t,ruas)} for t in visiveis]
     return mapa_privado(jsonify(congregacao=g.cong,bbox=d["bbox"],territorios=visiveis,
         conflitos=d["conflitos_sem_atribuicao"],contorno=d["contorno_indicativo"],ruas=ruas))
 
@@ -2783,6 +2784,42 @@ def ponto_mapa(x, y, geometria):
             distancia = min(distancia, d)
         dentro |= exterior and not furo
     return dentro, distancia
+
+
+def coordenada_poa(x,y):
+    """Inverte a mesma projeção local usada pelo mapa; sem serviço externo."""
+    from math import isfinite,hypot
+    if not all(isfinite(v) for v in (x,y)) or not 250000<x<330000 or not 1640000<y<1720000:return None
+    lat,lon=-30.,-51.2
+    h=1e-5
+    for _ in range(5):
+        u,v=projetar_poa(lat,lon)
+        if hypot(x-u,y-v)<.02:break
+        a,b=projetar_poa(lat+h,lon);c,d=projetar_poa(lat,lon+h)
+        a,b,c,d=(a-u)/h,(b-v)/h,(c-u)/h,(d-v)/h
+        det=a*d-b*c
+        if abs(det)<1:return None
+        dx,dy=x-u,y-v
+        lat+=(d*dx-c*dy)/det;lon+=(a*dy-b*dx)/det
+    u,v=projetar_poa(lat,lon)
+    return [round(lat,6),round(lon,6)] if hypot(x-u,y-v)<.1 and -30.35<lat<-29.75 and -51.45<lon<-50.9 else None
+
+
+def rota_territorio(t,ruas):
+    """Prefere ponto da malha viária dentro da área; senão o rótulo representativo."""
+    try:
+        x,y=map(float,t["rotulo"]);x0,y0,x1,y1=t["bbox"];g=t["geometria"]
+        if not ponto_mapa(x,y,g)[0]:return None
+        melhor=None;dist=float("inf")
+        for segs in ruas.values():
+            for ax,ay,bx,by in segs:
+                if max(ax,bx)<x0 or min(ax,bx)>x1 or max(ay,by)<y0 or min(ay,by)>y1:continue
+                dx,dy=bx-ax,by-ay;d=dx*dx+dy*dy
+                k=max(0.,min(1.,((x-ax)*dx+(y-ay)*dy)/d)) if d else 0.
+                u,v=ax+k*dx,ay+k*dy;ds=(x-u)**2+(y-v)**2
+                if ds<dist and ponto_mapa(u,v,g)[0]:melhor=(u,v);dist=ds
+        return coordenada_poa(*(melhor or (x,y)))
+    except (KeyError,TypeError,ValueError,OverflowError):return None
 
 
 def pontos_geograficos_endereco(rua, numero, c):
