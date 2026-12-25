@@ -133,9 +133,9 @@ const iconesGaleria={
 function botao(t,fn,cls="ghost"){const b=node("button",t,cls);b.type="button";b.addEventListener("click",fn);return b;}
 function acaoGaleria(nome,rotulo,fn){const b=botao("",fn,"fig-icone fig-acao-"+nome);b.title=rotulo;b.setAttribute("aria-label",rotulo);b.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+iconesGaleria[nome]+'</svg>';return b;}
 const exportDlg=$("fig-exportar"), exportOpcoes=$("fig-exportar-opcoes");
-let exportVez=0,exportAbort=null;
+let exportVez=0,exportAbort=null,waPoll=null;
 $("fig-exportar-x").onclick=()=>exportDlg.close();
-exportDlg.addEventListener("close",()=>{exportVez++;exportAbort?.abort();exportAbort=null;exportOpcoes.replaceChildren();});
+exportDlg.addEventListener("close",()=>{exportVez++;exportAbort?.abort();exportAbort=null;clearTimeout(waPoll);exportOpcoes.replaceChildren();});
 function baixarLink(r,fmt,label){const a=node("a",label,"ghost");a.href=linkImagem(r.id,fmt,true);a.download="figurinha-porto-alegre-"+r.id+"."+fmt;return a;}
 function prepararCompartilhar(r,fmt,rotulo,vez){
  const b=botao("Preparando "+rotulo.toLowerCase()+"...",()=>{},"ghost");b.disabled=true;exportOpcoes.prepend(b);
@@ -145,6 +145,53 @@ function prepararCompartilhar(r,fmt,rotulo,vez){
   if(!navigator.share||!navigator.canShare?.({files:[file]})){b.remove();return;}
   b.textContent=rotulo;b.disabled=false;b.onclick=()=>{navigator.share({files:[file]}).catch(e=>{if(e.name!=="AbortError")texto("fig-exportar-status","Não consegui compartilhar. Usa o download e anexa no WhatsApp.");});};
  }).catch(()=>{if(vez===exportVez)b.remove();});
+}
+function consultarPedido(h,vez){
+ clearTimeout(waPoll);
+ if(vez!==exportVez||!exportDlg.open)return;
+ waPoll=setTimeout(async()=>{
+  if(vez!==exportVez||!exportDlg.open)return;
+  try{
+   const r=await api("/whatsapp/pedido/"+encodeURIComponent(h));
+   if(vez!==exportVez||!exportDlg.open)return;
+   if(r.estado==="aceito")texto("fig-exportar-status","A Meta aceitou o envio. Confere a conversa com FGC Online.");
+   else if(["falhou","cancelado","expirado"].includes(r.estado))texto("fig-exportar-status","Não foi possível enviar. Fecha e tenta novamente.");
+   else consultarPedido(h,vez);
+  }catch{if(vez===exportVez)texto("fig-exportar-status","Não consegui conferir o envio. Confere o WhatsApp.");}
+ },2500);
+}
+function receberOficial(item,p,vez){
+ if(vez!==exportVez||!exportDlg.open)return;
+ exportOpcoes.replaceChildren();texto("fig-exportar-titulo","Receber no WhatsApp");texto("fig-exportar-texto","A FGC Online envia a figurinha original ao WhatsApp do teu próprio cadastro.");
+ const formwa=node("form",null,"field"),label=node("label","Teu número de WhatsApp");
+ const tel=node("input");tel.type="tel";tel.inputMode="tel";tel.autocomplete="tel";tel.required=true;tel.maxLength=30;tel.id="fig-whatsapp-numero";label.htmlFor=tel.id;
+ tel.value=p.telefone?"+"+p.telefone:p.sugerido?"+"+p.sugerido:"";tel.readOnly=!!p.bloqueado;
+ const nota=node("small",p.bloqueado?"Usa o telefone vinculado ao teu cadastro. Para corrigir, fala com o Master.":"Inclui DDD e número. Para celular brasileiro, o sistema completa +55 e o nono dígito.");
+ const consentir=node("label",null,"sn consentir"),checkbox=node("input");checkbox.type="checkbox";checkbox.required=true;
+ consentir.append(checkbox,node("span","Confirmo que este WhatsApp é meu e autorizo a FGC Online a enviar a figurinha solicitada."));
+ const submit=node("button","Receber figurinha","send");submit.type="submit";formwa.append(label,tel,nota,consentir,submit);exportOpcoes.append(formwa);
+ formwa.addEventListener("submit",async e=>{
+  e.preventDefault();if(submit.disabled||!checkbox.checked)return;submit.disabled=true;texto("fig-exportar-status","Preparando solicitação.");
+  try{
+   await post("/whatsapp/perfil",{telefone:tel.value,confirmar:true});
+   const r=await post("/whatsapp/solicitar",{item,confirmar:true});
+   if(vez!==exportVez||!exportDlg.open)return;
+   formwa.remove();
+   if(r.url){
+     const a=node("a","Abrir WhatsApp e enviar solicitação","send");a.href=r.url;a.target="_blank";a.rel="noopener noreferrer";exportOpcoes.append(a);
+     texto("fig-exportar-status","Envia a mensagem que abrir na conversa FGC Online para receber tua figurinha. O código vale 15 minutos.");
+   }else texto("fig-exportar-status","Enviando a figurinha para teu número.");
+   consultarPedido(r.pedido,vez);
+  }catch(e){if(vez===exportVez)texto("fig-exportar-status",e.message);submit.disabled=false;}
+ });
+}
+async function prepararOficial(r,vez){
+ try{
+  const p=await api("/whatsapp/perfil");
+  if(vez!==exportVez||!exportDlg.open||!p.disponivel||!r.meu)return;
+  const b=botao("Receber figurinha no WhatsApp",()=>receberOficial(r.id,p,vez),"send");
+  exportOpcoes.prepend(b);
+ }catch{}
 }
 function abrirExportacao(r,whatsapp=false){
  if(exportDlg.open)return;
@@ -156,6 +203,7 @@ function abrirExportacao(r,whatsapp=false){
  exportOpcoes.append(baixarLink(r,"webp",whatsapp?"Baixar figurinha original (WebP)":"Figurinha original para WhatsApp"));
  if(!animada)exportOpcoes.append(baixarLink(r,"jpg","Baixar imagem (fundo branco)"),baixarLink(r,"png","Imagem PNG sem fundo"));
  exportDlg.showModal();
+ if(whatsapp)prepararOficial(r,vez);
  if(whatsapp&&navigator.share){if(animada){prepararCompartilhar(r,"gif","Compartilhar GIF",vez);prepararCompartilhar(r,"mp4","Compartilhar vídeo",vez);}else prepararCompartilhar(r,"jpg","Compartilhar imagem",vez);}
 }
 async function publicarMural(r,botao){
@@ -254,6 +302,43 @@ form.addEventListener("submit",async e=>{
  finally{enviando=false;if(ativo)atualizarBotao();}
 });
 const admin=$("fig-admin");
+const waAdmin=$("wa-admin");let waAdminVez=0,waBusy=false;
+const waSegredos=["wa-token","wa-app-secret","wa-verify"];
+function waLimpar(){for(const id of waSegredos)$(id).value="";}
+function waFechar(){waAdminVez++;waAdmin.hidden=true;waAdmin.open=false;waLimpar();}
+function waEstado(d){
+ $("wa-numero").value=d.numero?"+"+d.numero:"";$("wa-phone-id").value=d.phone_id;$("wa-waba-id").value=d.waba_id;$("wa-limite").value=d.limite;$("wa-modo").value=d.modo;
+ texto("wa-admin-estado",(d.token_configurado?"Token cadastrado":"Sem token")+" · "+(d.segredo_configurado?"App Secret cadastrado":"Sem App Secret")+" · "+(d.verificacao_configurada?"Token de verificação cadastrado":"Sem token de verificação")+" · "+(d.testado?"Conexão confirmada":"Conexão não testada")+" · "+(d.webhook?"Webhook confirmado":"Webhook pendente")+" · "+d.pedidos_hoje+" solicitações em 24h.");
+ $("wa-teste-envio").disabled=d.modo==="off"||!d.testado||!d.webhook;
+ waLimpar();
+}
+async function carregarWaAdmin(){
+ const vez=++waAdminVez;if(adminConta?.tipo!=="master"){waFechar();return;}
+ try{const d=await api("/whatsapp/admin");if(vez!==waAdminVez||adminConta?.tipo!=="master")return;waEstado(d);waAdmin.hidden=false;}
+ catch(e){if(vez===waAdminVez){waAdmin.hidden=false;texto("wa-admin-estado",e.message);}}
+}
+function waTravar(v){waBusy=v;$("wa-admin-salvar").disabled=v;$("wa-admin-teste").disabled=v;}
+$("wa-admin-form").addEventListener("submit",async e=>{
+ e.preventDefault();if(waBusy||adminConta?.tipo!=="master")return;
+ const vez=waAdminVez;waTravar(true);
+ try{const d=await post("/whatsapp/admin",{numero:$("wa-numero").value,phone_id:$("wa-phone-id").value.trim(),waba_id:$("wa-waba-id").value.trim(),token:$("wa-token").value.trim(),app_secret:$("wa-app-secret").value.trim(),verify:$("wa-verify").value.trim(),modo:$("wa-modo").value,limite:+$("wa-limite").value});
+ if(vez===waAdminVez){waEstado(d);texto("wa-admin-status","Configuração salva. Se alteraste credenciais, a integração permanece desativada até testar.");}}
+ catch(e){if(vez===waAdminVez)texto("wa-admin-status",e.message);}
+ finally{waLimpar();waTravar(false);}
+});
+$("wa-admin-teste").addEventListener("click",async()=>{
+ if(waBusy||adminConta?.tipo!=="master")return;const vez=waAdminVez;waTravar(true);texto("wa-admin-status","Conferindo conexão com a Meta.");
+ try{const d=await post("/whatsapp/admin/testar",{});if(vez===waAdminVez){texto("wa-admin-status","Conexão confirmada: "+d.nome+". Nenhuma mensagem enviada.");carregarWaAdmin();}}
+ catch(e){if(vez===waAdminVez)texto("wa-admin-status",e.message);}
+ finally{waTravar(false);}
+});
+$("wa-teste-envio").addEventListener("click",async()=>{
+ if(exportDlg.open||adminConta?.tipo!=="master")return;
+ try{const p=await api("/whatsapp/perfil");if(!p.disponivel||adminConta?.tipo!=="master")return;
+ const vez=++exportVez;exportAbort=new AbortController();texto("fig-exportar-status","");exportDlg.showModal();receberOficial(0,p,vez);}
+ catch(e){texto("wa-admin-status",e.message);}
+});
+
 function adminEstado(r){
  texto("fig-admin-chave-estado",r.chave_configurada?"Chave da IA cadastrada (criptografada).":"Nenhuma chave da IA cadastrada.");
  const modelos=$("fig-admin-modelo");modelos.replaceChildren(...r.modelos.map(m=>new Option(m,m)));
@@ -273,8 +358,8 @@ async function carregarAdmin(){
  try{const r=await api("/admin");if(vez!==adminPedido||adminConta?.tipo!=="master")return;adminEstado(r);admin.hidden=false;}
  catch(e){if(vez===adminPedido){admin.hidden=false;texto("fig-admin-chave-estado",e.message);}}
 }
-window.figurinhasAdminAbrir=eu=>{adminConta=eu;admin.hidden=true;texto("fig-admin-status","");carregarAdmin();};
-window.figurinhasAdminFechar=()=>{adminPedido++;adminConta=null;admin.hidden=true;admin.open=false;$("fig-admin-chave").value="";};
+window.figurinhasAdminAbrir=eu=>{adminConta=eu;admin.hidden=true;texto("fig-admin-status","");carregarAdmin();carregarWaAdmin();};
+window.figurinhasAdminFechar=()=>{adminPedido++;adminConta=null;admin.hidden=true;admin.open=false;$("fig-admin-chave").value="";waFechar();};
 function adminTravar(sim){adminOcupado=sim;$("fig-admin-teste").disabled=$("fig-admin-salvar").disabled=sim;}
 $("fig-admin-form").addEventListener("submit",async e=>{
  e.preventDefault();if(adminOcupado||adminConta?.tipo!=="master")return;adminTravar(true);

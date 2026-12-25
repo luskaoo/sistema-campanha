@@ -31,15 +31,25 @@ try:
    pg.locator("#tab-mais").click();pg.locator(f"#mais-abas [data-p={p}]").click()
   # Uma versao em memoria avisa ao retomar, sem apagar ou recarregar uma anotacao.
   vctx=b.new_context(viewport={"width":390,"height":844},is_mobile=True,has_touch=True,service_workers="block")
-  vctx.route("**/offline.js?verificar=1",lambda route:route.fulfill(status=200,content_type="application/javascript",body='const NOME = "anotar-publico-v132";'))
+  vctx.route("**/offline.js?verificar=1",lambda route:route.fulfill(status=200,content_type="application/javascript",body='const NOME = "anotar-publico-v133";'))
   assert vctx.request.post(base+"/api/entrar",data={"nome":"Master Fig UI","senha":"1234"}).ok
-  vp=vctx.new_page();vp.goto(base+"/?v=131#/admin")
+  vp=vctx.new_page();vp.goto(base+"/?v=132#/admin")
   expect(vp.locator("#app-atualizacao")).to_be_visible()
   assert "?v=" not in vp.url
   vp.wait_for_selector("#tab-mais",state="visible");ir(vp,"admin");url_atual=vp.url
   vp.locator("#app-atualizar").click();expect(vp.locator("#excluir")).to_be_visible()
   vp.locator("#excluir-voltar").click();expect(vp.locator("#excluir")).not_to_be_visible();expect(vp.locator("#app-atualizacao")).to_be_visible()
   assert vp.url==url_atual and "?v=" not in vp.url
+  for ident in ("congregacoes","fig-admin","wa-admin","auditoria-bloco","lixeira"):
+   expect(vp.locator("#"+ident+" > summary")).to_be_visible()
+   assert vp.locator("#"+ident+" > summary svg").count()==2
+  assert vp.locator("#wa-admin").evaluate("e=>!e.open")
+  vp.locator("#wa-admin > summary").click();expect(vp.locator("#wa-admin-form")).to_be_visible()
+  assert vp.locator("#wa-numero").input_value()=="+15559562395" and vp.locator("#wa-modo").input_value()=="off"
+  expect(vp.locator("#wa-teste-envio")).to_be_disabled()
+  vp.locator("#wa-admin > summary").click()
+  vp.locator("#admin h2").first.scroll_into_view_if_needed()
+  vp.screenshot(path=".qa-venv/admin-secoes-390.png",full_page=True)
   vctx.close()
   c,pg,errs=abrir("Master Fig UI",1280,False);ir(pg,"admin");expect(pg.locator("#fig-admin")).to_be_visible()
   pg.locator("#fig-admin summary").click()

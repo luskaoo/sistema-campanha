@@ -1220,6 +1220,22 @@ nav {
 .fig-admin-botoes{display:grid;grid-template-columns:1fr 1fr;gap:.6rem;align-items:center;}
 .fig-admin-botoes .send{margin:0;min-height:44px;}
 #fig-admin-form textarea{min-height:160px;}
+#admin .admin-secao{display:block;max-width:none;border:1px solid var(--line);border-radius:16px;background:#fff;padding:0;margin:.85rem 0;overflow:hidden;}
+#admin .admin-secao[hidden]{display:none!important;}
+#admin .admin-secao>summary.admin-secao-topo{display:flex;align-items:center;gap:.7rem;padding:1rem;min-height:64px;font-size:1.06rem;font-weight:800;list-style:none;cursor:pointer;background:#fff7ed;color:var(--ink);}
+#admin .admin-secao>summary::-webkit-details-marker{display:none}
+#admin .admin-secao>summary::marker{content:""}
+#admin .admin-secao>summary>span{flex:1;min-width:0}
+#admin .admin-icone{width:24px;height:24px;color:#9c4a05;flex:none}
+#admin .admin-seta{width:20px;height:20px;flex:none;color:#704013;transition:transform .15s}
+#admin .admin-secao[open]>summary .admin-seta{transform:rotate(180deg)}
+#admin .admin-secao[open]>summary{border-bottom:1px solid var(--line);margin-bottom:.55rem}
+#admin .admin-secao> :not(summary){margin-inline:1rem}
+#admin .admin-secao> :last-child:not(summary){margin-bottom:1rem}
+#admin .admin-secao>summary:focus-visible{outline-offset:-3px}
+#wa-admin small{font-size:.78rem;color:var(--muted);overflow-wrap:anywhere}
+#wa-admin .field{min-width:0}
+#wa-admin-form input,#wa-admin-form select{max-width:100%}
 @media(max-width:420px){.fig-admin-botoes{grid-template-columns:1fr}.fig-admin-botoes button{min-height:44px;width:100%}}
 /* Nova publicação: seletor único, com prévias locais e opção explícita. */
 #mural-envio .mural-dialogo-corpo{gap:.75rem}
@@ -1663,8 +1679,7 @@ html.anotar-ios-app #anotar-estrutura > nav {
     </section>
     <section id="admin" class="page" aria-labelledby="t-admin" hidden>
       <h2 id="t-admin">Área administrativa</h2>
-      <div id="congregacoes" hidden>
-        <h3 class="grupo">Congregações</h3>
+      <details class="secao admin-secao" id="congregacoes" hidden><summary class="admin-secao-topo"><svg class="admin-icone" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21h18M5 21V9l7-6 7 6v12M9 21v-6h6v6M9 10h6"/></svg><span>Congregações</span><svg class="admin-seta" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
         <div id="congregacoes-lista" class="dia-cards"></div>
         <p class="resumo" id="cg-aviso" hidden>O cadastro de novas congregações está desativado neste servidor. Para liberar, defina ANOTAR_CADASTRO_CONGREGACOES=1 e reinicie o app.</p>
         <button class="ghost" id="cg-nova" type="button" aria-expanded="false" aria-controls="cg-form">Nova congregação</button>
@@ -1676,9 +1691,8 @@ html.anotar-ios-app #anotar-estrutura > nav {
           <p class="erro" id="m-cg" role="alert"></p>
           <button class="send" type="submit">Salvar congregação</button>
         </form>
-      </div>
-      <details class="secao" id="fig-admin" hidden>
-        <summary>Agente de figurinhas</summary>
+      </details>
+      <details class="secao admin-secao" id="fig-admin" hidden><summary class="admin-secao-topo"><svg class="admin-icone" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10h16v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM12 10V5m-3 0h6M2 13v4m20-4v4M8 14h.01M16 14h.01M9 17h6"/></svg><span>Agente de figurinhas</span><svg class="admin-seta" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
         <p class="resumo" id="fig-admin-chave-estado" aria-live="polite"></p>
         <form id="fig-admin-form" autocomplete="off">
           <div class="field"><label for="fig-admin-chave">Chave da API de IA</label><input id="fig-admin-chave" type="password" autocomplete="new-password" maxlength="400" placeholder="Inserir ou trocar chave"><small>Chave armazenada criptografada. Deixa em branco para manter a atual.</small></div>
@@ -1697,8 +1711,25 @@ html.anotar-ios-app #anotar-estrutura > nav {
           <p class="resumo" id="fig-admin-status" role="status"></p>
         </form>
       </details>
-      <details class="secao" id="tut-admin" hidden>
-        <summary>Tutorial</summary>
+      <details class="secao admin-secao" id="wa-admin" hidden><summary class="admin-secao-topo"><svg class="admin-icone" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 11.8a8.6 8.6 0 0 1-8.7 8.6 8.8 8.8 0 0 1-4.1-1L3 21l1.6-4.4A8.6 8.6 0 1 1 20.5 11.8Z"/><path d="M8 8c1 4 4 7 8 8"/></svg><span>WhatsApp oficial · FGC Online</span><svg class="admin-seta" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
+        <p class="resumo" id="wa-admin-estado" aria-live="polite">Receber figurinhas nativas pelo número oficial da FGC Online.</p>
+        <form id="wa-admin-form" autocomplete="off">
+          <div class="field"><label for="wa-numero">Número oficial (DDI e número)</label><input id="wa-numero" inputmode="tel" maxlength="20" required></div>
+          <div class="field"><label for="wa-phone-id">ID do número de telefone (Meta)</label><input id="wa-phone-id" inputmode="numeric" maxlength="25"></div>
+          <div class="field"><label for="wa-waba-id">ID da conta WhatsApp Business (WABA)</label><input id="wa-waba-id" inputmode="numeric" maxlength="25"></div>
+          <div class="field"><label for="wa-token">Token de acesso da Meta</label><input type="password" id="wa-token" autocomplete="new-password" maxlength="2000" placeholder="Deixa em branco para manter"></div>
+          <div class="field"><label for="wa-app-secret">App Secret (segredo do aplicativo)</label><input type="password" id="wa-app-secret" autocomplete="new-password" maxlength="2000" placeholder="Deixa em branco para manter"></div>
+          <div class="field"><label for="wa-verify">Token de verificação do webhook</label><input type="password" id="wa-verify" autocomplete="new-password" maxlength="2000" placeholder="Deixa em branco para manter"><small>Cadastre o mesmo token no Meta Developers. URL: https://anotar.fgc.app.br/api/figurinhas/whatsapp/webhook · Inscrição: messages.</small></div>
+          <div class="field"><label for="wa-limite">Limite de solicitações nas últimas 24h</label><input type="number" id="wa-limite" min="1" max="1500" required></div>
+          <div class="field"><label for="wa-modo">Liberação</label><select id="wa-modo"><option value="off">Desativado</option><option value="master">Somente Master (piloto)</option><option value="todos">Todos os usuários liberados para figurinhas</option></select><small>Salva as credenciais, configura o webhook e testa a conexão antes de ativar. Nenhum modelo pago é enviado.</small></div>
+          <div class="fig-admin-botoes"><button class="ghost" id="wa-admin-teste" type="button">Testar conexão</button><button class="send" id="wa-admin-salvar" type="submit">Salvar</button></div>
+          <p class="resumo" id="wa-admin-status" role="status"></p>
+        </form>
+        <h3>Teste de envio (só Master)</h3>
+        <p class="resumo">Envia uma figurinha animada de teste ao teu próprio WhatsApp, sem gerar com IA.</p>
+        <button class="ghost" type="button" id="wa-teste-envio">Testar figurinha</button>
+      </details>
+      <details class="secao admin-secao" id="tut-admin" hidden><summary class="admin-secao-topo"><svg class="admin-icone" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="m10 8 6 4-6 4z"/></svg><span>Tutorial</span><svg class="admin-seta" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
         <p id="tut-admin-estado" class="resumo" aria-live="polite">Carregando…</p>
         <button class="ghost" id="tut-admin-alternar" type="button" disabled>Ativar tutorial</button>
         <form id="tut-admin-form">
@@ -1711,16 +1742,13 @@ html.anotar-ios-app #anotar-estrutura > nav {
           <p id="tut-admin-msg" class="resumo" aria-live="polite"></p>
         </form>
       </details>
-        <details class="secao" id="auditoria-bloco">
-          <summary>Auditoria (só Master)</summary>
+        <details class="secao admin-secao" id="auditoria-bloco"><summary class="admin-secao-topo"><svg class="admin-icone" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3h6l5 5v13H4V3zM15 3v5h5M8 12h8m-8 4h8"/></svg><span>Auditoria (só Master)</span><svg class="admin-seta" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
           <ul class="historico" id="auditoria-lista"></ul>
         </details>
-      <div id="sem-acesso" hidden>
-        <h2>Publicadores sem acesso</h2>
+      <details class="secao admin-secao" id="sem-acesso" hidden><summary class="admin-secao-topo"><svg class="admin-icone" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="7" r="4"/><path d="M3 21v-3a7 7 0 0 1 10-6m4 3v6m-3-3h6"/></svg><span>Publicadores sem acesso</span><svg class="admin-seta" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
         <div id="sem-acesso-lista" class="dia-cards"></div>
-      </div>
-      <div id="lixeira" hidden>
-        <h2>Lixeira</h2>
+      </details>
+      <details class="secao admin-secao" id="lixeira" hidden><summary class="admin-secao-topo"><svg class="admin-icone" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M6 6l1 15h10l1-15M9 6V3h6v3m-5 4v7m4-7v7"/></svg><span>Lixeira</span><svg class="admin-seta" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
         <p class="resumo">Acompanhamentos arquivados. O Master pode restaurar ou excluir de vez. As visitas registradas são mantidas.</p>
         <div class="filtros-u" role="group" aria-label="Filtrar a lixeira">
           <select id="lx-autor" aria-label="Quem enviou para a lixeira"></select>
@@ -1738,7 +1766,7 @@ html.anotar-ios-app #anotar-estrutura > nav {
         </div>
         <p class="resumo" id="lx-resumo" aria-live="polite"></p>
         <div id="lixeira-lista" class="dia-cards"></div>
-      </div>
+      </details>
     </section>
     <section class="page" id="mural" aria-labelledby="mural-titulo" hidden>
       <header class="mural-topo">
@@ -3402,7 +3430,7 @@ regFunil.addEventListener("click", () => abrirFiltrosRegistros($("#filtros").hid
 $("#v2-lixeira-meus").addEventListener("click",()=>{
   if(eu?.tipo!=="master")return;
   ir("admin",true);
-  requestAnimationFrame(()=>$("#lixeira").scrollIntoView({block:"start"}));
+  $("#lixeira").open=true;requestAnimationFrame(()=>$("#lixeira").scrollIntoView({block:"start"}));
 });
 $("#meus-periodos").querySelectorAll("button").forEach(b => b.addEventListener("click", () => {
   if(window.AnRegistroV2?.pendentes){window.AnRegistroV2.pendentes=false;$("#v2-pendentes").checked=false;}
@@ -5349,7 +5377,7 @@ window.AnotarMaps=(()=>{
 </script>
 <script src="/nao-em-casa.js?v=28"></script>
 <script src="/mural.js?v=18"></script>
-<script src="/figurinhas.js?v=7"></script>
+<script src="/figurinhas.js?v=8"></script>
 <script src="/agenda.js?v=campanha-retornos-20"></script>
 <script src="/instalar-anotar.js?v=1"></script>
 <script src="/registros-v2.js?v=32"></script>
@@ -5372,7 +5400,7 @@ window.AnotarMaps=(()=>{
     document.getElementById("app-iniciando").hidden=true;
     document.querySelector("nav").hidden=false;
     // Não recarrega automaticamente: pode haver uma anotação em andamento.
-    const local=131, painel=document.getElementById("app-atualizacao"), botao=document.getElementById("app-atualizar");
+    const local=132, painel=document.getElementById("app-atualizacao"), botao=document.getElementById("app-atualizar");
     let verificada=0, nova=0, conferindo=false;
     async function conferir(){
       if(convite||redefinicao||document.hidden||!navigator.onLine||conferindo||Date.now()-verificada<5000)return;

@@ -456,6 +456,8 @@ def processar(base, ident, foto, chave, cfg, tipo, expressao, identificador, est
         except Exception:pass
 
 def registrar(app, exige, db_path):
+    from whatsapp_fig import registrar as registrar_whatsapp
+    registrar_whatsapp(app, exige, db_path)
     def base():
         return Path(db_path()).resolve().parent/"figurinhas"
     def visivel(cfg):
