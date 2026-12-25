@@ -264,6 +264,30 @@ def sem_fundo_uniforme(im):
     im.putalpha(mascara.point(lambda x:0 if x==128 else 255))
     return im
 
+def garantir_alfa_webp(frame):
+    """Impede libwebp de omitir o canal alfa de quadros recortados opacos.
+    Um pixel opaco passa a 254 de alfa, visualmente imperceptível.
+    """
+    alfa=frame.getchannel("A")
+    if alfa.getextrema()!=(0,255):return frame
+    hist=alfa.histogram()
+    if any(hist[1:255]):return frame
+    # Escolhe pixel dentro do personagem, não adiciona ponto fora dele.
+    for i,v in enumerate(alfa.getdata()):
+        if v==255:
+            xy=(i%frame.width,i//frame.width);r,g,b,_=frame.getpixel(xy);frame.putpixel(xy,(r,g,b,254));break
+    return frame
+
+
+def validar_transparencia_webp(dados,animado=False):
+    with Image.open(io.BytesIO(dados)) as im:
+        if im.format!="WEBP" or im.size!=(512,512) or bool(im.is_animated)!=animado:return False
+        for i in range(im.n_frames):
+            im.seek(i);im.load();mi,ma=im.convert("RGBA").getchannel("A").getextrema()
+            if mi!=0 or ma==0:return False
+        return True
+
+
 def preparar_arquivos(dados,tipo="estatica",expressao=""):
     if len(dados)>20*1024**2:raise ValueError("A figurinha gerada ficou muito grande.")
     animado=tipo=="animada"
@@ -282,7 +306,7 @@ def preparar_arquivos(dados,tipo="estatica",expressao=""):
                 img=frame.convert("RGBA")
                 if animado:img=sem_fundo_uniforme(img)
                 minimo,maximo=img.getchannel("A").getextrema()
-                if maximo==0 or (not animado and minimo==255):
+                if maximo==0 or minimo==255:
                     raise ValueError("A figurinha não veio com transparência válida.")
                 caixa=img.getchannel("A").getbbox()
                 originais.append(img);caixas.append(caixa)
@@ -295,7 +319,7 @@ def preparar_arquivos(dados,tipo="estatica",expressao=""):
                     recorte=img.crop(caixa)
                     recorte.thumbnail((tamanho,tamanho),Image.Resampling.LANCZOS)
                     tela=Image.new("RGBA",(512,512));tela.alpha_composite(recorte,((512-recorte.width)//2,(512-recorte.height)//2))
-                    resultado.append(tela)
+                    resultado.append(garantir_alfa_webp(tela) if animado else tela)
                 return resultado
             png=io.BytesIO();capa=originais[0].crop(caixa);capa.thumbnail((1024,1024),Image.Resampling.LANCZOS);capa.save(png,"PNG",optimize=True)
             webp=None;teto=500*1024 if animado else 100*1024
@@ -306,9 +330,7 @@ def preparar_arquivos(dados,tipo="estatica",expressao=""):
                     if animado:frames[0].save(b,"WEBP",save_all=True,append_images=frames[1:],duration=duracoes,loop=0,quality=q,method=4,background=(0,0,0,0))
                     else:frames[0].save(b,"WEBP",quality=q,method=6)
                     if b.tell()<=teto:
-                        if animado:
-                            with Image.open(io.BytesIO(b.getvalue())) as ver:
-                                if ver.n_frames<2:raise ValueError("A animação não tem movimento real.")
+                        if not validar_transparencia_webp(b.getvalue(),animado):continue
                         webp=b.getvalue();break
                 if webp:break
             if not webp:raise ValueError("Não foi possível compactar a figurinha no formato de compartilhamento.")
@@ -392,6 +414,7 @@ def registrar(app, exige, db_path):
         return bool(cfg["ativo"] and (cfg["acesso"]=="todos" or g.eu["tipo"]=="master") and api_key(base(),cfg))
     def dados_item(r, master=False):
         d={k:r[k] for k in ("id","estado","criado","erro","tipo","salvo")}
+        d["meu"]=r["usuario"]==g.eu["id"]
         if master:d["autor"]=r["nome"]
         return d
     @app.get(BASE+"/config")

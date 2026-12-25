@@ -140,6 +140,8 @@ for fmt in ("png","webp"):
 r=gerar(b,"teste-usuario-b-0000000000",tipo="animada",expressao="pulando",estilo="caricatura");assert r.status_code==202
 j=r.json["id"];assert aguardar(b,j)["estado"]=="pronto"
 im=Image.open(io.BytesIO(b.get(f"{BASE}/{j}/imagem").data));assert im.n_frames>1 and im.size==(512,512)
+for k in range(im.n_frames):
+ im.seek(k);im.load();assert im.convert("RGBA").getchannel("A").getextrema()[0]==0
 assert b.post(f"{BASE}/{j}/salvar",json={}).status_code==200
 assert {x["id"] for x in m.get(BASE+"?escopo=todas").json["itens"]}=={i,j}
 assert gerar(c,"teste-usuario-c-0000000000").status_code==429

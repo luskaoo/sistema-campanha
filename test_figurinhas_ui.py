@@ -77,6 +77,22 @@ try:
   pg.locator("#fig-salvar").click()
   expect(pg.locator(".fig-item")).to_have_count(1)
   assert pg.get_by_role("button",name="Compartilhar no WhatsApp").is_visible()
+  assert pg.locator(".fig-item .fig-acoes button").count()==4
+  assert len(set(round(e["y"],1) for e in pg.locator(".fig-item .fig-acoes button").evaluate_all("xs=>xs.map(x=>x.getBoundingClientRect().toJSON())")))==1
+  pg.get_by_role("button",name="Compartilhar no WhatsApp").click();expect(pg.locator("#fig-exportar")).to_be_visible()
+  expect(pg.locator("#fig-exportar-opcoes a")).to_have_attribute("href",__import__('re').compile(r"formato=webp&baixar=1"))
+  pg.locator("#fig-exportar-x").click()
+  pg.get_by_role("button",name="Publicar no Mural").click();expect(pg.locator("#excluir")).to_be_visible()
+  pg.locator("#excluir-ok").click();expect(pg.locator("#fig-galeria-status")).to_contain_text("enviada para o Mural")
+  for _ in range(100):
+   posts=c.request.get(base+"/api/mural").json()["posts"]
+   if posts and posts[0]["estado"]!="processando":break
+   time.sleep(.1)
+  assert posts[0]["estado"]=="pronto" and posts[0]["tipo"]=="figurinha"
+  midia=c.request.get(base+posts[0]["midia"]);assert midia.ok and midia.headers["content-type"].startswith("image/webp")
+  im=Image.open(io.BytesIO(midia.body()));assert im.n_frames>1 and im.convert("RGBA").getpixel((0,0))[3]==0
+  pg.locator(".fig-item").scroll_into_view_if_needed();pg.screenshot(path=".qa-venv/fig-acoes-galeria-390.png")
+
   assert not pg.evaluate("sessionStorage.getItem('anotar-figurinha-rascunho-v1')")
   pg.locator("#fig-foto").set_input_files({"name":"foto.jpg","mimeType":"image/jpeg","buffer":foto.getvalue()})
   pg.locator("#fig-consentimento").check();pg.locator("#fig-gerar").click();expect(pg.locator("#fig-salvar")).to_be_visible(timeout=45000)

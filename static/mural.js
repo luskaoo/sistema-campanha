@@ -12,7 +12,7 @@
   function abrirExclusao(p,card){
     if(!p.pode_excluir||p.oculto||excluindo)return;
     exclusao={p,card,vez:geracao};
-    const objeto=quantidade(p)>1?"este carrossel com "+quantidade(p)+" fotos":p.tipo==="video"?"este vídeo":"esta foto";
+    const objeto=quantidade(p)>1?"este carrossel com "+quantidade(p)+" fotos":p.tipo==="video"?"este vídeo":p.tipo==="figurinha"?"esta figurinha":"esta foto";
     $m("mural-excluir-texto").textContent=p.estado==="falhou"
       ?"Remover este envio que não foi concluído? Não há foto ou vídeo salvo."
       :"Excluir "+objeto+" do Mural? O Master poderá restaurar a publicação.";
@@ -184,7 +184,7 @@
   }
   function carrossel(p){
     const total=quantidade(p);
-    if(total===1)return miniatura(p,1,p.tipo==="video"?"Abrir vídeo":"Abrir foto");
+    if(total===1)return miniatura(p,1,p.tipo==="video"?"Abrir vídeo":p.tipo==="figurinha"?"Abrir figurinha":"Abrir foto");
     const n=el("div",null,"mural-album"), faixa=el("div",null,"mural-album-faixa"),
       controle=el("div",null,"mural-album-controle"), pos=el("span");
     pos.setAttribute("aria-live","polite");
@@ -581,7 +581,7 @@
     finally{clearTimeout(limite);enviando=false;b.disabled=arquivo.disabled=false;moldura.disabled=Array.from(arquivo.files||[]).some(eVideo);if(!envio.open){$m("mural-form").reset();limparPrevias();moldura.disabled=false;}}
   });
   function nomeArquivo(p,foto){
-    return "Anotar-mural-"+Number(p.id)+(foto>1?"-foto-"+foto:"")+(p.tipo==="video"?".mp4":".jpg");
+    return "Anotar-mural-"+Number(p.id)+(foto>1?"-foto-"+foto:"")+(p.tipo==="video"?".mp4":p.tipo==="figurinha"?".webp":".jpg");
   }
   function abrirMidia(p, gatilho, foto=1) {
     if(!urlMidia(p,false,false,foto)||viewer.open)return;
@@ -608,7 +608,7 @@
     if(p.tipo==="video"){n.controls=true;n.playsInline=true;n.preload="metadata";n.setAttribute("aria-label","Vídeo da publicação");}
     else n.alt=total>1?"Foto "+foto+" de "+total:"Foto da publicação de "+(p.autor||"participante");
     const podeCompartilhar=typeof navigator.share==="function"&&typeof File==="function";
-    const fotoUnica=p.tipo==="foto"&&podeCompartilhar&&typeof URL.createObjectURL==="function";
+    const fotoUnica=(p.tipo==="foto"||p.tipo==="figurinha")&&podeCompartilhar&&typeof URL.createObjectURL==="function";
     if(!fotoUnica)n.src=url;
     visual.replaceChildren(n);
     aviso("",mensagem);
@@ -622,7 +622,7 @@
         if(fotoUnica){
           fotoObjeto=URL.createObjectURL(blob);n.src=fotoObjeto;
         }
-        const tipo=p.tipo==="video"?"video/mp4":"image/jpeg";
+        const tipo=p.tipo==="video"?"video/mp4":p.tipo==="figurinha"?"image/webp":"image/jpeg";
         const file=new File([blob],nomeArquivo(p,foto),{type:tipo});
         if(!navigator.canShare||navigator.canShare({files:[file]}))midiaArquivo=file;
       }).catch(()=>{

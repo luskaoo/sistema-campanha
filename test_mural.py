@@ -171,6 +171,23 @@ def run():
                 assert parcial.status_code==206 and len(parcial.data)==100 and parcial.mimetype=="video/mp4"
                 parcial.close()
 
+        with patch.object(mural,"somente_leitura",return_value=False):
+            frame_a=Image.new("RGBA",(512,512));frame_a.paste((255,0,0,255),(100,100,200,200))
+            frame_b=Image.new("RGBA",(512,512));frame_b.paste((0,0,255,255),(200,100,300,200))
+            frame_a.putpixel((101,101),(255,0,0,254));frame_b.putpixel((201,101),(0,0,255,254))
+            sticker=BytesIO();frame_a.save(sticker,format="WEBP",save_all=True,append_images=[frame_b],duration=[300,400],loop=0)
+            st=expect(envio(master,sticker.getvalue(),"figurinha"),201)
+            for _ in range(160):
+                item=expect(master.get(API),200)["posts"][0]
+                if item["estado"]!="processando":break
+                time.sleep(.05)
+            assert item["id"]==st["id"] and item["estado"]=="pronto" and item["tipo"]=="figurinha",item
+            for campo in ("midia","miniatura"):
+                r=visitantes[3].get(item[campo]);assert r.status_code==200 and r.mimetype=="image/webp"
+                with Image.open(BytesIO(r.data)) as im:assert im.n_frames==2 and im.convert("RGBA").getpixel((0,0))[3]==0
+                r.close()
+            expect(master.post("/api/congregacao/selecionar",json={"id":outra}),200);expect(master.get(item["midia"]),404)
+            expect(master.post("/api/congregacao/selecionar",json={"id":1}),200)
         with patch.object(mural,"somente_leitura",return_value=True):
             assert expect(master.get(API),200)["somente_leitura"]
             expect(envio(master,raw),409)

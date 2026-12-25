@@ -77,8 +77,8 @@ def registrar(app, db, exige, corpo, chave_nome, db_path, auditar, muitos_envios
         return pasta
 
     def caminhos(pasta, chave, tipo):
-        ext = ".jpg" if tipo == "foto" else ".mp4"
-        return pasta / (chave + ".original"), pasta / (chave + ext), pasta / (chave + ".mini.jpg")
+        ext = ".webp" if tipo=="figurinha" else ".jpg" if tipo == "foto" else ".mp4"
+        return pasta / (chave + ".original"), pasta / (chave + ext), pasta / (chave + (".mini.webp" if tipo=="figurinha" else ".mini.jpg"))
 
     def apagar(*arquivos):
         for f in arquivos:
@@ -337,8 +337,8 @@ def registrar(app, db, exige, corpo, chave_nome, db_path, auditar, muitos_envios
         arquivo = miniatura if mini else midia
         if not arquivo.is_file() or arquivo.is_symlink():
             return erro("Mídia indisponível.", 404)
-        mime = FOTO_MIME if mini or p["tipo"] == "foto" else VIDEO_MIME
-        nome = f"anotar-mural-{pid}" + (f"-foto-{foto}" if foto > 1 else "") + (".jpg" if mime == FOTO_MIME else ".mp4")
+        mime = "image/webp" if p["tipo"]=="figurinha" else FOTO_MIME if mini or p["tipo"] == "foto" else VIDEO_MIME
+        nome = f"anotar-mural-{pid}" + (f"-foto-{foto}" if foto > 1 else "") + (".webp" if mime=="image/webp" else ".jpg" if mime == FOTO_MIME else ".mp4")
         return send_file(arquivo, mimetype=mime, conditional=True, etag=False,
                          as_attachment=request.args.get("baixar")=="1", download_name=nome)
 

@@ -67,6 +67,25 @@ def verificar():
                 r,g,b=pronta.getpixel((50,40));assert r>200 and b<40
                 assert saida.stat().st_size<=m.LIMITE_FOTO
             saida.unlink();pequena.unlink()
+        # Explicit sticker upload preserves both alpha and all moving frames.
+        f1=Image.new("RGBA",(512,512));f1.paste((255,0,0,255),(100,100,200,200))
+        f2=Image.new("RGBA",(512,512));f2.paste((0,0,255,255),(200,100,300,200))
+        f1.putpixel((101,101),(255,0,0,254));f2.putpixel((201,101),(0,0,255,254))
+        f1.save(origem,format="WEBP",save_all=True,append_images=[f2],duration=[300,400],loop=0)
+        m.compactar(origem,"figurinha",saida,pequena)
+        for path in (saida,pequena):
+            with Image.open(path) as pronta:
+                assert pronta.format=="WEBP" and pronta.n_frames==2
+                tempos=[]
+                for i in range(2):
+                    pronta.seek(i);pronta.load();tempos.append(pronta.info["duration"])
+                    assert pronta.convert("RGBA").getpixel((0,0))[3]==0
+                assert tempos==[300,400],tempos
+        saida.unlink();pequena.unlink()
+        f1.save(origem,format="WEBP");m.compactar(origem,"figurinha",saida,pequena)
+        with Image.open(saida) as pronta:assert pronta.n_frames==1 and pronta.convert("RGBA").getpixel((0,0))[3]==0
+        saida.unlink();pequena.unlink()
+        Image.new("RGB",(100,100)).save(origem,format="WEBP");rejeita(origem,"figurinha",saida,pequena)
         origem.write_text("<svg xmlns='http://www.w3.org/2000/svg'></svg>")
         rejeita(origem, "foto", saida, pequena)
         rejeita(origem, "video", saida, pequena)

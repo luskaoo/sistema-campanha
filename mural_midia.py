@@ -9,8 +9,8 @@ from functools import lru_cache
 from io import BytesIO
 from pathlib import Path
 
-TAM_MAX = {"foto": 12 * 1024**2, "video": 30 * 1024**2}
-MAX_SAIDA = {"foto": 2 * 1024**2, "video": 8 * 1024**2}
+TAM_MAX = {"foto": 12 * 1024**2, "video": 30 * 1024**2, "figurinha": 500 * 1024}
+MAX_SAIDA = {"foto": 2 * 1024**2, "video": 8 * 1024**2, "figurinha": 500 * 1024}
 MAX_PIXELS_FOTO = 32_000_000
 LADO_FOTO = 1920
 LIMITE_FOTO = 500 * 1024
@@ -106,6 +106,35 @@ def _foto(origem, saida, miniatura):
             rgb.save(miniatura, format="JPEG", quality=77, optimize=True)
     except (OSError, SyntaxError, Image.DecompressionBombError) as exc:
         raise ErroMidia(MENSAGEM_FOTO) from exc
+
+
+def _figurinha(origem,saida,miniatura):
+    """WebP pequeno e sanitizado, com todos os quadros e alfa preservados."""
+    from PIL import Image
+    from figurinhas import garantir_alfa_webp,validar_transparencia_webp
+    try:
+        with Image.open(origem,formats=["WEBP"]) as im:
+            n=getattr(im,"n_frames",1)
+            if im.size!=(512,512) or not 1<=n<=30:raise ErroMidia("Figurinha com formato inválido.")
+            frames=[];duracoes=[]
+            for i in range(n):
+                im.seek(i);im.load();f=im.convert("RGBA");f.info.clear();mi,ma=f.getchannel("A").getextrema()
+                if mi!=0 or ma==0:raise ErroMidia("Figurinha sem transparência válida; verifica o arquivo original.")
+                frames.append(garantir_alfa_webp(f) if n>1 else f)
+                if n>1:duracoes.append(int(im.info.get("duration",0)))
+            if n>1 and (min(duracoes)<8 or sum(duracoes)>10000):raise ErroMidia("Duração inválida da figurinha.")
+            for q in (88,75,60,45,30):
+                buf=BytesIO();opts=dict(format="WEBP",quality=q,method=4)
+                if n>1:opts.update(save_all=True,append_images=frames[1:],duration=duracoes,loop=0,background=(0,0,0,0))
+                frames[0].save(buf,**opts)
+                if buf.tell()<=MAX_SAIDA["figurinha"]:
+                    data=buf.getvalue()
+                    if not validar_transparencia_webp(data,n>1):continue
+                    saida.write_bytes(data);miniatura.write_bytes(data);return
+        raise ErroMidia("Não consegui reduzir a figurinha.")
+    except (OSError,ValueError,SyntaxError,Image.DecompressionBombError) as e:
+        if isinstance(e,ErroMidia):raise
+        raise ErroMidia("Figurinha WebP inválida.") from None
 
 
 def _formato_video(origem):
@@ -210,6 +239,8 @@ def compactar(origem: Path, tipo: str, saida: Path, miniatura: Path) -> None:
             raise ErroMidia("O arquivo está vazio ou é muito grande.")
         if tipo == "foto":
             _foto(origem, saida, miniatura)
+        elif tipo == "figurinha":
+            _figurinha(origem, saida, miniatura)
         else:
             _video(origem, saida, miniatura)
         if not (0 < saida.stat().st_size <= MAX_SAIDA[tipo] and 0 < miniatura.stat().st_size <= 512 * 1024):
