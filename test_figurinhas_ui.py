@@ -54,6 +54,15 @@ try:
   pg.wait_for_function("document.querySelector('#fig-resultado-img').naturalWidth>0")
   src=pg.locator("#fig-resultado-img").get_attribute("src")
   assert pg.locator(".fig-galeria .fig-item").count()==0
+  # A foto precisa sobreviver a recarregar a aba: sem novo seletor de arquivos.
+  assert pg.evaluate("sessionStorage.getItem('anotar-figurinha-rascunho-v1')")
+  pg.reload();pg.wait_for_selector("#tab-mais",state="visible");ir(pg,"figurinhas")
+  expect(pg.locator("#fig-foto-titulo")).to_have_text("Foto da geração anterior")
+  expect(pg.locator("#fig-consentimento")).to_be_checked()
+  expect(pg.locator('input[value=animada]')).to_be_checked()
+  expect(pg.locator("#fig-expressao")).to_have_value("pulando")
+  assert pg.locator("#fig-foto").evaluate("e=>e.files.length")==0
+  pg.on("filechooser",lambda _:errs.append("Seletor de arquivo inesperado"))
   pg.locator("#fig-expressao").fill("feliz")
   pg.locator("#fig-novamente").click()
   pg.wait_for_function("(src)=>!document.querySelector('#fig-resultado-img').hidden && document.querySelector('#fig-resultado-img').getAttribute('src')!==src",arg=src,timeout=45000)
@@ -62,10 +71,12 @@ try:
   pg.locator("#fig-salvar").click()
   expect(pg.locator(".fig-item")).to_have_count(1)
   assert pg.get_by_role("button",name="Compartilhar no WhatsApp").is_visible()
+  assert not pg.evaluate("sessionStorage.getItem('anotar-figurinha-rascunho-v1')")
   pg.locator("#fig-foto").set_input_files({"name":"foto.jpg","mimeType":"image/jpeg","buffer":foto.getvalue()})
   pg.locator("#fig-consentimento").check();pg.locator("#fig-gerar").click();expect(pg.locator("#fig-salvar")).to_be_visible(timeout=45000)
   pg.locator("#fig-cancelar").click();expect(pg.locator("#fig-resultado")).not_to_be_visible()
   expect(pg.locator(".fig-item")).to_have_count(1)
+  assert not pg.evaluate("sessionStorage.getItem('anotar-figurinha-rascunho-v1')")
   assert not errs,errs
   c.close()
   c,pg,errs=abrir("Publicador Fig B",320);ir(pg,"figurinhas");expect(pg.locator("#fig-form")).to_be_visible()

@@ -1669,7 +1669,7 @@ html.anotar-ios-app #anotar-estrutura > nav {
         <summary>Agente de figurinhas</summary>
         <p class="resumo" id="fig-admin-chave-estado" aria-live="polite"></p>
         <form id="fig-admin-form" autocomplete="off">
-          <div class="field"><label for="fig-admin-chave">API key da OpenAI</label><input id="fig-admin-chave" type="password" autocomplete="new-password" maxlength="400" placeholder="Inserir ou trocar chave"><small>Chave armazenada criptografada. Deixa em branco para manter a atual.</small></div>
+          <div class="field"><label for="fig-admin-chave">Chave da API de IA</label><input id="fig-admin-chave" type="password" autocomplete="new-password" maxlength="400" placeholder="Inserir ou trocar chave"><small>Chave armazenada criptografada. Deixa em branco para manter a atual.</small></div>
           <label class="sn consentir"><input id="fig-admin-remover" type="checkbox"><span>Remover a chave cadastrada</span></label>
           <div class="field"><label for="fig-admin-modelo">Modelo</label><select id="fig-admin-modelo"></select></div>
           <div class="field"><label for="fig-admin-qualidade">Qualidade</label><select id="fig-admin-qualidade"><option value="low">Baixa (econômica)</option><option value="medium">Média</option><option value="high">Alta</option></select></div>
@@ -1747,7 +1747,7 @@ html.anotar-ios-app #anotar-estrutura > nav {
         <p class="resumo" id="fig-disponibilidade" role="status">Carregando…</p>
         <form id="fig-form" hidden>
           <div class="fig-seletor">
-            <input id="fig-foto" type="file" accept="image/*,.heic,.heif" class="fig-arquivo" required aria-label="Selecionar foto de até quatro pessoas">
+            <input id="fig-foto" type="file" accept="image/*,.heic,.heif" class="fig-arquivo" aria-label="Selecionar foto de até quatro pessoas">
             <label for="fig-foto" class="fig-upload"><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="9" width="38" height="31" rx="6"/><circle cx="16" cy="20" r="3"/><path d="m6 35 12-10 8 6 8-9 9 9"/><circle cx="39" cy="10" r="7" fill="#fff4e7"/><path d="M39 6v8m-4-4h8"/></svg><strong id="fig-foto-titulo">Escolher foto</strong><small>Uma a quatro pessoas</small><img id="fig-foto-previa" alt="Foto escolhida" hidden></label>
           </div>
           <fieldset class="fig-tipos"><legend>Tipo de figurinha</legend>
@@ -1755,7 +1755,7 @@ html.anotar-ios-app #anotar-estrutura > nav {
             <label><input type="radio" name="fig-tipo" value="animada"><span>Animada</span></label>
           </fieldset>
           <div class="field"><label for="fig-expressao">Expressão ou movimento (opcional)</label><input type="text" id="fig-expressao" maxlength="100" placeholder="Ex.: feliz, triste, pulando"></div>
-          <label class="sn fig-consentimento"><input type="checkbox" id="fig-consentimento" required><span>Confirmo que as pessoas da foto autorizaram o envio à OpenAI, inclusive os responsáveis por menores.</span></label>
+          <label class="sn fig-consentimento"><input type="checkbox" id="fig-consentimento" required><span>Confirmo que as pessoas da foto autorizaram o envio ao serviço externo de IA, inclusive os responsáveis por menores.</span></label>
           <button class="send" type="submit" id="fig-gerar">Gerar figurinha</button>
           <button class="ghost" id="fig-limpar" type="button" hidden>Cancelar seleção</button>
           <p class="resumo" id="fig-gerar-status" aria-live="polite"></p>
@@ -3841,7 +3841,7 @@ tutVideo.addEventListener("contextmenu", (e) => e.preventDefault());
 
 function deslogar() {
   if (!eu) return;
-  eu = null; guardar("eu", ""); limparListas(); tut.close();
+  window.figurinhasLimparSessao?.(); eu = null; guardar("eu", ""); limparListas(); tut.close();
   conf.close(); $("#senha").close(); $("#excluir").close();
   aplicarConta("entrar");
 }
@@ -3923,7 +3923,7 @@ $("#redefinir-form").addEventListener("submit", async (e) => {
   const res = await enviarForm(e, "POST", "/api/redefinir/concluir", { token: redefinicao, senha, confirmacao });
   if (!res.ok) { m.textContent = res.rede ? SEM_REDE : res.erro; return falar("Bah, não fechou!", true); }
   e.target.reset();
-  eu = null; guardar("eu", ""); guardar("contexto", ""); limparListas(); // todas as sessões da conta caíram: entra de novo com a senha nova
+  window.figurinhasLimparSessao?.(); eu = null; guardar("eu", ""); guardar("contexto", ""); limparListas(); // todas as sessões da conta caíram: entra de novo com a senha nova
   sairDaRedefinicao(); aplicarConta("entrar"); aviso("Senha trocada. Entre com a nova senha.");
 });
 $("#aceitar").addEventListener("submit", async (e) => {
@@ -3942,7 +3942,7 @@ $("#sair").addEventListener("click", async (e) => {
   const res = await chamar("POST", "/api/sair");
   b.disabled = false;
   if (!res.ok) return aviso(res.rede ? "Sem conexão. Saia quando o sinal voltar." : (res.erro || "Não consegui sair. Tente novamente."));
-  guardar("eu", ""); guardar("equipe", ""); guardar("endereco", ""); guardar("contexto", ""); location.replace(location.pathname); // recarrega: nada da conta anterior fica na tela
+  window.figurinhasLimparSessao?.(); guardar("eu", ""); guardar("equipe", ""); guardar("endereco", ""); guardar("contexto", ""); location.replace(location.pathname); // recarrega: nada da conta anterior fica na tela
 });
 $("#cong-sel").addEventListener("change", async (e) => { // seletor do Master: a escolha vale para esta sessão
   const res = await chamar("POST", "/api/congregacao/selecionar", { id: +e.target.value });
@@ -5293,7 +5293,7 @@ window.AnotarMaps=(()=>{
 </script>
 <script src="/nao-em-casa.js?v=28"></script>
 <script src="/mural.js?v=16"></script>
-<script src="/figurinhas.js?v=1"></script>
+<script src="/figurinhas.js?v=2"></script>
 <script src="/agenda.js?v=campanha-retornos-20"></script>
 <script src="/instalar-anotar.js?v=1"></script>
 <script src="/registros-v2.js?v=32"></script>

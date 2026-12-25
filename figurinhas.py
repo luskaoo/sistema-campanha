@@ -130,12 +130,12 @@ def testar_openai(chave, modelo):
         with abrir_openai(req,15) as r:
             d=json.loads(r.read(200000))
             if d.get("id")==modelo:return True,"Conexão OK. A chave tem acesso ao modelo selecionado."
-        return False,"A OpenAI não confirmou o modelo selecionado."
+        return False,"A IA não confirmou o modelo selecionado."
     except urllib.error.HTTPError as e:
-        if e.code in (401,403,404):return False,"Chave inválida ou modelo sem acesso. Confira a configuração na OpenAI."
-        if e.code==429:return False,"A OpenAI atingiu um limite de acesso. Confira o projeto."
-        return False,"A OpenAI está indisponível neste momento."
-    except (OSError,ValueError):return False,"Não foi possível conectar à OpenAI."
+        if e.code in (401,403,404):return False,"Chave inválida ou modelo sem acesso. Confira a configuração no serviço de IA."
+        if e.code==429:return False,"A IA atingiu um limite de acesso. Confira o projeto."
+        return False,"A IA está indisponível neste momento."
+    except (OSError,ValueError):return False,"Não foi possível conectar à IA."
 
 def gerar_openai(foto, chave, modelo, qualidade, prompt, expressao, identificador, tipo="estatica"):
     texto = (prompt + "\nFaça uma criação original; varie gestos, poses e detalhes da pilcha de forma criativa conforme a pessoa. "
@@ -189,16 +189,16 @@ def gerar_openai(foto, chave, modelo, qualidade, prompt, expressao, identificado
         return resultado,tokens("input_tokens"),tokens("output_tokens")
     except urllib.error.HTTPError as e:
         if e.code in (401,403):
-            raise ValueError("A OpenAI recusou a credencial ou o modelo. Fale com o Master.")
+            raise ValueError("A IA recusou a credencial ou o modelo. Fale com o Master.")
         if e.code==429:
-            raise ValueError("A OpenAI atingiu um limite ou está sem crédito. Fale com o Master.")
+            raise ValueError("A IA atingiu um limite ou está sem crédito. Fale com o Master.")
         if e.code==400:
-            raise ValueError("A OpenAI não conseguiu aceitar a imagem. Confere a foto ou fala com o Master.")
-        raise ValueError("A OpenAI está indisponível. Tenta mais tarde.")
+            raise ValueError("A IA não conseguiu aceitar a imagem. Confere a foto ou fala com o Master.")
+        raise ValueError("A IA está indisponível. Tenta mais tarde.")
     except (TimeoutError, urllib.error.URLError):
         raise ValueError("A geração demorou ou a conexão falhou. Não foi repetida automaticamente.")
     except (KeyError, ValueError, TypeError, IndexError):
-        raise ValueError("Não recebi uma figurinha válida da OpenAI.")
+        raise ValueError("Não recebi uma figurinha válida da IA.")
 
 def sem_fundo_uniforme(im):
     # GIF pode chegar com fundo sólido. Removemos somente cor quase uniforme ligada às bordas.
@@ -224,7 +224,7 @@ def preparar_arquivos(dados,tipo="estatica",expressao=""):
             if im.width*im.height>4_000_000 or n>60 or im.width*im.height*n>50_000_000:
                 raise ValueError("A imagem gerada ficou muito grande.")
             if animado and (im.format not in ("GIF","WEBP") or n<2):
-                raise ValueError("A OpenAI não retornou uma animação real. Tenta novamente.")
+                raise ValueError("A IA não retornou uma animação real. Tenta novamente.")
             if not animado and (im.format!="PNG" or n!=1):
                 raise ValueError("A imagem gerada não está no formato esperado.")
             originais=[];duracoes=[];caixas=[]
@@ -354,12 +354,12 @@ def registrar(app, exige, db_path):
                     or type(lt) is not int or not 1<=lt<=100):return erro("Confira modelo, prompt e limites de geração.")
                 senha=j.get("api_key","");remover=j.get("remover_chave",False)
                 if type(remover) is not bool or not isinstance(senha,str) or (senha and not re.fullmatch(r"sk-[A-Za-z0-9_-]{17,397}",senha)):
-                    return erro("Confira a chave da API OpenAI.")
+                    return erro("Confira a chave da API de IA.")
                 if remover and senha:return erro("Escolhe substituir ou remover a chave.")
                 c.execute("BEGIN IMMEDIATE");cfg=config(c)
                 chave=None if remover else cfg["chave"]
                 if senha:chave=cifra(pasta,True).encrypt(senha.encode("utf-8"))
-                if ativo and not api_key(pasta,{"chave":chave}):return erro("Salva uma chave OpenAI válida antes de ativar.")
+                if ativo and not api_key(pasta,{"chave":chave}):return erro("Salva uma chave da IA válida antes de ativar.")
                 c.execute("""INSERT INTO config VALUES(1,?,?,?,?,?,?,?,?)
                     ON CONFLICT(id) DO UPDATE SET ativo=excluded.ativo,acesso=excluded.acesso,modelo=excluded.modelo,
                     qualidade=excluded.qualidade,prompt=excluded.prompt,limite_usuario=excluded.limite_usuario,
@@ -379,9 +379,9 @@ def registrar(app, exige, db_path):
         if not isinstance(j,dict):return erro("Confere a configuração.")
         key=j.get("api_key","");modelo=j.get("modelo",cfg["modelo"])
         if not isinstance(modelo,str) or modelo not in MODELOS:return erro("Escolhe um modelo válido.")
-        if not isinstance(key,str) or (key and not re.fullmatch(r"sk-[A-Za-z0-9_-]{17,397}",key)):return erro("Confere a chave OpenAI.")
+        if not isinstance(key,str) or (key and not re.fullmatch(r"sk-[A-Za-z0-9_-]{17,397}",key)):return erro("Confere a chave da IA.")
         key=key or api_key(base(),cfg)
-        if not key:return erro("Insere a chave OpenAI antes de testar.")
+        if not key:return erro("Insere a chave da IA antes de testar.")
         ok,msg=testar_openai(key,modelo)
         return json_priv({"ok":ok,"mensagem":msg},200 if ok else 400)
 

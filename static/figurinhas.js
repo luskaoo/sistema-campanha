@@ -3,6 +3,8 @@
 const $=id=>document.getElementById(id),BASE="/api/figurinhas";
 const form=$("fig-form"),foto=$("fig-foto"),consent=$("fig-consentimento"),galeria=$("fig-galeria"),escopo=$("fig-escopo");
 let ativo=false,conta=null,geracao=0,pedido=0,timer=null,previaUrl=null,proximo=null,enviando=false,config=null;
+let fotoAtual=null,arquivoPronto=null,vinculoFoto=null,cacheTimer=null;
+const CACHE_FOTO="anotar-figurinha-rascunho-v1",PRAZO_FOTO=30*60*1000;
 let adminConta=null,adminPedido=0,adminOcupado=false,rascunho=null,rascunhoTimer=null,alterandoRascunho=false;
 const texto=(id,t)=>{$(id).textContent=t||"";};
 const node=(tag,t,cls)=>{const e=document.createElement(tag);if(t)e.textContent=t;if(cls)e.className=cls;return e;};
@@ -14,23 +16,55 @@ async function api(path,options={}){
  return j;
 }
 function post(path,obj){return api(path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(obj)});}
+function limparCacheFoto(){try{sessionStorage.removeItem(CACHE_FOTO);}catch{}clearTimeout(cacheTimer);}
 function limparFoto(){
+ fotoAtual=null;arquivoPronto=null;vinculoFoto=null;
  if(previaUrl)URL.revokeObjectURL(previaUrl);previaUrl=null;
  $("fig-foto-previa").removeAttribute("src");$("fig-foto-previa").hidden=true;
  texto("fig-foto-titulo","Escolher foto");$("fig-limpar").hidden=true;
 }
-foto.addEventListener("change",()=>{
- limparFoto();
- const f=foto.files?.[0];if(!f)return;
- texto("fig-foto-titulo",f.name||"Foto selecionada");$("fig-limpar").hidden=false;
+window.figurinhasLimparSessao=()=>{limparCacheFoto();limparFoto();form.reset();};
+function visualizarFoto(f,nome){
+ if(previaUrl)URL.revokeObjectURL(previaUrl);
+ fotoAtual=f;texto("fig-foto-titulo",nome||f.name||"Foto selecionada");$("fig-limpar").hidden=false;
  const im=$("fig-foto-previa");previaUrl=URL.createObjectURL(f);
  im.onload=()=>{im.hidden=false;};im.onerror=()=>{im.hidden=true;};im.src=previaUrl;
+}
+function dadosFoto(f){return new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=reject;r.readAsDataURL(f);});}
+function agendarLimpeza(vencimento){
+ clearTimeout(cacheTimer);cacheTimer=setTimeout(()=>{limparCacheFoto();if(vinculoFoto){limparFoto();consent.checked=false;atualizarBotao();}},Math.max(0,vencimento-Date.now()));
+}
+function guardarFoto(id,dados,tipo,expressao){
+ if(!conta?.id||!dados)return;
+ const vence=Date.now()+PRAZO_FOTO;
+ try{sessionStorage.setItem(CACHE_FOTO,JSON.stringify({uid:conta.id,cong:conta.congregacao?.id,id,dados,tipo,expressao,vence}));agendarLimpeza(vence);}catch{}
+}
+function recuperarFoto(r){
+ if(fotoAtual)return;
+ let c;try{c=JSON.parse(sessionStorage.getItem(CACHE_FOTO)||"null");}catch{limparCacheFoto();return;}
+ if(!c)return;
+ if(!r||c.id!==r.id||c.uid!==conta?.id||c.cong!==conta?.congregacao?.id||c.vence<=Date.now()||typeof c.dados!=="string"||c.dados.length>1_100_000){limparCacheFoto();return;}
+ try{
+  const m=/^data:(image\/jpeg|image\/png|image\/webp);base64,([A-Za-z0-9+/=]+)$/.exec(c.dados);
+  if(!m)throw Error();
+  const bytes=Uint8Array.from(atob(m[2]),s=>s.charCodeAt(0));
+  arquivoPronto=new File([bytes],"foto-anterior."+({ "image/jpeg":"jpg","image/png":"png","image/webp":"webp"}[m[1]]),{type:m[1]});
+  visualizarFoto(arquivoPronto,"Foto da geração anterior");vinculoFoto=r.id;consent.checked=true;
+  const tipo=c.tipo==="animada"?"animada":"estatica";form.querySelector('[name="fig-tipo"][value="'+tipo+'"]').checked=true;
+  $("fig-expressao").value=typeof c.expressao==="string"?c.expressao.slice(0,100):"";
+  agendarLimpeza(c.vence);
+ }catch{limparCacheFoto();limparFoto();}
+}
+foto.addEventListener("change",()=>{
+ limparFoto();limparCacheFoto();consent.checked=false;
+ const f=foto.files?.[0];if(f)visualizarFoto(f);
+ atualizarBotao();
 });
 function atualizarBotao(){
  const bloqueado=enviando||rascunho?.estado==="processando"||alterandoRascunho;
  $("fig-gerar").disabled=bloqueado||!config?.ativo||config.restantes<=0;
  $("fig-gerar").hidden=!!rascunho;
- $("fig-limpar").hidden=!!rascunho||!foto.files?.length;
+ $("fig-limpar").hidden=!!rascunho||!fotoAtual;
  $("fig-novamente").disabled=bloqueado||!config?.ativo||config.restantes<=0;
  $("fig-salvar").disabled=bloqueado;
  $("fig-cancelar").disabled=alterandoRascunho;
@@ -50,15 +84,15 @@ function mostrarRascunho(r){
   if(im.getAttribute("src")!==src)im.src=src;
   texto("fig-resultado-status",r.tipo==="animada"?"Figurinha animada pronta. Salva se gostaste!":"Figurinha pronta. Salva se gostaste!");
  }else if(r.estado==="processando"){
-  im.removeAttribute("src");texto("fig-resultado-status","A OpenAI está criando tua figurinha. Pode demorar um pouco…");
+  im.removeAttribute("src");texto("fig-resultado-status","A IA está criando tua figurinha. Pode demorar um pouco…");
   const vez=geracao;rascunhoTimer=setTimeout(()=>carregarConfig(vez),3500);
  }else{im.removeAttribute("src");texto("fig-resultado-status",r.erro||"Não foi possível gerar. Podes tentar novamente.");}
  atualizarBotao();
 }
-$("fig-limpar").addEventListener("click",()=>{form.reset();limparFoto();atualizarBotao();texto("fig-gerar-status","");});
+$("fig-limpar").addEventListener("click",()=>{form.reset();limparFoto();limparCacheFoto();atualizarBotao();texto("fig-gerar-status","");});
 $("fig-novamente").addEventListener("click",()=>{
  if(rascunho?.estado==="processando")return;
- if(!foto.files?.length){texto("fig-gerar-status","Seleciona novamente a foto para gerar outra versão.");foto.click();return;}
+ if(!fotoAtual){texto("fig-resultado-status","A foto anterior não está mais disponível nesta aba. Seleciona a mesma foto uma vez para continuar.");return;}
  form.requestSubmit();
 });
 async function concluirRascunho(acao){
@@ -67,7 +101,7 @@ async function concluirRascunho(acao){
  try{
   await post("/"+r.id+"/"+acao,{});
   if(ativo&&vez===geracao){
-   mostrarRascunho(null);form.reset();limparFoto();
+   mostrarRascunho(null);form.reset();limparFoto();limparCacheFoto();
    texto("fig-gerar-status",acao==="salvar"?"Figurinha salva na tua galeria.":"Prévia descartada.");
    await Promise.all([carregarConfig(vez),carregarGaleria()]);
   }
@@ -81,7 +115,8 @@ async function carregarConfig(vez){
   const r=await api("/config");if(!ativo||vez!==geracao)return;
   config=r;form.hidden=!r.ativo;
   texto("fig-disponibilidade",r.ativo?(r.restantes>0?"Escolhe uma foto para criar uma figurinha 3D. "+r.restantes+" geração(ões) disponível(is) hoje.":"Limite diário atingido. Tenta amanhã."):"A criação de figurinhas ainda não está liberada para tua conta.");
-  mostrarRascunho(r.rascunho);
+  if(vinculoFoto&&r.rascunho?.id!==vinculoFoto){limparFoto();limparCacheFoto();consent.checked=false;foto.value="";}
+  recuperarFoto(r.rascunho);mostrarRascunho(r.rascunho);
  }catch(e){if(ativo&&vez===geracao){form.hidden=true;texto("fig-disponibilidade",e.message);}}
 }
 function linkImagem(id,fmt="webp",baixar=false){return BASE+"/"+Number(id)+"/imagem?formato="+fmt+(baixar?"&baixar=1":"");}
@@ -168,16 +203,18 @@ async function prepararFoto(file){
 }
 form.addEventListener("submit",async e=>{
  e.preventDefault();if(enviando||alterandoRascunho||rascunho?.estado==="processando"||!ativo||!config?.ativo||config.restantes<=0)return;
- const f=foto.files?.[0];if(!f||!consent.checked)return texto("fig-gerar-status","Escolhe uma foto e confirma a autorização.");
+ const f=fotoAtual;if(!f||!consent.checked)return texto("fig-gerar-status","Escolhe uma foto e confirma a autorização.");
  const tipo=form.querySelector("[name=fig-tipo]:checked")?.value||"estatica",expressao=$("fig-expressao").value.trim();
  if(f.size>12*1024*1024)return texto("fig-gerar-status","A foto pode ter no máximo 12 MB.");
  enviando=true;atualizarBotao();const vez=geracao;texto("fig-gerar-status","Preparando foto…");
  try{
-  const arquivo=await prepararFoto(f);
+  const arquivo=arquivoPronto||await prepararFoto(f);
+  let dados=null;try{dados=await dadosFoto(arquivo);}catch{}
   if(!ativo||vez!==geracao)return;
   const body=new FormData();body.append("foto",arquivo);body.append("consentimento","sim");body.append("chave",chave());body.append("tipo",tipo);body.append("expressao",expressao);
   const r=await api("/gerar",{method:"POST",headers:{"X-Anotar-Figurinha":"1"},body});
   if(!ativo||vez!==geracao)return;
+  arquivoPronto=arquivo;vinculoFoto=r.id;guardarFoto(r.id,dados,tipo,expressao);
   mostrarRascunho({id:r.id,estado:r.estado,tipo:tipo});texto("fig-gerar-status","Figurinha em preparação. Salva a prévia quando estiver pronta.");
   await carregarConfig(vez);
  }catch(err){if(ativo&&vez===geracao)texto("fig-gerar-status",err.message);}
@@ -186,7 +223,7 @@ form.addEventListener("submit",async e=>{
 const admin=$("fig-admin");
 function pc(){return matchMedia("(min-width:900px)").matches&&!/iPhone|iPad|iPod|Android|Mobile/i.test(navigator.userAgent)&&!(navigator.maxTouchPoints>1&&/Macintosh/.test(navigator.userAgent));}
 function adminEstado(r){
- texto("fig-admin-chave-estado",r.chave_configurada?"Chave OpenAI cadastrada (criptografada).":"Nenhuma chave OpenAI cadastrada.");
+ texto("fig-admin-chave-estado",r.chave_configurada?"Chave da IA cadastrada (criptografada).":"Nenhuma chave da IA cadastrada.");
  const modelos=$("fig-admin-modelo");modelos.replaceChildren(...r.modelos.map(m=>new Option(m,m)));
  modelos.value=r.modelo;$("fig-admin-qualidade").value=r.qualidade;$("fig-admin-prompt").value=r.prompt;
  $("fig-admin-acesso").value=r.acesso;$("fig-admin-ativo").checked=r.ativo;
