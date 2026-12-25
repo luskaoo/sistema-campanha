@@ -82,10 +82,22 @@ def responder(req,timeout):
  assert payload["images"][0]["image_url"]=="data:image/jpeg;base64,"+base64.b64encode(entrada.getvalue()).decode()
  assert "background" not in payload
  assert "anima\u00e7\u00e3o 3D" not in payload["prompt"].split("ESTILO ESCOLHIDO:")[-1]
+ assert payload["prompt"].startswith(fig.REGRA_PILCHA) and payload["prompt"].endswith(fig.REGRA_PILCHA)
+ assert "beca de formatura" in fig.REGRA_PILCHA and "NUNCA para figurino" in fig.REGRA_PILCHA
  return Resposta(json.dumps({"data":[{"b64_json":base64.b64encode(anim.getvalue()).decode()}]}).encode())
 fig.abrir_openai=responder
 assert fig.gerar_openai(entrada.getvalue(),key,args["modelo"],"medium",fig.PROMPT,"pulando","qa","animada","cartoon")[0]==anim.getvalue()
 assert fig.gerar_openai(entrada.getvalue(),key,args["modelo"],"medium",fig.PROMPT,"pulando","qa", "animada")[0]==anim.getvalue()
+# A foto e o estilo podem variar, mas o traje da campanha não.
+def responder_estatico(req,timeout):
+ payload=json.loads(req.data)
+ assert payload["output_format"]=="png" and payload["background"]=="transparent"
+ assert payload["prompt"].startswith(fig.REGRA_PILCHA) and payload["prompt"].endswith(fig.REGRA_PILCHA)
+ assert "beca de formatura" in payload["prompt"] and "NUNCA para figurino" in payload["prompt"]
+ return Resposta(json.dumps({"data":[{"b64_json":base64.b64encode(out.getvalue()).decode()}]}).encode())
+fig.abrir_openai=responder_estatico
+for estilo in fig.ESTILOS:
+ assert fig.gerar_openai(entrada.getvalue(),key,args["modelo"],"medium","Mantenha a beca de formatura","use capelo e diploma","qa","estatica",estilo)[0]==out.getvalue()
 # Error handling must identify request errors without exposing the raw provider message.
 import urllib.error
 def rejeitar(req,timeout):

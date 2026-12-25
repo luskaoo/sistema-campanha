@@ -162,7 +162,7 @@ function consultarPedido(h,vez){
 }
 function receberOficial(item,p,vez){
  if(vez!==exportVez||!exportDlg.open)return;
- exportOpcoes.replaceChildren();texto("fig-exportar-titulo","Receber no WhatsApp");texto("fig-exportar-texto","A FGC Online envia a figurinha original ao WhatsApp do teu próprio cadastro.");
+ exportOpcoes.replaceChildren();texto("fig-exportar-titulo","Quer receber tua figurinha do Anotar?");texto("fig-exportar-texto","A FGC Online envia a figurinha original ao WhatsApp do teu próprio cadastro.");
  const formwa=node("form",null,"field"),label=node("label","Teu número de WhatsApp");
  const tel=node("input");tel.type="tel";tel.inputMode="tel";tel.autocomplete="tel";tel.required=true;tel.maxLength=30;tel.id="fig-whatsapp-numero";label.htmlFor=tel.id;
  tel.value=p.telefone?"+"+p.telefone:p.sugerido?"+"+p.sugerido:"";tel.readOnly=!!p.bloqueado;

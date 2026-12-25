@@ -54,6 +54,15 @@ assert m.post(P+"/perfil",json=dict(telefone="+55 51 91234-5678",confirmar=True)
 assert m.post(P+"/solicitar",json={"item":0,"confirmar":False}).status_code==400
 r=m.post(P+"/solicitar",json={"item":0,"confirmar":True});assert r.status_code==200,r.json
 pedido=r.json["pedido"];msg=parse_qs(urlparse(r.json["url"]).query)["text"][0];assert r.json["estado"]=="pendente"
+assert msg.startswith("Sim, quero receber minha figurinha do Anotar! 😊\nCódigo de confirmação: ")
+codigo=wa.ler_codigo_confirmacao(msg)
+assert codigo and wa.hash_codigo(codigo)==pedido
+assert wa.ler_codigo_confirmacao("ANOTAR "+codigo)==codigo
+assert wa.ler_codigo_confirmacao(msg.replace("\n","\r\n"))==codigo
+assert wa.ler_codigo_confirmacao("Olá!") is None
+assert wa.ler_codigo_confirmacao(msg+" extra") is None
+assert wa.ler_codigo_confirmacao(msg.replace("Código de confirmação:","Código:")) is None
+
 assert a.get(P+"/pedido/"+pedido).status_code==404
 def webhook(msg,origem,valid=True):
  body=json.dumps({"object":"whatsapp_business_account","entry":[{"id":"98765432101","changes":[{"value":{"metadata":{"phone_number_id":"12345678901"},"messages":[{"type":"text","from":origem,"timestamp":str(int(time.time())),"text":{"body":msg}}]}}]}]}).encode()
@@ -66,6 +75,7 @@ def esperar(cli,pedido):
   time.sleep(.05)
  raise AssertionError("pedido não concluiu")
 assert webhook(msg,"5551912345678",False).status_code==403
+assert webhook("Olá!","5551912345678").status_code==200 and m.get(P+"/pedido/"+pedido).json["estado"]=="pendente"
 assert webhook(msg,"5551923456789").status_code==200 and m.get(P+"/pedido/"+pedido).json["estado"]=="pendente"
 assert len(calls)==3
 assert webhook(msg,"5551912345678").status_code==200

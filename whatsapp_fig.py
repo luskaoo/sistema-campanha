@@ -30,6 +30,18 @@ def numero_meta(valor):
     return "55"+n
 
 def hash_codigo(s):return hashlib.sha256(s.encode()).hexdigest()
+MENSAGEM_ANOTAR="Sim, quero receber minha figurinha do Anotar! 😊"
+def mensagem_confirmacao(codigo):
+    return MENSAGEM_ANOTAR+"\nCódigo de confirmação: "+codigo
+
+def ler_codigo_confirmacao(texto):
+    if not isinstance(texto,str):return None
+    texto=texto.strip().replace("\r\n","\n")
+    # Aceita somente a mensagem exata, ou o formato anterior enquanto pedidos antigos expiram.
+    match=re.fullmatch(re.escape(MENSAGEM_ANOTAR)+r"\nCódigo de confirmação: ([A-Za-z0-9_-]{32})",texto)
+    if not match:match=re.fullmatch(r"ANOTAR ([A-Za-z0-9_-]{32})",texto)
+    return match[1] if match else None
+
 def abrir(base):
     c=conectar(base)
     c.execute("""CREATE TABLE IF NOT EXISTS wa_config(id INTEGER PRIMARY KEY CHECK(id=1),modo TEXT NOT NULL,numero TEXT NOT NULL,phone_id TEXT NOT NULL,waba_id TEXT NOT NULL,token BLOB,app_secret BLOB,verify BLOB,testado INTEGER NOT NULL DEFAULT 0,webhook INTEGER NOT NULL DEFAULT 0,limite INTEGER NOT NULL DEFAULT 300,rev TEXT NOT NULL)""")
@@ -221,7 +233,7 @@ def registrar(app,exige,db_path):
         if direto:
             threading.Thread(target=executar,args=(h,),daemon=True).start()
             return json_priv(dict(estado="enviando",pedido=h))
-        url="https://wa.me/"+r["numero"]+"?text="+urllib.parse.quote("ANOTAR "+codigo)
+        url="https://wa.me/"+r["numero"]+"?text="+urllib.parse.quote(mensagem_confirmacao(codigo))
         return json_priv(dict(estado="pendente",url=url,pedido=h))
     @app.get(PREFIX+"/pedido/<string:h>")
     @exige()
@@ -252,14 +264,14 @@ def registrar(app,exige,db_path):
                 if not isinstance(v,dict) or str(v.get("metadata",{}).get("phone_number_id"))!=r["phone_id"]:continue
                 for m in v.get("messages",[]):
                     if not isinstance(m,dict) or m.get("type")!="text":continue
-                    match=re.fullmatch(r"ANOTAR ([A-Za-z0-9_-]{32})",str(m.get("text",{}).get("body","")).strip())
-                    if not match:continue
+                    codigo=ler_codigo_confirmacao(m.get("text",{}).get("body",""))
+                    if not codigo:continue
                     raw=str(m.get("from",""))
                     if not re.fullmatch(r"\d{8,15}",raw):continue
                     try:tel=numero_meta("+"+raw);ts=int(m.get("timestamp",0))
                     except (TypeError,ValueError):continue
                     if not 0<=time.time()-ts<EXPIRA:continue
-                    h=hash_codigo(match[1])
+                    h=hash_codigo(codigo)
                     with closing(abrir(pasta)) as c,c:
                         c.execute("BEGIN IMMEDIATE");rr=cfg(c);p=c.execute("SELECT * FROM wa_pedido WHERE codigo=? AND estado='pendente' AND criado>?",(h,time.time()-EXPIRA)).fetchone()
                         if not p or p["rev"]!=rr["rev"] or dec(pasta,p["telefone"])!=tel:continue
