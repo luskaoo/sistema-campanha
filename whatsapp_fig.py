@@ -1,5 +1,5 @@
 """WhatsApp Cloud API: figurinha privada, solicitada pelo titular, sem templates."""
-import hashlib,hmac,io,json,re,secrets,sqlite3,threading,time,urllib.request,urllib.parse
+import hashlib,hmac,io,json,logging,re,secrets,sqlite3,threading,time,urllib.request,urllib.parse,urllib.error
 from contextlib import closing
 from pathlib import Path
 from flask import g,request,Response
@@ -48,6 +48,10 @@ def abrir(base):
     c.execute("""CREATE TABLE IF NOT EXISTS wa_perfil(uid INTEGER PRIMARY KEY,telefone BLOB NOT NULL,confirmado REAL NOT NULL DEFAULT 0,meta_to BLOB)""")
     if "meta_to" not in {x[1] for x in c.execute("PRAGMA table_info(wa_perfil)")}:c.execute("ALTER TABLE wa_perfil ADD COLUMN meta_to BLOB")
     c.execute("""CREATE TABLE IF NOT EXISTS wa_pedido(codigo TEXT PRIMARY KEY,uid INTEGER NOT NULL,item INTEGER NOT NULL,cong INTEGER NOT NULL,telefone BLOB NOT NULL,criado REAL NOT NULL,rev TEXT NOT NULL,estado TEXT NOT NULL)""")
+    if "erro" not in {x[1] for x in c.execute("PRAGMA table_info(wa_pedido)")}:
+        try:c.execute("ALTER TABLE wa_pedido ADD COLUMN erro TEXT NOT NULL DEFAULT ''")
+        except sqlite3.OperationalError:
+            if "erro" not in {x[1] for x in c.execute("PRAGMA table_info(wa_pedido)")}:raise
     c.execute("CREATE INDEX IF NOT EXISTS wa_pedido_data ON wa_pedido(criado,uid)")
     c.commit();return c
 def cfg(c):
@@ -74,6 +78,18 @@ def graph(c,base,endpoint,body=None,ctype=None):
             j=json.loads(r.read(65536))
         if not isinstance(j,dict) or "error" in j:raise ValueError()
         return j
+    except urllib.error.HTTPError as e:
+        etapa="arquivo" if endpoint.endswith("/media") else "mensagem" if endpoint.endswith("/messages") else "conexao"
+        try:
+            detalhe=json.loads(e.read(16384)).get("error",{})
+            codigo=detalhe.get("code");subcodigo=detalhe.get("error_subcode")
+        except (ValueError,TypeError,AttributeError,OSError):codigo=subcodigo=None
+        if type(codigo) is not int:codigo=None
+        if type(subcodigo) is not int:subcodigo=None
+        logging.getLogger(__name__).warning("WhatsApp oficial: etapa=%s HTTP=%s code=%s subcode=%s",etapa,e.code,codigo,subcodigo)
+        if etapa in ("arquivo","mensagem"):
+            raise ValueError("A Meta recusou "+("o arquivo" if etapa=="arquivo" else "a mensagem")+". Fala com o Master."+(" (Código "+str(codigo)+")" if codigo is not None else "")) from None
+        raise ValueError("A Meta não confirmou a operação. Confere a conta e as permissões.") from None
     except Exception:raise ValueError("A Meta não confirmou a operação. Confere a conta e as permissões.") from None
 def teste_meta(base,r):
     if not re.fullmatch(r"\d{5,25}",r["phone_id"]):raise ValueError("Preenche o ID do número.")
@@ -126,9 +142,10 @@ def registrar(app,exige,db_path):
         if len(dados)>(500 if row["tipo"]=="animada" else 100)*1024 or not validar_transparencia_webp(dados,row["tipo"]=="animada"):raise ValueError("Figurinha inválida.")
         return dados
     def executar(codigo):
-        if not ENVIOS.acquire(blocking=False):
-            with closing(abrir(base())) as c,c:c.execute("UPDATE wa_pedido SET estado='falhou' WHERE codigo=? AND estado='enviando'",(codigo,))
+        if not ENVIOS.acquire(timeout=30):
+            with closing(abrir(base())) as c,c:c.execute("UPDATE wa_pedido SET estado='falhou',erro=? WHERE codigo=? AND estado='enviando'",("Há muitos envios em andamento. Tenta novamente em instantes.",codigo))
             return
+        mensagem_erro=''
         try:
             with closing(abrir(base())) as c:
                 p=c.execute("SELECT * FROM wa_pedido WHERE codigo=? AND estado='enviando'",(codigo,)).fetchone()
@@ -142,9 +159,17 @@ def registrar(app,exige,db_path):
                 dados=midia(c,p)
             enviar_meta(base(),r,dados,destino)
             estado="aceito"
-        except Exception:estado="falhou"
+        except Exception as e:
+            estado="falhou"
+            msg=str(e)
+            if isinstance(e,ValueError) and re.fullmatch(r"A Meta recusou (o arquivo|a mensagem)\. Fala com o Master\.( \(Código [0-9]+\))?",msg):
+                mensagem_erro=msg
+            else:
+                mensagem_erro="Não foi possível enviar. Fala com o Master."
+                logging.getLogger(__name__).warning("WhatsApp oficial: pedido falhou na validação ou operação, sem código Meta")
+
         finally:ENVIOS.release()
-        with closing(abrir(base())) as c,c:c.execute("UPDATE wa_pedido SET estado=? WHERE codigo=? AND estado='enviando'",(estado,codigo))
+        with closing(abrir(base())) as c,c:c.execute("UPDATE wa_pedido SET estado=?,erro=? WHERE codigo=? AND estado='enviando'",(estado,mensagem_erro,codigo))
     @app.route(PREFIX+"/admin",methods=["GET","POST"])
     @exige("master")
     def wa_admin():
@@ -229,7 +254,7 @@ def registrar(app,exige,db_path):
             if c.execute("SELECT count(*) FROM wa_pedido WHERE criado>?",(agora-86400,)).fetchone()[0]>=r["limite"] or c.execute("SELECT count(*) FROM wa_pedido WHERE uid=? AND criado>?",(uid,agora-3600)).fetchone()[0]>=15:return erro("Limite de envios atingido. Tenta mais tarde.",429)
             codigo=secrets.token_urlsafe(24);h=hash_codigo(codigo);direto=0<=agora-perfil["confirmado"]<JANELA
             c.execute("DELETE FROM wa_pedido WHERE criado<?",(agora-7*86400,))
-            c.execute("INSERT INTO wa_pedido VALUES(?,?,?,?,?,?,?,?)",(h,uid,item,g.cong,perfil["telefone"],agora,r["rev"],"enviando" if direto else "pendente"))
+            c.execute("INSERT INTO wa_pedido(codigo,uid,item,cong,telefone,criado,rev,estado) VALUES(?,?,?,?,?,?,?,?)",(h,uid,item,g.cong,perfil["telefone"],agora,r["rev"],"enviando" if direto else "pendente"))
         if direto:
             threading.Thread(target=executar,args=(h,),daemon=True).start()
             return json_priv(dict(estado="enviando",pedido=h))
@@ -239,10 +264,10 @@ def registrar(app,exige,db_path):
     @exige()
     def wa_status(h):
         with closing(abrir(base())) as c:
-            p=c.execute("SELECT estado,criado FROM wa_pedido WHERE codigo=? AND uid=?",(h,g.eu["id"])).fetchone()
+            p=c.execute("SELECT estado,criado,erro FROM wa_pedido WHERE codigo=? AND uid=?",(h,g.eu["id"])).fetchone()
             if not p:return erro("Solicitação indisponível.",404)
             estado="expirado" if p["estado"]=="pendente" and time.time()-p["criado"]>EXPIRA else "falhou" if p["estado"]=="enviando" and time.time()-p["criado"]>EXPIRA+60 else p["estado"]
-            return json_priv(dict(estado=estado))
+            return json_priv(dict(estado=estado,erro=p["erro"] if estado=="falhou" else ""))
     @app.route(PREFIX+"/webhook",methods=["GET","POST"])
     def wa_webhook():
         pasta=base()

@@ -44,7 +44,7 @@
 .v2-eb {background:var(--res-estudo-bg);color:var(--res-estudo-fg);border-color:var(--res-estudo-borda)}
 .v2-re {background:var(--res-revisita-bg);color:var(--res-revisita-fg);border-color:var(--res-revisita-borda)}
 button.v2-eb {background:var(--res-estudo-bg);color:var(--res-estudo-fg);border-color:var(--res-estudo-borda)}
-.v2-nao_visitar {background:var(--res-estudo-bg);color:var(--res-estudo-fg);border-color:var(--res-estudo-borda)}
+.v2-nao_visitar {background:var(--res-nao-visitar-bg);color:var(--res-nao-visitar-fg);border-color:var(--res-nao-visitar-borda)}
 .v2-sem_interesse {background:#fdecea;color:#a1222c;border-color:#c95d5d}
 .v2-cards-lista {display:grid;gap:.7rem}
 .v2-card-registro {display:grid;gap:.32rem;margin-top:0}
@@ -182,7 +182,8 @@ html:has(#ficha.v2-editar[open]) {overflow-y:hidden}
 .v2-cor-resultado[data-resultado="nc"] {--resultado-bg:var(--res-nc-bg);--resultado-fg:var(--res-nc-fg);--resultado-borda:var(--res-nc-borda)}
 .v2-cor-resultado[data-resultado="conversa"] {--resultado-bg:var(--res-atendeu-bg);--resultado-fg:var(--res-atendeu-fg);--resultado-borda:var(--res-atendeu-borda)}
 .v2-cor-resultado[data-resultado="re"],#ficha .retorno-opcoes [data-resultado="re"] {--resultado-bg:var(--res-revisita-bg);--resultado-fg:var(--res-revisita-fg);--resultado-borda:var(--res-revisita-borda)}
-.v2-cor-resultado:is([data-resultado="eb"],[data-resultado="nao_visitar"]) {--resultado-bg:var(--res-estudo-bg);--resultado-fg:var(--res-estudo-fg);--resultado-borda:var(--res-estudo-borda)}
+.v2-cor-resultado[data-resultado="eb"] {--resultado-bg:var(--res-estudo-bg);--resultado-fg:var(--res-estudo-fg);--resultado-borda:var(--res-estudo-borda)}
+.v2-cor-resultado[data-resultado="nao_visitar"] {--resultado-bg:var(--res-nao-visitar-bg);--resultado-fg:var(--res-nao-visitar-fg);--resultado-borda:var(--res-nao-visitar-borda)}
 .v2-selo.v2-cor-resultado[data-resultado],
 #ficha .v2-editor-resultados .v2-cor-resultado[data-resultado],
 #ficha .retorno-opcoes .v2-cor-resultado[data-resultado] {

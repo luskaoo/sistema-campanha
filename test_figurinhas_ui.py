@@ -31,9 +31,9 @@ try:
    pg.locator("#tab-mais").click();pg.locator(f"#mais-abas [data-p={p}]").click()
   # Uma versao em memoria avisa ao retomar, sem apagar ou recarregar uma anotacao.
   vctx=b.new_context(viewport={"width":390,"height":844},is_mobile=True,has_touch=True,service_workers="block")
-  vctx.route("**/offline.js?verificar=1",lambda route:route.fulfill(status=200,content_type="application/javascript",body='const NOME = "anotar-publico-v136";'))
+  vctx.route("**/offline.js?verificar=1",lambda route:route.fulfill(status=200,content_type="application/javascript",body='const NOME = "anotar-publico-v137";'))
   assert vctx.request.post(base+"/api/entrar",data={"nome":"Master Fig UI","senha":"1234"}).ok
-  vp=vctx.new_page();vp.goto(base+"/?v=135#/admin")
+  vp=vctx.new_page();vp.goto(base+"/?v=136#/admin")
   expect(vp.locator("#app-atualizacao")).to_be_visible()
   assert "?v=" not in vp.url
   vp.wait_for_selector("#tab-mais",state="visible");ir(vp,"admin");url_atual=vp.url
@@ -79,6 +79,18 @@ try:
   pg.locator("#fig-admin").scroll_into_view_if_needed();pg.screenshot(path=".qa-venv/fig-admin-pc.png",full_page=True)
   assert not errs,errs
   c.close()
+  # Mock exclusivo da interface: posição atualizada após reabrir a tela sem novo POST.
+  qc,qp,qe=abrir("Publicador Fig A",390)
+  pos=[3]
+  qc.route("**/api/figurinhas/config",lambda route:route.fulfill(json={"ativo":True,"configurado":True,"restantes":5,"master":False,"rascunho":{"id":999,"estado":"processando","em_fila":True,"posicao_fila":pos[0],"tipo":"animada","erro":""}}))
+  ir(qp,"figurinhas")
+  expect(qp.locator("#fig-resultado-status")).to_contain_text("Posição: 3")
+  expect(qp.locator("#fig-salvar")).not_to_be_visible()
+  expect(qp.locator("#fig-cancelar")).to_be_visible()
+  pos[0]=1
+  qp.reload();expect(qp.locator("#fig-resultado-status")).to_contain_text("Posição: 1",timeout=15000)
+  assert not qe,qe
+  qc.close()
   c,pg,errs=abrir("Publicador Fig A",390);ir(pg,"figurinhas");expect(pg.locator("#fig-form")).to_be_visible()
   assert not pg.locator("#fig-escopo").is_visible()
   assert pg.locator("#fig-local").count()==0
@@ -124,7 +136,7 @@ try:
   pg.locator("#excluir-ok").click();expect(pg.locator("#fig-galeria-status")).to_contain_text("enviada para o Mural")
   for _ in range(100):
    posts=c.request.get(base+"/api/mural").json()["posts"]
-   if posts and posts[0]["estado"]!="processando":break
+   if posts and posts[0]["estado"] not in ("fila","processando"):break
    time.sleep(.1)
   assert posts[0]["estado"]=="pronto" and posts[0]["tipo"]=="figurinha"
   midia=c.request.get(base+posts[0]["midia"]);assert midia.ok and midia.headers["content-type"].startswith("image/webp")

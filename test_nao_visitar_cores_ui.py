@@ -6,8 +6,9 @@ from threading import Thread
 from playwright.sync_api import sync_playwright, expect
 from werkzeug.serving import make_server
 
+RED = "rgb(253, 236, 234)"
 GREEN = "rgb(229, 244, 232)"
-INK = "rgb(0, 112, 15)"
+INK = "rgb(179, 38, 30)"
 BLUE = "rgb(230, 240, 251)"
 with TemporaryDirectory(prefix="anotar-cores-") as tmp:
     os.environ["DB_PATH"] = str(Path(tmp) / "teste.db")
@@ -47,22 +48,31 @@ with TemporaryDirectory(prefix="anotar-cores-") as tmp:
                 expect(legacy.locator(".t-det .resultado-nao-visitar")).to_have_text("Não visitar")
                 expect(legacy.locator(".t-det").first).to_contain_text("Atendeu")
                 for e in legacy.locator(".resultado-nao-visitar").all():
-                    assert e.evaluate("el=>[getComputedStyle(el).backgroundColor,getComputedStyle(el).color]")==[GREEN,INK]
+                    assert e.evaluate("el=>[getComputedStyle(el).backgroundColor,getComputedStyle(el).color]")==[RED,INK]
                 newer=page.locator("#qa-cores .v2-card-registro")
                 expect(newer.locator(".v2-situacao .v2-selo")).to_have_text("Não visitar")
-                assert newer.locator(".v2-situacao .v2-selo").evaluate("e=>getComputedStyle(e).backgroundColor")==GREEN
+                assert newer.locator(".v2-situacao .v2-selo").evaluate("e=>getComputedStyle(e).backgroundColor")==RED
                 expect(newer.locator('.v2-history [data-resultado="conversa"]')).to_have_count(1)
                 assert newer.locator('.v2-history [data-resultado="conversa"]').evaluate("e=>getComputedStyle(e).backgroundColor")==BLUE
                 expect(newer.locator('.v2-history [data-resultado="nao_visitar"]')).to_have_text("Não visitar")
-                assert newer.locator('.v2-history [data-resultado="nao_visitar"]').evaluate("e=>getComputedStyle(e).backgroundColor")==GREEN
+                assert newer.locator('.v2-history [data-resultado="nao_visitar"]').evaluate("e=>getComputedStyle(e).backgroundColor")==RED
                 agenda=page.locator("#qa-cores > article").last.locator(".resultado-nao-visitar")
-                assert agenda.evaluate("e=>[getComputedStyle(e).backgroundColor,getComputedStyle(e).color]")==[GREEN,INK]
-                assert page.locator("#nao-visitar").evaluate("e=>getComputedStyle(e).backgroundColor")==GREEN
+                assert agenda.evaluate("e=>[getComputedStyle(e).backgroundColor,getComputedStyle(e).color]")==[RED,INK]
+                assert page.locator("#nao-visitar").evaluate("e=>getComputedStyle(e).backgroundColor")==RED
+                # A paleta de estudo, retorno e dashboard permanece distinta.
+                page.evaluate("""()=>{const host=document.querySelector('#qa-cores');
+                const box=document.createElement('div');box.className='nc-modal';box.innerHTML='<div class="nc-opcoes"><button data-res="eb">Estudo</button><button data-res="nao_visitar">Não visitar</button></div>';host.append(box);
+                const dash=document.createElement('div');dash.className='dash-grupo';dash.innerHTML='<button data-tom="estudo">Estudo</button><button data-tom="nao-visitar">Não visitar</button>';host.append(dash);
+                }""")
+                assert page.locator('#qa-cores .nc-opcoes [data-res="eb"]').evaluate("e=>getComputedStyle(e).backgroundColor")==GREEN
+                assert page.locator('#qa-cores .nc-opcoes [data-res="nao_visitar"]').evaluate("e=>getComputedStyle(e).backgroundColor")==RED
+                assert page.locator('#qa-cores .dash-grupo [data-tom="estudo"]').evaluate("e=>getComputedStyle(e).backgroundColor")==GREEN
+                assert page.locator('#qa-cores .dash-grupo [data-tom="nao-visitar"]').evaluate("e=>getComputedStyle(e).backgroundColor")==RED
                 rr=ctx.new_page();rr.goto(url+"/registro-rapido")
                 rr.evaluate("""()=>{const row=document.createElement('div');row.className='numero resultado-marcado';const b=document.createElement('button');b.className='discreto';b.dataset.res='nao_visitar';b.setAttribute('aria-pressed','true');b.textContent='Não visitar';row.append(b);document.querySelector('main').append(row)}""")
-                assert rr.locator('main .numero button.discreto').evaluate("e=>[getComputedStyle(e).backgroundColor,getComputedStyle(e).color]")==[GREEN,INK]
+                assert rr.locator('main .numero button.discreto').evaluate("e=>[getComputedStyle(e).backgroundColor,getComputedStyle(e).color]")==[RED,INK]
                 ctx.close()
             browser.close()
     finally:
         srv.shutdown()
-print("NAO_VISITAR_VERDE_ATUAL_LEGADO_AGENDA_RR_OK")
+print("NAO_VISITAR_VERMELHO_ESTUDO_VERDE_ATUAL_LEGADO_AGENDA_RR_OK")

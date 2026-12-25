@@ -26,7 +26,7 @@ with closing(wa.abrir(root)) as c:
  r=wa.cfg(c);assert token.encode() not in r["token"] and secret.encode() not in r["app_secret"]
 assert m.post(P+"/admin",json={**config,"token":"","app_secret":"","verify":"","modo":"master"}).status_code==400
 config.update(token="",app_secret="",verify="")
-calls=[]; estado_numero="CONNECTED"; app_inscrito=wa.APP_META_ID
+calls=[]; estado_numero="CONNECTED"; app_inscrito=wa.APP_META_ID; erro_envio=False; real_graph=wa.graph
 def graph(c,base,path,body=None,ctype=None):
  calls.append((path,body))
  if "/phone_numbers?" in path:return dict(data=[{"id":"12345678901","display_phone_number":"+1 555-956-2395"}])
@@ -35,7 +35,9 @@ def graph(c,base,path,body=None,ctype=None):
  if path.endswith("/media"):
   assert b"image/webp" in body;return dict(id="12345678910")
  if path.endswith("/messages"):
-  assert json.loads(body)["type"]=="sticker";return dict(messages=[{"id":"wamid.qa"}])
+  assert json.loads(body)["type"]=="sticker"
+  if erro_envio:raise ValueError("A Meta recusou a mensagem. Fala com o Master. (Código 131042)")
+  return dict(messages=[{"id":"wamid.qa"}])
  raise AssertionError(path)
 wa.graph=graph
 estado_numero="DISCONNECTED"
@@ -103,4 +105,21 @@ msg=parse_qs(urlparse(r.json["url"]).query)["text"][0]
 assert webhook(msg,"5551923456789").status_code==200
 assert esperar(a,r.json["pedido"])=="aceito"
 assert json.loads(calls[-1][1])["to"]=="5551923456789"
+# Erro do envio fica visível somente para quem fez o pedido e não revela resposta bruta.
+erro_envio=True
+r=a.post(P+"/solicitar",json={"item":i,"confirmar":True})
+assert esperar(a,r.json["pedido"])=="falhou"
+assert a.get(P+"/pedido/"+r.json["pedido"]).json["erro"].endswith("(Código 131042)")
+assert b.get(P+"/pedido/"+r.json["pedido"]).status_code==404
+class OpenerRecusado:
+ def open(self,req,timeout):
+  raise wa.urllib.error.HTTPError(req.full_url,400,"falhou",{},io.BytesIO(json.dumps({"error":{"code":131042,"error_subcode":4,"message":"dado-pessoal-ficticio"}}).encode()))
+original=wa.urllib.request.build_opener
+wa.urllib.request.build_opener=lambda *args:OpenerRecusado()
+try:
+ with closing(wa.abrir(root)) as c:
+  try:real_graph(wa.cfg(c),root,"12345678901/messages",b"{}")
+  except ValueError as e:assert "131042" in str(e) and "dado-pessoal" not in str(e)
+  else:raise AssertionError("erro não tratado")
+finally:wa.urllib.request.build_opener=original
 print("WHATSAPP_MASTER_PRIVACIDADE_NUMERO_PROPRIO_WEBHOOK_JANELA_OK (mock)")

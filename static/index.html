@@ -36,6 +36,7 @@ if ((navigator.standalone === true || matchMedia("(display-mode: standalone)").m
   --res-atendeu-bg: #e6f0fb; --res-atendeu-fg: #154b79; --res-atendeu-borda: #8babcb;
   --res-revisita-bg: #eadcf8; --res-revisita-fg: #563182; --res-revisita-borda: #b597d5;
   --res-estudo-bg: var(--green-soft); --res-estudo-fg: #00700f; --res-estudo-borda: #97c59f;
+  --res-nao-visitar-bg: #fdecea; --res-nao-visitar-fg: #b3261e; --res-nao-visitar-borda: #dfa7a3;
   --ease: cubic-bezier(.16, 1, .3, 1);
   --display: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
   --body: "Figtree", "Segoe UI", system-ui, sans-serif;
@@ -347,7 +348,8 @@ form[hidden] { display: none; }
 .dash-grupo button.dash-principal { border-bottom:1px solid var(--line); border-radius:0; padding:.4rem .48rem .65rem; margin-bottom:.4rem; }
 .dash-grupo button.dash-principal span { font-size:1.1rem; font-weight:700; }
 .dash-grupo button.dash-principal b { font-size:1.65rem; }
-.dash-grupo button[data-tom="estudo"],.dash-grupo button[data-tom="nao-visitar"] { --indicador-bg:var(--res-estudo-bg); --indicador-ink:var(--res-estudo-fg); --indicador-borda:var(--res-estudo-borda); }
+.dash-grupo button[data-tom="estudo"] { --indicador-bg:var(--res-estudo-bg); --indicador-ink:var(--res-estudo-fg); --indicador-borda:var(--res-estudo-borda); }
+.dash-grupo button[data-tom="nao-visitar"] { --indicador-bg:var(--res-nao-visitar-bg); --indicador-ink:var(--res-nao-visitar-fg); --indicador-borda:var(--res-nao-visitar-borda); }
 .dash-grupo button[data-tom="contato"] { --indicador-bg:var(--res-atendeu-bg); --indicador-ink:var(--res-atendeu-fg); --indicador-borda:var(--res-atendeu-borda); }
 .dash-grupo button[data-tom="revisita"] { --indicador-bg:var(--res-revisita-bg); --indicador-ink:var(--res-revisita-fg); --indicador-borda:var(--res-revisita-borda); }
 .dash-grupo button[data-tom="ausente"] { --indicador-bg:var(--res-nc-bg); --indicador-ink:var(--res-nc-fg); --indicador-borda:var(--res-nc-borda); }
@@ -427,8 +429,8 @@ form[hidden] { display: none; }
 .outros-lista { grid-template-columns: 1fr; margin-top: .4rem; }
 .outros-lista button { min-height: 3rem; padding: .4rem .9rem; border-radius: 12px; border: 1.5px solid var(--line); background: #fff; color: var(--ink); text-align: left; font-weight: 600; font-size: .95rem; }
 .outros-lista button[aria-pressed="true"] { border-color: var(--orange); background: var(--soft); }
-.nao-visitar { width: 100%; min-height: 3rem; margin-top: .4rem; border-radius: 12px; border: 1.5px solid var(--res-estudo-borda); background: var(--res-estudo-bg); color: var(--res-estudo-fg); font-weight: 700; font-size: .95rem; }
-.nao-visitar[aria-pressed="true"] { background: var(--res-estudo-bg); border-color:var(--res-estudo-fg); box-shadow:inset 0 0 0 1px var(--res-estudo-fg); }
+.nao-visitar { width: 100%; min-height: 3rem; margin-top: .4rem; border-radius: 12px; border: 1.5px solid var(--res-nao-visitar-borda); background: var(--res-nao-visitar-bg); color: var(--res-nao-visitar-fg); font-weight: 700; font-size: .95rem; }
+.nao-visitar[aria-pressed="true"] { background: var(--res-nao-visitar-bg); border-color:var(--res-nao-visitar-fg); box-shadow:inset 0 0 0 1px var(--res-nao-visitar-fg); }
 .mais { margin-top: 1rem; border: 1px solid var(--line); border-radius: 14px; padding: 0 .8rem; }
 .mais summary { min-height: 3rem; display: flex; align-items: center; font-weight: 700; cursor: pointer; }
 .mais[open] { padding-bottom: .8rem; }
@@ -462,7 +464,7 @@ input:focus, textarea:focus, select:focus { scroll-margin: 6rem 0 10rem; }
 .sinais[hidden] { display: none; }
 .sinais p { margin: 0 0 .4rem; font-weight: 700; }
 .sinais ul { list-style: none; margin: 0; padding: 0; display: grid; gap: .3rem; }
-.sinais li.nao { color: var(--res-estudo-fg); font-weight: 700; }
+.sinais li.nao { color: var(--res-nao-visitar-fg); font-weight: 700; }
 #form .sinais { margin-top: 0; }
 #em-nome-campo[hidden], #quem-bloco[hidden], #seguimento[hidden], #resp-campo[hidden], #aviso-nao[hidden], #sem-acesso[hidden] { display: none; }
 #quem-bloco, #seguimento { display: grid; gap: 1.1rem; }
@@ -470,7 +472,7 @@ input:focus, textarea:focus, select:focus { scroll-margin: 6rem 0 10rem; }
 .grupo { font: 800 1.1rem/1.2 var(--display); margin: 1.4rem 0 .7rem; }
 .tag { display: inline-block; margin-top: .5rem; margin-right: .35rem; padding: .25rem .6rem; border-radius: 99px; background: var(--soft); color: #6b3600; font-size: .8rem; font-weight: 700; }
 .tag.alerta { background: #fdecea; color: #b3261e; }
-.resultado-nao-visitar,.tag.resultado-nao-visitar,.data.resultado-nao-visitar,.t-det .resultado-nao-visitar {color:var(--res-estudo-fg);background:var(--res-estudo-bg);border:1px solid var(--res-estudo-borda);border-radius:999px;padding:.22rem .55rem;font-weight:700;display:inline-block;width:fit-content;max-width:100%;white-space:normal;}
+.resultado-nao-visitar,.tag.resultado-nao-visitar,.data.resultado-nao-visitar,.t-det .resultado-nao-visitar {color:var(--res-nao-visitar-fg);background:var(--res-nao-visitar-bg);border:1px solid var(--res-nao-visitar-borda);border-radius:999px;padding:.22rem .55rem;font-weight:700;display:inline-block;width:fit-content;max-width:100%;white-space:normal;}
 .legenda { display: grid; gap: .3rem; margin: .8rem 0 0; font-size: .85rem; color: var(--muted); }
 .legenda div { display: flex; gap: .6rem; }
 .legenda dt { min-width: 1.8rem; font-weight: 800; color: #6b3600; }
@@ -1094,7 +1096,8 @@ nav {
 /* Safari amplifies controls below 16px when the keyboard opens. */
 #nc-app :is(input:not([type=checkbox]),select,textarea),.nc-modal :is(input:not([type=checkbox]),select,textarea){font-size:max(16px,1em)}
 .nc-modal .nc-opcoes [data-res="re"],.nc-selo[data-res="re"],#ficha .v2-secundarios button.v2-re{background:var(--res-revisita-bg);color:var(--res-revisita-fg);border-color:var(--res-revisita-borda)}
-.nc-modal .nc-opcoes :is([data-res="eb"],[data-res="nao_visitar"]),.nc-selo:is([data-res="eb"],[data-res="nao_visitar"]),#ficha .v2-secundarios :is(button.v2-eb,button.v2-nao_visitar){background:var(--res-estudo-bg);color:var(--res-estudo-fg);border-color:var(--res-estudo-borda)}
+.nc-modal .nc-opcoes [data-res="eb"],.nc-selo[data-res="eb"],#ficha .v2-secundarios button.v2-eb{background:var(--res-estudo-bg);color:var(--res-estudo-fg);border-color:var(--res-estudo-borda)}
+.nc-modal .nc-opcoes [data-res="nao_visitar"],.nc-selo[data-res="nao_visitar"],#ficha .v2-secundarios button.v2-nao_visitar{background:var(--res-nao-visitar-bg);color:var(--res-nao-visitar-fg);border-color:var(--res-nao-visitar-borda)}
 #nc-app .nc-atendeu,#nc-publico .nc-atendeu,.nc-selo[data-res="atendeu"]{background:var(--res-atendeu-bg);color:var(--res-atendeu-fg);border-color:var(--res-atendeu-borda)}
 #ficha .anotar-consentimento,.nc-modal .anotar-consentimento{display:grid;grid-template-columns:1.25rem minmax(0,1fr);gap:.55rem;align-items:center;min-height:44px;margin:0;cursor:pointer}
 #ficha .anotar-consentimento input[type=checkbox],.nc-modal .anotar-consentimento input[type=checkbox]{width:1.125rem;height:1.125rem;min-height:0;margin:0;padding:0;justify-self:start}
@@ -1180,7 +1183,7 @@ nav {
 #app-iniciando[hidden],#app-iniciando button[hidden],nav[hidden]{display:none!important}
 </style>
 <link rel="stylesheet" href="/mural.css?v=12">
-<link rel="stylesheet" href="/registros-v2.css?v=21">
+<link rel="stylesheet" href="/registros-v2.css?v=22">
 <style>
 /* Figurinhas: criação simples e galeria individual. */
 #figurinhas [hidden],#fig-admin[hidden]{display:none!important;}
@@ -5383,7 +5386,7 @@ window.AnotarMaps=(()=>{
 </script>
 <script src="/nao-em-casa.js?v=28"></script>
 <script src="/mural.js?v=18"></script>
-<script src="/figurinhas.js?v=10"></script>
+<script src="/figurinhas.js?v=11"></script>
 <script src="/agenda.js?v=campanha-retornos-21"></script>
 <script src="/instalar-anotar.js?v=1"></script>
 <script src="/registros-v2.js?v=33"></script>
@@ -5406,7 +5409,7 @@ window.AnotarMaps=(()=>{
     document.getElementById("app-iniciando").hidden=true;
     document.querySelector("nav").hidden=false;
     // Não recarrega automaticamente: pode haver uma anotação em andamento.
-    const local=135, painel=document.getElementById("app-atualizacao"), botao=document.getElementById("app-atualizar");
+    const local=136, painel=document.getElementById("app-atualizacao"), botao=document.getElementById("app-atualizar");
     let verificada=0, nova=0, conferindo=false;
     async function conferir(){
       if(convite||redefinicao||document.hidden||!navigator.onLine||conferindo||Date.now()-verificada<5000)return;

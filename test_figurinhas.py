@@ -125,7 +125,7 @@ def gerar(cli,chave,cons="sim",header=True,tipo="estatica",expressao="",estilo="
 def aguardar(cli,id):
  for _ in range(100):
   r=cli.get(f"{BASE}/{id}").json
-  if r and r["estado"]!="processando":return r
+  if r and r["estado"] not in ("fila","processando"):return r
   time.sleep(.1)
  raise AssertionError("Job não concluiu")
 assert gerar(a,"teste-nao-consentido-000000","nao").status_code==400

@@ -64,15 +64,16 @@ foto.addEventListener("change",()=>{
  const f=foto.files?.[0];if(f)visualizarFoto(f);
  atualizarBotao();
 });
+const aguardandoGeracao=r=>["fila","processando"].includes(r?.estado);
 function atualizarBotao(){
- const bloqueado=enviando||rascunho?.estado==="processando"||alterandoRascunho;
+ const bloqueado=enviando||aguardandoGeracao(rascunho)||alterandoRascunho;
  $("fig-gerar").disabled=bloqueado||!config?.ativo||config.restantes!==null&&config.restantes<=0;
  $("fig-gerar").hidden=!!rascunho;
  $("fig-limpar").hidden=!!rascunho||!fotoAtual;
  $("fig-novamente").disabled=bloqueado||!config?.ativo||config.restantes!==null&&config.restantes<=0;
  $("fig-salvar").disabled=bloqueado;
  $("fig-cancelar").disabled=alterandoRascunho;
- foto.disabled=consent.disabled=enviando||rascunho?.estado==="processando";
+ foto.disabled=consent.disabled=enviando||aguardandoGeracao(rascunho);
  $("fig-expressao").disabled=foto.disabled;$("fig-estilo").disabled=foto.disabled;for(const b of estilos)b.disabled=foto.disabled;
  document.querySelectorAll('[name="fig-tipo"]').forEach(e=>e.disabled=foto.disabled);
 }
@@ -82,20 +83,20 @@ function mostrarRascunho(r){
  box.hidden=!rascunho;im.hidden=!r||r.estado!=="pronto";
  if(!r){im.removeAttribute("src");texto("fig-resultado-status","");atualizarBotao();return;}
  $("fig-salvar").hidden=r.estado!=="pronto";
- $("fig-novamente").hidden=r.estado==="processando";
+ $("fig-novamente").hidden=aguardandoGeracao(r);
  if(r.estado==="pronto"){
   const src=linkImagem(r.id);
   if(im.getAttribute("src")!==src)im.src=src;
   texto("fig-resultado-status",r.tipo==="animada"?"Figurinha animada pronta. Salva se gostaste!":"Figurinha pronta. Salva se gostaste!");
- }else if(r.estado==="processando"){
-  im.removeAttribute("src");texto("fig-resultado-status","A IA está criando tua figurinha. Pode demorar um pouco…");
+ }else if(aguardandoGeracao(r)){
+  im.removeAttribute("src");texto("fig-resultado-status",r.em_fila?("Tua figurinha está na fila. Posição: "+(r.posicao_fila||1)+". Podes sair desta tela; o pedido continua aguardando."):"A IA está criando tua figurinha. Pode demorar um pouco.");
   const vez=geracao;rascunhoTimer=setTimeout(()=>carregarConfig(vez),3500);
  }else{im.removeAttribute("src");texto("fig-resultado-status",r.erro||"Não foi possível gerar. Podes tentar novamente.");}
  atualizarBotao();
 }
 $("fig-limpar").addEventListener("click",()=>{form.reset();selecionarEstilo("3d");limparFoto();limparCacheFoto();atualizarBotao();texto("fig-gerar-status","");});
 $("fig-novamente").addEventListener("click",()=>{
- if(rascunho?.estado==="processando")return;
+ if(aguardandoGeracao(rascunho))return;
  if(!fotoAtual){texto("fig-resultado-status","A foto anterior não está mais disponível nesta aba. Seleciona a mesma foto uma vez para continuar.");return;}
  form.requestSubmit();
 });
@@ -155,7 +156,7 @@ function consultarPedido(h,vez){
    const r=await api("/whatsapp/pedido/"+encodeURIComponent(h));
    if(vez!==exportVez||!exportDlg.open)return;
    if(r.estado==="aceito")texto("fig-exportar-status","A Meta aceitou o envio. Confere a conversa com FGC Online.");
-   else if(["falhou","cancelado","expirado"].includes(r.estado))texto("fig-exportar-status","Não foi possível enviar. Fecha e tenta novamente.");
+   else if(["falhou","cancelado","expirado"].includes(r.estado))texto("fig-exportar-status",r.erro||"Não foi possível enviar. Fecha e tenta novamente.");
    else consultarPedido(h,vez);
   }catch{if(vez===exportVez)texto("fig-exportar-status","Não consegui conferir o envio. Confere o WhatsApp.");}
  },2500);
@@ -225,8 +226,8 @@ function cartao(r){
   if(r.autor)c.append(node("p",r.autor));
   a.append(acaoGaleria("baixar","Baixar figurinha",()=>abrirExportacao(r)),acaoGaleria("whats","Compartilhar no WhatsApp",()=>abrirExportacao(r,true)));
   if(r.meu){const mural=acaoGaleria("mural","Publicar no Mural",()=>publicarMural(r,mural));a.append(mural);}
- }else{c.append(node("p",r.estado==="processando"?"Criando tua figurinha.":r.erro||"Geração não concluída."));if(r.autor)c.append(node("p",r.autor));}
- if(r.estado!=="processando"){
+ }else{c.append(node("p",aguardandoGeracao(r)?(r.em_fila?"Na fila · posição "+(r.posicao_fila||1):"Criando tua figurinha."):r.erro||"Geração não concluída."));if(r.autor)c.append(node("p",r.autor));}
+ if(!aguardandoGeracao(r)){
   a.append(acaoGaleria("excluir","Excluir figurinha",async()=>{
    if(!await (window.confirmarAnotar?window.confirmarAnotar("Excluir figurinha?","A figurinha será removida da galeria. Uma cópia publicada no Mural permanece lá.","Excluir"):Promise.resolve(confirm("Excluir figurinha?"))))return;
    try{await post("/"+r.id+"/excluir",{confirmar:true});carregarGaleria();carregarConfig(geracao);}
@@ -245,7 +246,7 @@ async function carregarGaleria(mais=false){
   for(const i of r.itens||[])galeria.append(cartao(i));
   proximo=r.proximo;$("fig-mais").hidden=!proximo;
   texto("fig-galeria-status",galeria.childElementCount?"":"Ainda não há figurinhas.");
-  if((r.itens||[]).some(i=>i.estado==="processando")){
+  if((r.itens||[]).some(aguardandoGeracao)){
    timer=setTimeout(()=>{carregarGaleria();carregarConfig(geracao);},3500);
   }
  }catch(e){if(ativo&&vez===geracao)texto("fig-galeria-status",e.message);}
@@ -283,7 +284,7 @@ async function prepararFoto(file){
  finally{bitmap?.close?.();if(url)URL.revokeObjectURL(url);if(cv)cv.width=cv.height=1;}
 }
 form.addEventListener("submit",async e=>{
- e.preventDefault();if(enviando||alterandoRascunho||rascunho?.estado==="processando"||!ativo||!config?.ativo||config.restantes!==null&&config.restantes<=0)return;
+ e.preventDefault();if(enviando||alterandoRascunho||aguardandoGeracao(rascunho)||!ativo||!config?.ativo||config.restantes!==null&&config.restantes<=0)return;
  const f=fotoAtual;if(!f||!consent.checked)return texto("fig-gerar-status","Escolhe uma foto e confirma a autorização.");
  const tipo=form.querySelector("[name=fig-tipo]:checked")?.value||"estatica",expressao=$("fig-expressao").value.trim(),estilo=$("fig-estilo").value;
  if(f.size>12*1024*1024)return texto("fig-gerar-status","A foto pode ter no máximo 12 MB.");
@@ -296,7 +297,7 @@ form.addEventListener("submit",async e=>{
   const r=await api("/gerar",{method:"POST",headers:{"X-Anotar-Figurinha":"1"},body});
   if(!ativo||vez!==geracao)return;
   arquivoPronto=arquivo;vinculoFoto=r.id;guardarFoto(r.id,dados,tipo,expressao,estilo);
-  mostrarRascunho({id:r.id,estado:r.estado,tipo:tipo});texto("fig-gerar-status","Figurinha em preparação. Salva a prévia quando estiver pronta.");
+  mostrarRascunho({id:r.id,estado:r.estado,tipo:tipo,em_fila:r.em_fila,posicao_fila:r.posicao_fila});texto("fig-gerar-status","Pedido recebido. Acompanha o andamento abaixo.");
   await carregarConfig(vez);
  }catch(err){if(ativo&&vez===geracao)texto("fig-gerar-status",err.message);}
  finally{enviando=false;if(ativo)atualizarBotao();}

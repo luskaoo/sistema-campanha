@@ -28,6 +28,10 @@ MAX_FOTO = 12 * 1024**2
 MAX_GALERIA = 300 * 1024**2
 EXPORTACOES_ANIMADAS = threading.BoundedSemaphore(2)
 RESERVA = 4 * 1024**2
+GERACOES_SIMULTANEAS = 2
+LIMITE_FILA = 40
+PRAZO_FILA = 30 * 60
+PING_FILA = 30
 TZ = timezone(timedelta(hours=-3))
 # USD em milionésimos, para não arredondar cada geração a centavos.
 # Tarifas padrão de imagem 2.5/2.6 consultadas em 25/12/2026: texto $5, imagem entrada $8,
@@ -95,6 +99,12 @@ def conectar(base):
         estado TEXT NOT NULL, erro TEXT NOT NULL DEFAULT '', bytes INTEGER NOT NULL DEFAULT 0,
         tokens_entrada INTEGER NOT NULL DEFAULT 0, tokens_saida INTEGER NOT NULL DEFAULT 0,
         removido REAL, UNIQUE(usuario,chave))""")
+    # Marca de atividade independente da criação: uma fila não expira como uma geração ativa.
+    if "marca" not in {x["name"] for x in c.execute("PRAGMA table_info(itens)")}:
+        try:c.execute("ALTER TABLE itens ADD COLUMN marca REAL NOT NULL DEFAULT 0")
+        except sqlite3.OperationalError:
+            if "marca" not in {x["name"] for x in c.execute("PRAGMA table_info(itens)")}:raise
+    c.execute("CREATE INDEX IF NOT EXISTS itens_fila ON itens(estado,executando,id)")
     c.execute("CREATE TABLE IF NOT EXISTS orcamento(id INTEGER PRIMARY KEY CHECK(id=1),centavos INTEGER NOT NULL)")
     c.execute("CREATE TABLE IF NOT EXISTS gastos(item_id INTEGER PRIMARY KEY,reserva INTEGER NOT NULL,custo INTEGER)")
     c.execute("CREATE INDEX IF NOT EXISTS itens_usuario ON itens(usuario,id)")
@@ -211,7 +221,7 @@ def gerar_openai(foto, chave, modelo, qualidade, prompt, expressao, identificado
         payload["prompt"] += (" Crie uma animação no estilo escolhido em loop contínuo de oito quadros, com movimento real "
                               "do corpo, braços, olhos e expressão conforme solicitado; mantenha identidade, roupa "
                               "e enquadramento consistentes em todos os quadros. Não apenas mova uma imagem rígida; "
-                              "anime a pose de verdade. Fundo transparente em todos os quadros.")
+                              "anime a pose de verdade. Fundo realmente transparente em todos os quadros, com canal alfa válido; não desenhe xadrez, sombra de chão ou cenário. Se o GIF não suportar alfa na saída, use exclusivamente fundo liso uniforme magenta #FF00FF, sem usar essa cor no personagem, para remoção segura.")
     else:
         payload["background"]="transparent"
     payload["prompt"] += "\n" + REGRA_PILCHA
@@ -268,17 +278,48 @@ def gerar_openai(foto, chave, modelo, qualidade, prompt, expressao, identificado
         raise ValueError("Não recebi uma figurinha válida da IA.")
 
 def sem_fundo_uniforme(im):
-    # GIF pode chegar com fundo sólido. Removemos somente cor quase uniforme ligada às bordas.
-    if im.getchannel("A").getextrema()[0]!=255:return im
+    """Remove apenas um fundo reconhecível, ligado às bordas; preserva a figura e a animação."""
+    alfa=im.getchannel("A")
+    mi,ma=alfa.getextrema()
+    if mi<255:
+        # Alguns retornos têm alfa quase zero no fundo, mas não zero exato.
+        if 0<mi<=16:im.putalpha(alfa.point(lambda x:0 if x<=16 else x))
+        return im
     rgb=im.convert("RGB");w,h=rgb.size
+    if w<8 or h<8:return im
+    # Amostras de todo o perímetro permitem tolerar uma pequena variação de luz.
+    xs=range(0,w,max(1,w//24));ys=range(0,h,max(1,h//24))
+    borda=[rgb.getpixel((x,y)) for x in xs for y in (0,h-1)]+[rgb.getpixel((x,y)) for y in ys for x in (0,w-1)]
     cantos=[rgb.getpixel(p) for p in ((0,0),(w-1,0),(0,h-1),(w-1,h-1))]
-    cor=cantos[0]
-    if any(max(abs(a-b) for a,b in zip(cor,c))>12 for c in cantos):return im
-    diferenca=ImageChops.difference(rgb,Image.new("RGB",rgb.size,cor))
-    r,g,b=diferenca.split()
-    mascara=ImageChops.lighter(ImageChops.lighter(r,g),b).point(lambda x:255 if x<=18 else 0)
-    for x,y in ((0,0),(w-1,0),(0,h-1),(w-1,h-1)):
-        if mascara.getpixel((x,y))==255:ImageDraw.floodfill(mascara,(x,y),128)
+    def distancia(a,b):return max(abs(x-y) for x,y in zip(a,b))
+    centro=tuple(sorted(v[i] for v in borda)[len(borda)//2] for i in range(3))
+    cores=[centro]
+    tol=24
+    # Fundo pintado de duas cores neutras (xadrez de transparência falso):
+    # só trata quando as duas tonalidades claras realmente dominam o perímetro.
+    if not all(distancia(centro,c)<=tol for c in cantos) or sum(distancia(centro,c)<=tol for c in borda)<.9*len(borda):
+        def neutra(c):return min(c)>=182 and max(c)-min(c)<=22
+        if not all(neutra(c) for c in cantos) or sum(neutra(c) for c in borda)<.95*len(borda):return im
+        claras=sorted(borda,key=sum)
+        cores=[claras[len(claras)//10],claras[9*len(claras)//10]]
+        tol=19
+        if distancia(*cores)>65 or sum(min(distancia(c,k) for k in cores)<=tol for c in borda)<.95*len(borda):return im
+    mascara=None
+    for cor in cores:
+        diferenca=ImageChops.difference(rgb,Image.new("RGB",rgb.size,cor))
+        r,g,b=diferenca.split()
+        m=ImageChops.lighter(ImageChops.lighter(r,g),b).point(lambda x:255 if x<=tol else 0)
+        mascara=m if mascara is None else ImageChops.lighter(mascara,m)
+    # Qualquer pixel de fundo deve estar ligado ao lado externo. Não retira uma área clara fechada no personagem.
+    for x in range(w):
+        for y in (0,h-1):
+            if mascara.getpixel((x,y))==255:ImageDraw.floodfill(mascara,(x,y),128)
+    for y in range(h):
+        for x in (0,w-1):
+            if mascara.getpixel((x,y))==255:ImageDraw.floodfill(mascara,(x,y),128)
+    removidos=mascara.histogram()[128]
+    # Recusa imagens praticamente vazias ou onde quase nada pôde ser identificado como fundo.
+    if not .03*w*h<=removidos<=.95*w*h:return im
     im.putalpha(mascara.point(lambda x:0 if x==128 else 255))
     return im
 
@@ -322,10 +363,10 @@ def preparar_arquivos(dados,tipo="estatica",expressao=""):
             for frame in ImageSequence.Iterator(im):
                 duracoes.append(max(300 if animado else 20,int(frame.info.get("duration",300))))
                 img=frame.convert("RGBA")
-                if animado:img=sem_fundo_uniforme(img)
+                img=sem_fundo_uniforme(img)
                 minimo,maximo=img.getchannel("A").getextrema()
-                if maximo==0 or minimo==255:
-                    raise ValueError("A figurinha não veio com transparência válida.")
+                if maximo==0:raise ValueError("A IA devolveu um quadro vazio. Não foi feita uma nova geração automaticamente.")
+                if minimo==255:raise ValueError("A IA devolveu um fundo que não consegui remover com segurança. Não foi feita uma nova geração automaticamente.")
                 caixa=img.getchannel("A").getbbox()
                 originais.append(img);caixas.append(caixa)
             if sum(duracoes)>10_000:raise ValueError("A animação ficou longa demais.")
@@ -432,15 +473,60 @@ def gravar_privado(path, dados):
         try:temporario.unlink()
         except FileNotFoundError:pass
 
+def encerrar_fila(c, ident, mensagem):
+    # Nenhuma chamada à IA ocorreu antes de sair da fila; libera a reserva.
+    r=c.execute("UPDATE itens SET estado='falhou',executando=0,erro=? WHERE id=? AND estado='fila'",(mensagem,ident))
+    if r.rowcount:c.execute("UPDATE gastos SET custo=0 WHERE item_id=? AND custo IS NULL",(ident,))
+
 def estagnados(c):
-    c.execute("UPDATE itens SET estado='falhou',executando=0,erro=? WHERE estado='processando' AND criado<?",
-              ("A geração foi interrompida. Não foi repetida automaticamente.",time.time()-300))
-    c.execute("UPDATE itens SET executando=0 WHERE executando=1 AND criado<?",(time.time()-300,))
+    agora=time.time()
+    for r in c.execute("SELECT id FROM itens WHERE estado='fila' AND (marca<? OR criado<?)",(agora-PING_FILA,agora-PRAZO_FILA)).fetchall():
+        encerrar_fila(c,r["id"],"A espera foi interrompida. Solicita novamente; a IA não foi chamada.")
+    c.execute("UPDATE itens SET estado='falhou',executando=0,erro=? WHERE estado='processando' AND CASE WHEN marca>0 THEN marca ELSE criado END<?",
+              ("A geração foi interrompida. Não foi repetida automaticamente.",agora-300))
+    c.execute("UPDATE itens SET executando=0 WHERE executando=1 AND estado<>'fila' AND CASE WHEN marca>0 THEN marca ELSE criado END<?",(agora-300,))
 
 def expirar_rascunhos(base,c):
-    for r in c.execute("SELECT id FROM itens WHERE salvo=0 AND removido IS NULL AND estado<>'processando' AND criado<?",(time.time()-1800,)).fetchall():
+    for r in c.execute("SELECT id FROM itens WHERE salvo=0 AND removido IS NULL AND estado NOT IN ('processando','fila') AND CASE WHEN marca>0 THEN marca ELSE criado END<?",(time.time()-1800,)).fetchall():
         apagar_arquivos(base,r["id"])
         c.execute("UPDATE itens SET removido=?,bytes=0 WHERE id=?",(time.time(),r["id"]))
+
+def posicao_fila(c,ident):
+    return 1+c.execute("SELECT count(*) FROM itens WHERE estado='fila' AND executando=1 AND removido IS NULL AND id<?",(ident,)).fetchone()[0]
+
+def aguardar_fila(base,ident,uid,db,cfg):
+    # A ordem e os dois lugares ativos são arbitrados no SQLite entre processos.
+    # A foto não vai ao banco: se a espera cair, o heartbeat expira sem cobrar IA.
+    while True:
+        with closing(conectar(base)) as c,c:
+            c.execute("BEGIN IMMEDIATE")
+            agora=time.time();r=c.execute("SELECT * FROM itens WHERE id=?",(ident,)).fetchone()
+            if not r or r["estado"]!="fila" or r["removido"]:return False
+            if agora-r["criado"]>=PRAZO_FILA or r["dia"]!=dia():
+                encerrar_fila(c,ident,"O tempo de espera terminou. Solicita novamente; a IA não foi chamada.")
+                return False
+            c.execute("UPDATE itens SET marca=? WHERE id=?",(agora,ident))
+            estagnados(c)
+            ativos=c.execute("SELECT count(*) FROM itens WHERE estado<>'fila' AND executando=1").fetchone()[0]
+            if ativos+posicao_fila(c,ident)<=GERACOES_SIMULTANEAS:
+                atual=config(c)
+                with closing(sqlite3.connect(db,timeout=10)) as contas:
+                    u=contas.execute("SELECT tipo,ativo FROM usuarios WHERE id=?",(uid,)).fetchone()
+                gasto,reservado=gastos_hoje(c)
+                if not u or not u[1] or not atual["ativo"] or (u[0]!="master" and atual["acesso"]!="todos") or any(atual[k]!=cfg[k] for k in ("modelo","qualidade","prompt","chave")) or gasto+reservado>limite_orcamento(c)*10000:
+                    encerrar_fila(c,ident,"A liberação ou o limite mudou durante a espera. Solicita novamente; a IA não foi chamada.")
+                    return False
+                c.execute("UPDATE itens SET estado='processando',marca=? WHERE id=? AND estado='fila'",(agora,ident))
+                return True
+        time.sleep(1.5)
+
+def processar_fila(base,ident,uid,db,foto,chave,cfg,tipo,expressao,identificador,estilo):
+    try:
+        if aguardar_fila(base,ident,uid,db,cfg):
+            processar(base,ident,foto,chave,cfg,tipo,expressao,identificador,estilo)
+    except Exception:
+        with closing(conectar(base)) as c,c:
+            encerrar_fila(c,ident,"Não foi possível iniciar a geração; a IA não foi chamada.")
 
 def processar(base, ident, foto, chave, cfg, tipo, expressao, identificador, estilo):
     try:
@@ -489,10 +575,13 @@ def registrar(app, exige, db_path):
             return json_priv({"visivel":visivel(config(c))})
     def permitido(cfg):
         return bool(cfg["ativo"] and (cfg["acesso"]=="todos" or g.eu["tipo"]=="master") and api_key(base(),cfg))
-    def dados_item(r, master=False):
+    def dados_item(c,r, master=False):
         d={k:r[k] for k in ("id","estado","criado","erro","tipo","salvo")}
         d["meu"]=r["usuario"]==g.eu["id"]
         if master:d["autor"]=r["nome"]
+        if r["estado"]=="fila":
+            # Clientes que ainda usam a interface anterior continuam aguardando uma geração.
+            d.update(estado="processando",em_fila=True,posicao_fila=posicao_fila(c,r["id"]))
         return d
     @app.get(BASE+"/config")
     @exige()
@@ -507,7 +596,7 @@ def registrar(app, exige, db_path):
             return json_priv(dict(ativo=permitido(cfg),configurado=bool(api_key(base(),cfg)),
                 orcamento_atingido=bloqueado,
                 restantes=0 if bloqueado else restantes_quantidade(cfg,meus,total),
-                master=g.eu["tipo"]=="master",rascunho=dados_item(rascunho) if rascunho else None))
+                master=g.eu["tipo"]=="master",rascunho=dados_item(c,rascunho) if rascunho else None))
     @app.route(BASE+"/admin",methods=["GET","POST"])
     @exige("master")
     def figurinhas_admin():
@@ -580,13 +669,13 @@ def registrar(app, exige, db_path):
             c.execute("BEGIN IMMEDIATE");estagnados(c);expirar_rascunhos(pasta,c);cfg=config(c)
             if not permitido(cfg):return erro("A geração não está liberada.",403)
             existente=c.execute("SELECT * FROM itens WHERE usuario=? AND chave=?",(uid,chave_req)).fetchone()
-            if existente:return json_priv(dados_item(existente,g.eu["tipo"]=="master"),202)
+            if existente:return json_priv(dados_item(c,existente,g.eu["tipo"]=="master"),202)
             if tipo=="animada" and cfg["modelo"] not in ("gpt-image-2.6-flare","gpt-image-2.6-sunburst"):return erro("O modelo atual não permite animações. Fale com o Master.")
             meus,total=contagem(c,uid)
             if restantes_quantidade(cfg,meus,total)==0:return erro("Limite diário de gerações atingido. Tenta amanhã.",429)
             if c.execute("SELECT 1 FROM itens WHERE executando=1 AND usuario=?",(uid,)).fetchone():return erro("Já tens uma figurinha sendo preparada.",409)
             pendentes=c.execute("SELECT count(*) FROM itens WHERE executando=1").fetchone()[0]
-            if pendentes>=2:return erro("Há figurinhas sendo preparadas. Tenta de novo em instantes.",429)
+            if pendentes>=LIMITE_FILA+GERACOES_SIMULTANEAS:return erro("A fila de figurinhas está cheia. Tenta novamente em alguns minutos.",429)
             ocupa=c.execute("SELECT COALESCE(sum(bytes),0) FROM itens WHERE removido IS NULL").fetchone()[0]
             if ocupa+RESERVA*(pendentes+1)>MAX_GALERIA:return erro("A galeria atingiu o limite de armazenamento. Fale com o Master.",507)
             reserva=RESERVA_USD[tipo][cfg["qualidade"]]
@@ -594,21 +683,22 @@ def registrar(app, exige, db_path):
             if gasto+reservado+reserva>limite_orcamento(c)*10000:
                 return erro("Orçamento diário de figurinhas insuficiente para esta geração. Fale com o Master.",429)
             key=api_key(pasta,cfg)
-            ident=c.execute("INSERT INTO itens(usuario,congregacao,nome,local,tipo,chave,criado,dia,estado) VALUES(?,?,?,?,?,?,?,?,'processando')",
-                (uid,g.cong,g.eu["nome"],local,tipo,chave_req,time.time(),dia())).lastrowid
+            ident=c.execute("INSERT INTO itens(usuario,congregacao,nome,local,tipo,chave,criado,dia,estado,marca) VALUES(?,?,?,?,?,?,?,?,'fila',?)",
+                (uid,g.cong,g.eu["nome"],local,tipo,chave_req,time.time(),dia(),time.time())).lastrowid
             c.execute("INSERT INTO gastos(item_id,reserva) VALUES(?,?)",(ident,reserva))
+            posicao=posicao_fila(c,ident)
             anteriores=[r[0] for r in c.execute("SELECT id FROM itens WHERE usuario=? AND salvo=0 AND removido IS NULL AND id<>? AND executando=0",(uid,ident))]
             c.executemany("UPDATE itens SET removido=?,bytes=0 WHERE id=?",[(time.time(),i) for i in anteriores])
         for i in anteriores:apagar_arquivos(pasta,i)
         # Não gravar a foto original; uma geração única, sem retry automático e sem enviar nome/identidade.
         safety=hashlib.sha256((str(uid)+":anotar-figurinha:"+str(pasta)).encode()).hexdigest()
-        try:threading.Thread(target=processar,args=(pasta,ident,foto,key,cfg,tipo,expressao,safety,estilo),daemon=True).start()
+        try:threading.Thread(target=processar_fila,args=(pasta,ident,uid,db_path(),foto,key,cfg,tipo,expressao,safety,estilo),daemon=True).start()
         except RuntimeError:
             with closing(conectar(pasta)) as c,c:
                 c.execute("UPDATE itens SET estado='falhou',executando=0,erro='Não foi possível iniciar a geração.' WHERE id=?",(ident,))
                 c.execute("UPDATE gastos SET custo=0 WHERE item_id=?",(ident,))
             return erro("Não foi possível iniciar a geração.",503)
-        return json_priv({"id":ident,"estado":"processando"},202)
+        return json_priv({"id":ident,"estado":"processando","em_fila":True,"posicao_fila":posicao},202)
     @app.get(BASE)
     @exige()
     def figurinhas_galeria():
@@ -622,7 +712,7 @@ def registrar(app, exige, db_path):
             if not visivel(config(c)):return erro("Figurinhas indisponíveis para tua conta.",403)
             estagnados(c)
             rows=c.execute("SELECT * FROM itens WHERE "+" AND ".join(filtros)+" ORDER BY id DESC LIMIT 21",args).fetchall()
-            return json_priv({"itens":[dados_item(r,master) for r in rows[:20]],"proximo":rows[19]["id"] if len(rows)>20 else None})
+            return json_priv({"itens":[dados_item(c,r,master) for r in rows[:20]],"proximo":rows[19]["id"] if len(rows)>20 else None})
     def achar(c,ident):
         if not visivel(config(c)):return None
         r=c.execute("SELECT * FROM itens WHERE id=? AND removido IS NULL",(ident,)).fetchone()
@@ -634,7 +724,7 @@ def registrar(app, exige, db_path):
         with closing(conectar(base())) as c,c:
             estagnados(c);expirar_rascunhos(base(),c);r=achar(c,ident)
             if not r:return erro("Figurinha não encontrada.",404)
-            return json_priv(dados_item(r,g.eu["tipo"]=="master"))
+            return json_priv(dados_item(c,r,g.eu["tipo"]=="master"))
     @app.post(BASE+"/<int:ident>/salvar")
     @exige()
     def figurinhas_salvar(ident):
@@ -652,6 +742,9 @@ def registrar(app, exige, db_path):
             c.execute("BEGIN IMMEDIATE");r=achar(c,ident)
             if not r or r["usuario"]!=g.eu["id"]:return erro("Figurinha não encontrada.",404)
             if r["salvo"]:return erro("A figurinha já está salva na galeria.",409)
+            if r["estado"]=="fila":
+                c.execute("UPDATE gastos SET custo=0 WHERE item_id=? AND custo IS NULL",(ident,))
+                c.execute("UPDATE itens SET executando=0 WHERE id=?",(ident,))
             c.execute("UPDATE itens SET estado='cancelado',removido=?,bytes=0 WHERE id=?",(time.time(),ident))
         apagar_arquivos(pasta,ident)
         return json_priv({"ok":True})
@@ -686,7 +779,7 @@ def registrar(app, exige, db_path):
         with closing(conectar(pasta)) as c,c:
             c.execute("BEGIN IMMEDIATE");r=achar(c,ident)
             if not r:return erro("Figurinha não encontrada.",404)
-            if r["estado"]=="processando":return erro("Aguarda a geração terminar.",409)
+            if r["estado"] in ("processando","fila"):return erro("Aguarda a geração terminar.",409)
             c.execute("UPDATE itens SET removido=? WHERE id=?",(time.time(),ident))
         apagar_arquivos(pasta,ident)
         return json_priv({"ok":True})
