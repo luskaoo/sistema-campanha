@@ -289,6 +289,33 @@ def testar_interface_voltas():
             page.locator('#tabs [data-p="nao-em-casa"]').click()
             card=page.locator("#nc-app .nc-card").filter(has_text="9874")
             expect(card.get_by_text("0 de 2 endereços anotados")).to_be_visible()
+            # A mesma grade deve servir para numero normal, com barra ou complemento.
+            # Clones de DOM isolados; nenhuma anotacao ou registro real e criado.
+            page.evaluate('''() => {
+              const r=document.querySelector("#nc-app .nc-casa");
+              for(const numero of ["160/156","172 casa 5","186/200","202 casa 100 bloco B"]){
+                const c=r.cloneNode(true);c.dataset.testeAlinhamento="1";
+                c.classList.add("nc-casa-longa");c.firstElementChild.textContent=numero;
+                r.parentElement.append(c);
+              }
+            }''')
+            for largura in (320,375,390,430):
+                page.set_viewport_size({"width":largura,"height":844})
+                assert page.evaluate('''() => {
+                  const rows=[...document.querySelectorAll("#nc-app .nc-casa:has(>button)")];
+                  const measure=r=>[...r.querySelectorAll(":scope > button")].map(b=>b.getBoundingClientRect());
+                  const first=measure(rows[0]);
+                  return rows.length===6 && rows.every(r=>{
+                    const buttons=measure(r);const label=r.firstElementChild.getBoundingClientRect();
+                    return buttons.length===3 && buttons.every((b,i)=>Math.abs(b.left-first[i].left)<1 &&
+                      Math.abs(b.width-first[i].width)<1 && b.height>=44 && b.top<label.bottom &&
+                      b.bottom>label.top && b.right<=r.getBoundingClientRect().right+1 &&
+                      r.querySelectorAll(":scope > button")[i].scrollWidth<=r.querySelectorAll(":scope > button")[i].clientWidth+1)
+                  }) && document.documentElement.scrollWidth<=innerWidth;
+                }'''),largura
+            page.evaluate('''() => document.querySelectorAll("[data-teste-alinhamento]").forEach(r=>r.remove())''')
+            page.set_viewport_size({"width":390,"height":844})
+
             page.route("**/api/nao-em-casa/**",lambda route:route.abort())
             casa=lambda n:card.locator(".nc-casa").filter(has_text=str(n))
             casa(9874).locator(".nc-ausente").click()
