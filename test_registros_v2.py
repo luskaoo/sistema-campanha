@@ -754,7 +754,7 @@ def web(app,day):
                 const [editar,lixeira]=[...row.querySelectorAll('button')].map(x=>x.getBoundingClientRect());
                 const data=row.querySelector('.v2-data-card'), selo=row.querySelector('.v2-selo');
                 return Math.abs(editar.top-lixeira.top)<1&&lixeira.right<=rect.right+1&&
-                  data.getBoundingClientRect().right<=selo.getBoundingClientRect().left+1&&data.scrollWidth<=data.clientWidth+1&&
+                  (data.getBoundingClientRect().right<=selo.getBoundingClientRect().left+1||data.getBoundingClientRect().bottom<=selo.getBoundingClientRect().top+1)&&data.scrollWidth<=data.clientWidth+1&&
                   selo.scrollWidth<=selo.clientWidth+1&&document.documentElement.scrollWidth<=innerWidth;
             }"""),w
             expect(estudo.locator(".v2-card-head").get_by_role("button",name="Editar endereço")).to_be_visible()

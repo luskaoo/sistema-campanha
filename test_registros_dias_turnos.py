@@ -107,10 +107,24 @@ def run():
                     tarde.locator("summary").click()
                     expect(tarde.locator("article")).to_have_count(1)
                     expect(tarde).to_contain_text("Morador: Morador Ficticio QA")
-                    expect(tarde.locator("a")).to_have_attribute("href","https://wa.me/5551987654321")
+                    expect(tarde.locator("a[href^='https://wa.me/']")).to_have_attribute("href","https://wa.me/5551987654321")
+                    expect(tarde.locator(".anotar-maps-icon")).to_have_attribute("href",__import__("re").compile(r"https://www\.google\.com/maps/dir/.*destination=.*300"))
                     manha=d.locator("[data-turno=manha]")
                     manha.locator("summary").click()
                     expect(manha.locator("article")).to_have_count(50)
+                    mapa=manha.locator(".v2-card-registro").filter(has=page.get_by_text("Rua Ficticia Turnos, 65",exact=True)).first
+                    expect(mapa.locator(".anotar-maps-icon")).to_be_visible()
+                    mapa.locator(".v2-history summary").click()
+                    linha=mapa.locator(".v2-evento").first
+                    assert linha.evaluate("""e=>{
+                      const items=[...e.children],rect=e.getBoundingClientRect();
+                      const rs=items.map(x=>x.getBoundingClientRect());
+                      const naoSobrepoe=(a,b)=>a.right<=b.left+1||b.right<=a.left+1||a.bottom<=b.top+1||b.bottom<=a.top+1;
+                      return rs.every(a=>a.left>=rect.left-1&&a.right<=rect.right+1)&&rs.every((a,i)=>rs.slice(i+1).every(b=>naoSobrepoe(a,b)))&&items.every(x=>x.scrollWidth<=x.clientWidth+1)
+                    }"""),w
+                    expect(linha.locator(".v2-data-card")).to_contain_text("Terr. 4")
+                    assert not manha.locator(".v2-card-registro").filter(has=page.get_by_text("Rua Ficticia Turnos, 302",exact=True)).locator(".anotar-maps-icon").count()
+
                     manha.get_by_role("button",name="Mostrar mais deste turno").click()
                     expect(manha.locator("article")).to_have_count(66)
                     assert page.locator("#lista").evaluate("d=>d.scrollWidth<=d.clientWidth+1")

@@ -959,7 +959,7 @@
   };
   function dataCard(data,hora,territorio){
     const longo=br(data,hora), texto=el("span","v2-compact v2-data-card");
-    const sufixo=territorio?" · Terr. "+territorio:" · Território a confirmar";
+    const sufixo=territorio?" · Terr. "+territorio:territorio===undefined||territorio===null?"":" · Território a confirmar";
     texto.append(el("span","v2-data-longa",longo+sufixo),
       el("span","v2-data-curta",longo.replace(/(\d{2}\/\d{2})\/\d{4}/,"$1").replace(" - "," · ")+sufixo));
     texto.title=longo+sufixo;
@@ -1023,7 +1023,7 @@
     if(v.pode_excluir)extraAcoes.push(["Unir endereços","unir",()=>unirCard(v)]);
     if(f&&(f.dono||eu.tipo==="master")&&f.estado!=="nao_visitar")extraAcoes.push(["Arquivar acompanhamento","arquivar",()=>confirmarLixeiraAgenda(f),true]);
     if(v.pode_excluir&&!v.nao_visitar)extraAcoes.push(["Excluir card","lixeira",()=>excluirCard(v),true]);
-    if(meus&&!v.nao_visitar&&v.endereco&&v.numero)icons.append(window.AnotarMaps.link(v.endereco,v.numero,/sarandi/i.test(eu?.congregacao?.nome||"")?window.AnotarMaps.cidadeSarandi:""));
+    if(!v.nao_visitar&&v.resultado!=="nao_visitar"&&v.endereco&&v.numero&&window.AnotarMaps)icons.append(window.AnotarMaps.link(v.endereco,v.numero,/sarandi/i.test(eu?.congregacao?.nome||"")?window.AnotarMaps.cidadeSarandi:""));
     if(v.pode_editar_endereco)icons.append(iconeLivre("lapis","Editar endereço",()=>api.editarTentativa(v,true)));
     if(f?.dono&&(ativas(f)||f.aceito_dia))icons.append(iconeLivre("pessoa","Acompanhar",()=>acompanharFicha(f)));
     if(extraAcoes.length)icons.append(menuVisual(extraAcoes));
@@ -1055,7 +1055,7 @@
     const historico=[...v.tentativas,...(v.tentativas_compartilhadas||[])];
     c.append(linhaDoTempo(historico,fs,v.chave,t=>{
       const li=el("li"), row=el("div","v2-evento");
-      row.append(dataCard(t.data,t.hora),seloRegistro(...seloDaTentativa(t)));
+      row.append(dataCard(t.data,t.hora,t.territorio),seloRegistro(...seloDaTentativa(t)));
       const acoesTentativa=el("div","v2-grupo-icones");
       if(t.pode_corrigir)acoesTentativa.append(iconeLivre("lapis","Editar tentativa",()=>api.editarTentativa(t)));
       if(t.pode_excluir&&!v.nao_visitar)acoesTentativa.append(iconeLivre("lixeira","Excluir esta tentativa",()=>excluirTentativa(t)));

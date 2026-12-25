@@ -1144,6 +1144,26 @@ nav {
 <link rel="stylesheet" href="/mural.css?v=12">
 <link rel="stylesheet" href="/registros-v2.css?v=21">
 <style>
+/* Históricos em cartões estreitos: nenhuma data ou selo pode invadir o vizinho. */
+.v2-card-registro .v2-data-card{white-space:normal;min-width:0;overflow-wrap:anywhere;line-height:1.35}
+.v2-history .v2-evento{grid-template-columns:minmax(0,1fr) minmax(0,auto) auto;gap:.25rem .45rem;min-width:0}
+.v2-history .v2-evento .v2-selo{white-space:normal;overflow-wrap:anywhere;min-width:0;max-width:100%;justify-self:start}
+.v2-history .v2-evento>.v2-grupo-icones{justify-self:end;min-width:0}
+.v2-card-head .anotar-maps-icon{width:44px;min-width:44px;min-height:44px;color:var(--muted)!important}
+@media(max-width:600px){
+ .v2-history .v2-evento{grid-template-columns:minmax(0,1fr) auto}
+ .v2-history .v2-evento>.v2-data-card{grid-column:1/-1}
+ .v2-history .v2-evento>.v2-selo{grid-column:1}
+ .v2-history .v2-evento>.v2-grupo-icones{grid-column:2}
+}
+@container (max-width:440px){
+ .v2-history .v2-evento{grid-template-columns:minmax(0,1fr) auto}
+ .v2-history .v2-evento>.v2-data-card{grid-column:1/-1}
+ .v2-history .v2-evento>.v2-selo{grid-column:1}
+ .v2-history .v2-evento>.v2-grupo-icones{grid-column:2}
+}
+@media(max-width:360px){.v2-card-head .anotar-maps-icon{width:40px;min-width:40px}}
+
 /* No iOS instalado, o rodapé faz parte do layout, não da superfície fixa do WebKit.
    Só o conteúdo rola; a altura estável evita que o teclado empurre a barra. */
 #anotar-estrutura, #anotar-area-rolagem { display: contents; }
@@ -4914,7 +4934,7 @@ window.AnotarMaps=(()=>{
     const a=document.createElement("a");a.className="anotar-maps-icon";
     a.href=url(rua,numero,cidade);a.target="_blank";a.rel="noopener noreferrer";
     a.title="Abrir rota no Google Maps";a.setAttribute("aria-label","Google Maps: "+rua+", "+numero);
-    a.innerHTML=svg;return a;
+    a.innerHTML='<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10c0 5-8 10-8 10S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.6"/></svg>';return a;
   }
   function escolher(casas,pontos,coords){
     let melhor=null,d=Infinity;
@@ -4962,7 +4982,7 @@ window.AnotarMaps=(()=>{
 <script src="/mural.js?v=15"></script>
 <script src="/agenda.js?v=campanha-retornos-19"></script>
 <script src="/instalar-anotar.js?v=1"></script>
-<script src="/registros-v2.js?v=28"></script>
+<script src="/registros-v2.js?v=29"></script>
 <script>
 (() => {
   const erro = () => {
