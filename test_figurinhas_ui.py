@@ -29,6 +29,18 @@ try:
    pg=ctx.new_page();errs=[];pg.on("pageerror",lambda e:errs.append(str(e)));pg.goto(base);pg.wait_for_selector("#tab-mais",state="visible");return ctx,pg,errs
   def ir(pg,p):
    pg.locator("#tab-mais").click();pg.locator(f"#mais-abas [data-p={p}]").click()
+  # Uma versao em memoria avisa ao retomar, sem apagar ou recarregar uma anotacao.
+  vctx=b.new_context(viewport={"width":390,"height":844},is_mobile=True,has_touch=True,service_workers="block")
+  vctx.route("**/offline.js?verificar=1",lambda route:route.fulfill(status=200,content_type="application/javascript",body='const NOME = "anotar-publico-v132";'))
+  assert vctx.request.post(base+"/api/entrar",data={"nome":"Master Fig UI","senha":"1234"}).ok
+  vp=vctx.new_page();vp.goto(base+"/?v=131#/admin")
+  expect(vp.locator("#app-atualizacao")).to_be_visible()
+  assert "?v=" not in vp.url
+  vp.wait_for_selector("#tab-mais",state="visible");ir(vp,"admin");url_atual=vp.url
+  vp.locator("#app-atualizar").click();expect(vp.locator("#excluir")).to_be_visible()
+  vp.locator("#excluir-voltar").click();expect(vp.locator("#excluir")).not_to_be_visible();expect(vp.locator("#app-atualizacao")).to_be_visible()
+  assert vp.url==url_atual and "?v=" not in vp.url
+  vctx.close()
   c,pg,errs=abrir("Master Fig UI",1280,False);ir(pg,"admin");expect(pg.locator("#fig-admin")).to_be_visible()
   pg.locator("#fig-admin summary").click()
   pg.locator("#fig-admin-chave").fill("sk-proj-TESTE-NAO-E-CHAVE-REAL-123456789")

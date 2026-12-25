@@ -1334,6 +1334,10 @@ html.anotar-ios-app #anotar-estrutura > nav {
       <button type="button" id="fila-descartar" hidden>Descartar recusadas</button>
     </span>
   </div>
+  <div class="fila" id="app-atualizacao" role="status" hidden>
+    <span>Nova versão disponível. Conclui o registro antes de atualizar.</span>
+    <span class="fila-botoes"><button type="button" id="app-atualizar">Atualizar agora</button></span>
+  </div>
   <main>
     <div id="app-iniciando" class="field" role="status"><p id="app-iniciando-texto">Carregando o Anotar...</p><button id="app-recarregar" class="ghost" type="button" hidden>Tentar novamente</button></div>
     <section id="entrar" class="page" aria-label="Entrar" hidden>
@@ -5361,9 +5365,33 @@ window.AnotarMaps=(()=>{
   try {
     if(typeof iniciarAnotar!=="function" || typeof window.AnRegistroV2?.abrir!=="function" ||
        typeof window.AnRegistroV2?.cartao!=="function") {erro();return;}
+    // A versão no link só força uma navegação nova; remove-a antes de registrar o worker.
+    const qs=new URLSearchParams(location.search);
+    if([...qs.keys()].length===1&&/^\d+$/.test(qs.get("v")||""))history.replaceState(history.state,"",location.pathname+location.hash);
     iniciarAnotar();
     document.getElementById("app-iniciando").hidden=true;
     document.querySelector("nav").hidden=false;
+    // Não recarrega automaticamente: pode haver uma anotação em andamento.
+    const local=131, painel=document.getElementById("app-atualizacao"), botao=document.getElementById("app-atualizar");
+    let verificada=0, nova=0, conferindo=false;
+    async function conferir(){
+      if(convite||redefinicao||document.hidden||!navigator.onLine||conferindo||Date.now()-verificada<5000)return;
+      conferindo=true;verificada=Date.now();
+      try{
+        const r=await fetch("/offline.js?verificar=1",{cache:"no-store",credentials:"omit"});
+        if(!r.ok)return;
+        const n=Number((await r.text()).match(/const NOME = "anotar-publico-v(\d+)"/)?.[1]);
+        if(Number.isSafeInteger(n)&&n>local){nova=n;painel.hidden=false;}
+      }catch{}finally{conferindo=false;}
+    }
+    botao.addEventListener("click",async()=>{
+      if(!nova||!navigator.onLine)return;
+      if(!await confirmarAnotar("Atualizar o Anotar?","Conclui e salva as anotações antes de atualizar. A nova versão reabre esta tela.","Atualizar"))return;
+      const u=new URL(location.href);u.searchParams.set("v",String(nova));location.replace(u.href);
+    });
+    document.addEventListener("visibilitychange",conferir);window.addEventListener("focus",conferir);
+    window.addEventListener("pageshow",conferir);window.addEventListener("online",conferir);
+    setInterval(conferir,120000);conferir();
   } catch(e) {console.error("Falha ao iniciar Anotar",e);erro();}
 })();
 </script>
