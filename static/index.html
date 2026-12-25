@@ -1125,7 +1125,14 @@ nav {
 #geo-svg text.geo-numero{stroke:none;paint-order:normal}
 #geo-svg #geo-ruas{pointer-events:none}
 #geo-original{width:100%;min-height:44px;margin:0;border:1px solid var(--line);border-radius:.55rem;background:#fff;color:var(--ink);font-weight:600}
-#geo-original[hidden]{display:none}
+#geo-original[hidden],#geo-endereco-acoes[hidden]{display:none}
+#geo-endereco-acoes{display:grid;gap:.3rem}
+#geo-endereco-info{font-size:.83rem;margin:0;line-height:1.25;overflow-wrap:anywhere}
+.geo-endereco-botoes{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:.35rem}
+.geo-endereco-botoes button{min-height:40px;padding:.3rem .25rem;font-size:.85rem;width:100%;min-width:0}
+#geo-confirmar-territorio{grid-column:1/-1}
+#geo-foco-endereco[hidden],#geo-gps-endereco[hidden]{display:none}
+
 #geo-status{margin:0;font-size:.86rem;color:var(--muted);min-height:1.25em}
 .geo-legenda{display:flex;flex-wrap:wrap;gap:.25rem .6rem;font-size:.75rem;color:var(--muted)}
 .geo-legenda span{display:inline-flex;gap:.3rem;align-items:center}
@@ -1149,7 +1156,18 @@ nav {
 .v2-history .v2-evento{grid-template-columns:minmax(0,1fr) minmax(0,auto) auto;gap:.25rem .45rem;min-width:0}
 .v2-history .v2-evento .v2-selo{white-space:normal;overflow-wrap:anywhere;min-width:0;max-width:100%;justify-self:start}
 .v2-history .v2-evento>.v2-grupo-icones{justify-self:end;min-width:0}
-.v2-card-head .anotar-maps-icon{width:44px;min-width:44px;min-height:44px;color:var(--muted)!important}
+/* Alinha os ícones à primeira linha do endereço, mesmo quando ele quebra. */
+.v2-card-registro .v2-card-head{align-items:start;gap:.2rem}
+.v2-card-registro .v2-card-head strong{align-self:start;padding-top:.52rem}
+.v2-card-registro .v2-card-head .v2-grupo-icones{align-self:start;align-items:center;flex-wrap:nowrap}
+.v2-card-head .anotar-maps-icon{width:42px;min-width:42px;min-height:44px;color:var(--muted)!important}
+@media(max-width:600px){
+ .v2-card-registro .v2-card-head .v2-icone-livre,.v2-card-registro .v2-card-head .anotar-maps-icon{width:36px;min-width:36px;min-height:44px}
+}
+.v2-mapa-territorio{flex:none;min-width:40px!important;width:40px!important}
+.v2-rota-territorio{display:flex;align-items:center;gap:.3rem;min-width:0}.v2-rota-territorio>:first-child{flex:1;min-width:0}
+.v2-territorio-auto .v2-mapa-territorio[hidden]{display:none!important}
+
 @media(max-width:600px){
  .v2-history .v2-evento{grid-template-columns:minmax(0,1fr) auto}
  .v2-history .v2-evento>.v2-data-card{grid-column:1/-1}
@@ -2025,6 +2043,14 @@ html.anotar-ios-app #anotar-estrutura > nav {
   <p id="geo-status" role="status"></p>
   <svg id="geo-svg" role="group" aria-label="Mapa dinâmico. Arraste ou amplie com dois dedos." preserveAspectRatio="xMidYMid meet"><g id="geo-poligonos"></g><g id="geo-ruas"></g><g id="geo-rotulos"></g></svg>
   <div class="geo-legenda"><span><i class="geo-ok"></i>Precisão preliminar</span><span><i class="geo-rever"></i>Limite a revisar (tracejado)</span><span><i class="geo-conflito"></i>Sem atribuição</span></div>
+  <div id="geo-endereco-acoes" hidden>
+    <p id="geo-endereco-info" role="status"></p>
+    <div class="geo-endereco-botoes">
+      <button type="button" id="geo-foco-endereco" class="ghost">Ver localização</button>
+      <button type="button" id="geo-gps-endereco" class="ghost">Usar GPS</button>
+      <button type="button" id="geo-confirmar-territorio" class="send" disabled>Selecione um território</button>
+    </div>
+  </div>
   <button type="button" id="geo-original" hidden>Ver cartão original</button>
 </dialog>
 <dialog id="mural-excluir" class="mural-dialogo" aria-labelledby="mural-excluir-t">
@@ -4020,6 +4046,10 @@ async function carregarMapas() {
   const dlg=$("#geo-dialogo"),svg=$("#geo-svg"),select=$("#geo-territorio"),status=$("#geo-status"),ruasg=$("#geo-ruas"),poligonos=$("#geo-poligonos"),rotulos=$("#geo-rotulos");
   const NS="http://www.w3.org/2000/svg",mk=(tag,props={})=>{const el=document.createElementNS(NS,tag);for(const [k,v] of Object.entries(props))el.setAttribute(k,String(v));return el;};
   let dados=null,view=null,total=null,pedido,vez=0,selecionado="",movido=false,alvo="",adj=new Map();
+  let enderecoModo=null,pontosEndereco=[],pontoGps=null,precisaoGps=0,confirmacaoAtual=null;
+  const acoesEndereco=$("#geo-endereco-acoes"),infoEndereco=$("#geo-endereco-info"),btnConfirmar=$("#geo-confirmar-territorio"),btnFoco=$("#geo-foco-endereco"),btnGPS=$("#geo-gps-endereco");
+  const confirmaLider=()=>["master","dirigente"].includes(eu?.tipo);
+  const pontoValido=p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite);
   const path=g=>{
     if(!g)return "";
     if(g.type==="GeometryCollection")return g.geometries.map(path).join(" ");
@@ -4067,10 +4097,45 @@ async function carregarMapas() {
       const label=mk("text",{x,y,"dominant-baseline":"central","text-anchor":"middle","font-size":(selecionado===String(t.numero)?13:11)/sc,"font-weight":800,fill:"#fff","class":"geo-numero"});
       label.textContent=String(t.numero).padStart(2,"0");rotulos.append(label);
     }
+    if(enderecoModo){
+      if(pontoGps&&inside(pontoGps[0],-pontoGps[1])){
+        const [x,y]=[pontoGps[0],-pontoGps[1]];
+        rotulos.append(mk("circle",{cx:x,cy:y,r:Math.max(precisaoGps,3/sc),fill:"#1677c833",stroke:"#1267ad","stroke-width":1.5,"vector-effect":"non-scaling-stroke"}));
+        rotulos.append(mk("circle",{cx:x,cy:y,r:7/sc,fill:"#1267ad",stroke:"#fff","stroke-width":2,"vector-effect":"non-scaling-stroke","class":"geo-ponto-gps"}));
+      }
+      for(const [x,y0] of pontosEndereco){
+        const y=-y0;if(!inside(x,y))continue;
+        rotulos.append(mk("circle",{cx:x,cy:y,r:9/sc,fill:"#d92436",stroke:"#fff","stroke-width":2.2,"vector-effect":"non-scaling-stroke","class":"geo-ponto-endereco"}));
+        rotulos.append(mk("circle",{cx:x,cy:y,r:2.5/sc,fill:"#fff","pointer-events":"none"}));
+      }
+    }
   }
   function setView(b){view=b.map(Number);svg.setAttribute("viewBox",view.join(" "));showLabels();}
+  function focoEndereco(){
+    if(!dados||!total||!enderecoModo)return;
+    const pts=pontoGps?[pontoGps]:pontosEndereco;
+    if(pts.length){
+      const xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1]);
+      setView(box([Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)],100));
+    }else{
+      const norm=s=>String(s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/^av[. ]+/,"avenida ").replace(/^r[. ]+/,"rua ").replace(/[^a-z0-9]+/g," ").trim();
+      const ruas=Object.entries(dados.ruas).filter(([nome])=>norm(nome)===norm(enderecoModo.rua));
+      if(ruas.length===1){
+        const vertices=ruas[0][1].flatMap(([ax,ay,bx,by])=>[[ax,ay],[bx,by]]);
+        if(vertices.length){const xs=vertices.map(p=>p[0]),ys=vertices.map(p=>p[1]);setView(box([Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)],70));return;}
+      }
+      setView(total.slice());
+    }
+  }
   function escolher(n){
     escolhido(n);
+    if(enderecoModo){
+      btnConfirmar.disabled=!n||!dados.territorios.some(t=>String(t.numero)===String(n))||territorioInativo(n);
+      btnConfirmar.textContent=n?(confirmaLider()&&!/^s\/?n$/i.test(enderecoModo.numero.trim())?"Confirmar território ":"Usar território ")+n:"Selecione um território";
+      status.textContent=n?"Território "+n+" selecionado. Confira o ponto no mapa.":"Toque em uma área ou escolha um território.";
+      if(!view)focoEndereco();else showLabels();
+      return;
+    }
     if(!n){setView(total.slice());status.textContent=dados.territorios.length+" territórios · toque numa área para ampliar.";return;}
     const t=dados.territorios.find(q=>String(q.numero)===String(n));
     if(!t){escolhido("");setView(total.slice());return;}
@@ -4081,7 +4146,7 @@ async function carregarMapas() {
     selecionado=String(n||"");select.value=selecionado;
     svg.dataset.individual=selecionado?"1":"0";
     $("#geo-titulo").textContent=selecionado?"Território "+selecionado.padStart(2,"0"):"Territórios · Mapa geral";
-    $("#geo-original").hidden=!mapasOriginais.has(selecionado);
+    $("#geo-original").hidden=!!enderecoModo||!mapasOriginais.has(selecionado);
     for(const p of poligonos.querySelectorAll("[data-territorio]"))p.dataset.selecionado=String(p.dataset.territorio===selecionado?1:0);
   }
   function render(d,numero=""){
@@ -4103,27 +4168,68 @@ async function carregarMapas() {
     poligonos.append(mk("path",{d:path(d.conflitos),fill:"#ed3850",stroke:"#751022","fill-rule":"evenodd","vector-effect":"non-scaling-stroke","pointer-events":"none"}));
     escolher(numero);
   }
-  abrirMapaDinamico=async(numero="")=>{
+  abrirMapaDinamico=async(numero="",endereco=null)=>{
     if(!mapasCid())return;
     const cid=mapasCid(),n=++vez;pedido?.abort();pedido=new AbortController();
+    enderecoModo=endereco;pontosEndereco=[];pontoGps=null;precisaoGps=0;confirmacaoAtual=null;
     dados=null;view=null;selecionado=String(numero||"");ruasg.replaceChildren();poligonos.replaceChildren();rotulos.replaceChildren();
+    acoesEndereco.hidden=!enderecoModo;btnConfirmar.disabled=true;btnFoco.disabled=true;btnGPS.disabled=true;
+    btnConfirmar.textContent="Selecione um território";infoEndereco.textContent=endereco?endereco.rua+", "+endereco.numero:"";
     $("#geo-titulo").textContent=selecionado?"Território "+selecionado.padStart(2,"0"):"Territórios · Mapa geral";
-    $("#geo-original").hidden=!mapasOriginais.has(selecionado);
+    $("#geo-original").hidden=!!enderecoModo||!mapasOriginais.has(selecionado);
     status.textContent="Carregando a malha de ruas...";
     if(!dlg.open)dlg.showModal();
     try{
       const r=await fetch("/api/territorios/dinamico",{cache:"no-store",signal:pedido.signal});
       const d=await r.json();if(n!==vez||!dlg.open||cid!==mapasCid())return;
       if(!r.ok||d.congregacao!==cid)throw Error(d.erro||"Não foi possível carregar o mapa.");
+      if(endereco){
+        const sug=await chamar("POST","/api/territorios/sugerir",{rua:endereco.rua,numero:endereco.numero}).catch(()=>({ok:false}));
+        if(n!==vez||!dlg.open||cid!==mapasCid())return;
+        pontosEndereco=(sug.pontos||[]).filter(pontoValido);
+        confirmacaoAtual=sug.confirmado?String(sug.territorio):null;
+        numero=String(sug.territorio||"");
+        infoEndereco.textContent=endereco.rua+", "+endereco.numero+" · "+(pontosEndereco.length?"Ponto(s) do IBGE em vermelho.":"Número sem coordenada exata; confira a rua ou use o GPS no local.")+(confirmacaoAtual?" · T"+confirmacaoAtual+" confirmado.":"");
+        btnFoco.disabled=false;btnGPS.disabled=!navigator.geolocation;
+      }
       render(d,numero);
     }catch(e){if(n===vez&&e.name!=="AbortError")status.textContent=e.message||"Não foi possível carregar o mapa.";}
+  };
+  window.abrirMapaEndereco=(rua,numero,usar)=>abrirMapaDinamico("",{rua,numero,usar});
+  btnFoco.onclick=()=>focoEndereco();
+  btnGPS.onclick=()=>{
+    if(!enderecoModo||!dados||!navigator.geolocation)return;
+    const n=vez,ref=enderecoModo;btnGPS.disabled=true;status.textContent="Buscando a localização do aparelho...";
+    navigator.geolocation.getCurrentPosition(async({coords})=>{
+      if(n!==vez||!dlg.open||ref!==enderecoModo)return;
+      const r=await chamar("POST","/api/territorios/sugerir",{rua:ref.rua,numero:ref.numero,gps:{latitude:coords.latitude,longitude:coords.longitude,precisao:coords.accuracy}}).catch(()=>({ok:false}));
+      if(n!==vez||!dlg.open||ref!==enderecoModo)return;
+      btnGPS.disabled=false;
+      if(!pontoValido(r.ponto_gps)){status.textContent="GPS impreciso ou fora de Porto Alegre. Confira pelo mapa.";return;}
+      pontoGps=r.ponto_gps;precisaoGps=r.precisao_gps||0;
+      status.textContent="GPS do aparelho em azul (posição aproximada); confirme se estás no endereço.";
+      focoEndereco();
+    },()=>{if(n===vez){btnGPS.disabled=false;status.textContent="Não foi possível usar o GPS. Confira pelo mapa.";}},{enableHighAccuracy:true,timeout:10000,maximumAge:0});
+  };
+  btnConfirmar.onclick=async()=>{
+    if(!enderecoModo||!selecionado||btnConfirmar.disabled)return;
+    const ref=enderecoModo,n=vez,terr=selecionado;
+    if(confirmaLider()&&!/^s\/?n$/i.test(ref.numero.trim())){
+      btnConfirmar.disabled=true;
+      const r=await chamar("POST","/api/territorios/confirmar-endereco",{rua:ref.rua,numero:ref.numero,territorio:terr,anterior:confirmacaoAtual}).catch(()=>({ok:false}));
+      if(n!==vez||!dlg.open||ref!==enderecoModo)return;
+      btnConfirmar.disabled=false;
+      if(!r.ok){status.textContent=r.erro||"Não consegui confirmar. Tente novamente.";return;}
+      ref.usar(terr,true);dlg.close();return;
+    }
+    ref.usar(terr,false);dlg.close();
   };
   $("#mapas-geral").addEventListener("click",()=>abrirMapaDinamico());
   $("#geo-original").onclick=()=>{const card=mapasOriginais.get(selecionado);if(card&&card.cid===mapasCid()){dlg.close();abrirMapa(card.cid,card.numero,card.inativo);}};
   $("#geo-fechar").onclick=()=>dlg.close();
-  dlg.addEventListener("close",()=>{++vez;pedido?.abort();dados=null;view=null;adj.clear();ruasg.replaceChildren();poligonos.replaceChildren();rotulos.replaceChildren();});
+  dlg.addEventListener("close",()=>{++vez;pedido?.abort();dados=null;view=null;enderecoModo=null;pontosEndereco=[];pontoGps=null;acoesEndereco.hidden=true;adj.clear();ruasg.replaceChildren();poligonos.replaceChildren();rotulos.replaceChildren();});
   select.onchange=()=>{if(dados)escolher(select.value);};
-  $("#geo-geral").onclick=()=>{if(dados)escolher("");};
+  $("#geo-geral").onclick=()=>{if(dados){escolher("");if(enderecoModo)setView(total.slice());}};
   function zoom(f,centro=null){
     if(!view||!total)return;
     const w=Math.max(30,Math.min(total[2]*2,view[2]*f)),factor=w/view[2];
@@ -4982,7 +5088,7 @@ window.AnotarMaps=(()=>{
 <script src="/mural.js?v=15"></script>
 <script src="/agenda.js?v=campanha-retornos-19"></script>
 <script src="/instalar-anotar.js?v=1"></script>
-<script src="/registros-v2.js?v=29"></script>
+<script src="/registros-v2.js?v=30"></script>
 <script>
 (() => {
   const erro = () => {

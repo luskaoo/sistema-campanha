@@ -1937,7 +1937,8 @@ def corrigir_territorio_visita(vid):
             c.execute("UPDATE visitas SET territorio=? WHERE id=? AND congregacao_id=?",(terr,vid,g.cong))
             c.execute("UPDATE nc_casas SET territorio=? WHERE origem=? AND lista IN (SELECT id FROM nc_listas WHERE cong=?)",(int(terr),vid,g.cong))
             c.execute("INSERT INTO correcoes(visita_id,quando,autor,texto) VALUES (?,?,?,?)",(vid,time.time(),g.eu["nome"],f"Território: {r['territorio'] or 'A confirmar'} → {terr}"))
-    return jsonify(ok=True)
+        confirmado=gravar_confirmacao_territorio(c,g.cong,r["endereco"],r["numero"],terr)
+    return jsonify(ok=True,confirmado=confirmado)
 
 
 @app.put("/api/visitas/<int:vid>/publicador")
@@ -2810,6 +2811,75 @@ def sugerir_territorio_geo(mapas, pontos, inativos, precisao=0):
             "motivo":"encontrado" if resultado else "conferir" if possiveis else "indefinido"}
 
 
+def chave_confirmacao_territorio(cid, rua, numero):
+    """Uma confirmação vale apenas para este endereço exato na congregação."""
+    from nao_em_casa import normalizar_rua
+    if not isinstance(rua,str) or not isinstance(numero,str) or len(rua)>160 or len(numero)>60:
+        return None
+    nome=normalizar_rua(rua)
+    n=numero_normalizado(numero)
+    if not nome or not n or n=="S/N":
+        return None
+    n=n.casefold()
+    if n.isascii() and n.isdigit():
+        n=str(int(n))
+    return f"territorio_confirmado:{cid}:"+hashlib.sha256(json.dumps([nome,n],ensure_ascii=False).encode("utf8")).hexdigest()
+
+
+def territorio_confirmavel(cid, terr, mapas=None):
+    mapas=mapas or rascunho_mapa_dinamico(cid)
+    return bool(mapas and isinstance(terr,str) and re.fullmatch(r"[1-9]|[12]\d|30",terr,re.ASCII)
+                and any(str(t["numero"])==terr for t in mapas["territorios"])
+                and not os.path.isfile(os.path.join(pasta_mapas(cid),f"{terr}.inativo")))
+
+
+def ler_confirmacao_territorio(c,cid,rua,numero,mapas=None):
+    k=chave_confirmacao_territorio(cid,rua,numero)
+    if not k:return None
+    r=c.execute("SELECT valor FROM marcos WHERE chave=?",(k,)).fetchone()
+    try:
+        d=json.loads(r["valor"]) if r else None
+        if d and territorio_confirmavel(cid,d.get("territorio"),mapas):return d
+    except (ValueError,TypeError,KeyError):
+        pass
+    return None
+
+
+def gravar_confirmacao_territorio(c,cid,rua,numero,terr):
+    """Somente escolha explícita de liderança; não aprende com anotações comuns."""
+    if g.eu["tipo"] not in ("master","dirigente"):
+        return False
+    k=chave_confirmacao_territorio(cid,rua,numero)
+    if not k or not territorio_confirmavel(cid,terr):
+        return False
+    anterior=ler_confirmacao_territorio(c,cid,rua,numero)
+    if anterior and anterior["territorio"]==terr:return True
+    valor={"territorio":terr,"quando":time.time(),"autor":g.eu["id"]}
+    c.execute("INSERT INTO marcos(chave,valor) VALUES (?,?) ON CONFLICT(chave) DO UPDATE SET valor=excluded.valor",
+              (k,json.dumps(valor,ensure_ascii=False)))
+    auditar(c,"confirmar_territorio_endereco",f"{rua}, {numero}: T{anterior['territorio'] if anterior else '?'} → T{terr}",cid)
+    return True
+
+
+@app.post("/api/territorios/confirmar-endereco")
+@exige("master","dirigente")
+def confirmar_territorio_endereco():
+    j=corpo()
+    rua,numero,terr=(j.get(k) for k in ("rua","numero","territorio"))
+    if not chave_confirmacao_territorio(g.cong,rua,numero):
+        return jsonify(erro="Informe um endereço com número identificável."),400
+    if not territorio_confirmavel(g.cong,terr):
+        return jsonify(erro="Selecione um território ativo do mapa."),400
+    with closing(db()) as c,c:
+        c.execute("BEGIN IMMEDIATE")
+        anterior=ler_confirmacao_territorio(c,g.cong,rua,numero)
+        if j.get("anterior")!=(anterior["territorio"] if anterior else None):
+            return jsonify(erro="A confirmação mudou. Reabra o mapa para conferir."),409
+        if not gravar_confirmacao_territorio(c,g.cong,rua,numero,terr):
+            return jsonify(erro="Não foi possível confirmar."),400
+    return mapa_privado(jsonify(ok=True,territorio=int(terr),confirmado=True))
+
+
 def sugestao_territorio_endereco(cid, rua, numero):
     """Sugestão provisória: sem decidir em divisas ou em áreas a revisar."""
     vazio = {"territorio":None,"candidatos":[],"motivo":"indisponivel"}
@@ -2817,6 +2887,14 @@ def sugestao_territorio_endereco(cid, rua, numero):
     if not d:
         return vazio
     try:
+        with closing(db()) as c:
+            confirmado=ler_confirmacao_territorio(c,cid,rua,numero,d)
+        try:pontos=pontos_territorio_por_endereco(rua,numero)
+        except (OSError,ValueError,TypeError,sqlite3.Error):pontos=[]
+        if confirmado:
+            n=int(confirmado["territorio"])
+            return {"territorio":n,"candidatos":[n],"motivo":"confirmado","confirmado":True,
+                    "fonte":"Confirmação da liderança","pontos":pontos}
         mapas=[]
         inativos=set()
         pasta=pasta_mapas(cid)
@@ -2835,11 +2913,10 @@ def sugestao_territorio_endereco(cid, rua, numero):
                     dados=f.read(MAPA_MAX+1)
                 valido=len(dados)<=MAPA_MAX and hashlib.sha256(dados).hexdigest()==t.get("hash_cartao")
             mapas.append({**t,"confiavel":valido and not t["revisar"],"margem_m":20 if t["revisar"] or not valido else 12})
-        pontos=pontos_territorio_por_endereco(rua,numero)
         if not pontos:
-            return {**vazio,"motivo":"endereco_nao_encontrado"}
+            return {**vazio,"motivo":"endereco_nao_encontrado","pontos":[]}
         r=sugerir_territorio_geo(mapas,pontos,inativos)
-        return {**r,"fonte":"IBGE","provisorio":True}
+        return {**r,"fonte":"IBGE","provisorio":True,"pontos":pontos}
     except (OSError,ValueError,KeyError,TypeError,sqlite3.Error):
         return vazio
 
@@ -2851,7 +2928,16 @@ def sugerir_territorio():
     rua,numero=j.get("rua"),j.get("numero")
     if not isinstance(rua,str) or not isinstance(numero,str) or len(rua)>160 or len(numero)>60:
         return mapa_privado(jsonify(territorio=None,candidatos=[],motivo="indefinido"))
-    return mapa_privado(jsonify(sugestao_territorio_endereco(g.cong,rua,numero)))
+    r=sugestao_territorio_endereco(g.cong,rua,numero)
+    gps=j.get("gps")
+    if isinstance(gps,dict):
+        from math import isfinite
+        lat,lon,precisao=(gps.get(k) for k in ("latitude","longitude","precisao"))
+        if all(type(v) in (int,float) and isfinite(v) for v in (lat,lon,precisao)) and -30.30<=lat<=-29.95 and -51.31<=lon<=-50.98 and 0<=precisao<=70:
+            r["ponto_gps"]=projetar_poa(lat,lon)
+            r["precisao_gps"]=precisao
+        else:r["gps_impreciso"]=True
+    return mapa_privado(jsonify(r))
 
 
 def ruas_proximas(c, x, y, precisao):
@@ -3588,6 +3674,7 @@ def corrigir_endereco_card():
             c.execute(f"""UPDATE nc_casas SET territorio=? WHERE origem IN ({marcas})
                           AND lista IN (SELECT id FROM nc_listas WHERE cong=?) AND territorio<>?""",
                       (int(terr), *ids, g.cong, int(terr)))
+            gravar_confirmacao_territorio(c,g.cong,novo["endereco"],novo["numero"],terr)
             if mudadas:
                 auditar(c, "corrigir_territorio_card", f"{len(mudadas)} tentativa(s): {lugar_txt(ref)} → Território {terr}")
 

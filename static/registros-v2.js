@@ -32,6 +32,17 @@
   numInput.id="v2-numero";numInput.placeholder="Número";numInput.maxLength=60;numInput.autocomplete="off";numInput.setAttribute("aria-label","Número");
   numInput.autocapitalize="off";numInput.setAttribute("aria-describedby","v2-coleta-dica");nota.id="v2-coleta-dica";
   let ruaFixa="", territorio="", mostraTerr=false, origemPin=false, gpsVez=0, consultaVez=0, tempoAviso;
+  function botaoMapaTerr(rua,numero,usar,avisar){
+    const b=botao("","v2-icone-livre v2-mapa-territorio",()=>{
+      const r=String(rua()||"").trim(),n=String(numero()||"").trim();
+      if(!r||!n){avisar?.("Informe rua e número para abrir o mapa.");return;}
+      if(!window.abrirMapaEndereco){avisar?.("Mapa indisponível. Escolha o território manualmente.");return;}
+      window.abrirMapaEndereco(r,n,usar);
+    });
+    b.title="Conferir território no mapa";b.setAttribute("aria-label","Conferir território no mapa");
+    b.innerHTML='<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3V6ZM9 3v15M15 6v15"/></svg>';
+    return b;
+  }
   const autoArea=el("div","v2-territorio-auto"), autoMsg=el("p"),autoSel=el("select");
   autoMsg.setAttribute("role","status");
   autoSel.id="v2-territorio-endereco";autoSel.setAttribute("aria-label","Território deste endereço");
@@ -45,7 +56,7 @@
     if(!r.ok){msgAuto("Território a confirmar.");return;}
     const t=String(r.territorio||"");
     if(TERRITORIOS.includes(t)&&!territorioInativo(t)){
-      autoSel.value=t;msgAuto("Território "+t+" · sugerido",true);
+      autoSel.value=t;msgAuto("Território "+t+(r.confirmado?" · confirmado":" · sugerido"),true);
     }else if(r.candidatos?.length){
       msgAuto("A confirmar · possível T"+r.candidatos.join(", T"));
     }else if(r.motivo==="gps_impreciso"){
@@ -56,6 +67,7 @@
   }
   function sincronizarAuto(){
     autoArea.hidden=territorio!=="auto"||!ruaFixa||modoVolta;
+    mapaAuto.hidden=autoArea.hidden||!numInput.value.trim();
     for(const opt of autoSel.options)if(opt.value)opt.disabled=territorioInativo(opt.value);
     if(autoSel.value&&territorioInativo(autoSel.value))autoSel.value="";
     if(autoArea.hidden){++vezAuto;clearTimeout(timerAuto);chaveAuto="";autoSel.value="";return;}
@@ -75,7 +87,13 @@
   autoSel.onchange=()=>{autoManual=true;++vezAuto;clearTimeout(timerAuto);msgAuto(autoSel.value?"Território "+autoSel.value+" · corrigido":"Território a confirmar",!!autoSel.value);autoSel.hidden=true;};
   const lapisAuto=botao("","v2-icone-livre",()=>{autoSel.hidden=!autoSel.hidden;if(!autoSel.hidden)autoSel.focus();});
   lapisAuto.setAttribute("aria-label","Corrigir território deste endereço");lapisAuto.title="Corrigir território deste endereço";lapisAuto.innerHTML='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m4 16-1 5 5-1L20 8l-4-4L4 16Zm10-10 4 4"/></svg>';
-  autoArea.append(autoMsg,lapisAuto,autoSel);autoArea.hidden=true;
+  const mapaAuto=botaoMapaTerr(()=>ruaFixa,()=>numInput.value,(n,confirmado)=>{
+    if(!TERRITORIOS.includes(n)||territorioInativo(n))return;
+    ++vezAuto;clearTimeout(timerAuto);autoSel.value=n;autoManual=!confirmado;autoSel.hidden=true;
+    msgAuto("Território "+n+(confirmado?" · confirmado":" · corrigido"),true);
+  },txt=>msgAuto(txt));
+  mapaAuto.hidden=true;
+  autoArea.append(autoMsg,mapaAuto,lapisAuto,autoSel);autoArea.hidden=true;
 
   const confirmarRua=botao("Confirmar rua","v2-primario",()=>{
     const r=ruaInput.value.trim();
@@ -456,7 +474,12 @@
           });
           b.dataset.terr=n;decorarTerritorio(b);b.setAttribute("aria-pressed",String(n===terrEditado));opcoes.append(b);
         }
-        terrCampo.append(rotuloTerr,trocar,opcoes);
+        const verMapa=botaoMapaTerr(()=>endereco.value,()=>numero.value,(n,confirmado)=>{
+          terrEditado=n;trocar.textContent="Território "+n+(confirmado?" · confirmado":"");opcoes.hidden=true;
+          for(const x of opcoes.children)x.setAttribute("aria-pressed",String(x.dataset.terr===n));
+        },txt=>{msg.textContent=txt;});
+        const linhaTerr=el("div","v2-rota-territorio");linhaTerr.append(trocar,verMapa);
+        terrCampo.append(rotuloTerr,linhaTerr,opcoes);
         c.append(terrCampo,campo("Rua",endereco),lista,campo("Número",numero),campo("Resultado",res),secao("Unidade e complemento",detalhe));
       } else c.append(el("p","data",dados(v)));
       function limparAviso(){
@@ -907,7 +930,13 @@
           b.setAttribute("aria-pressed",String(n===String(t.territorio||"")));
           opcoes.append(b);
         }
-        terrCampo.append(rotulo,escolher,opcoes);conteudo.append(terrCampo);
+        const verMapa=botaoMapaTerr(()=>rua.value,()=>numero.value,(n,confirmado)=>{
+          novoTerritorio=n;escolher.textContent="Território "+n+(confirmado?" · confirmado":"");opcoes.hidden=true;
+          for(const x of opcoes.children)x.setAttribute("aria-pressed",String(x.dataset.terr===n));
+          resetConfirm();if(confirmado)msg.textContent="Confirmação guardada. Salve o endereço para atualizar o registro.";
+        },txt=>{msg.textContent=txt;});
+        const linhaTerr=el("div","v2-rota-territorio");linhaTerr.append(escolher,verMapa);
+        terrCampo.append(rotulo,linhaTerr,opcoes);conteudo.append(terrCampo);
       }
       conteudo.append(campo("Rua",rua),sugestoes,campo("Número",numero),unidade);
     }
@@ -925,7 +954,11 @@
           if(!r.ok){msgTerr.textContent=r.erro||"Não foi possível corrigir.";return;}
           reseta();aviso("Território corrigido.");recarregar();
         });
-        const conjunto=el("div","fields");conjunto.append(campo("Território",seletor),aplicar,msgTerr);
+        const verMapa=botaoMapaTerr(()=>t.endereco,()=>t.numero,(n,confirmado)=>{
+          seletor.value=n;msgTerr.textContent=confirmado?"Confirmação guardada. Salve para corrigir esta tentativa.":"Território selecionado. Salve para corrigir.";
+        },txt=>{msgTerr.textContent=txt;});
+        const linhaTerr=el("div","v2-rota-territorio");linhaTerr.append(campo("Território",seletor),verMapa);
+        const conjunto=el("div","fields");conjunto.append(linhaTerr,aplicar,msgTerr);
         conteudo.append(secao("Corrigir território",conjunto));
       }
     }

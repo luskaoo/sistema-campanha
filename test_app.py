@@ -1889,6 +1889,35 @@ with app.closing(app.db()) as c:
 rasc["territorios"][0]["revisar"]=True
 with open(arq_geo,"w",encoding="utf8") as f:app.json.dump(rasc,f)
 assert pt.post("/api/territorios/sugerir",json={"rua":"Rua Teste Geográfico","numero":"42"}).get_json()["territorio"] is None
+# Confirmar endereço: autoridade explícita, isolamento e prioridade sobre limites provisórios.
+confirma="/api/territorios/confirmar-endereco"
+pedido={"rua":"Rua Teste Geográfico","numero":"42","territorio":"7","anterior":None}
+assert pt.post(confirma,json=pedido).status_code==403
+assert at.post(confirma,json=pedido).status_code==403
+assert dt.post(confirma,json={**pedido,"numero":"S/N"}).status_code==400
+assert dt.post(confirma,json=pedido).status_code==200
+sug=pt.post("/api/territorios/sugerir",json={"rua":"RUA TESTE GEOGRÁFICO","numero":"42"}).get_json()
+assert sug["confirmado"] is True and sug["territorio"]==7 and sug["pontos"]
+assert bt.post("/api/territorios/sugerir",json={"rua":"Rua Teste Geográfico","numero":"42"}).get_json()["territorio"] is None
+assert dt.post(confirma,json=pedido).status_code==409
+rasc["territorios"].append({**rasc["territorios"][0],"numero":8})
+with open(arq_geo,"w",encoding="utf8") as f:app.json.dump(rasc,f)
+assert dt.post(confirma,json={**pedido,"territorio":"8","anterior":"7"}).status_code==200
+assert pt.post("/api/territorios/sugerir",json={"rua":"Rua Teste Geográfico","numero":"42"}).get_json()["territorio"]==8
+# Registro posterior (inclusive fila offline) reutiliza a confirmação.
+v3=pt.post("/api/visitas",json={**novo_base,"chave":"qa-confirmado-nc","hora":"10:30"})
+assert v3.status_code==201,v3.get_json()
+with app.closing(app.db()) as c:
+    assert c.execute("SELECT territorio FROM visitas WHERE id=?",(v3.get_json()["id"],)).fetchone()[0]=="8"
+# Corrigir uma tentativa por publicador não altera a decisão da liderança.
+assert pt.put(f"/api/visitas/{v3.get_json()['id']}/territorio",json={"territorio":"7","anterior":"8"}).status_code==200
+assert pt.post("/api/territorios/sugerir",json={"rua":"Rua Teste Geográfico","numero":"42"}).get_json()["territorio"]==8
+assert dt.put(f"/api/visitas/{v3.get_json()['id']}/territorio",json={"territorio":"7","anterior":"7"}).get_json()["confirmado"] is True
+assert pt.post("/api/territorios/sugerir",json={"rua":"Rua Teste Geográfico","numero":"42"}).get_json()["territorio"]==7
+# GPS apenas exibe ponto temporário, sem gerar confirmação nem território por si.
+r=pt.post("/api/territorios/sugerir",json={"rua":"Rua Sem Referência","numero":"99","gps":{"latitude":gps_lat,"longitude":gps_lon,"precisao":8}}).get_json()
+assert r["territorio"] is None and r.get("ponto_gps")
+assert pt.post("/api/territorios/sugerir",json={"rua":"Rua Sem Referência","numero":"99"}).get_json()["territorio"] is None
 os.unlink(arq_geo)
 print("MAPA_DINAMICO_CONSULTA_E_TERRITORIO_AUTOMATICO_OK")
 
