@@ -4,6 +4,7 @@ from flask import g, request, jsonify
 import re
 import secrets
 import time
+import json, hashlib
 import sqlite3, unicodedata, math, heapq
 from pathlib import Path
 from collections import defaultdict, OrderedDict
@@ -180,7 +181,7 @@ def resumo_proximidade(casas,geo,pos):
             if d is not None:maximo=max(maximo,d)
     return {"distancia_m":math.ceil(maximo) if not sem_gps else None,"distancia_conferida":not sem_gps}
 
-def plano_proximo(fila,ids,limite,geo,pos):
+def plano_proximo(fila,ids,limite,geo,pos,sementes=None):
     """Um bloco por publicador, não sorteio: mesma rua e percurso compacto.
     Quedas de geocodificação jamais misturam ruas distintas."""
     possiveis=dict(fila);alocadas={u:[] for u in ids}
@@ -209,7 +210,8 @@ def plano_proximo(fila,ids,limite,geo,pos):
     for uid in ids:
         if not possiveis:break
         # Densidade vem antes da autoria histórica; autoria só desempata.
-        k=min(possiveis,key=lambda z:(-min(limite,sum(v in possiveis for v in vizinhos(z))),fila[z]["usuario"]!=uid,chave_endereco(fila[z])))
+        opcoes=[k for k in possiveis if sementes and k in sementes] or possiveis
+        k=min(opcoes,key=lambda z:(-min(limite,sum(v in possiveis for v in vizinhos(z))),fila[z]["usuario"]!=uid,chave_endereco(fila[z])))
         a=possiveis[k];escolhidos=[a];del possiveis[k]
         p=pos[k];na=numero_nc(a["numero"]);rua=normalizar_rua(a["rua"])
         def ordem(z):
@@ -396,6 +398,102 @@ def registrar(app, db, exige, corpo, resumo, candidatos, gravar, corrigir_visita
                             gravar_casa(c,lid,fila[v["local"]],agora)
                         listas.append(lid)
         return resp({"ok":True,"listas":listas},201)
+
+    @app.post("/api/nao-em-casa/reorganizar")
+    @exige("master","admin","dirigente")
+    def nc_reorganizar():
+        j=corpo()
+        ids=j.get("listas")
+        confirmar=j.get("confirmar") is True
+        if not isinstance(ids,list) or not 1<=len(ids)<=160 or not all(inteiro(x) for x in ids) or len(set(ids))!=len(ids):
+            return erro("Escolha as listas ativas que deseja reorganizar.")
+        if confirmar and (j.get("sincronizado") is not True or not isinstance(j.get("versao"),str)):
+            return erro("Confirme que os publicadores sincronizaram e pausaram as anotações.")
+        agora=time.time()
+        with closing(db()) as c,c:
+            c.execute("BEGIN IMMEDIATE" if confirmar else "BEGIN")
+            listas=[escopo_lista(c,i) for i in sorted(ids)]
+            if any(l is None for l in listas):return erro("Uma lista não pertence à congregação selecionada.",404)
+            if any(fim(l)<=agora for l in listas):return erro("Uma lista foi encerrada. Atualize a gestão.",409)
+            for l in listas:
+                if not c.execute("SELECT 1 FROM usuarios WHERE id=? AND ativo=1 AND (congregacao_id=? OR tipo='master')",(l["usuario"],g.cong)).fetchone():
+                    return erro("Um publicador não tem mais acesso. Confira a lista.",409)
+            marcas=",".join("?" for _ in ids)
+            todas=candidatos(c)
+            fila=disponiveis(c,todas,agora)
+            # Reservas de outras listas e retornos em conferência não entram na redistribuição.
+            bloqueadas={x[0] for x in c.execute(f"""SELECT a.local FROM nc_casas a JOIN nc_listas l ON l.id=a.lista
+                LEFT JOIN nc_retornos r ON r.casa=a.id WHERE l.cong=? AND
+                (r.estado='revisar' OR (l.id NOT IN ({marcas}) AND a.retirada IS NULL AND l.fechada IS NULL AND l.expira>?))""",
+                (g.cong,*ids,agora))}
+            originais={};registros={};ja_retiradas={}
+            for l in listas:
+                rows=[dict(x) for x in c.execute("""SELECT a.*,r.estado,r.resultado,r.quando,r.recebido
+                    FROM nc_casas a LEFT JOIN nc_retornos r ON r.casa=a.id
+                    WHERE a.lista=? ORDER BY a.id""",(l["id"],))]
+                registros[l["id"]]=rows
+                originais[l["id"]]={r["local"]:r for r in rows if r["retirada"] is None and r["estado"] is None}
+                ja_retiradas[l["id"]]={r["local"] for r in rows if r["retirada"] is not None}
+                for k,r in originais[l["id"]].items():
+                    atual=todas.get(k)
+                    if atual and atual["origem"]==r["origem"] and k not in bloqueadas:fila[k]=atual
+            disponiveis_novas=dict(fila)
+            propostas=[];planos={}
+            with GeoNC(base_ruas() if base_ruas else None,projetar) as geo:
+                pos={k:geo.posicao(r) for k,r in fila.items()}
+                # Listas com trabalho registrado são priorizadas para manter o publicador perto da última casa.
+                def trabalhadas(l):
+                    return [r for r in registros[l["id"]] if r["retirada"] is None and r["estado"] is not None]
+                ordenadas=sorted(listas,key=lambda l:(-int(bool(trabalhadas(l))),l["id"]))
+                for l in ordenadas:
+                    lid=l["id"];feitas=trabalhadas(l)
+                    cap=max(0,l["limite"]-len(feitas))
+                    opcoes={k:r for k,r in disponiveis_novas.items() if k not in ja_retiradas[lid]}
+                    ancora=None
+                    if feitas:
+                        ancora=dict(max(feitas,key=lambda r:(r["quando"] or 0,r["id"])))
+                        ancora["local"]="ref:"+str(lid)
+                        pos[ancora["local"]]=geo.posicao(ancora)
+                        opcoes={k:r for k,r in opcoes.items() if par_proximo(ancora,r,geo,pos)[0]}
+                    # Sem visitas registradas, partir de um endereço já atribuído
+                    # sempre que possível, evitando mudar a pessoa para outro bairro.
+                    sementes=set(originais[lid])&set(opcoes) if not ancora else None
+                    novas=plano_proximo(opcoes,[l["usuario"]],cap,geo,pos,sementes=sementes)[l["usuario"]] if cap and opcoes else []
+                    for r in novas:disponiveis_novas.pop(r["local"],None)
+                    antigos=set(originais[lid]);novos={r["local"] for r in novas}
+                    planos[lid]=novas
+                    meta=resumo_proximidade(novas+([ancora] if ancora else []),geo,pos) or {"distancia_conferida":False,"distancia_m":None}
+                    propostas.append(dict(id=lid,nome=l["nome"],trabalhados=len(feitas),pendentes_antes=len(antigos),
+                        pendentes_depois=len(novos),mantidos=len(antigos&novos),retirados=len(antigos-novos),novos=len(novos-antigos),
+                        casas=[{k:r[k] for k in ("rua","numero","unidade","territorio")} for r in novas],**meta))
+            # Recalcular sob lock na confirmação. Se houve nova anotação, correção,
+            # transferência ou mudança do plano, exigir uma nova prévia.
+            assinatura=hashlib.sha256(json.dumps({
+                "listas":[dict(l) for l in listas],"registros":registros,
+                "planos":{lid:[(r["local"],r["origem"]) for r in novas] for lid,novas in planos.items()}
+            },sort_keys=True,ensure_ascii=False,separators=(",",":")).encode()).hexdigest()
+            if not confirmar:
+                return resp(dict(listas=sorted(propostas,key=lambda p:p["id"]),versao=assinatura,
+                    retirados=sum(p["retirados"] for p in propostas),novos=sum(p["novos"] for p in propostas)))
+            if j["versao"]!=assinatura:
+                return erro("As listas mudaram ou receberam anotações. Gere uma nova prévia antes de reorganizar.",409)
+            # Preservar identificadores e todos os retornos. A retirada lógica
+            # permite receber anotações offline anteriores à retirada para conferência.
+            momento=time.time()
+            if any(fim(l)<=momento for l in listas):return erro("Uma lista acabou de encerrar. Atualize a gestÃ£o.",409)
+            removidas=0;incluidas=0
+            for l in listas:
+                lid=l["id"];mantidos={r["local"] for r in planos[lid]}
+                for k,r in originais[lid].items():
+                    if k not in mantidos:
+                        c.execute("UPDATE nc_casas SET retirada=? WHERE id=? AND retirada IS NULL",(momento,r["id"]))
+                        removidas+=1
+            for l in listas:
+                lid=l["id"]
+                for r in planos[lid]:
+                    if r["local"] not in originais[lid]:
+                        gravar_casa(c,lid,r,momento);incluidas+=1
+            return resp(dict(ok=True,retirados=removidas,novos=incluidas,listas=len(listas)))
 
     @app.post("/api/nao-em-casa/listas/enviar-anotar")
     @exige("master", "admin", "dirigente")

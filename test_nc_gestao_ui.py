@@ -69,9 +69,18 @@ def run():
                         const cards=[...document.querySelectorAll('#nc-app .nc-card')].filter(c=>c.querySelector('.nc-top'));
                         return cards.every(c=>{
                           const h=c.querySelector('.nc-top h4').getBoundingClientRect(), a=c.querySelector('.nc-icones').getBoundingClientRect(), b=c.querySelector('.nc-top').getBoundingClientRect();
-                          return a.top>=h.bottom && Math.abs(a.right-b.right)<2 && c.querySelectorAll('.nc-icones button').length===3;
+                          return a.top>=h.bottom && Math.abs(a.right-b.right)<2 && c.querySelectorAll('.nc-icones button').length===4;
                         }) && document.documentElement.scrollWidth<=innerWidth;
                     }""")
+                    if w==320:
+                        p.get_by_role("button",name="Reorganizar todas as listas").click()
+                        reorg=p.locator("dialog.nc-modal[open]")
+                        expect(reorg).to_contain_text("Reorganizar pendências")
+                        expect(reorg.get_by_role("button",name="Reorganizar",exact=True)).to_be_disabled()
+                        reorg.get_by_role("button",name="Fechar").click()
+                        expect(reorg).to_have_count(0)
+                        expect(cards).to_have_count(3)
+                        assert p.evaluate("document.documentElement.scrollWidth<=innerWidth")
                     p.locator(".nc-lista-presentes label").filter(has_text="Ana NC").locator("input").check()
                     p.locator(".nc-lista-presentes label").filter(has_text="Dirigente Nome").locator("input").check()
                     seletor=p.locator(".nc-territorio-abrir")

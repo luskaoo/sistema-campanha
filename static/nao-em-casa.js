@@ -42,7 +42,7 @@ function modal(t,content,actions){
 }
 function icone(tipo,rotulo,fn){
   const b=B("",fn,"nc-icone");
-  const paths={enviar:"M22 2 9.5 14.5M22 2l-8 20-4.5-7.5L2 10 22 2Z",link:"M10 13a3.5 3.5 0 0 0 5 0l4-4a3.5 3.5 0 0 0-5-5l-2 2m2 5a3.5 3.5 0 0 0-5 0l-4 4a3.5 3.5 0 0 0 5 5l2-2",qr:"M3 3h6v6H3zm12 0h6v6h-6zM3 15h6v6H3zm12 0h2m4 0v6h-6v-2",editar:"M15 5l4 4M4 20l4-1 12-12-4-4L4 15l0 5Z",lixeira:"M3 6h18M8 6V4h8v2m3 0-1 14H6L5 6m5 4v6m4-6v6"};
+  const paths={enviar:"M22 2 9.5 14.5M22 2l-8 20-4.5-7.5L2 10 22 2Z",link:"M10 13a3.5 3.5 0 0 0 5 0l4-4a3.5 3.5 0 0 0-5-5l-2 2m2 5a3.5 3.5 0 0 0-5 0l-4 4a3.5 3.5 0 0 0 5 5l2-2",qr:"M3 3h6v6H3zm12 0h6v6h-6zM3 15h6v6H3zm12 0h2m4 0v6h-6v-2",editar:"M15 5l4 4M4 20l4-1 12-12-4-4L4 15l0 5Z",reorganizar:"M4 11a8 8 0 0 1 14-5l2 2m0-5v5h-5M20 13a8 8 0 0 1-14 5l-2-2m0 5v-5h5",lixeira:"M3 6h18M8 6V4h8v2m3 0-1 14H6L5 6m5 4v6m4-6v6"};
   b.title=rotulo;b.setAttribute("aria-label",rotulo);
   b.innerHTML='<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="'+paths[tipo]+'"/></svg>';
   return b;
@@ -538,6 +538,36 @@ function painel(container){
     const b=B(rotulo,async()=>{b.disabled=true;try{await fn();d.close()}catch(e){msg.textContent=e.message}finally{b.disabled=false}},"nc-primario");
     const d=modal(t,box,[b]);
   }
+  async function reorganizarPendencias(ids){
+    const dados=await api("/reorganizar",{listas:ids});
+    const box=E("div"),msg=E("p","","nc-status");
+    box.append(E("p","Mantém a lista, os resultados registrados, o vínculo e a validade. Somente os endereços pendentes poderão mudar.","nc-nota"));
+    for(const l of dados.listas){
+      const det=E("details","", "nc-reorganizar-pessoa");
+      det.open=dados.listas.length===1;
+      det.append(E("summary",l.nome+" · "+l.pendentes_antes+" → "+l.pendentes_depois+" pendentes"));
+      det.append(E("p",l.trabalhados+" trabalhados preservados · "+l.mantidos+" pendentes mantidos · "+l.retirados+" retirados · "+l.novos+" novos","nc-nota"));
+      if(l.pendentes_depois)det.append(E("p",l.distancia_conferida?"Maior percurso estimado: "+l.distancia_m+" m":"Endereços sem coordenada confirmada: confira as ruas e números.","nc-nota"));
+      for(const a of l.casas)det.append(E("p",casaTexto(a)+" · T"+a.territorio,"nc-nota"));
+      box.append(det);
+    }
+    if(!dados.retirados&&!dados.novos)box.append(E("p","A prévia não precisa alterar as listas atuais.","nc-nota"));
+    const chk=E("input");chk.type="checkbox";
+    const lab=E("label","","anotar-consentimento nc-reorg-confirmar");
+    lab.append(chk,E("span","Confirmei que os publicadores sincronizaram as anotações e pausaram o trabalho."));
+    box.append(lab,E("p","Se chegar uma anotação offline anterior à reorganização, ela ficará disponível para conferência da liderança.","nc-nota"),msg);
+    const efetivar=B("Reorganizar",async()=>{
+      efetivar.disabled=true;
+      try{
+        const r=await api("/reorganizar",{listas:ids,versao:dados.versao,confirmar:true,sincronizado:chk.checked});
+        d.close();await carregar();status.textContent="Listas reorganizadas: "+r.novos+" endereço(s) incluído(s), "+r.retirados+" pendência(s) liberada(s).";
+      }catch(e){msg.textContent=e.message;efetivar.disabled=true;}
+    },"nc-primario");
+    efetivar.disabled=true;
+    chk.onchange=()=>{efetivar.disabled=!chk.checked||(!dados.retirados&&!dados.novos)};
+    const d=modal("Reorganizar pendências",box,[efetivar]);
+  }
+  function podeReorganizar(l){return l.ativa&&l.casas.filter(a=>a.estado).length<l.limite}
   function render(){
     const encerradasAbertas=!!listas.querySelector(".nc-encerradas")?.open;
     listas.replaceChildren();
@@ -559,7 +589,10 @@ function painel(container){
         });
     });
     enviarTodos.disabled=!ativas.some(l=>l.pode_anotar&&!l.no_app);
-    topAtivas.append(E("h3","Listas ativas"),enviarTodos);
+    const reorgTodas=icone("reorganizar","Reorganizar todas as listas",()=>acao(reorgTodas,()=>reorganizarPendencias(ativas.filter(podeReorganizar).map(l=>l.id))));
+    reorgTodas.disabled=!ativas.some(podeReorganizar);
+    const icons=E("div","","nc-icones");icons.append(reorgTodas,enviarTodos);
+    topAtivas.append(E("h3","Listas ativas"),icons);
     listas.append(topAtivas,ativos,arq);
     if(!ativas.length)ativos.append(E("p","Nenhuma lista ativa.","nc-nota"));
     function operar(l,j){return api("/listas/"+l.id,j).then(carregar)}
@@ -577,7 +610,9 @@ function painel(container){
         }else if(!l.pode_anotar){
           app.disabled=true;app.title="Convite pendente: usar link ou QR Code";app.setAttribute("aria-label",app.title);
         }
-        botoes.append(app,link,qr);
+        const reorg=icone("reorganizar","Reorganizar pendências de "+l.nome,()=>acao(reorg,()=>reorganizarPendencias([l.id])));
+        reorg.disabled=!podeReorganizar(l);
+        botoes.append(reorg,app,link,qr);
       }else if(l.pode_excluir){
         const excluir=icone("lixeira","Excluir lista encerrada",()=>confirmar("Excluir lista?",
           "A lista sai desta tela. As visitas já registradas e os resultados recebidos são preservados.",

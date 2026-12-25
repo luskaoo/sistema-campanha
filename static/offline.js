@@ -1,6 +1,6 @@
 "use strict";
 // Armazena só os arquivos públicos necessários para reabrir o formulário.
-const NOME = "anotar-publico-v104";
+const NOME = "anotar-publico-v105";
 const PAGINA = "/";
 const RAPIDO = "/registro-rapido";
 const ARQUIVOS = [
@@ -8,7 +8,7 @@ const ARQUIVOS = [
   ["/campo-visivel.js", "/campo-visivel.js?v=4"],
   ["/disponibilidade.js", "/disponibilidade.js?v=4"],
   ["/registro-rapido.js", "/registro-rapido.js?v=25"],
-  ["/nao-em-casa.js", "/nao-em-casa.js?v=23"],
+  ["/nao-em-casa.js", "/nao-em-casa.js?v=24"],
   ["/treinamento.js", "/treinamento.js?v=1"],
   ["/qrcode.js", "/qrcode.js"], ["/agenda.js", "/agenda.js?v=campanha-retornos-19"],
   ["/registros-v2.js", "/registros-v2.js?v=26"], ["/registros-v2.css", "/registros-v2.css?v=21"],

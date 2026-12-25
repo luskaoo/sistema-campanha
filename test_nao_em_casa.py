@@ -400,6 +400,62 @@ def testar_proximidade():
 testar_proximidade()
 
 
+def testar_reorganizacao():
+    # Reproduz listas antigas com endereços intercalados, sem geocodificação.
+    for numero in (5,10,15,1000,1010,1020):
+        t=datetime.now(timezone(timedelta(hours=-3)))-timedelta(hours=3)
+        with closing(app.db()) as c,c:
+            c.execute("""INSERT INTO visitas(data,hora,nome,endereco,numero,resultado,falou,territorio,visita,usuario_id,congregacao_id)
+              VALUES(?,?,?,?,?,?,?,?,?,?,?)""",(t.date().isoformat(),t.strftime("%H:%M"),"Fictício","Rua Reorganizar",str(numero),"nc",0,"26",1,alice,1))
+    from flask import g
+    master_id=m.get("/api/eu").json["id"]
+    with app.app.test_request_context(),closing(app.db()) as c,c:
+        g.cong=1;g.eu={"id":master_id,"tipo":"master"}
+        refs={r["numero"]:r for r in app.casas_nao_em_casa(c).values() if r["rua"]=="Rua Reorganizar"}
+        assert len(refs)==6
+        lids=[];agora=time.time()
+        for uid,nome,nums in ((alice,"Ana Piloto",("5","1000")),(beto,"Beto Piloto",("1010","10"))):
+            lid=c.execute("INSERT INTO nc_listas(cong,usuario,nome,criada,expira,no_app,limite) VALUES(?,?,?,?,?,1,3)",(1,uid,nome,agora,agora+3600)).lastrowid
+            lids.append(lid)
+            for num in nums:
+                r=refs[num]
+                c.execute("INSERT INTO nc_casas(lista,local,origem,rua,numero,unidade,territorio,designada) VALUES(?,?,?,?,?,?,?,?)",
+                    (lid,r["local"],r["origem"],r["rua"],num,r["unidade"],r["territorio"],agora))
+    l1,l2=lids
+    def casas(cli,lid):return {r["numero"]:r for l in cli.get(x+"/minhas").json["listas"] if l["id"]==lid for r in l["casas"]}
+    a5=casas(a,l1)["5"]["id"];a1000=casas(a,l1)["1000"]["id"];b1010=casas(b,l2)["1010"]["id"]
+    pre=post(m,"/reorganizar",listas=lids)
+    assert pre.status_code==200,pre.json
+    assert post(a,"/reorganizar",listas=lids).status_code==403
+    assert post(admin,"/reorganizar",listas=lids).status_code==404
+    assert post(m,"/reorganizar",listas=lids,confirmar=True,versao=pre.json["versao"]).status_code==400
+    assert post(a,f"/minhas/{l1}",casa=a5,resultado="atendeu",quando=time.time()*1000).status_code==201
+    assert post(b,f"/minhas/{l2}",casa=b1010,resultado="atendeu",quando=time.time()*1000).status_code==201
+    assert post(m,"/reorganizar",listas=lids,confirmar=True,versao=pre.json["versao"],sincronizado=True).status_code==409
+    antes=time.time()*1000
+    pre=post(m,"/reorganizar",listas=lids)
+    assert pre.status_code==200,pre.json
+    assert pre.json["retirados"]==2 and pre.json["novos"]==4
+    assert {r["numero"] for r in pre.json["listas"][0]["casas"]}=={"10","15"}
+    assert {r["numero"] for r in pre.json["listas"][1]["casas"]}=={"1000","1020"}
+    assert post(m,"/reorganizar",listas=lids,confirmar=True,versao=pre.json["versao"],sincronizado=True).status_code==200
+    assert set(casas(a,l1))=={"5","10","15"} and set(casas(b,l2))=={"1000","1010","1020"}
+    assert casas(a,l1)["5"]["id"]==a5 and casas(a,l1)["5"]["resultado"]=="atendeu"
+    assert casas(b,l2)["1010"]["id"]==b1010 and casas(b,l2)["1010"]["resultado"]=="atendeu"
+    # Nenhuma tentativa registrada é removida. Uma anotação offline anterior
+    # à retirada chega à conferência, sem criar visita duplicada.
+    late=post(a,f"/minhas/{l1}",casa=a1000,resultado="nc",quando=antes)
+    assert late.status_code==201 and late.json["estado"]=="revisar",late.json
+    assert post(m,f"/revisar/{a1000}",acao="confirmar").status_code==409
+    with closing(app.db()) as c:
+        assert c.execute("SELECT COUNT(*) FROM nc_retornos WHERE casa IN (?,?) AND estado='enviado'",(a5,b1010)).fetchone()[0]==2
+        assert c.execute("SELECT COUNT(*) FROM nc_retornos WHERE casa=? AND estado='revisar'",(a1000,)).fetchone()[0]==1
+    print("NAO_EM_CASA_REORGANIZAR_OFFLINE_SEGURANCA_OK")
+
+
+testar_reorganizacao()
+
+
 def testar_correcao_e_master():
     from playwright.sync_api import sync_playwright, expect
     from werkzeug.serving import make_server
