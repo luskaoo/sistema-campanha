@@ -619,7 +619,6 @@ function painel(container){
     for(const l of estado.listas){
       const card=E("article","","nc-card nc-card-gestao"), top=E("div","","nc-top"), botoes=E("div","","nc-icones");
       top.append(E("h4",l.nome),E("span",l.casas.length+(l.casas.length===1?" casa":" casas"),"nc-contagem-lista"));
-      if(l.ativa&&l.casas.some(a=>!a.estado))top.append(rotaMaisProxima(l,()=>l.casas.filter(a=>!a.estado),"Google Maps: casa pendente mais próxima da lista de "+l.nome));
       if(l.ativa){
         const app=icone("enviar","Enviar pelo Anotar",()=>acao(app,async()=>{await operar(l,{acao:"anotar"});status.textContent="Lista disponível no Anotar de "+l.nome+"."}));
         const link=icone("link","Link da lista",()=>acao(link,()=>compartilhar(l,false)));
@@ -706,6 +705,11 @@ function painel(container){
         selo.append(check,"Enviada pelo Anotar");info.append(selo);
       }else if(!l.pode_anotar&&l.ativa){
         info.append(E("span","Convite pendente: usar link ou QR Code"));
+      }
+      if(l.ativa&&l.casas.some(a=>!a.estado)){
+        const rota=rotaMaisProxima(l,()=>l.casas.filter(a=>!a.estado),"Google Maps: casa pendente mais próxima da lista de "+l.nome);
+        rota.classList.add("nc-rota-gestao");
+        info.append(rota);
       }
       const progresso=E("p","","nc-nota nc-progresso-lista");
       progresso.append(E("span",feitos+"/"+l.casas.length+" trabalhados"),E("span",conferir+" a conferir"));

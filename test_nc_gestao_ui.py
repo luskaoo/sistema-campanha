@@ -70,7 +70,11 @@ def run():
                         return cards.every(c=>{
                           const h=c.querySelector('.nc-top h4').getBoundingClientRect(), a=c.querySelector('.nc-icones').getBoundingClientRect(), b=c.querySelector('.nc-top').getBoundingClientRect();
                           const qtd=c.querySelector('.nc-contagem-lista').getBoundingClientRect(), enc=c.querySelector('.nc-encerrar-lista').getBoundingClientRect(), rod=c.querySelector('.nc-rodape-lista').getBoundingClientRect();
-                          return h.right<=qtd.left+1 && Math.abs(qtd.right-b.right)<2 &&
+                          const mapa=c.querySelector('.nc-rota-gestao'), info=c.querySelector('.nc-info-lista').getBoundingClientRect();
+                          const r=mapa?.getBoundingClientRect();
+                          return c.querySelector('.nc-top').children.length===2 &&
+                            (!mapa||(r.right<=info.right+1 && Math.abs(r.right-info.right)<2 && r.top>=info.top-1 && r.bottom<=info.bottom+1 && getComputedStyle(mapa).borderTopWidth==='0px')) &&
+                            h.right<=qtd.left+1 && Math.abs(qtd.right-b.right)<2 &&
                             a.top>=h.bottom && enc.left>=a.right-1 && enc.right<=rod.right+1 &&
                             Math.abs(enc.top-a.top)<2 && c.querySelectorAll('.nc-icones button').length===4 &&
                             [...c.querySelectorAll('.nc-icones button')].every(btn=>btn.getBoundingClientRect().width>=44 && getComputedStyle(btn).borderTopWidth==='0px');

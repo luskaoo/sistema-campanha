@@ -998,6 +998,10 @@ nav {
 .nc-visoes button{width:100%;min-width:0;min-height:44px}
 
 .nc-info-lista{display:grid;align-items:center;justify-items:start;gap:.2rem}
+.nc-info-lista:has(.nc-rota-gestao){grid-template-columns:minmax(0,1fr) 40px;column-gap:.25rem}
+.nc-info-lista:has(.nc-rota-gestao)>:not(.nc-rota-gestao){grid-column:1;min-width:0;max-width:100%}
+.nc-info-lista .nc-rota-gestao{grid-column:2;grid-row:1 / span 2;align-self:center;justify-self:end;width:40px}
+
 .nc-enviada{display:inline-flex;align-items:center;gap:.3rem;border-radius:999px;padding:.2rem .6rem;background:var(--green-soft);color:#185b29;font-weight:700;font-size:.85rem}
 #treino-gestao>.nc-acoes{margin:.6rem 0 1rem}
 #treino-gestao>.nc-acoes button{min-height:44px;border:1px solid #a35400;border-radius:.65rem;background:var(--orange);color:var(--ink);font:inherit;font-weight:700;padding:.38rem .62rem}
@@ -4954,7 +4958,7 @@ window.AnotarMaps=(()=>{
   return {url,link,proxima,escolher,cidadeSarandi};
 })();
 </script>
-<script src="/nao-em-casa.js?v=27"></script>
+<script src="/nao-em-casa.js?v=28"></script>
 <script src="/mural.js?v=15"></script>
 <script src="/agenda.js?v=campanha-retornos-19"></script>
 <script src="/instalar-anotar.js?v=1"></script>
