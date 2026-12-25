@@ -597,8 +597,8 @@ function painel(container){
     if(!ativas.length)ativos.append(E("p","Nenhuma lista ativa.","nc-nota"));
     function operar(l,j){return api("/listas/"+l.id,j).then(carregar)}
     for(const l of estado.listas){
-      const card=E("article","","nc-card"), top=E("div","","nc-top"), botoes=E("div","","nc-icones");
-      top.append(E("h4",l.nome+" · "+l.casas.length+" casa(s)"),botoes);
+      const card=E("article","","nc-card nc-card-gestao"), top=E("div","","nc-top"), botoes=E("div","","nc-icones");
+      top.append(E("h4",l.nome),E("span",l.casas.length+(l.casas.length===1?" casa":" casas"),"nc-contagem-lista"));
       if(l.ativa){
         const app=icone("enviar","Enviar pelo Anotar",()=>acao(app,async()=>{await operar(l,{acao:"anotar"});status.textContent="Lista disponível no Anotar de "+l.nome+"."}));
         const link=icone("link","Link da lista",()=>acao(link,()=>compartilhar(l,false)));
@@ -678,7 +678,7 @@ function painel(container){
         }
         det.append(linha);
       }
-      const info=E("p",(l.ativa?"Até ":"Encerrada em ")+dia(l.expira),"nc-nota nc-info-lista");
+      const info=E("div","","nc-nota nc-info-lista");info.append(E("span",(l.ativa?"Até ":"Encerrada em ")+dia(l.expira),"nc-validade-lista"));
       if(l.no_app){
         const selo=E("span","","nc-enviada");
         const check=E("span","✓");check.setAttribute("aria-hidden","true");
@@ -686,8 +686,17 @@ function painel(container){
       }else if(!l.pode_anotar&&l.ativa){
         info.append(E("span","Convite pendente: usar link ou QR Code"));
       }
-      card.append(top,info,E("p",feitos+" de "+l.casas.length+" trabalhados · "+conferir+" aguardando conferência","nc-nota"),resultados,det);
-      if(l.ativa)card.append(B("Encerrar lista",()=>confirmar("Encerrar lista?","Ela some do menu do publicador. Casas sem atendimento voltam à fila quando não houver envio para conferir.","Encerrar",()=>operar(l,{acao:"encerrar"}))));
+      const progresso=E("p","","nc-nota nc-progresso-lista");
+      progresso.append(E("span",feitos+"/"+l.casas.length+" trabalhados"),E("span",conferir+" a conferir"));
+      card.append(top,info,progresso,resultados,det);
+      if(botoes.childElementCount||l.ativa){
+        const rodape=E("div","","nc-rodape-lista");rodape.append(botoes);
+        if(l.ativa){
+          const encerrar=B("Encerrar",()=>confirmar("Encerrar lista?","Ela some do menu do publicador. Casas sem atendimento voltam à fila quando não houver envio para conferir.","Encerrar",()=>operar(l,{acao:"encerrar"})),"nc-encerrar-lista");
+          encerrar.setAttribute("aria-label","Encerrar lista");rodape.append(encerrar);
+        }
+        card.append(rodape);
+      }
       if(!l.ativa&&l.casas.some(x=>x.estado==="revisar"))ativos.append(card);else(l.ativa?ativos:arq).append(card);
     }
   }

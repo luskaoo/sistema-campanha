@@ -69,7 +69,11 @@ def run():
                         const cards=[...document.querySelectorAll('#nc-app .nc-card')].filter(c=>c.querySelector('.nc-top'));
                         return cards.every(c=>{
                           const h=c.querySelector('.nc-top h4').getBoundingClientRect(), a=c.querySelector('.nc-icones').getBoundingClientRect(), b=c.querySelector('.nc-top').getBoundingClientRect();
-                          return a.top>=h.bottom && Math.abs(a.right-b.right)<2 && c.querySelectorAll('.nc-icones button').length===4;
+                          const qtd=c.querySelector('.nc-contagem-lista').getBoundingClientRect(), enc=c.querySelector('.nc-encerrar-lista').getBoundingClientRect(), rod=c.querySelector('.nc-rodape-lista').getBoundingClientRect();
+                          return h.right<=qtd.left+1 && Math.abs(qtd.right-b.right)<2 &&
+                            a.top>=h.bottom && enc.left>=a.right-1 && enc.right<=rod.right+1 &&
+                            Math.abs(enc.top-a.top)<2 && c.querySelectorAll('.nc-icones button').length===4 &&
+                            [...c.querySelectorAll('.nc-icones button')].every(btn=>btn.getBoundingClientRect().width>=44 && getComputedStyle(btn).borderTopWidth==='0px');
                         }) && document.documentElement.scrollWidth<=innerWidth;
                     }""")
                     if w==320:
@@ -188,7 +192,7 @@ def run():
                 for casa,res in zip(casas_r,("nc","atendeu","re")):
                     assert pub.post(base+f"/minhas/{lista_r}",json=dict(casa=casa["id"],resultado=res,quando=time.time()*1000)).status_code==201
                 p.get_by_role("button",name="Gerenciar listas").click()
-                card_r=p.locator("#nc-app .nc-card").filter(has_text="Ana NC · 4 casa(s)")
+                card_r=p.locator("#nc-app .nc-card").filter(has_text="Ana NC").filter(has=p.locator(".nc-contagem-lista").filter(has_text="4 casas"))
                 expect(card_r.locator(".nc-resultados-gestao")).to_contain_text("Não em casa 1")
                 expect(card_r.locator(".nc-resultados-gestao")).to_contain_text("Atendeu 1")
                 expect(card_r.locator(".nc-resultados-gestao")).to_contain_text("Revisita 1")

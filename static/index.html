@@ -959,10 +959,21 @@ nav {
 .nc-nota,.nc-status{font-size:.93rem;line-height:1.4;margin:.35rem 0;color:var(--muted)}
 .nc-status:not(:empty){background:var(--soft);border-radius:.65rem;padding:.55rem}
 .nc-acoes,.nc-icones,.nc-top{display:flex;gap:.45rem;align-items:center;flex-wrap:wrap}
-.nc-top{display:grid;grid-template-columns:minmax(0,1fr);gap:.35rem;align-items:start}
-.nc-top h4{margin:.15rem 0 0}
-.nc-top .nc-icones{display:flex;flex-wrap:nowrap;justify-content:flex-end;justify-self:end;margin:0}
-.nc-top .nc-icones:empty{display:none}
+.nc-card-gestao{display:grid;gap:.45rem}
+.nc-card-gestao>.nc-nota,.nc-card-gestao>.nc-resultados-gestao,.nc-card-gestao>details{margin:0}
+.nc-top{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.55rem;align-items:start}
+.nc-top h4{margin:0;line-height:1.25}
+.nc-contagem-lista{font-size:.8rem;font-weight:700;background:var(--soft);border-radius:999px;white-space:nowrap;padding:.28rem .55rem;font-variant-numeric:tabular-nums}
+.nc-progresso-lista{display:flex;align-items:center;flex-wrap:wrap;column-gap:.7rem;row-gap:.15rem}
+.nc-card-gestao>details>summary{cursor:pointer;padding:.25rem 0;line-height:1.3}
+.nc-rodape-lista{display:flex;justify-content:space-between;align-items:center;gap:.2rem;border-top:1px solid var(--line);padding-top:.25rem}
+.nc-rodape-lista .nc-icones{display:flex;flex-wrap:nowrap;gap:0;margin:0;min-width:0}
+#nc-app .nc-rodape-lista .nc-icone,#nc-app .nc-listas-titulo .nc-icone{flex:none;width:44px;min-height:44px;background:transparent;border:0;box-shadow:none;color:var(--ink)}
+#nc-app .nc-rodape-lista .nc-app-enviado:disabled{background:transparent;color:#185b29;border:0}
+#nc-app .nc-rodape-lista .nc-excluir{color:#a1222c}
+#nc-app .nc-rodape-lista .nc-encerrar-lista{font-size:.85rem;background:transparent;border:0;box-shadow:none;color:#a1222c;padding:.25rem .3rem;white-space:nowrap;min-width:0}
+#nc-app .nc-rodape-lista button:focus-visible,#nc-app .nc-listas-titulo button:focus-visible{outline:2px solid var(--ink);outline-offset:-3px}
+@media(max-width:340px){#nc-app .nc-rodape-lista .nc-encerrar-lista{padding-inline:0;font-size:.8rem}}
 .nc-listas-titulo{display:flex;align-items:center;justify-content:space-between;gap:.5rem;margin:.65rem 0 .35rem}
 .nc-listas-titulo h3{margin:0}
 #nc-app .nc-app-enviado:disabled{background:var(--green-soft);border-color:#97c59f;color:#185b29;opacity:1}
@@ -975,7 +986,7 @@ nav {
 .nc-visoes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.45rem;margin:0 0 .65rem}
 .nc-visoes button{width:100%;min-width:0;min-height:44px}
 
-.nc-info-lista{display:flex;align-items:center;flex-wrap:wrap;gap:.35rem .55rem}
+.nc-info-lista{display:grid;align-items:center;justify-items:start;gap:.2rem}
 .nc-enviada{display:inline-flex;align-items:center;gap:.3rem;border-radius:999px;padding:.2rem .6rem;background:var(--green-soft);color:#185b29;font-weight:700;font-size:.85rem}
 #treino-gestao>.nc-acoes{margin:.6rem 0 1rem}
 #treino-gestao>.nc-acoes button{min-height:44px;border:1px solid #a35400;border-radius:.65rem;background:var(--orange);color:var(--ink);font:inherit;font-weight:700;padding:.38rem .62rem}
@@ -4667,7 +4678,7 @@ $("#excluir").addEventListener("cancel", (e) => {
 <script src="/ativacao_grupo_master.js?v=7"></script>
 <script src="/treinamento.js?v=1"></script>
 <script src="/campo-visivel.js?v=4"></script>
-<script src="/nao-em-casa.js?v=25"></script>
+<script src="/nao-em-casa.js?v=26"></script>
 <script src="/mural.js?v=15"></script>
 <script src="/agenda.js?v=campanha-retornos-19"></script>
 <script src="/instalar-anotar.js?v=1"></script>
