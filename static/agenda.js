@@ -377,9 +377,10 @@ async function fichaTransferencia(f) {
   c.replaceChildren(x ? topoModalX(t, x) : t, el("p", "data", lugar(f)));
   if (!dlg.open) dlg.showModal();
   x?.focus({preventScroll:true});
+  const obs=el("textarea");obs.id="transferencia-observacao";obs.maxLength=1000;obs.placeholder="O que conversaram, assunto para retomar, melhor horário...";
   const trocar = async (para, b) => {
     b.disabled = true; if(x)x.disabled = true;
-    const r = await chamar("POST", "/api/acompanhamentos/" + f.id + "/transferir", { para, campanha: true });
+    const r = await chamar("POST", "/api/acompanhamentos/" + f.id + "/transferir", { para, campanha: true, observacao:para?obs.value.trim():"" });
     b.disabled = false; if(x)x.disabled = false;
     if (!r.ok) return aviso(r.rede ? SEM_REDE : r.erro);
     dlg.close(); aviso(para ? "Pedido enviado. A responsabilidade só muda quando a pessoa aceitar." : "Pedido cancelado.");
@@ -394,7 +395,7 @@ async function fichaTransferencia(f) {
     if (!dlg.open || !t.isConnected) return;
     const excluir = f.responsavel_id || eu?.id;
     const para = escolha("camp-para", [["", "Escolha a pessoa"], ...equipe.contas.filter(u => u.tipo !== "master" && u.id !== excluir).map(u => [u.id, u.nome])]);
-    c.append(campo("Próximo responsável", para), botao("Pedir transferência", "send", b => {
+    c.append(campo("Próximo responsável", para),el("p","data","Se possível, deixe informações úteis para quem vai continuar a visita."),campo("Observações (opcional)",obs), botao("Pedir transferência", "send", b => {
       if (!para.value) return aviso("Escolha a pessoa.");
       trocar(+para.value, b);
     }));

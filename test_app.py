@@ -519,11 +519,16 @@ assert beto.get(f"/api/acompanhamentos/{evolui}").status_code == 404 and ficha(a
 assert d.post(f"/api/transferencias/{p['pedido']}/aceitar", json={}).status_code == 404
 assert beto.post(f"/api/transferencias/{p['pedido']}/recusar", json={}).status_code == 200
 assert ficha(ana, evolui)["dono"] and not agenda(beto)["pedidos"] and not agenda(beto)["minhas"]
-acao(ana, evolui, "transferir", para=bid)
+acao(ana, evolui, "transferir", para=bid, observacao="Retomar o assunto da conversa.")
 p = agenda(beto)["pedidos"][0]["pedido"]
+assert "observacao_transferencia" not in agenda(beto)["pedidos"][0]
 assert beto.post(f"/api/transferencias/{p}/aceitar", json={}).status_code == 200
 assert beto.post(f"/api/transferencias/{p}/aceitar", json={}).status_code == 404
 assert [(x["id"], x["dia"]) for x in agenda(beto)["minhas"]] == [(evolui, "2026-12-30")]
+origem=agenda(beto)["minhas"][0]
+assert origem["transferido_por"]=="Ana Pub" and origem["registrado_por"]=="Ana Pub"
+assert origem["observacao_transferencia"]=="Retomar o assunto da conversa."
+assert "Observação da transferência: Retomar o assunto da conversa." in textos(beto,evolui)
 assert not any(x["id"] == evolui for x in agenda(ana)["minhas"]) and ana.get(f"/api/acompanhamentos/{evolui}").status_code == 404
 h = textos(beto, evolui)
 assert "Transferência pedida para Beto Pub" in h and "Transferência recusada" in h and "Transferência aceita" in h

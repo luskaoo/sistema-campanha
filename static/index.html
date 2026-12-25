@@ -4925,10 +4925,11 @@ function alternarAtivo(u) {
 function transferirFicha(f, u) {
   const caixa = el("div", "transf"), s = escolha(`tr-${f.id}`, [["", "Transferir para…"], ...equipe.contas.filter((x) => x.id !== u.id).map((x) => [x.id, x.nome])]);
   s.setAttribute("aria-label", `Para quem vai ${lugar(f)}`);
-  caixa.append(el("span", "", `${lugar(f)} · ${TIPOS_FICHA[f.tipo]} · ${compromisso(f)}`), s, botao("Transferir", "ghost", async (b) => {
+  const obs=el("textarea");obs.maxLength=1000;obs.placeholder="Informações úteis para o próximo publicador (opcional)";obs.setAttribute("aria-label","Observações da transferência");
+  caixa.append(el("span", "", `${lugar(f)} · ${TIPOS_FICHA[f.tipo]} · ${compromisso(f)}`), s, obs, botao("Transferir", "ghost", async (b) => {
     if (!s.value) return aviso("Escolha a pessoa.");
     b.disabled = true;
-    const r = await chamar("POST", `/api/acompanhamentos/${f.id}/reatribuir`, { para: +s.value });
+    const r = await chamar("POST", `/api/acompanhamentos/${f.id}/reatribuir`, { para: +s.value, observacao:obs.value.trim() });
     b.disabled = false;
     if (!r.ok) return aviso(r.rede ? SEM_REDE : r.erro);
     caixa.replaceChildren(el("span", "", `${lugar(f)}: transferido.`)); aviso("Acompanhamento transferido.");
@@ -5115,9 +5116,9 @@ window.AnotarMaps=(()=>{
 </script>
 <script src="/nao-em-casa.js?v=28"></script>
 <script src="/mural.js?v=15"></script>
-<script src="/agenda.js?v=campanha-retornos-19"></script>
+<script src="/agenda.js?v=campanha-retornos-20"></script>
 <script src="/instalar-anotar.js?v=1"></script>
-<script src="/registros-v2.js?v=31"></script>
+<script src="/registros-v2.js?v=32"></script>
 <script>
 (() => {
   const erro = () => {

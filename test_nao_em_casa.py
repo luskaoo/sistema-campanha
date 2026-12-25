@@ -636,3 +636,36 @@ assert m.get("/api/visitas?agrupar=1&unificado=1").status_code==200
 with closing(app.db()) as c:
     assert c.execute("SELECT COUNT(*) FROM visitas WHERE numero='10'").fetchone()[0]>=2
 print("NC_TRANSFERENCIA_VISUAL_E_NAVEGACAO_OK")
+
+# Nova tentativa pessoal revalida último resultado, autoria e designação na hora de gravar.
+id91=ins(alice,91)
+id92=ins(alice,92,terr=29)
+id93=ins(alice,93)
+id94=ins(alice,94)
+ins(beto,94,"conversa",horas=1)
+assert meus(a)["91"]["pode_tentar_nc_pessoal"]
+assert not meus(a)["94"]["pode_tentar_nc_pessoal"]
+agora=datetime.now(timezone(timedelta(hours=-3)))
+def tentativa_pessoal(cli,n,vid,resultado="nc",cod=None,**extra):
+    return cli.post("/api/visitas",json=dict(chave=cod or "pessoal-"+str(n)+"-"+str(vid),
+        continua=vid,tentar_nc_pessoal=True,numero_livre=True,endereco="Rua Piloto",numero=str(n),
+        territorio="29" if n==92 else "1",data=agora.date().isoformat(),hora=agora.strftime("%H:%M"),resultado=resultado,**extra))
+assert tentativa_pessoal(b,91,id91).status_code==409
+r=tentativa_pessoal(a,91,id91,cod="pessoal-91-1")
+assert r.status_code==201,r.json
+id2=r.json["id"]
+assert tentativa_pessoal(a,91,id91,cod="pessoal-91-1").json["id"]==id2
+assert tentativa_pessoal(a,91,id91,cod="novo-antigo").status_code==409
+assert meus(a)["91"]["pode_tentar_nc_pessoal"] and len(meus(a)["91"]["tentativas"])==2
+r=tentativa_pessoal(a,91,id2,"conversa")
+assert r.status_code==201,r.json
+assert not meus(a)["91"]["pode_tentar_nc_pessoal"] and len(meus(a)["91"]["tentativas"])==3
+assert tentativa_pessoal(a,94,id94).status_code==409
+req,prev=gerar([beto],2,29)
+assert {c["numero"] for l in prev for c in l["casas"]}=={"92"}
+lid=confirmar(req,prev).json["listas"][0]
+assert "92" not in meus(a)
+assert tentativa_pessoal(a,92,id92).status_code==409
+assert post(m,f"/listas/{lid}",acao="encerrar").status_code==200
+assert tentativa_pessoal(a,92,id92,cod="pessoal-lista-encerrada").status_code==409
+print("NC_NOVA_TENTATIVA_PESSOAL_OK")

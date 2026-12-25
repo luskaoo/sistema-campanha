@@ -1188,6 +1188,10 @@ def apagar_dados_usuario(c, uid):
     c.execute("""UPDATE acompanhamentos SET responsavel_id=? WHERE responsavel_id=? AND (
         EXISTS (SELECT 1 FROM visitas WHERE acomp_id=acompanhamentos.id) OR
         EXISTS (SELECT 1 FROM estudos WHERE acomp_id=acompanhamentos.id))""", (g.eu["id"], uid))
+    c.execute("""DELETE FROM marcos WHERE chave IN (
+        SELECT 'transferencia_obs:' || a.congregacao_id || ':' || t.id
+        FROM transferencias t JOIN acompanhamentos a ON a.id=t.acomp_id
+        WHERE a.responsavel_id=? OR t.de=? OR t.para=?)""",(uid,uid,uid))
     for tabela in ("historico", "transferencias", "acessos"):
         c.execute(f"DELETE FROM {tabela} WHERE acomp_id IN (SELECT id FROM acompanhamentos WHERE responsavel_id=?)", (uid,))
     fichas = c.execute("DELETE FROM acompanhamentos WHERE responsavel_id=?", (uid,)).rowcount
@@ -1546,6 +1550,29 @@ def listar_visitas(*, piloto=False):
     return resp
 
 
+def nc_marcos_pessoais(c):
+    """Origens e tentativas de lista, inclusive encerradas; lista ativa impede retorno pessoal."""
+    origens={r[0] for r in c.execute("""SELECT a.origem FROM nc_casas a
+        JOIN nc_listas l ON l.id=a.lista WHERE l.cong=?""" ,(g.cong,))}
+    retornos={r[0] for r in c.execute("""SELECT r.visita FROM nc_retornos r
+        JOIN nc_casas a ON a.id=r.casa JOIN nc_listas l ON l.id=a.lista WHERE l.cong=? AND r.visita IS NOT NULL
+        UNION SELECT r.visita FROM nc_voltas r JOIN nc_casas a ON a.id=r.casa
+        JOIN nc_listas l ON l.id=a.lista WHERE l.cong=? AND r.visita IS NOT NULL""",(g.cong,g.cong))}
+    agora=time.time()
+    ativas={r[0] for r in c.execute("""SELECT a.origem FROM nc_casas a JOIN nc_listas l ON l.id=a.lista
+        WHERE l.cong=? AND a.retirada IS NULL AND l.expira>? AND (l.fechada IS NULL OR l.fechada>?)""",(g.cong,agora,agora))}
+    return origens|retornos,ativas
+
+
+def pode_tentar_nc_pessoal(rows, ultima_id, meus_pubs, marcos, ativas, sit):
+    if not rows or rows[-1]["id"]!=ultima_id or resultado_de(rows[-1])!="nc":
+        return False
+    u=rows[-1]
+    return (u["usuario_id"]==g.eu["id"] or u["publicador_id"] in meus_pubs) and not (
+        sit["nao_visitar"] or sit["acompanhado"] or sit["estudo_aceito"] or
+        u["id"] in marcos or any(r["id"] in ativas for r in rows))
+
+
 def cards(meu, item, *, piloto=False):
     """shortcut: lê todas as visitas a cada pedido; serve para alguns milhares. Se crescer, gravar a chave do card numa coluna."""
     a = request.args
@@ -1609,14 +1636,9 @@ def cards(meu, item, *, piloto=False):
         # Uma visita NC atribuída à lista deixa a fila pessoal para sempre,
         # inclusive depois do encerramento/retirada. O histórico geral fica intacto.
         nc_designadas=set()
+        marcos,ativas=set(),set()
         if meu:
-            origens={r[0] for r in c.execute("""SELECT a.origem FROM nc_casas a
-                JOIN nc_listas l ON l.id=a.lista WHERE l.cong=?""",(g.cong,))}
-            retornos={r[0] for r in c.execute("""SELECT r.visita FROM nc_retornos r
-                JOIN nc_casas a ON a.id=r.casa JOIN nc_listas l ON l.id=a.lista WHERE l.cong=? AND r.visita IS NOT NULL
-                UNION SELECT r.visita FROM nc_voltas r JOIN nc_casas a ON a.id=r.casa
-                JOIN nc_listas l ON l.id=a.lista WHERE l.cong=? AND r.visita IS NOT NULL""",(g.cong,g.cong))}
-            marcos=origens|retornos
+            marcos,ativas=nc_marcos_pessoais(c)
             for todos in grupos.values():
                 limite=max((ordem(r) for r in todos if r["id"] in marcos),default=None)
                 if limite is not None:
@@ -1751,6 +1773,7 @@ def cards(meu, item, *, piloto=False):
                 "tentativas": itens,
                 **({"fichas": sorted({r["acomp_id"] for r in todos if r["acomp_id"] in libero_ids})} if meu else {}),
                 # só diz se o NC continua aberto; quem resolveu e como, não
+                "pode_tentar_nc_pessoal": bool(meu and not piloto and pode_tentar_nc_pessoal(todos, ultima["id"], meus_pubs, marcos, ativas, s)),
                 "nc_hoje": meu and not s["nao_visitar"] and not todos[-1]["falou"] and todos[-1]["id"] not in nc_designadas and any(r["data"] == hoje_dele for r in rows),
                 # o que a exclusão do card inteiro atinge, mesmo com filtro ou em "Meus registros"
                 "n_total": len(todos) if master else len(rows),
@@ -3209,14 +3232,15 @@ NAO_ACHOU = "Acompanhamento não encontrado."
 
 
 def metadados_fichas(c, fichas):
-    """Data da última visita vinculada e chave canônica, sem divulgar contato ou autoria alheia."""
+    """Metadados de fichas que o solicitante já tem autorização para consultar."""
     ids = {f["id"] for f in fichas}
     if not ids:
         return {}
     visitas, chave = agrupador(c)
-    metas = {}
+    metas,origens = {},{}
     for v in visitas:
         if v["acomp_id"] in ids:
+            origens.setdefault(v["acomp_id"], ", ".join(titulo_limpo(n) for n in v["nome"].split("\n") if n.strip()))
             metas[v["acomp_id"]] = dict(registro_data=v["data"], registro_hora=v["hora"],
                                       territorio=v["territorio"], chave_registro=chave(v))
     for f in fichas:
@@ -3226,7 +3250,24 @@ def metadados_fichas(c, fichas):
             metas[f["id"]] = dict(registro_data=dt.date().isoformat() if dt else "",
                                   registro_hora=dt.strftime("%H:%M") if dt else "",
                                   territorio="", chave_registro="")
+        info=metas[f["id"]]
+        info["registrado_por"]=origens.get(f["id"],"")
+        t=c.execute("""SELECT t.id,u.nome FROM transferencias t LEFT JOIN usuarios u ON u.id=t.de
+            WHERE t.acomp_id=? AND t.estado='aceita' AND t.para=? ORDER BY t.id DESC LIMIT 1""",(f["id"],f["responsavel_id"])).fetchone()
+        if t:
+            info["transferido_por"]=t["nome"] or "Publicador"
+            info["observacao_transferencia"]=observacao_transferencia(c,t["id"])
     return metas
+
+
+def observacao_transferencia(c,tid):
+    r=c.execute("SELECT valor FROM marcos WHERE chave=?",(f"transferencia_obs:{g.cong}:{tid}",)).fetchone()
+    return r["valor"] if r else ""
+
+
+def guardar_observacao_transferencia(c,tid,obs):
+    if obs:
+        c.execute("INSERT INTO marcos(chave,valor) VALUES (?,?)",(f"transferencia_obs:{g.cong}:{tid}",obs))
 
 
 @app.get("/api/agenda")
@@ -3445,12 +3486,18 @@ def encerrar_ficha(aid):
 def transferir(aid):
     j = corpo()
     para = j.get("para")
+    obs=j.get("observacao","")
+    if not isinstance(obs,str) or len(obs)>1000:
+        return jsonify(erro="Observação muito longa ou inválida."),400
+    obs=obs.strip()
     with closing(db()) as c, c:
         c.execute("BEGIN IMMEDIATE")
         f = c.execute("SELECT * FROM fichas_vivas WHERE id=? AND estado IN ('ativo','aceito')", (aid,)).fetchone()
         if not f or (f["responsavel_id"] != g.eu["id"] and not (j.get("campanha") is True and g.eu["tipo"] in LIDERANCA)):
             return jsonify(erro=NAO_ACHOU), 404
         if para is None:
+            c.execute("""DELETE FROM marcos WHERE chave IN (
+                SELECT 'transferencia_obs:' || ? || ':' || id FROM transferencias WHERE acomp_id=? AND estado='pendente')""",(g.cong,aid))
             if c.execute("UPDATE transferencias SET estado='cancelada' WHERE acomp_id=? AND estado='pendente'", (aid,)).rowcount:
                 anotar(c, aid, "Pedido de transferência cancelado")
             return jsonify(ok=True)
@@ -3459,7 +3506,8 @@ def transferir(aid):
             return jsonify(erro="Escolha outra conta ativa da congregação."), 400
         if c.execute("SELECT 1 FROM transferencias WHERE acomp_id=? AND estado='pendente'", (aid,)).fetchone():
             return jsonify(erro="Já existe um pedido esperando resposta."), 400
-        c.execute("INSERT INTO transferencias (acomp_id, de, para) VALUES (?,?,?)", (aid, f["responsavel_id"], para))
+        tid=c.execute("INSERT INTO transferencias (acomp_id, de, para) VALUES (?,?,?)", (aid, f["responsavel_id"], para)).lastrowid
+        guardar_observacao_transferencia(c,tid,obs)
         anotar(c, aid, f"Transferência pedida para {u['nome']}")
     return jsonify(ok=True)
 
@@ -3482,6 +3530,11 @@ def responder_transferencia(tid, decisao):
             c.execute("UPDATE acompanhamentos SET responsavel_id=? WHERE id=?", (g.eu["id"], t["acomp_id"]))
             c.execute("DELETE FROM acessos WHERE acomp_id=?", (t["acomp_id"],))  # o novo responsável decide quem vê
         anotar(c, t["acomp_id"], "Transferência aceita" if aceitou else "Transferência recusada")
+        obs=observacao_transferencia(c,tid)
+        if aceitou and obs:
+            anotar(c,t["acomp_id"],"Observação da transferência: "+obs)
+        elif not aceitou:
+            c.execute("DELETE FROM marcos WHERE chave=?",(f"transferencia_obs:{g.cong}:{tid}",))
     return jsonify(ok=True)
 
 
@@ -3502,7 +3555,12 @@ def acesso(aid):
 @exige("master")
 def reatribuir(aid):
     """Master passa a ficha para outra conta ativa (ex.: antes de inativar quem responde por ela). Fica no histórico e na auditoria."""
-    para = corpo().get("para")
+    j=corpo()
+    para=j.get("para")
+    obs=j.get("observacao","")
+    if not isinstance(obs,str) or len(obs)>1000:
+        return jsonify(erro="Observação muito longa ou inválida."),400
+    obs=obs.strip()
     with closing(db()) as c, c:
         c.execute("BEGIN IMMEDIATE")
         f = c.execute("SELECT * FROM fichas_vivas WHERE id=? AND estado='ativo'", (aid,)).fetchone()
@@ -3514,7 +3572,10 @@ def reatribuir(aid):
         c.execute("UPDATE acompanhamentos SET responsavel_id=? WHERE id=?", (u["id"], aid))
         c.execute("UPDATE transferencias SET estado='cancelada' WHERE acomp_id=? AND estado='pendente'", (aid,))
         c.execute("DELETE FROM acessos WHERE acomp_id=?", (aid,))  # o novo responsável decide quem vê
+        tid=c.execute("INSERT INTO transferencias(acomp_id,de,para,estado) VALUES (?,?,?,'aceita')",(aid,f["responsavel_id"],para)).lastrowid
+        guardar_observacao_transferencia(c,tid,obs)
         anotar(c, aid, f"Transferido pelo master para {u['nome']}")
+        if obs:anotar(c,aid,"Observação da transferência: "+obs)
         auditar(c, "reatribuir", f"Acompanhamento de {lugar_txt(f)} passou para {u['nome']}.")
     return jsonify(ok=True)
 
@@ -3867,6 +3928,8 @@ def excluir_ficha_de_vez(aid):
         f = c.execute("SELECT * FROM acompanhamentos WHERE id=? AND lixeira IS NOT NULL", (aid,)).fetchone()
         if not f:
             return jsonify(erro="Ficha não encontrada na lixeira."), 404
+        c.execute("""DELETE FROM marcos WHERE chave IN (
+            SELECT 'transferencia_obs:' || ? || ':' || id FROM transferencias WHERE acomp_id=?)""",(f["congregacao_id"],aid))
         for sql in ("DELETE FROM historico WHERE acomp_id=?", "DELETE FROM transferencias WHERE acomp_id=?", "DELETE FROM acessos WHERE acomp_id=?",
                     "UPDATE visitas SET acomp_id=NULL WHERE acomp_id=?", "DELETE FROM acompanhamentos WHERE id=?"):
             c.execute(sql, (aid,))
@@ -4001,6 +4064,17 @@ def criar():
                 return jsonify(erro="O morador pediu para não receber visitas."), 403
             if any(f["responsavel_id"] != g.eu["id"] for f in fichas if f["estado"] == "ativo"):
                 return jsonify(erro="Esse endereço já tem acompanhamento: o retorno fica com quem acompanha."), 403
+        if j.get("tentar_nc_pessoal") is True:
+            # Revalida sob o mesmo BEGIN IMMEDIATE da gravação: lista gerada,
+            # tentativa mais recente ou mudança do endereço não passam pela tela antiga.
+            meus_pubs={r["id"] for r in c.execute("SELECT id FROM publicadores WHERE usuario_id=?", (g.eu["id"],))}
+            marcos,ativas=nc_marcos_pessoais(c)
+            sit=situacao(fichas,grupo,meus_pubs)
+            if (em_nome or not alvo or type(j.get("continua")) is not int or alvo["id"]!=j["continua"]
+                or casa(alvo)!=casa(nova) or alvo["territorio"]!=v["territorio"]
+                or (v["data"],v["hora"])<(alvo["data"],alvo["hora"])
+                or not pode_tentar_nc_pessoal(grupo,alvo["id"],meus_pubs,marcos,ativas,sit)):
+                return jsonify(erro="Este endereço mudou ou já foi encaminhado. Atualize Meus Registros.",recarregar=True),409
         if grupo and do_card:
             meus_pubs = {r["id"] for r in c.execute("SELECT id FROM publicadores WHERE usuario_id=?", (g.eu["id"],))}
             e_meu = any(r["usuario_id"] == g.eu["id"] or r["publicador_id"] in meus_pubs for r in grupo)

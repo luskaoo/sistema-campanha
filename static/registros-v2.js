@@ -1052,6 +1052,49 @@
     a.append(botao("Transferir","v2-botao",()=>transferir(f)));
     c.append(a);
   }
+  function tentarNcPessoal(v){
+    const ctx=contexto(), token=novaChave();
+    dialogo("Nova tentativa",(c,fechar)=>{
+      c.append(el("strong","",lugar(v)),el("p","v2-compact","A tentativa anterior permanece no histórico."));
+      const res=escolha("v2-nc-pessoal-resultado",[[ "","Escolha o resultado"],...Object.entries(rotulos)]);
+      const obs=campoV("nc-pessoal-obs","textarea","",1000);
+      const nome=campoV("nc-pessoal-nome","text","",80),tel=campoV("nc-pessoal-tel","tel","",20),cons=campoV("nc-pessoal-consentiu","checkbox");
+      const contatos=el("div","fields"),consLinha=el("label","");consLinha.append(cons," A pessoa concordou em guardar o contato.");
+      contatos.append(campo("Nome (opcional)",nome),campo("WhatsApp (opcional)",tel),consLinha);contatos.hidden=true;
+      const msg=el("p","msg");msg.setAttribute("role","status");
+      let enviando=false,corpo=null;
+      const dlg=$("#ficha"),x=c.querySelector("button.modal-fechar-x");
+      const troca=()=>{contatos.hidden=!["re","eb"].includes(res.value);if(contatos.hidden){nome.value=tel.value="";cons.checked=false;}msg.textContent="";};
+      res.onchange=troca;
+      const salvar=botao("Registrar tentativa","send",async()=>{
+        if(enviando||ctx!==contexto())return;
+        if(!corpo){
+          if(!res.value){msg.textContent="Escolha o resultado da tentativa.";return;}
+          if(!contatos.hidden&&(nome.value.trim()||tel.value.trim())&&!cons.checked){msg.textContent="Confirme a autorização para guardar o contato.";return;}
+          if(!contatos.hidden&&!/^[0-9 ()+-]{0,20}$/.test(tel.value.trim())){msg.textContent="Confira o WhatsApp.";return;}
+          corpo={chave:token,usuario:eu.id,cong:eu.congregacao.id,aparelho,continua:v.id,tentar_nc_pessoal:true,numero_livre:true,
+            endereco:v.endereco,numero:v.numero,bloco:v.bloco||"",apto:v.apto||"",complemento:v.complemento||"",
+            ...(v.territorio?{territorio:v.territorio}:{}),data:hoje(),hora:agora(),resultado:res.value,obs:obs.value.trim(),
+            contato:nome.value.trim(),contato_tel:tel.value.trim(),consentiu:cons.checked,estudo_aceito:res.value==="eb"};
+        }
+        enviando=true;salvar.disabled=true;if(x)x.disabled=true;
+        for(const i of [res,obs,nome,tel,cons])i.disabled=true;
+        const r=await chamar("POST","/api/visitas",corpo);
+        enviando=false;salvar.disabled=false;if(x)x.disabled=false;
+        if(!c.isConnected||ctx!==contexto())return;
+        if(!r.ok){
+          msg.textContent=r.rede?"Sem conexão ou resposta. Toque em registrar novamente para conferir o mesmo envio.":r.erro||"Não foi possível registrar.";
+          if(r.status===409){salvar.disabled=true;recarregar();}
+          else if(!r.rede){corpo=null;for(const i of [res,obs,nome,tel,cons])i.disabled=false;}
+          return;
+        }
+        fechar();aviso("Nova tentativa registrada.");recarregar();
+      });
+      const impedir=e=>{if(enviando)e.preventDefault();};
+      dlg.addEventListener("cancel",impedir);dlg.addEventListener("close",()=>dlg.removeEventListener("cancel",impedir),{once:true});
+      c.append(campo("Resultado",res),contatos,campo("Observações (opcional)",obs),msg,salvar);
+    });
+  }
   api.cartao=(v,meus)=>{
     const c=el("article","v2-bloco v2-card-registro"),cab=el("div","v2-card-head"),icons=el("div","v2-grupo-icones");
     const fs=meus?vinculos(v):[];
@@ -1086,8 +1129,16 @@
     if(v.tentativas.some(t=>t.registro_rapido))c.append(el("p","v2-compact","Registro rápido"));
     if(!meus&&["master","admin","dirigente"].includes(eu?.tipo))mostrarMoradorLideranca(c,v.morador);
     if(f){
+      if(f.transferido_por)c.append(el("p","v2-compact","Recebido de: "+f.transferido_por));
+      if(f.registrado_por)c.append(el("p","v2-compact","Primeira anotação: "+f.registrado_por));
+      if(f.observacao_transferencia)c.append(el("p","v2-compact","Observação da transferência: "+f.observacao_transferencia));
       avisoTransferencia(c,f);nomeContato(c,f);acrescentarCompromisso(c,f);
       acoesAcompanhamento(c,f);
+    }
+    if(meus&&v.pode_tentar_nc_pessoal&&!f){
+      const a=el("div","v2-acoes-acomp");
+      a.append(botao("Tentar novamente","v2-botao v2-tentar-nc",()=>tentarNcPessoal(v)));
+      c.append(a);
     }
     const historico=[...v.tentativas,...(v.tentativas_compartilhadas||[])];
     c.append(linhaDoTempo(historico,fs,v.chave,t=>{
