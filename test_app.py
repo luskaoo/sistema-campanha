@@ -1867,6 +1867,11 @@ with app.closing(app.sqlite3.connect(Path(app.DB).parent/"enderecos-poa-territor
     c.execute("INSERT INTO pontos_endereco VALUES (?,?,?,?,?,?)",(nome,rua_curta(nome),42,"",gps_lat,gps_lon))
 assert pt.post("/api/territorios/sugerir",json={"rua":"Rua Teste Geográfico","numero":"42"}).get_json()["territorio"]==7
 assert bt.post("/api/territorios/sugerir",json={"rua":"Rua Teste Geográfico","numero":"42"}).get_json()["territorio"] is None
+# A rua sem número oferece candidatos, mas nunca atribui uma casa.
+previa_rua=pt.post("/api/territorios/sugerir",json={"rua":"Rua Teste Geográfico","numero":""}).get_json()
+assert previa_rua["territorio"] is None and previa_rua["candidatos"]==[7] and previa_rua["motivo"]=="previa_rua"
+assert bt.post("/api/territorios/sugerir",json={"rua":"Rua Teste Geográfico","numero":""}).get_json()["candidatos"]==[]
+assert pt.post("/api/territorios/sugerir",json={"rua":"Rua Teste Geográfico","numero":"99"}).get_json()["territorio"] is None
 assert anon_mapa.post("/api/territorios/sugerir",json={}).status_code==401
 novo_base={"data":app.date.today().isoformat(),"hora":"10:00","endereco":"Rua Teste Geográfico","numero":"42","resultado":"nc","territorio":"","territorio_auto":True,"numero_livre":True,"obs":""}
 v1=pt.post("/api/visitas",json=novo_base)

@@ -2754,6 +2754,25 @@ def pontos_territorio_por_endereco(rua, numero):
         return [projetar_poa(lat,lon) for lat,lon in pontos_geograficos_endereco(rua,numero,c)]
 
 
+def pontos_territorio_por_rua(rua):
+    """Prévia por endereços conhecidos da rua, nunca uma atribuição de casa."""
+    from pathlib import Path
+    from nao_em_casa import normalizar_rua, rua_curta
+    from math import isfinite
+    nome=normalizar_rua(rua)
+    base=Path(DB).resolve().parent/"enderecos-poa-territorios.sqlite3"
+    if not nome or not base.is_file():
+        return []
+    with closing(sqlite3.connect(base.as_uri()+"?mode=ro&immutable=1",uri=True)) as c:
+        registros=c.execute("SELECT DISTINCT rua,lat,lon FROM pontos_endereco WHERE rua=? LIMIT 2001",(nome,)).fetchall()
+        if not registros:
+            registros=c.execute("SELECT DISTINCT rua,lat,lon FROM pontos_endereco WHERE curta=? LIMIT 2001",(rua_curta(nome),)).fetchall()
+    if not registros or len(registros)>2000 or len({r[0] for r in registros})!=1:
+        return []
+    return [projetar_poa(lat,lon) for _,lat,lon in registros
+            if lat is not None and lon is not None and isfinite(lat) and isfinite(lon)]
+
+
 def coordenadas_navegacao(casas, cid):
     """Pontos públicos do IBGE, apenas para endereços já autorizados da lista."""
     from pathlib import Path
@@ -2913,6 +2932,14 @@ def sugestao_territorio_endereco(cid, rua, numero):
                     dados=f.read(MAPA_MAX+1)
                 valido=len(dados)<=MAPA_MAX and hashlib.sha256(dados).hexdigest()==t.get("hash_cartao")
             mapas.append({**t,"confiavel":valido and not t["revisar"],"margem_m":20 if t["revisar"] or not valido else 12})
+        if not str(numero or "").strip():
+            # Pontos da rua fornecem apenas possíveis territórios, pois a mesma
+            # via pode atravessar limites, inclusive em trechos sem pontos IBGE.
+            pontos_rua=pontos_territorio_por_rua(rua)
+            if pontos_rua:
+                previa=sugerir_territorio_geo(mapas,pontos_rua,inativos)
+                return {**vazio,"candidatos":previa["candidatos"],"motivo":"previa_rua","fonte":"IBGE","provisorio":True}
+            return {**vazio,"motivo":"rua_sem_referencia"}
         if not pontos:
             return {**vazio,"motivo":"endereco_nao_encontrado","pontos":[]}
         r=sugerir_territorio_geo(mapas,pontos,inativos)

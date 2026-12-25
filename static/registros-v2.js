@@ -53,7 +53,12 @@
   function msgAuto(texto,encontrado=false){autoMsg.textContent=texto;autoMsg.dataset.encontrado=encontrado?"1":"0";}
   function aplicarAuto(r,chave,vez){
     if(vez!==vezAuto||chave!==chaveEnderecoAuto()||territorio!=="auto"||raiz.hidden)return;
-    if(!r.ok){msgAuto("Território a confirmar.");return;}
+    if(!r.ok){msgAuto(numInput.value.trim()?"Território a confirmar. Confira no mapa.":"Informe o número para localizar o território.");return;}
+    if(!numInput.value.trim()){
+      const candidatos=r.candidatos||[];
+      msgAuto(candidatos.length===1?"Possível território "+candidatos[0]+". Informe o número.":candidatos.length?"Possíveis territórios: "+candidatos.join(", ")+". Informe o número.":"Informe o número para localizar o território.");
+      return;
+    }
     const t=String(r.territorio||"");
     if(TERRITORIOS.includes(t)&&!territorioInativo(t)){
       autoSel.value=t;msgAuto("Território "+t+(r.confirmado?" · confirmado":" · sugerido"),true);
@@ -62,7 +67,7 @@
     }else if(r.motivo==="gps_impreciso"){
       msgAuto("GPS impreciso. Escolha o território ou tente novamente ao ar livre.");
     }else{
-      msgAuto("Território a confirmar.");
+      msgAuto(r.motivo==="endereco_nao_encontrado"?"Número sem localização exata. Confira no mapa.":"Território a confirmar. Confira no mapa.");
     }
   }
   function sincronizarAuto(){
@@ -74,9 +79,8 @@
     const chave=chaveEnderecoAuto();
     if(chave===chaveAuto)return;
     chaveAuto=chave;autoSel.value="";autoManual=false;autoSel.hidden=true;clearTimeout(timerAuto);const vez=++vezAuto;
-    if(!numInput.value.trim()){msgAuto("Informe o número para localizar o território.");return;}
     if(!navigator.onLine){msgAuto("A confirmar ao sincronizar.");return;}
-    msgAuto("Buscando o território...");
+    msgAuto(numInput.value.trim()?"Buscando o território...":"Consultando territórios da rua...");
     const rua=ruaFixa,numero=numInput.value.trim();
     timerAuto=setTimeout(async()=>{
       const r=await chamar("POST","/api/territorios/sugerir",{rua,numero}).catch(()=>({ok:false}));
