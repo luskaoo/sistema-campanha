@@ -200,9 +200,10 @@ function cartaoAgenda(f) {
   const it = el("article", "item pessoa"), quem = el("div");
   quem.append(el("p", "endereco", lugar(f)));
   const ativa = f.estado === "ativo" && agenda?.campanha_aberta;
-  const situacao = f.aceito_dia ? "Aceito em " + br(f.aceito_dia) : ativa ? compromisso(f)
-    : f.estado === "ativo" ? "Não concluído na campanha" : f.estado === "nao_visitar" ? "Pediu para não receber visitas" : "Encerrado";
-  quem.append(el("p", "data", situacao));
+  const naoVisitar=f.estado==="nao_visitar";
+  const situacao = naoVisitar ? "Pediu para não receber visitas" : f.aceito_dia ? "Aceito em " + br(f.aceito_dia) : ativa ? compromisso(f)
+    : f.estado === "ativo" ? "Não concluído na campanha" : "Encerrado";
+  quem.append(el("p", naoVisitar ? "data resultado-nao-visitar" : "data", situacao));
   if (f.contato) quem.append(el("p", "comp", f.contato));
   it.append(quem);
   if (ativa && !agenda.compartilhadas.some(x => x.id === f.id)) it.append(
@@ -665,8 +666,9 @@ async function abrirFicha(id) {
   const c = $("#ficha-corpo"), ativo = f.estado === "ativo";
   c.oninput = null;
   const titulo = el("h3", "", lugar(f)); titulo.id = "ficha-t";
-  const situacao = f.aceito_dia ? "Estudo aceito em " + br(f.aceito_dia) : f.estado === "nao_visitar" ? "Pediu para não receber visitas" : f.estado === "encerrado" ? "Encerrado" : f.campanha_aberta ? "A revisitar · " + compromisso(f) : "Não concluído na campanha";
-  c.replaceChildren(titulo, el("p", "", situacao), el("p", "data", `Responsável: ${f.responsavel}`));
+  const naoVisitar=f.estado==="nao_visitar";
+  const situacao = naoVisitar ? "Pediu para não receber visitas" : f.aceito_dia ? "Estudo aceito em " + br(f.aceito_dia) : f.estado === "encerrado" ? "Encerrado" : f.campanha_aberta ? "A revisitar · " + compromisso(f) : "Não concluído na campanha";
+  c.replaceChildren(titulo, el("p", naoVisitar ? "resultado-nao-visitar" : "", situacao), el("p", "data", `Responsável: ${f.responsavel}`));
   if (f.contato || f.telefone) c.append(el("p", "comp", [f.contato, f.telefone].filter(Boolean).join(" · ")));
   if (f.dono && (ativo || f.aceito_dia) && !usarRegistroV2()) {
     if (ativo && f.campanha_aberta) {

@@ -9,6 +9,7 @@ from figurinhas import conectar,cifra,config,json_priv,erro,arquivo,validar_tran
 
 PREFIX=BASE+"/whatsapp"
 VERSAO="v27.0"
+APP_META_ID="1882709999821459"
 JANELA=23*3600
 EXPIRA=15*60
 ENVIOS=threading.BoundedSemaphore(4)
@@ -67,11 +68,12 @@ def teste_meta(base,r):
     if not re.fullmatch(r"\d{5,25}",r["waba_id"]):raise ValueError("Preenche o ID da conta WhatsApp Business.")
     lista=graph(r,base,r["waba_id"]+"/phone_numbers?fields=id,display_phone_number")
     if not any(str(x.get("id",""))==r["phone_id"] for x in lista.get("data",[]) if isinstance(x,dict)):raise ValueError("O número não está vinculado à conta WABA informada.")
-    j=graph(r,base,r["phone_id"]+"?fields=display_phone_number,verified_name")
+    j=graph(r,base,r["phone_id"]+"?fields=display_phone_number,verified_name,status,code_verification_status")
     if re.sub(r"\D","",j.get("display_phone_number",""))!=r["numero"]:raise ValueError("O ID não corresponde ao número informado.")
     if str(j.get("verified_name","")).strip().casefold()!="fgc online":raise ValueError("O nome de exibição ainda não corresponde a FGC Online.")
-    perfil=graph(r,base,r["phone_id"]+"/whatsapp_business_profile")
-    if not perfil.get("data"):raise ValueError("O perfil do número ainda não está disponível na API.")
+    if j.get("status")!="CONNECTED" or j.get("code_verification_status")!="VERIFIED":raise ValueError("O número ainda não está conectado e verificado na Meta.")
+    inscritos=graph(r,base,r["waba_id"]+"/subscribed_apps")
+    if not any(isinstance(x,dict) and isinstance(x.get("whatsapp_business_api_data"),dict) and str(x["whatsapp_business_api_data"].get("id",""))==APP_META_ID for x in inscritos.get("data",[])):raise ValueError("O aplicativo Anotar ainda não está inscrito nesta conta WABA.")
     return j["verified_name"]
 def amostra():
     quadros=[]

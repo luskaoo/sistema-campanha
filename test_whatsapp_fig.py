@@ -26,18 +26,24 @@ with closing(wa.abrir(root)) as c:
  r=wa.cfg(c);assert token.encode() not in r["token"] and secret.encode() not in r["app_secret"]
 assert m.post(P+"/admin",json={**config,"token":"","app_secret":"","verify":"","modo":"master"}).status_code==400
 config.update(token="",app_secret="",verify="")
-calls=[]
+calls=[]; estado_numero="CONNECTED"; app_inscrito=wa.APP_META_ID
 def graph(c,base,path,body=None,ctype=None):
  calls.append((path,body))
  if "/phone_numbers?" in path:return dict(data=[{"id":"12345678901","display_phone_number":"+1 555-956-2395"}])
- if "fields=" in path:return dict(display_phone_number="+1 555-956-2395",verified_name="FGC Online")
- if path.endswith("/whatsapp_business_profile"):return dict(data=[{"messaging_product":"whatsapp"}])
+ if "fields=" in path:return dict(display_phone_number="+1 555-956-2395",verified_name="FGC Online",status=estado_numero,code_verification_status="VERIFIED")
+ if path.endswith("/subscribed_apps"):return dict(data=[{"whatsapp_business_api_data":{"id":app_inscrito}}])
  if path.endswith("/media"):
   assert b"image/webp" in body;return dict(id="12345678910")
  if path.endswith("/messages"):
   assert json.loads(body)["type"]=="sticker";return dict(messages=[{"id":"wamid.qa"}])
  raise AssertionError(path)
 wa.graph=graph
+estado_numero="DISCONNECTED"
+assert m.post(P+"/admin/testar",json={}).status_code==422
+estado_numero="CONNECTED";app_inscrito="00000000000"
+assert m.post(P+"/admin/testar",json={}).status_code==422
+assert not m.get(P+"/admin").json["testado"]
+app_inscrito=wa.APP_META_ID;calls.clear()
 assert m.post(P+"/admin/testar",json={}).json["nome"]=="FGC Online"
 assert m.get(P+"/webhook?hub.mode=subscribe&hub.verify_token=bad&hub.challenge=123").status_code==403
 assert m.get(P+"/webhook?hub.mode=subscribe&hub.verify_token="+verify+"&hub.challenge=123").data==b"123"

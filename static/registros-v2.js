@@ -804,15 +804,15 @@
     return f.estado==="nao_visitar"?["nao_visitar","Não visitar"]:f.aceito_dia?["eb","Estudo"]:f.estado==="encerrado"?["sem_interesse","Encerrado"]:["re","Revisita"];
   }
   function statusDoCard(v) {
+    if(v.nao_visitar||v.resultado==="nao_visitar")return ["nao_visitar","Não visitar"];
     if(v.fichaEstado)return v.fichaEstado;
-    if(v.nao_visitar)return ["nao_visitar","Não visitar"];
     if(v.estudo_aceito)return ["eb","Estudo"];
     const r=v.ultima_compartilhada?.resultado||v.resultado||(v.falou?"conversa":"nc");
     return [r,r==="eb"?"Estudo":r==="sem_interesse"?"Sem interesse":rotulos[r]];
   }
   api.resultadoFiltro=v=>{
     const fs=vinculos(v), f=fs.find(x=>x.aceito_dia)||fs.find(ativas)||fs[0];
-    return f&&!v.nao_visitar?seloFicha(f)[0]:statusDoCard(v)[0];
+    return f&&!v.nao_visitar&&v.resultado!=="nao_visitar"?seloFicha(f)[0]:statusDoCard(v)[0];
   };
   let agendaIndexada=null, indiceFichas=new Map();
   function vinculos(v) {
@@ -1117,7 +1117,7 @@
       situacao.append(meta);
     }
     else situacao.append(data||el("span",""));
-    const resultado=f&&!v.nao_visitar?seloFicha(f):statusDoCard(v);
+    const resultado=f&&!v.nao_visitar&&v.resultado!=="nao_visitar"?seloFicha(f):statusDoCard(v);
     situacao.append(seloRegistro(...resultado));c.append(cab,situacao);
     if(f&&data)c.append(data);
     if(v.unidade)c.append(el("p","v2-compact",v.unidade));
@@ -1162,9 +1162,9 @@
   };
   function seloDaTentativa(t){
     const r=t.resultado||(t.falou?"conversa":"nc");
+    if(r==="nao_visitar"||t.retorno_opcao==="nao_visitar")return ["nao_visitar","Não visitar"];
     if(t.retorno_opcao==="remarcar"||t.retorno_opcao==="combinar")return ["re","Remarcar"];
     if(t.retorno_opcao==="aceitou")return ["eb","Aceitou estudo"];
-    if(t.retorno_opcao==="nao_visitar")return ["nao_visitar","Não visitar"];
     return [r,r==="eb"?"Estudo":rotulos[r]||(t.falou?"Atendeu":"Não em casa")];
   }
   const dataEvento = new Intl.DateTimeFormat("sv-SE", {
