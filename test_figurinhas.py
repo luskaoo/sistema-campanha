@@ -1,0 +1,108 @@
+import io,os,tempfile,time,json,sqlite3
+from pathlib import Path
+from PIL import Image,ImageDraw
+os.environ["DB_PATH"]=str(Path(tempfile.mkdtemp(prefix="figurinhas-qa-"))/"dados.db")
+import app,figurinhas as fig
+from contextlib import closing
+app.salvar_usuario("Master Fig QA","","1234","master",1)
+app.salvar_usuario("Admin Fig QA","","1234","admin",1)
+app.salvar_usuario("Publicador A QA","","1234","publicador",1)
+app.salvar_usuario("Publicador B QA","","1234","publicador",1)
+with closing(app.db()) as c,c:
+ beta=c.execute("INSERT INTO congregacoes(nome,chave_nome,criado) VALUES('Beta Fig','beta fig',0)").lastrowid
+app.salvar_usuario("Publicador C QA","","1234","publicador",beta)
+def entrar(nome):
+ c=app.app.test_client();assert c.post("/api/entrar",json={"nome":nome,"senha":"1234"}).status_code==200
+ return c
+m,a,b,c,d=map(entrar,("Master Fig QA","Publicador A QA","Publicador B QA","Publicador C QA","Admin Fig QA"))
+BASE="/api/figurinhas"
+assert not m.get(BASE+"/config").json["ativo"]
+assert a.get(BASE+"/admin").status_code==403
+assert d.get(BASE+"/admin").status_code==403
+assert m.get(BASE+"/admin",headers={"User-Agent":"iPhone Mobile"}).status_code==403
+cfg=m.get(BASE+"/admin").json
+assert not cfg["chave_configurada"] and "chave" not in cfg
+key="sk-proj-TESTE-NAO-E-CHAVE-REAL-123456789"
+args=dict(ativo=False,acesso="todos",modelo="gpt-image-2.6-flare",qualidade="medium",prompt=fig.PROMPT,limite_usuario=1,limite_total=2,api_key=key,remover_chave=False)
+r=m.post(BASE+"/admin",json=args);assert r.status_code==200,r.json
+assert r.json["chave_configurada"] and "chave" not in r.json and key not in r.get_data(as_text=True)
+assert not a.get(BASE+"/config").json["ativo"]
+root=Path(app.DB).parent/"figurinhas"
+with sqlite3.connect(root/"galeria.sqlite3") as con:
+ encrypted=con.execute("SELECT chave FROM config").fetchone()[0]
+ assert key.encode() not in encrypted and encrypted!=key.encode()
+assert (root/"chave-criptografia").is_file()
+# Conexão testada por mock, sem gerar foto paga nem acessar OpenAI.
+tests=[]
+fig.testar_openai=lambda k,model:(tests.append((k,model)) or (True,"Conexão OK"))
+assert a.post(BASE+"/admin/testar",json={}).status_code==403
+assert m.post(BASE+"/admin/testar",json={}).json["ok"]
+assert tests==[(key,args["modelo"])]
+args.update(ativo=True,api_key="")
+assert m.post(BASE+"/admin",json=args).status_code==200
+assert a.get(BASE+"/config").json["ativo"]
+# Resultado fictício e foto sintética. A entrada não é gravada na galeria.
+out=io.BytesIO();im=Image.new("RGBA",(1024,1024),(0,0,0,0));dr=ImageDraw.Draw(im);dr.ellipse((180,150,850,890),fill="#FF9900");im.save(out,"PNG")
+entrada=io.BytesIO();Image.new("RGB",(420,630),"#b7cfee").save(entrada,"JPEG")
+chamadas=[]
+def mock(foto,chave,modelo,qualidade,prompt,expressao,identificador):
+ assert chave==key and prompt==fig.PROMPT and expressao in ("","pulando","feliz") and modelo==args["modelo"]
+ assert Image.open(io.BytesIO(foto)).format=="JPEG"
+ chamadas.append((modelo,expressao))
+ return out.getvalue(),100,200
+fig.gerar_openai=mock
+def gerar(cli,chave,cons="sim",header=True,tipo="estatica",expressao=""):
+ return cli.post(BASE+"/gerar",data={"foto":(io.BytesIO(entrada.getvalue()),"teste.jpg"),"consentimento":cons,"chave":chave,"tipo":tipo,"expressao":expressao},
+                 content_type="multipart/form-data",headers={"X-Anotar-Figurinha":"1"} if header else {})
+def aguardar(cli,id):
+ for _ in range(100):
+  r=cli.get(f"{BASE}/{id}").json
+  if r and r["estado"]!="processando":return r
+  time.sleep(.1)
+ raise AssertionError("Job não concluiu")
+assert gerar(a,"teste-nao-consentido-000000","nao").status_code==400
+assert gerar(a,"teste-header-incorreto-000000",header=False).status_code==403
+r=gerar(a,"teste-usuario-a-0000000000");assert r.status_code==202,r.json
+i=r.json["id"]
+assert aguardar(a,i)["estado"]=="pronto"
+assert len(chamadas)==1
+assert a.get(BASE).json["itens"]==[] and m.get(BASE+"?escopo=todas").json["itens"]==[]
+assert m.get(f"{BASE}/{i}/imagem").status_code==404
+assert a.post(f"{BASE}/{i}/salvar",json={}).status_code==200
+assert gerar(a,"teste-usuario-a-0000000000").json["id"]==i
+assert gerar(a,"teste-usuario-a-outro-000000").status_code==429
+for cli in (b,c,d):
+ assert cli.get(BASE+"?escopo=todas").json["itens"]==[]
+ assert cli.get(f"{BASE}/{i}/imagem").status_code==404
+ assert cli.post(f"{BASE}/{i}/excluir",json={"confirmar":True}).status_code==404
+assert m.get(BASE+"?escopo=todas").json["itens"][0]["autor"].casefold()=="publicador a qa"
+for fmt in ("png","webp"):
+ p=a.get(f"{BASE}/{i}/imagem?formato={fmt}")
+ assert p.status_code==200 and p.headers["Cache-Control"].startswith("private")
+ im=Image.open(io.BytesIO(p.data));assert "A" in im.mode and im.getchannel("A").getextrema()[0]==0
+ if fmt=="webp":assert im.size==(512,512) and len(p.data)<=102400
+r=gerar(b,"teste-usuario-b-0000000000",tipo="animada",expressao="pulando");assert r.status_code==202
+j=r.json["id"];assert aguardar(b,j)["estado"]=="pronto"
+im=Image.open(io.BytesIO(b.get(f"{BASE}/{j}/imagem").data));assert im.n_frames>1
+assert b.post(f"{BASE}/{j}/salvar",json={}).status_code==200
+assert {x["id"] for x in m.get(BASE+"?escopo=todas").json["itens"]}=={i,j}
+assert gerar(c,"teste-usuario-c-0000000000").status_code==429
+assert m.post(f"{BASE}/{i}/excluir",json={"confirmar":True}).status_code==200
+assert not (root/(str(i)+".png")).exists()
+assert a.get(f"{BASE}/{i}/imagem").status_code==404
+assert gerar(a,"teste-usuario-a-sem-limite-00").status_code==429
+assert len(chamadas)==2
+# Aumenta limites só no banco fictício para testar descartes e nova versão.
+args.update(limite_usuario=3,limite_total=6)
+assert m.post(BASE+"/admin",json=args).status_code==200
+r=gerar(a,"teste-usuario-a-nova-000000",expressao="feliz");assert r.status_code==202
+rasc=r.json["id"];assert aguardar(a,rasc)["estado"]=="pronto"
+assert a.get(BASE).json["itens"]==[]
+assert a.post(f"{BASE}/{rasc}/cancelar",json={}).status_code==200
+assert a.get(f"{BASE}/{rasc}/imagem").status_code==404
+r=gerar(a,"teste-usuario-a-outra-000000",expressao="feliz");assert r.status_code==202
+novo=r.json["id"];assert aguardar(a,novo)["estado"]=="pronto"
+assert a.post(f"{BASE}/{novo}/salvar",json={}).status_code==200
+assert a.get(BASE).json["itens"][0]["id"]==novo
+assert len(chamadas)==4
+print("FIGURINHAS_PRIVACIDADE_CUSTOS_CRIPTO_CONEXAO_OK",flush=True)

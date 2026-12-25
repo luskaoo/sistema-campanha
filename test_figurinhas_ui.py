@@ -1,0 +1,76 @@
+import os,tempfile,threading,io,time
+from pathlib import Path
+from PIL import Image,ImageDraw
+from werkzeug.serving import make_server
+from playwright.sync_api import sync_playwright,expect
+root=Path(tempfile.mkdtemp(prefix="figurinhas-ui-"));os.environ["DB_PATH"]=str(root/"teste.db")
+import app,figurinhas as fig
+app.salvar_usuario("Master Fig UI","","1234","master",1)
+app.salvar_usuario("Publicador Fig A","","1234","publicador",1)
+app.salvar_usuario("Publicador Fig B","","1234","publicador",1)
+out=io.BytesIO();im=Image.new("RGBA",(1024,1024));ImageDraw.Draw(im).ellipse((120,120,900,900),fill="#f48e23");im.save(out,"PNG")
+foto=io.BytesIO();Image.new("RGB",(864,1536),"#a9c3eb").save(foto,"JPEG")
+fig.gerar_openai=lambda *args:(out.getvalue(),20,30)
+fig.testar_openai=lambda *args:(True,"Conexão OK.")
+server=make_server("127.0.0.1",0,app.app,threaded=True);threading.Thread(target=server.serve_forever,daemon=True).start()
+base=f"http://127.0.0.1:{server.server_port}"
+try:
+ with sync_playwright() as p:
+  b=p.chromium.launch(channel="msedge",headless=True)
+  def abrir(nome,w=390,mob=True):
+   ctx=b.new_context(viewport={"width":w,"height":844},is_mobile=mob,has_touch=mob,service_workers="block")
+   assert ctx.request.post(base+"/api/entrar",data={"nome":nome,"senha":"1234"}).ok
+   pg=ctx.new_page();errs=[];pg.on("pageerror",lambda e:errs.append(str(e)));pg.goto(base);pg.wait_for_selector("#tab-mais",state="visible");return ctx,pg,errs
+  def ir(pg,p):
+   pg.locator("#tab-mais").click();pg.locator(f"#mais-abas [data-p={p}]").click()
+  c,pg,errs=abrir("Master Fig UI",1280,False);ir(pg,"admin");expect(pg.locator("#fig-admin")).to_be_visible()
+  pg.locator("#fig-admin summary").click()
+  pg.locator("#fig-admin-chave").fill("sk-proj-TESTE-NAO-E-CHAVE-REAL-123456789")
+  pg.locator("#fig-admin-teste").click();expect(pg.locator("#fig-admin-status")).to_contain_text("Conexão OK")
+  pg.locator("#fig-admin-acesso").select_option("todos")
+  pg.locator("#fig-admin-usuario").fill("4");pg.locator("#fig-admin-total").fill("20")
+  pg.locator("#fig-admin-ativo").check();pg.locator("#fig-admin-salvar").click()
+  expect(pg.locator("#fig-admin-status")).to_contain_text("Configuração salva.")
+  assert pg.locator("#fig-admin-chave").input_value()==""
+  pg.locator("#fig-admin").scroll_into_view_if_needed();pg.screenshot(path=".qa-venv/fig-admin-pc.png",full_page=True)
+  assert not errs,errs
+  c.close()
+  c,pg,errs=abrir("Publicador Fig A",390);ir(pg,"figurinhas");expect(pg.locator("#fig-form")).to_be_visible()
+  assert not pg.locator("#fig-escopo").is_visible()
+  assert pg.locator("#fig-local").count()==0
+  pg.locator("#fig-foto").set_input_files({"name":"foto.jpg","mimeType":"image/jpeg","buffer":foto.getvalue()})
+  pg.locator('label:has(input[value=animada])').click()
+  pg.locator("#fig-expressao").fill("pulando")
+  pg.locator("#fig-consentimento").check()
+  pg.screenshot(path=".qa-venv/fig-upload-390.png")
+  pg.locator("#fig-gerar").click()
+  expect(pg.locator("#fig-salvar")).to_be_visible(timeout=45000)
+  pg.wait_for_function("document.querySelector('#fig-resultado-img').naturalWidth>0")
+  src=pg.locator("#fig-resultado-img").get_attribute("src")
+  assert pg.locator(".fig-galeria .fig-item").count()==0
+  pg.locator("#fig-expressao").fill("feliz")
+  pg.locator("#fig-novamente").click()
+  pg.wait_for_function("(src)=>!document.querySelector('#fig-resultado-img').hidden && document.querySelector('#fig-resultado-img').getAttribute('src')!==src",arg=src,timeout=45000)
+  pg.wait_for_function("document.querySelector('#fig-resultado-img').naturalWidth>0")
+  pg.screenshot(path=".qa-venv/fig-previa-390.png")
+  pg.locator("#fig-salvar").click()
+  expect(pg.locator(".fig-item")).to_have_count(1)
+  assert pg.get_by_role("button",name="Compartilhar no WhatsApp").is_visible()
+  pg.locator("#fig-foto").set_input_files({"name":"foto.jpg","mimeType":"image/jpeg","buffer":foto.getvalue()})
+  pg.locator("#fig-consentimento").check();pg.locator("#fig-gerar").click();expect(pg.locator("#fig-salvar")).to_be_visible(timeout=45000)
+  pg.locator("#fig-cancelar").click();expect(pg.locator("#fig-resultado")).not_to_be_visible()
+  expect(pg.locator(".fig-item")).to_have_count(1)
+  assert not errs,errs
+  c.close()
+  c,pg,errs=abrir("Publicador Fig B",320);ir(pg,"figurinhas");expect(pg.locator("#fig-form")).to_be_visible()
+  assert pg.locator(".fig-item").count()==0
+  assert pg.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
+  c.close()
+  c,pg,errs=abrir("Master Fig UI",390);ir(pg,"admin");expect(pg.locator("#fig-admin")).not_to_be_visible()
+  ir(pg,"figurinhas");pg.locator("#fig-escopo").select_option("todas")
+  expect(pg.locator(".fig-item")).to_have_count(1)
+  assert "Publicador Fig A" in pg.locator(".fig-item").inner_text()
+  assert not errs,errs
+  c.close();b.close()
+finally:server.shutdown()
+print("FIGURINHAS_UI_MASTER_PC_MOBILE_GALERIAS_OK",flush=True)

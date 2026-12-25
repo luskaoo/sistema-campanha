@@ -2,3 +2,4 @@ flask
 pypdf>=6.16.2,<8
 Pillow>=11.3,<12
 imageio-ffmpeg==0.6.0
+cryptography==48.0.1

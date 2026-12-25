@@ -1175,6 +1175,44 @@ nav {
 <link rel="stylesheet" href="/mural.css?v=12">
 <link rel="stylesheet" href="/registros-v2.css?v=21">
 <style>
+/* Figurinhas: criação simples e galeria individual. */
+#figurinhas [hidden],#fig-admin[hidden]{display:none!important;}
+#figurinhas .fig-card{background:#fff;border:1px solid var(--line);padding:1rem;border-radius:16px;box-shadow:var(--sombra-s);margin-bottom:1.2rem;}
+#fig-form{gap:.8rem;}
+#figurinhas .fig-seletor{position:relative;}
+#fig-foto{position:absolute;width:1px;height:1px;min-height:0;padding:0;border:0;clip-path:inset(50%);overflow:hidden;}
+#figurinhas .fig-upload{display:flex;flex-direction:column;align-items:center;gap:.5rem;padding:1rem .6rem;border:2px dashed #d5b98f;border-radius:16px;background:#fff8ed;cursor:pointer;text-align:center;min-height:134px;justify-content:center;}
+#figurinhas .fig-upload svg{width:48px;height:48px;color:#a95512;}
+#figurinhas .fig-upload small,#fig-admin small{font-size:.78rem;color:var(--muted);font-weight:500;}
+#figurinhas .fig-upload img{max-width:100%;max-height:155px;object-fit:contain;border-radius:9px;}
+#figurinhas .fig-consentimento{justify-content:flex-start;gap:.65rem;text-align:left;color:var(--muted);font-size:.81rem;line-height:1.3;}
+#figurinhas .fig-consentimento input{width:24px;height:24px;min-height:0;flex:none;}
+#figurinhas .fig-tipos{display:grid;grid-template-columns:1fr 1fr;gap:.5rem;border:0;padding:0;margin:0;min-width:0;}
+#figurinhas .fig-tipos legend{margin-bottom:.35rem;}
+#figurinhas .fig-tipos label{position:relative;cursor:pointer;}
+#figurinhas .fig-tipos input{position:absolute;width:1px;height:1px;min-height:0;overflow:hidden;clip-path:inset(50%);}
+#figurinhas .fig-tipos span{display:grid;place-items:center;text-align:center;min-height:44px;padding:.4rem;border:1px solid var(--line);border-radius:12px;background:#fff;}
+#figurinhas .fig-tipos input:checked+span{background:#fff1d9;border-color:#b76a20;color:#794009;}
+#figurinhas .fig-tipos input:focus-visible+span{outline:2px solid #a95512;}
+.fig-resultado{border-top:1px solid var(--line);margin-top:1rem;padding-top:.8rem;}
+.fig-resultado img{display:block;width:min(100%,360px);margin:.65rem auto;aspect-ratio:1;object-fit:contain;border-radius:12px;background:#f6f2eb;}
+.fig-resultado-acoes{display:grid;gap:.5rem;margin:.7rem 0;}
+.fig-resultado-acoes .send{margin:0;min-height:44px;}
+.fig-galeria-head{display:flex;gap:.45rem;align-items:center;flex-wrap:wrap;}
+.fig-galeria-head h3{margin:0 auto 0 0;font-size:1.05rem;}
+#fig-escopo{min-height:44px;max-width:190px;width:auto;font-size:.79rem;padding:.45rem 1.8rem .45rem .55rem;}
+.fig-icone{height:44px;min-width:36px;display:grid;place-items:center;background:transparent;border:0;padding:.35rem;box-shadow:none;color:var(--ink);}
+.fig-icone svg{width:22px;height:22px;}
+.fig-galeria{display:grid;grid-template-columns:repeat(auto-fill,minmax(136px,1fr));gap:.6rem;margin:.65rem 0 1rem;}
+.fig-item{display:flex;flex-direction:column;min-width:0;gap:.2rem;background:white;border:1px solid var(--line);border-radius:13px;padding:.55rem;}
+.fig-item img{width:100%;aspect-ratio:1;object-fit:contain;border-radius:8px;background-color:#fff;background-image:linear-gradient(45deg,#f1ece4 25%,transparent 25%),linear-gradient(-45deg,#f1ece4 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#f1ece4 75%),linear-gradient(-45deg,transparent 75%,#f1ece4 75%);background-size:16px 16px;background-position:0 0,0 8px,8px -8px,-8px 0;}
+.fig-item p{font-size:.78rem;overflow-wrap:anywhere;margin:.2rem 0;}
+.fig-acoes{display:flex;align-items:center;justify-content:space-between;gap:.2rem;flex-wrap:wrap;}
+.fig-acoes a{font-size:.78rem;font-weight:700;color:#1c5473;text-decoration:none;min-height:36px;display:inline-flex;align-items:center;}
+.fig-admin-botoes{display:grid;grid-template-columns:1fr 1fr;gap:.6rem;align-items:center;}
+.fig-admin-botoes .send{margin:0;min-height:44px;}
+#fig-admin-form textarea{min-height:160px;}
+@media(max-width:899px){#fig-admin{display:none!important}}
 /* Nova publicação: seletor único, com prévias locais e opção explícita. */
 #mural-envio .mural-dialogo-corpo{gap:.75rem}
 #mural-envio [data-mural-fechar]{width:44px;height:44px;min-height:44px;padding:0;border:0;background:transparent;box-shadow:none;font-size:1.35rem;border-radius:0;}
@@ -1627,6 +1665,23 @@ html.anotar-ios-app #anotar-estrutura > nav {
           <button class="send" type="submit">Salvar congregação</button>
         </form>
       </div>
+      <details class="secao" id="fig-admin" hidden>
+        <summary>Agente de figurinhas</summary>
+        <p class="resumo" id="fig-admin-chave-estado" aria-live="polite"></p>
+        <form id="fig-admin-form" autocomplete="off">
+          <div class="field"><label for="fig-admin-chave">API key da OpenAI</label><input id="fig-admin-chave" type="password" autocomplete="new-password" maxlength="400" placeholder="Inserir ou trocar chave"><small>Chave armazenada criptografada. Deixa em branco para manter a atual.</small></div>
+          <label class="sn consentir"><input id="fig-admin-remover" type="checkbox"><span>Remover a chave cadastrada</span></label>
+          <div class="field"><label for="fig-admin-modelo">Modelo</label><select id="fig-admin-modelo"></select></div>
+          <div class="field"><label for="fig-admin-qualidade">Qualidade</label><select id="fig-admin-qualidade"><option value="low">Baixa (econômica)</option><option value="medium">Média</option><option value="high">Alta</option></select></div>
+          <div class="field"><label for="fig-admin-prompt">Prompt fixo do agente</label><textarea id="fig-admin-prompt" maxlength="4000" rows="7" required></textarea><small>O publicador não pode modificar o prompt. A figurinha sempre terá fundo transparente, sem cenário.</small></div>
+          <div class="field"><label for="fig-admin-acesso">Liberar para</label><select id="fig-admin-acesso"><option value="master">Somente Master (teste)</option><option value="todos">Todos os usuários</option></select></div>
+          <div class="par"><div class="field"><label for="fig-admin-usuario">Limite por usuário/dia</label><input id="fig-admin-usuario" type="number" min="1" max="10" required></div><div class="field"><label for="fig-admin-total">Limite geral/dia</label><input id="fig-admin-total" type="number" min="1" max="100" required></div></div>
+          <label class="sn consentir"><input id="fig-admin-ativo" type="checkbox"><span>Ativar geração de figurinhas</span></label>
+          <p class="resumo" id="fig-admin-uso"></p>
+          <div class="fig-admin-botoes"><button class="ghost" id="fig-admin-teste" type="button">Testar conexão</button><button class="send" id="fig-admin-salvar" type="submit">Salvar</button></div>
+          <p class="resumo" id="fig-admin-status" role="status"></p>
+        </form>
+      </details>
       <details class="secao" id="tut-admin" hidden>
         <summary>Tutorial</summary>
         <p id="tut-admin-estado" class="resumo" aria-live="polite">Carregando…</p>
@@ -1685,6 +1740,42 @@ html.anotar-ios-app #anotar-estrutura > nav {
       <p id="mural-status" class="mural-recado" role="status"></p>
       <div id="mural-feed"></div>
       <button class="ghost mural-mais" id="mural-mais" type="button" hidden>Ver mais publicações</button>
+    </section>
+    <section class="page" id="figurinhas" aria-labelledby="fig-titulo" hidden>
+      <h2 id="fig-titulo">Figurinhas</h2>
+      <div class="fig-card">
+        <p class="resumo" id="fig-disponibilidade" role="status">Carregando…</p>
+        <form id="fig-form" hidden>
+          <div class="fig-seletor">
+            <input id="fig-foto" type="file" accept="image/*,.heic,.heif" class="fig-arquivo" required aria-label="Selecionar foto de até quatro pessoas">
+            <label for="fig-foto" class="fig-upload"><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="9" width="38" height="31" rx="6"/><circle cx="16" cy="20" r="3"/><path d="m6 35 12-10 8 6 8-9 9 9"/><circle cx="39" cy="10" r="7" fill="#fff4e7"/><path d="M39 6v8m-4-4h8"/></svg><strong id="fig-foto-titulo">Escolher foto</strong><small>Uma a quatro pessoas</small><img id="fig-foto-previa" alt="Foto escolhida" hidden></label>
+          </div>
+          <fieldset class="fig-tipos"><legend>Tipo de figurinha</legend>
+            <label><input type="radio" name="fig-tipo" value="estatica" checked><span>Estática</span></label>
+            <label><input type="radio" name="fig-tipo" value="animada"><span>Animada</span></label>
+          </fieldset>
+          <div class="field"><label for="fig-expressao">Expressão ou movimento (opcional)</label><input type="text" id="fig-expressao" maxlength="100" placeholder="Ex.: feliz, triste, pulando"></div>
+          <label class="sn fig-consentimento"><input type="checkbox" id="fig-consentimento" required><span>Confirmo que as pessoas da foto autorizaram o envio à OpenAI, inclusive os responsáveis por menores.</span></label>
+          <button class="send" type="submit" id="fig-gerar">Gerar figurinha</button>
+          <button class="ghost" id="fig-limpar" type="button" hidden>Cancelar seleção</button>
+          <p class="resumo" id="fig-gerar-status" aria-live="polite"></p>
+        </form>
+        <div id="fig-resultado" hidden class="fig-resultado">
+          <h3>Prévia da figurinha</h3>
+          <p class="resumo" id="fig-resultado-status" aria-live="polite"></p>
+          <img id="fig-resultado-img" alt="Prévia da figurinha gerada" hidden>
+          <div id="fig-resultado-acoes" class="fig-resultado-acoes">
+            <button class="send" id="fig-salvar" type="button" hidden>Salvar na galeria</button>
+            <button class="ghost" id="fig-novamente" type="button" hidden>Gerar novamente</button>
+            <button class="ghost" id="fig-cancelar" type="button">Cancelar</button>
+          </div>
+          <small class="resumo">Cancelar descarta a prévia. Uma geração já iniciada pode consumir o limite diário.</small>
+        </div>
+      </div>
+      <div class="fig-galeria-head"><h3>Minha galeria</h3><select id="fig-escopo" aria-label="Visualizar galeria" hidden><option value="minhas">Minhas figurinhas</option><option value="todas">Todas as figurinhas</option></select><button class="fig-icone" id="fig-atualizar" type="button" aria-label="Atualizar galeria" title="Atualizar galeria"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5M5.5 9A7 7 0 0 1 19 9m-.5 6A7 7 0 0 1 5 15"/></svg></button></div>
+      <p class="resumo" id="fig-galeria-status" aria-live="polite"></p>
+      <div id="fig-galeria" class="fig-galeria"></div>
+      <button id="fig-mais" type="button" class="ghost" hidden>Ver mais figurinhas</button>
     </section>
     <section class="page" id="usuarios" aria-labelledby="t-usuarios" hidden>
       <div id="pessoas">
@@ -1904,6 +1995,7 @@ html.anotar-ios-app #anotar-estrutura > nav {
       <button class="tab" data-p="meus" type="button" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 4h14v16H5zM9 9h6M9 13h6M9 17h3"/></svg><span>Meus registros</span></button>
       <button class="tab" data-p="nao-em-casa" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10 12 3l9 7M5 9v11h14V9M9 14h6"/></svg><span>Não em Casa</span></button>
       <button class="tab" type="button" data-p="agenda"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18M8 15h2m4 0h2"/></svg><span>Agenda</span></button>
+      <button class="tab" data-p="figurinhas" type="button" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a10 10 0 1 0 10 10h-6a4 4 0 0 1-4-4V2Z"/><path d="M12 2a10 10 0 0 1 10 10"/><path d="M8 11v1m3 4c-1.4 1-3.4 1-4.8-.4"/></svg><span>Figurinhas</span></button>
       <button class="tab" type="button" data-p="dashboard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 4v16h16M8 16v-4m5 4V8m5 8v-6"/></svg><span>Dashboard</span></button>
       <button class="tab" type="button" data-p="admin"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s7-3 7-10V5l-7-3-7 3v7c0 7 7 10 7 10Z"/><path d="m9 12 2 2 4-4"/></svg><span>Admin</span></button>
       <button class="tab" type="button" data-p="usuarios"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="9" cy="7" r="3"/><path d="M3 20v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2M16 4a3 3 0 0 1 0 6m5 10v-2a4 4 0 0 0-3-4"/></svg><span>Usuários</span></button>
@@ -2267,7 +2359,7 @@ const versaoUm = () => MOSTRAR_ATALHOS_TESTE && eu?.tipo === "master" && ler("an
 const usarRegistroV2 = () => !!eu && !versaoUm();
 let formularioV1 = false;
 const permitePilotoRegistros = () => eu?.tipo === "master" && navigator.onLine;
-const permitidas = () => (!convite && !redefinicao && eu && (navigator.onLine ? [...PAGINAS[eu.tipo].filter(p => p !== "agenda" || versaoUm()), ...(permitePilotoRegistros() ? ["piloto-registros"] : []), ...(permiteMural() ? ["mural"] : []), ...(eu.tipo!=="master" && eu.registro_rapido && ["admin","dirigente"].includes(eu.tipo) ? ["rapido"] : [])] : (eu.tipo!=="master"?["registrar","nao-em-casa"]:["registrar"]))) || ["entrar"];
+const permitidas = () => (!convite && !redefinicao && eu && (navigator.onLine ? [...PAGINAS[eu.tipo].filter(p => p !== "agenda" || versaoUm()), ...(permitePilotoRegistros() ? ["piloto-registros"] : []), ...(permiteMural() ? ["mural","figurinhas"] : []), ...(eu.tipo!=="master" && eu.registro_rapido && ["admin","dirigente"].includes(eu.tipo) ? ["rapido"] : [])] : (eu.tipo!=="master"?["registrar","nao-em-casa"]:["registrar"]))) || ["entrar"];
 // código anônimo deste aparelho: vai junto com cada registro enviado e alimenta "Meus registros"
 let aparelho = ler("aparelho");
 if (!aparelho) { aparelho = crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2); guardar("aparelho", aparelho); }
@@ -2330,6 +2422,8 @@ function ir(p, empilhar = false) {
   if (p !== "usuarios") window.anotarAtivacaoGrupo?.recolher();
   if (p === "treinamento") window.abrirTreinamento?.();
   if (p === "mural") window.muralAbrir?.(eu); else window.muralFechar?.();
+  if (p === "figurinhas") window.figurinhasAbrir?.(eu); else window.figurinhasFechar?.();
+  if (p === "admin" && eu?.tipo==="master") window.figurinhasAdminAbrir?.(eu); else window.figurinhasAdminFechar?.();
   if (p === "nao-em-casa") window.ncAbrir?.(eu);
   if (p === "registrar") verSinais("#sinais-form", fim.value, 0);
   if (p === "agenda") carregarAgenda();
@@ -5199,6 +5293,7 @@ window.AnotarMaps=(()=>{
 </script>
 <script src="/nao-em-casa.js?v=28"></script>
 <script src="/mural.js?v=16"></script>
+<script src="/figurinhas.js?v=1"></script>
 <script src="/agenda.js?v=campanha-retornos-20"></script>
 <script src="/instalar-anotar.js?v=1"></script>
 <script src="/registros-v2.js?v=32"></script>

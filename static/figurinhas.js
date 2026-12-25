@@ -1,0 +1,228 @@
+(() => {
+"use strict";
+const $=id=>document.getElementById(id),BASE="/api/figurinhas";
+const form=$("fig-form"),foto=$("fig-foto"),consent=$("fig-consentimento"),galeria=$("fig-galeria"),escopo=$("fig-escopo");
+let ativo=false,conta=null,geracao=0,pedido=0,timer=null,previaUrl=null,proximo=null,enviando=false,config=null;
+let adminConta=null,adminPedido=0,adminOcupado=false,rascunho=null,rascunhoTimer=null,alterandoRascunho=false;
+const texto=(id,t)=>{$(id).textContent=t||"";};
+const node=(tag,t,cls)=>{const e=document.createElement(tag);if(t)e.textContent=t;if(cls)e.className=cls;return e;};
+const chave=()=>crypto.randomUUID?crypto.randomUUID():Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,"0")).join("");
+async function api(path,options={}){
+ const r=await fetch(BASE+path,{credentials:"same-origin",cache:"no-store",...options});
+ const j=await r.json().catch(()=>({}));
+ if(!r.ok)throw Error(j.erro||j.mensagem||"Não foi possível concluir.");
+ return j;
+}
+function post(path,obj){return api(path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(obj)});}
+function limparFoto(){
+ if(previaUrl)URL.revokeObjectURL(previaUrl);previaUrl=null;
+ $("fig-foto-previa").removeAttribute("src");$("fig-foto-previa").hidden=true;
+ texto("fig-foto-titulo","Escolher foto");$("fig-limpar").hidden=true;
+}
+foto.addEventListener("change",()=>{
+ limparFoto();
+ const f=foto.files?.[0];if(!f)return;
+ texto("fig-foto-titulo",f.name||"Foto selecionada");$("fig-limpar").hidden=false;
+ const im=$("fig-foto-previa");previaUrl=URL.createObjectURL(f);
+ im.onload=()=>{im.hidden=false;};im.onerror=()=>{im.hidden=true;};im.src=previaUrl;
+});
+function atualizarBotao(){
+ const bloqueado=enviando||rascunho?.estado==="processando"||alterandoRascunho;
+ $("fig-gerar").disabled=bloqueado||!config?.ativo||config.restantes<=0;
+ $("fig-gerar").hidden=!!rascunho;
+ $("fig-limpar").hidden=!!rascunho||!foto.files?.length;
+ $("fig-novamente").disabled=bloqueado||!config?.ativo||config.restantes<=0;
+ $("fig-salvar").disabled=bloqueado;
+ $("fig-cancelar").disabled=alterandoRascunho;
+ foto.disabled=consent.disabled=enviando||rascunho?.estado==="processando";
+ $("fig-expressao").disabled=foto.disabled;
+ document.querySelectorAll('[name="fig-tipo"]').forEach(e=>e.disabled=foto.disabled);
+}
+function mostrarRascunho(r){
+ clearTimeout(rascunhoTimer);rascunho=r||null;
+ const box=$("fig-resultado"),im=$("fig-resultado-img");
+ box.hidden=!rascunho;im.hidden=!r||r.estado!=="pronto";
+ if(!r){im.removeAttribute("src");texto("fig-resultado-status","");atualizarBotao();return;}
+ $("fig-salvar").hidden=r.estado!=="pronto";
+ $("fig-novamente").hidden=r.estado==="processando";
+ if(r.estado==="pronto"){
+  const src=linkImagem(r.id);
+  if(im.getAttribute("src")!==src)im.src=src;
+  texto("fig-resultado-status",r.tipo==="animada"?"Figurinha animada pronta. Salva se gostaste!":"Figurinha pronta. Salva se gostaste!");
+ }else if(r.estado==="processando"){
+  im.removeAttribute("src");texto("fig-resultado-status","A OpenAI está criando tua figurinha. Pode demorar um pouco…");
+  const vez=geracao;rascunhoTimer=setTimeout(()=>carregarConfig(vez),3500);
+ }else{im.removeAttribute("src");texto("fig-resultado-status",r.erro||"Não foi possível gerar. Podes tentar novamente.");}
+ atualizarBotao();
+}
+$("fig-limpar").addEventListener("click",()=>{form.reset();limparFoto();atualizarBotao();texto("fig-gerar-status","");});
+$("fig-novamente").addEventListener("click",()=>{
+ if(rascunho?.estado==="processando")return;
+ if(!foto.files?.length){texto("fig-gerar-status","Seleciona novamente a foto para gerar outra versão.");foto.click();return;}
+ form.requestSubmit();
+});
+async function concluirRascunho(acao){
+ const r=rascunho;if(!r||alterandoRascunho)return;
+ alterandoRascunho=true;atualizarBotao();const vez=geracao;
+ try{
+  await post("/"+r.id+"/"+acao,{});
+  if(ativo&&vez===geracao){
+   mostrarRascunho(null);form.reset();limparFoto();
+   texto("fig-gerar-status",acao==="salvar"?"Figurinha salva na tua galeria.":"Prévia descartada.");
+   await Promise.all([carregarConfig(vez),carregarGaleria()]);
+  }
+ }catch(e){if(ativo&&vez===geracao)texto("fig-resultado-status",e.message);}
+ finally{alterandoRascunho=false;if(ativo)atualizarBotao();}
+}
+$("fig-salvar").addEventListener("click",()=>concluirRascunho("salvar"));
+$("fig-cancelar").addEventListener("click",()=>concluirRascunho("cancelar"));
+async function carregarConfig(vez){
+ try{
+  const r=await api("/config");if(!ativo||vez!==geracao)return;
+  config=r;form.hidden=!r.ativo;
+  texto("fig-disponibilidade",r.ativo?(r.restantes>0?"Escolhe uma foto para criar uma figurinha 3D. "+r.restantes+" geração(ões) disponível(is) hoje.":"Limite diário atingido. Tenta amanhã."):"A criação de figurinhas ainda não está liberada para tua conta.");
+  mostrarRascunho(r.rascunho);
+ }catch(e){if(ativo&&vez===geracao){form.hidden=true;texto("fig-disponibilidade",e.message);}}
+}
+function linkImagem(id,fmt="webp",baixar=false){return BASE+"/"+Number(id)+"/imagem?formato="+fmt+(baixar?"&baixar=1":"");}
+async function compartilhar(i){
+ try{
+  const r=await fetch(linkImagem(i,"webp"),{credentials:"same-origin",cache:"no-store"});
+  if(!r.ok)throw Error("Figurinha indisponível.");
+  const file=new File([await r.blob()],"figurinha-porto-alegre-"+i+".webp",{type:"image/webp"});
+  if(navigator.share&&navigator.canShare?.({files:[file]})){await navigator.share({files:[file]});return;}
+  const a=node("a");a.href=linkImagem(i,"webp",true);a.download=file.name;a.click();texto("fig-galeria-status","Arquivo baixado. Abre o WhatsApp para anexá-lo.");
+ }catch(e){if(e.name!=="AbortError")texto("fig-galeria-status",e.message);}
+}
+function botao(t,fn,cls="ghost"){const b=node("button",t,cls);b.type="button";b.addEventListener("click",fn);return b;}
+function cartao(r){
+ const c=node("article",null,"fig-item");
+ if(r.estado==="pronto"){
+  const im=node("img");im.src=linkImagem(r.id);im.alt="Figurinha 3D";im.loading="lazy";c.append(im);
+  if(r.autor)c.append(node("p",r.autor));
+  const a=node("div",null,"fig-acoes");
+  const webp=node("a","WebP");webp.href=linkImagem(r.id,"webp",true);webp.setAttribute("aria-label","Baixar figurinha WebP");
+  a.append(webp);
+  if(r.tipo!=="animada"){const png=node("a","PNG");png.href=linkImagem(r.id,"png",true);png.setAttribute("aria-label","Baixar figurinha PNG");a.append(png);}
+  const share=botao("WhatsApp",()=>compartilhar(r.id),"ghost");share.setAttribute("aria-label","Compartilhar no WhatsApp");share.title="Compartilhar no WhatsApp";share.style.fontSize=".76rem";share.style.minHeight="36px";share.style.padding=".3rem .55rem";
+  a.append(share);c.append(a);
+ }else{c.append(node("p",r.estado==="processando"?"Criando tua figurinha…":r.erro||"Geração não concluída."));if(r.autor)c.append(node("p",r.autor));}
+ if(r.estado!=="processando"){
+  const del=botao("",async()=>{
+   if(!await (window.confirmarAnotar?window.confirmarAnotar("Excluir figurinha?","A figurinha será removida da galeria.","Excluir"):Promise.resolve(confirm("Excluir figurinha?"))))return;
+   try{await post("/"+r.id+"/excluir",{confirmar:true});carregarGaleria();carregarConfig(geracao);}
+   catch(e){texto("fig-galeria-status",e.message);}
+  },"fig-icone");
+  del.setAttribute("aria-label","Excluir figurinha");del.title="Excluir figurinha";
+  del.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V3h8v3m3 0-1 15H6L5 6m3 4v7m4-7v7m4-7v7"/></svg>';
+  c.append(del);
+ }
+ return c;
+}
+async function carregarGaleria(mais=false){
+ if(!ativo)return;clearTimeout(timer);const vez=geracao,ordem=++pedido;
+ try{
+  const q=new URLSearchParams({escopo:conta?.tipo==="master"?escopo.value:"minhas"});
+  if(mais&&proximo)q.set("antes",String(proximo));
+  const r=await api("?"+q);if(!ativo||vez!==geracao||ordem!==pedido)return;
+  if(!mais)galeria.replaceChildren();
+  for(const i of r.itens||[])galeria.append(cartao(i));
+  proximo=r.proximo;$("fig-mais").hidden=!proximo;
+  texto("fig-galeria-status",galeria.childElementCount?"":"Ainda não há figurinhas.");
+  if((r.itens||[]).some(i=>i.estado==="processando")){
+   timer=setTimeout(()=>{carregarGaleria();carregarConfig(geracao);},3500);
+  }
+ }catch(e){if(ativo&&vez===geracao)texto("fig-galeria-status",e.message);}
+}
+$("fig-mais").addEventListener("click",()=>carregarGaleria(true));
+$("fig-atualizar").addEventListener("click",()=>{carregarConfig(geracao);carregarGaleria();});
+escopo.addEventListener("change",()=>{document.querySelector(".fig-galeria-head h3").textContent=escopo.value==="todas"?"Todas as figurinhas":"Minha galeria";carregarGaleria();});
+window.figurinhasAbrir=eu=>{
+ conta=eu;ativo=true;geracao++;pedido++;form.hidden=true;config=null;form.reset();limparFoto();mostrarRascunho(null);
+ galeria.replaceChildren();escopo.hidden=eu?.tipo!=="master";escopo.value="minhas";
+ document.querySelector(".fig-galeria-head h3").textContent="Minha galeria";
+ texto("fig-disponibilidade","Carregando…");texto("fig-gerar-status","");texto("fig-galeria-status","");
+ carregarConfig(geracao);carregarGaleria();
+};
+window.figurinhasFechar=()=>{
+ if(!ativo)return;ativo=false;conta=null;config=null;geracao++;pedido++;clearTimeout(timer);clearTimeout(rascunhoTimer);mostrarRascunho(null);
+ limparFoto();form.reset();form.hidden=true;galeria.replaceChildren();texto("fig-gerar-status","");
+};
+async function prepararFoto(file){
+ const heic=/\.hei[cf]$/i.test(file.name)||/^image\/hei[cf]$/i.test(file.type);
+ if(!heic&&file.size<=750*1024)return file;
+ let bitmap,url,cv;
+ try{
+  try{bitmap=await createImageBitmap(file,{imageOrientation:"from-image"});}
+  catch{url=URL.createObjectURL(file);bitmap=new Image();bitmap.src=url;await bitmap.decode();}
+  const fator=Math.min(1,1536/Math.max(bitmap.width,bitmap.height));
+  cv=document.createElement("canvas");cv.width=Math.round(bitmap.width*fator);cv.height=Math.round(bitmap.height*fator);
+  const ctx=cv.getContext("2d");ctx.fillStyle="#fff";ctx.fillRect(0,0,cv.width,cv.height);ctx.drawImage(bitmap,0,0,cv.width,cv.height);
+  for(const q of [.92,.85,.76,.65,.50]){
+   const blob=await new Promise(r=>cv.toBlob(r,"image/jpeg",q));
+   if(blob&&blob.size<=750*1024)return new File([blob],"foto.jpg",{type:"image/jpeg"});
+  }
+  throw Error();
+ }catch{throw Error("Não consegui preparar esta foto. Tenta usar uma foto JPG ou PNG menor.");}
+ finally{bitmap?.close?.();if(url)URL.revokeObjectURL(url);if(cv)cv.width=cv.height=1;}
+}
+form.addEventListener("submit",async e=>{
+ e.preventDefault();if(enviando||alterandoRascunho||rascunho?.estado==="processando"||!ativo||!config?.ativo||config.restantes<=0)return;
+ const f=foto.files?.[0];if(!f||!consent.checked)return texto("fig-gerar-status","Escolhe uma foto e confirma a autorização.");
+ const tipo=form.querySelector("[name=fig-tipo]:checked")?.value||"estatica",expressao=$("fig-expressao").value.trim();
+ if(f.size>12*1024*1024)return texto("fig-gerar-status","A foto pode ter no máximo 12 MB.");
+ enviando=true;atualizarBotao();const vez=geracao;texto("fig-gerar-status","Preparando foto…");
+ try{
+  const arquivo=await prepararFoto(f);
+  if(!ativo||vez!==geracao)return;
+  const body=new FormData();body.append("foto",arquivo);body.append("consentimento","sim");body.append("chave",chave());body.append("tipo",tipo);body.append("expressao",expressao);
+  const r=await api("/gerar",{method:"POST",headers:{"X-Anotar-Figurinha":"1"},body});
+  if(!ativo||vez!==geracao)return;
+  mostrarRascunho({id:r.id,estado:r.estado,tipo:tipo});texto("fig-gerar-status","Figurinha em preparação. Salva a prévia quando estiver pronta.");
+  await carregarConfig(vez);
+ }catch(err){if(ativo&&vez===geracao)texto("fig-gerar-status",err.message);}
+ finally{enviando=false;if(ativo)atualizarBotao();}
+});
+const admin=$("fig-admin");
+function pc(){return matchMedia("(min-width:900px)").matches&&!/iPhone|iPad|iPod|Android|Mobile/i.test(navigator.userAgent)&&!(navigator.maxTouchPoints>1&&/Macintosh/.test(navigator.userAgent));}
+function adminEstado(r){
+ texto("fig-admin-chave-estado",r.chave_configurada?"Chave OpenAI cadastrada (criptografada).":"Nenhuma chave OpenAI cadastrada.");
+ const modelos=$("fig-admin-modelo");modelos.replaceChildren(...r.modelos.map(m=>new Option(m,m)));
+ modelos.value=r.modelo;$("fig-admin-qualidade").value=r.qualidade;$("fig-admin-prompt").value=r.prompt;
+ $("fig-admin-acesso").value=r.acesso;$("fig-admin-ativo").checked=r.ativo;
+ $("fig-admin-usuario").value=r.limite_usuario;$("fig-admin-total").value=r.limite_total;
+ $("fig-admin-chave").value="";$("fig-admin-remover").checked=false;
+ texto("fig-admin-uso","Gerações hoje: "+r.geracoes_hoje+" / "+r.limite_total+" · API cobrada por geração.");
+}
+async function carregarAdmin(){
+ if(adminConta?.tipo!=="master"||!pc()){admin.hidden=true;return;}
+ const vez=++adminPedido;
+ try{const r=await api("/admin");if(vez!==adminPedido||!pc()||adminConta?.tipo!=="master")return;adminEstado(r);admin.hidden=false;}
+ catch(e){if(vez===adminPedido){admin.hidden=false;texto("fig-admin-chave-estado",e.message);}}
+}
+window.figurinhasAdminAbrir=eu=>{adminConta=eu;admin.hidden=true;texto("fig-admin-status","");carregarAdmin();};
+window.figurinhasAdminFechar=()=>{adminPedido++;adminConta=null;admin.hidden=true;admin.open=false;$("fig-admin-chave").value="";};
+window.matchMedia("(min-width:900px)").addEventListener("change",()=>{if(adminConta?.tipo==="master"){if(!pc()){adminPedido++;admin.hidden=true;$("fig-admin-chave").value="";}else carregarAdmin();}});
+function adminTravar(sim){adminOcupado=sim;$("fig-admin-teste").disabled=$("fig-admin-salvar").disabled=sim;}
+$("fig-admin-form").addEventListener("submit",async e=>{
+ e.preventDefault();if(adminOcupado||adminConta?.tipo!=="master"||!pc())return;adminTravar(true);
+ const vez=adminPedido;
+ try{
+  const r=await post("/admin",{
+   api_key:$("fig-admin-chave").value.trim(),remover_chave:$("fig-admin-remover").checked,
+   modelo:$("fig-admin-modelo").value,qualidade:$("fig-admin-qualidade").value,prompt:$("fig-admin-prompt").value,
+   acesso:$("fig-admin-acesso").value,ativo:$("fig-admin-ativo").checked,limite_usuario:+$("fig-admin-usuario").value,limite_total:+$("fig-admin-total").value
+  });
+  if(adminPedido===vez){adminEstado(r);texto("fig-admin-status","Configuração salva.");}
+ }catch(e){if(adminPedido===vez)texto("fig-admin-status",e.message);}
+ finally{$("fig-admin-chave").value="";adminTravar(false);}
+});
+$("fig-admin-teste").addEventListener("click",async()=>{
+ if(adminOcupado||adminConta?.tipo!=="master"||!pc())return;adminTravar(true);
+ const vez=adminPedido;texto("fig-admin-status","Testando conexão…");
+ try{const r=await post("/admin/testar",{api_key:$("fig-admin-chave").value.trim(),modelo:$("fig-admin-modelo").value});
+  if(adminPedido===vez)texto("fig-admin-status",r.mensagem+" Nenhuma imagem foi gerada.");
+ }catch(e){if(adminPedido===vez)texto("fig-admin-status",e.message);}
+ finally{adminTravar(false);}
+});
+})();

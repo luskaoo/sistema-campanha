@@ -4491,6 +4491,9 @@ registrar_ativacao_grupo(app, db, exige, corpo, resumo, chave_nome, senha_valida
                          abrir_sessao, auditar, muitos_envios, PUBLIC_URL)
 registrar_mural(app, db, exige, corpo, chave_nome, lambda: DB, auditar, muitos_envios)
 
+from figurinhas import registrar as registrar_figurinhas
+registrar_figurinhas(app, exige, lambda: DB)
+
 
 def casas_nao_em_casa(c):
     """Os cards e as restrições têm a mesma identidade da tela Registros."""
