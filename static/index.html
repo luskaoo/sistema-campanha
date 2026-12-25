@@ -2486,7 +2486,7 @@ function ordenarMais() {
 $("#tab-mais").addEventListener("click", () => { ordenarMais(); const abrir = $("#mais-abas").hidden; $("#mais-abas").hidden = !abrir; $("#tab-mais").setAttribute("aria-expanded", String(abrir)); if (abrir) $("#mais-abas button:not([hidden])").focus({ preventScroll: true }); });
 document.addEventListener("click", e => { if (!$("#mais-abas").contains(e.target) && !$("#tab-mais").contains(e.target)) fecharMais(); });
 document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("#mais-abas").hidden) { fecharMais(); $("#tab-mais").focus(); } });
-const paginaDoHash = () => { const p = location.hash.replace(/^#\/?/, ""); return ["registros", "meus", "piloto-registros", "agenda", "dashboard", "admin", "usuarios", "programacao", "territorios", "rapido", "nao-em-casa", "treinamento", "mural"].includes(p) ? p : "registrar"; };
+const paginaDoHash = () => { const p = location.hash.replace(/^#\/?/, ""); return ["registros", "meus", "piloto-registros", "agenda", "dashboard", "admin", "usuarios", "programacao", "territorios", "rapido", "nao-em-casa", "treinamento", "mural", "figurinhas"].includes(p) ? p : "registrar"; };
 window.addEventListener("popstate", () => (tokenDoLink() || tokenRedef() ? location.reload() : ir(paginaDoHash()))); // link de convite colado na aba já aberta
 
 // mesma regra do servidor: inicial maiúscula em cada palavra, exceto de/da/do/das/dos/e (o servidor ainda confere ao salvar)

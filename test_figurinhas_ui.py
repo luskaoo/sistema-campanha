@@ -56,7 +56,8 @@ try:
   assert pg.locator(".fig-galeria .fig-item").count()==0
   # A foto precisa sobreviver a recarregar a aba: sem novo seletor de arquivos.
   assert pg.evaluate("sessionStorage.getItem('anotar-figurinha-rascunho-v1')")
-  pg.reload();pg.wait_for_selector("#tab-mais",state="visible");ir(pg,"figurinhas")
+  pg.reload();expect(pg.locator("#figurinhas")).to_be_visible()
+  assert pg.url.endswith("#/figurinhas")
   expect(pg.locator("#fig-foto-titulo")).to_have_text("Foto da geração anterior")
   expect(pg.locator("#fig-consentimento")).to_be_checked()
   expect(pg.locator('input[value=animada]')).to_be_checked()
