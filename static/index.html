@@ -818,7 +818,7 @@ nav {
 .mapa-calor[data-calor="morno"],.mapas-legenda .morno{--cor-calor:#f6c64b;--texto-calor:#402600}
 .mapa-calor[data-calor="frio"],.mapas-legenda .frio{--cor-calor:#17569e;--texto-calor:#fff}
 .mapa-calor[data-calor="desconhecido"]{--cor-calor:#f0eee9;--texto-calor:#5c5145}
-.mapas-grade .mapa-calor small{font-size:.65rem;font-weight:600;line-height:1.1;text-align:center;white-space:normal;}
+.mapas-grade .mapa-calor small{font-size:.65rem;font-weight:600;line-height:1.1;text-align:center;white-space:normal;max-width:75%;}
 .mapas-grade .mapa-calor[data-revisar="1"]{outline:2px dashed currentColor;outline-offset:-5px;}
 .mapas-grade .mapa-calor:focus-visible{outline:3px solid #1b1b1b;outline-offset:2px;}
 .mapas-legenda{display:flex;flex-wrap:wrap;gap:.35rem .65rem;font-size:.72rem;margin:0 0 .75rem;align-items:center;}
@@ -831,8 +831,16 @@ nav {
 #mapa-gerencia { display:flex; flex-wrap:wrap; gap:.4rem; align-items:center; padding:.45rem .55rem; background:#172131; }
 #mapa-gerencia[hidden], #mapa-troca-cartao[hidden] { display:none; }
 #mapa-gerencia button, #mapa-troca-cartao { font-size:.84rem; }
+#mapas-upload { margin-top:1.5rem; padding-top:1.1rem; border-top:1px solid var(--line); }
+#mapas-upload h3 { margin:0 0 .25rem; }
+#mapas-upload .mapas-formatos { margin:0 0 .85rem; color:var(--muted); font-size:.82rem; }
 #mapas-form { display:grid; gap:.65rem; }
-#mapas-arquivos { max-width:100%; min-width:0; }
+#mapas-arquivos { max-width:100%; min-width:0; min-height:44px; padding:.5rem; font-size:.85rem; }
+#mapas-numeros:empty { display:none; }
+#mapas-form .mapas-substituir { justify-content:flex-start; gap:.65rem; text-align:left; font-size:.88rem; min-height:44px; }
+#mapas-form #mapas-trocar { width:24px; height:24px; min-height:0; padding:0; margin:0; flex:none; border-radius:6px; }
+#mapas-form #mapas-enviar { margin:0; min-height:44px; padding:.65rem 1rem; font-size:.95rem; border-radius:14px; }
+#mapas-envio:empty { display:none; }
 #mapas-numeros label { display:grid; grid-template-columns:minmax(0,1fr) 5rem; align-items:center; gap:.5rem; margin:.4rem 0; }
 #mapas-numeros span { overflow-wrap:anywhere; }
 #mapas-numeros input { min-width:0; width:100%; }
@@ -1767,13 +1775,12 @@ html.anotar-ios-app #anotar-estrutura > nav {
       </div>
       <div class="card" id="mapas-upload">
         <h3>Enviar imagens</h3>
-        <p>Selecione uma ou várias imagens e confira o número de cada mapa. Use PNG, JPG ou WebP de até 900 KB por imagem.</p>
+        <p class="mapas-formatos">PNG, JPG ou WebP · até 900 KB por imagem.</p>
         <form id="mapas-form">
-          <label for="mapas-arquivos">Escolher imagens</label>
-          <input type="file" id="mapas-arquivos" accept="image/png,image/jpeg,image/webp" multiple required>
+          <input type="file" id="mapas-arquivos" aria-label="Escolher imagens" accept="image/png,image/jpeg,image/webp" multiple required>
           <div id="mapas-numeros"></div>
-          <label><input id="mapas-trocar" type="checkbox"> Substituir mapas que já têm esse número</label>
-          <button class="btn" id="mapas-enviar" type="submit">Enviar imagens</button>
+          <label class="sn mapas-substituir"><input id="mapas-trocar" type="checkbox"><span>Substituir mapas existentes</span></label>
+          <button class="send" id="mapas-enviar" type="submit">Enviar</button>
         </form>
         <p id="mapas-envio" role="status"></p>
       </div>
