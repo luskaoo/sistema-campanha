@@ -655,12 +655,24 @@ function painel(container){
           if(a.tentativas>1)res.append(E("small",a.tentativas+" tentativas","nc-selo-status"));
           linha.append(res);
         }else if(l.ativa){
-          const sel=E("select");sel.setAttribute("aria-label","Alterar "+casaTexto(a));
-          sel.append(opt("Alterar",""),opt("Retirar","retirar"),...ativas.filter(x=>x.id!==l.id).map(x=>opt("Mover para "+x.nome,x.id)));
-          sel.onchange=()=>{const valor=sel.value;sel.value="";if(!valor)return;
-            confirmar("Alterar lista?",casaTexto(a),valor==="retirar"?"Retirar":"Mover",()=>operar(l,{acao:valor==="retirar"?"retirar":"mover",casa:a.id,destino:Number(valor)||null}));
-          };const res=E("div","","nc-resultado-linha");
-          res.append(E("span","Pendente","nc-selo"),sel);linha.append(res);
+          const res=E("div","","nc-resultado-linha nc-pendente-gestao");
+          const editar=icone("editar","Alterar "+casaTexto(a),()=>{
+            const box=E("div","","nc-detalhes"),sel=E("select"),msg=E("p","","nc-status");
+            sel.setAttribute("aria-label","Ação para o endereço");
+            sel.append(opt("Escolha uma ação",""),opt("Retirar da lista","retirar"),...ativas.filter(x=>x.id!==l.id).map(x=>opt("Mover para "+x.nome,x.id)));
+            box.append(E("p",casaTexto(a)+" · T"+a.territorio,"nc-nota"),campo("Ação",sel),msg);
+            const b=B("Confirmar",async()=>{
+              const valor=sel.value;if(!valor)return;
+              b.disabled=true;sel.disabled=true;
+              try{await operar(l,{acao:valor==="retirar"?"retirar":"mover",casa:a.id,destino:Number(valor)||null});d.close()}
+              catch(e){msg.textContent=e.message}
+              finally{b.disabled=false;sel.disabled=false}
+            },"nc-primario");
+            b.disabled=true;sel.onchange=()=>{b.disabled=!sel.value;msg.textContent=""};
+            const d=modal("Alterar endereço na lista",box,[b]);
+          });
+          editar.classList.add("nc-alterar-endereco");
+          res.append(E("span","Pendente","nc-selo"),editar);linha.append(res);
         }else{
           linha.append(E("span","Não anotado","nc-selo"));
         }

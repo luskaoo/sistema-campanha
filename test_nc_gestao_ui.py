@@ -196,6 +196,21 @@ def run():
                 card_r.get_by_text("Ver endereços e resultados",exact=True).click()
                 for numero,res in zip(("901","902","903","904"),("Não em casa","Atendeu","Revisita","Pendente")):
                     expect(card_r.locator(".nc-linha").filter(has_text=numero).locator(".nc-selo")).to_have_text(res)
+                pend=card_r.locator(".nc-linha").filter(has_text="904")
+                editar=pend.get_by_role("button",name="Alterar Rua Resultado, 904")
+                expect(editar).to_be_visible()
+                assert pend.locator("select").count()==0
+                for largura in (320,390,430):
+                    p.set_viewport_size({"width":largura,"height":844})
+                    assert p.evaluate("document.documentElement.scrollWidth<=innerWidth")
+                    assert editar.evaluate("(e)=>getComputedStyle(e).borderTopWidth==='0px' && e.getBoundingClientRect().width>=44")
+                editar.click()
+                modal=p.get_by_role("dialog",name="Alterar endereço na lista")
+                expect(modal.get_by_role("button",name="Confirmar")).to_be_disabled()
+                modal.get_by_role("combobox",name="Ação para o endereço").select_option("retirar")
+                expect(modal.get_by_role("button",name="Confirmar")).to_be_enabled()
+                modal.get_by_role("button",name="Fechar").click()
+                expect(pend.locator(".nc-selo")).to_have_text("Pendente")
                 p.get_by_role("button",name="Atualizar",exact=True).click()
                 expect(card_r.get_by_text("Rua Resultado, 901",exact=False)).to_be_visible()
                 assert p.evaluate("document.documentElement.scrollWidth<=innerWidth")
