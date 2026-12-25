@@ -59,12 +59,24 @@ class Resposta(io.BytesIO):
  pass
 def responder(req,timeout):
  assert req.full_url.endswith("/v1/images/edits")
- assert req.get_header("Content-type").startswith("multipart/form-data")
- for trecho in (b'name="output_format"\r\n\r\ngif',b'name="frame_count"\r\n\r\n8',b'name="frame_duration_ms"\r\n\r\n200',b'name="image[]"',b'name="store"\r\n\r\nfalse'):
-  assert trecho in req.data,trecho
+ assert req.get_header("Content-type")=="application/json"
+ payload=json.loads(req.data)
+ assert payload["output_format"]=="gif" and payload["frame_count"]==8 and payload["frame_duration_ms"]==200
+ assert payload["store"] is False and payload["moderation"]=="auto"
+ assert payload["images"][0]["image_url"]=="data:image/jpeg;base64,"+base64.b64encode(entrada.getvalue()).decode()
+ assert "background" not in payload
  return Resposta(json.dumps({"data":[{"b64_json":base64.b64encode(anim.getvalue()).decode()}]}).encode())
 fig.abrir_openai=responder
 assert fig.gerar_openai(entrada.getvalue(),key,args["modelo"],"medium",fig.PROMPT,"pulando","qa", "animada")[0]==anim.getvalue()
+# Error handling must identify request errors without exposing the raw provider message.
+import urllib.error
+def rejeitar(req,timeout):
+ raise urllib.error.HTTPError(req.full_url,400,"Bad request",{"x-request-id":"req_qa"},io.BytesIO(json.dumps({"error":{"code":"unknown_parameter","param":"store","message":"test-only details"}}).encode()))
+fig.abrir_openai=rejeitar
+try:
+ fig.gerar_openai(entrada.getvalue(),key,args["modelo"],"medium",fig.PROMPT,"pulando","qa","animada")
+except ValueError as e:assert "configura" in str(e) and "test-only" not in str(e)
+else:raise AssertionError("Erro de requisicao nao tratado")
 fig.abrir_openai=real_abrir
 try:
  fig.preparar_arquivos(out.getvalue(),"animada")

@@ -3,6 +3,7 @@ import base64
 import hashlib
 import io
 import json
+import logging
 import os
 import re
 import sqlite3
@@ -159,21 +160,14 @@ def gerar_openai(foto, chave, modelo, qualidade, prompt, expressao, identificado
                               "do corpo, braços, olhos e expressão conforme solicitado; mantenha identidade, roupa "
                               "e enquadramento consistentes em todos os quadros. Não apenas mova uma imagem rígida; "
                               "anime a pose de verdade. Fundo transparente em todos os quadros.")
-        # Mesmo protocolo de edição com foto usado no criador de figurinhas do Gestor.
-        boundary="anotar-"+uuid4().hex
-        partes=[]
-        for k,v in payload.items():
-            valor=str(v).lower() if type(v) is bool else str(v)
-            partes.append(f'--{boundary}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{valor}\r\n'.encode("utf-8"))
-        partes.append(f'--{boundary}\r\nContent-Disposition: form-data; name="image[]"; filename="referencia.jpg"\r\nContent-Type: image/jpeg\r\n\r\n'.encode("ascii")+foto+b"\r\n")
-        partes.append(f"--{boundary}--\r\n".encode("ascii"))
-        corpo=b"".join(partes);content_type="multipart/form-data; boundary="+boundary
     else:
         payload["background"]="transparent"
-        payload["images"]=[{"image_url":"data:image/jpeg;base64,"+base64.b64encode(foto).decode("ascii")}]
-        corpo=json.dumps(payload).encode("utf-8");content_type="application/json"
+    # O endpoint JSON aceita a opção de não armazenar; multipart rejeita store.
+    # O GIF continua sendo gerado pela IA, não simulado sobre PNG.
+    payload["images"]=[{"image_url":"data:image/jpeg;base64,"+base64.b64encode(foto).decode("ascii")}]
+    corpo=json.dumps(payload).encode("utf-8")
     req = urllib.request.Request("https://api.openai.com/v1/images/edits", data=corpo,
-                                 headers={"Authorization": "Bearer "+chave, "Content-Type": content_type},
+                                 headers={"Authorization": "Bearer "+chave, "Content-Type": "application/json"},
                                  method="POST")
     try:
         with abrir_openai(req,150) as res:
@@ -188,12 +182,27 @@ def gerar_openai(foto, chave, modelo, qualidade, prompt, expressao, identificado
             return max(0,n) if type(n) is int else 0
         return resultado,tokens("input_tokens"),tokens("output_tokens")
     except urllib.error.HTTPError as e:
+        # Somente identificadores técnicos seguros: nunca registrar corpo, foto, prompt ou chave.
+        try:detalhe=json.loads(e.read(16384)).get("error",{})
+        except (ValueError,TypeError,OSError,AttributeError):detalhe={}
+        if not isinstance(detalhe,dict):detalhe={}
+        def codigo(v):
+            return v if isinstance(v,str) and re.fullmatch(r"[A-Za-z0-9_.\[\]-]{1,100}",v) else "-"
+        cod=codigo(detalhe.get("code"));param=codigo(detalhe.get("param"))
+        ref=codigo(e.headers.get("x-request-id") if e.headers else None)
+        logging.getLogger(__name__).warning("Figurinhas IA: HTTP %s code=%s param=%s request=%s",e.code,cod,param,ref)
         if e.code in (401,403):
             raise ValueError("A IA recusou a credencial ou o modelo. Fale com o Master.")
         if e.code==429:
             raise ValueError("A IA atingiu um limite ou está sem crédito. Fale com o Master.")
         if e.code==400:
-            raise ValueError("A IA não conseguiu aceitar a imagem. Confere a foto ou fala com o Master.")
+            if cod in ("invalid_image_file","invalid_image","image_parse_error"):
+                raise ValueError("A IA não conseguiu ler a foto. Tenta uma foto JPG ou PNG.")
+            if cod in ("unknown_parameter","invalid_parameter","unsupported_value","invalid_value"):
+                raise ValueError("A IA recusou uma configuração de geração. Fala com o Master.")
+            if cod in ("content_policy_violation","moderation_blocked","safety_violation"):
+                raise ValueError("A IA não pôde criar essa figurinha. Tenta outra foto ou descrição.")
+            raise ValueError("A IA recusou a geração. Se persistir, fala com o Master.")
         raise ValueError("A IA está indisponível. Tenta mais tarde.")
     except (TimeoutError, urllib.error.URLError):
         raise ValueError("A geração demorou ou a conexão falhou. Não foi repetida automaticamente.")
