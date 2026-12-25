@@ -1083,6 +1083,26 @@ nav {
 .nc-modal::backdrop{background:#25170688}
 .nc-modal .nc-acoes{margin-top:.8rem}
 .nc-qr{display:block;width:min(100%,15rem);height:auto;margin:.4rem auto;image-rendering:pixelated}
+#mapas-geral{width:100%;margin:.35rem 0 .75rem;background:#fff;color:var(--ink)}
+#geo-dialogo{box-sizing:border-box;position:fixed;inset:0;width:min(96vw,1000px);height:min(94dvh,940px);max-height:94dvh;max-width:96vw;margin:auto;padding:.85rem;border-radius:1rem;border:1px solid var(--line);background:#fff;color:var(--ink);overflow:hidden}
+#geo-dialogo[open]{display:flex;flex-direction:column;gap:.4rem}
+#geo-dialogo::backdrop{background:#241c1688}
+.geo-topo{display:flex;align-items:flex-start;justify-content:space-between;gap:.6rem}
+.geo-topo h3{margin:0;line-height:1.2;font-size:1.15rem}
+.geo-revisao{margin:.2rem 0;font-size:.8rem;color:#975a10;font-weight:600}
+.geo-controles{display:grid;grid-template-columns:minmax(0,1fr) 44px 44px auto;gap:.3rem;align-items:center}
+.geo-controles :is(select,button){min-height:44px;min-width:0;font:inherit;border:1px solid var(--line);border-radius:.55rem;background:#fff;color:var(--ink);padding:.22rem}
+.geo-controles button{font-weight:700}
+.geo-controles select{font-size:max(16px,1em)}
+#geo-svg{display:block;width:100%;flex:1 1 0;min-height:0;border:1px solid var(--line);border-radius:.65rem;touch-action:none;background:#f2f4ee;user-select:none}
+#geo-svg text{font-family:system-ui,sans-serif;pointer-events:none;paint-order:stroke;stroke:#fff;stroke-width:2px;stroke-linejoin:round}
+#geo-svg .geo-area{cursor:pointer;vector-effect:non-scaling-stroke;stroke-width:1.5px;fill-opacity:.32}
+#geo-svg .geo-area[data-selecionado="1"]{stroke-width:3px;fill-opacity:.48}
+#geo-status{margin:0;font-size:.86rem;color:var(--muted);min-height:1.25em}
+.geo-legenda{display:flex;flex-wrap:wrap;gap:.25rem .6rem;font-size:.75rem;color:var(--muted)}
+.geo-legenda span{display:inline-flex;gap:.3rem;align-items:center}
+.geo-legenda i{width:.8rem;height:.8rem;border-radius:.2rem;display:inline-block}
+.geo-ok{background:#278479}.geo-rever{background:#c58a35}.geo-conflito{background:#c93649}
 /* A tela antiga nunca aparece antes da inicialização, mesmo se o CSS externo falhar. */
 #form.form-v2 > .passo,#form.form-v2 > .field,#form.form-v2 > #seguimento,#form.form-v2 > #mais,
 #form.form-v2 > #erro,#form.form-v2 > #ultima,#form.form-v2 > #sinais-form,#form.form-v2 > button[type=submit],#form.form-v2 > #v2-voltar-simples {display:none!important}
@@ -1658,6 +1678,7 @@ html.anotar-ios-app #anotar-estrutura > nav {
         <h2 id="territorios-t">Territórios</h2>
         <p id="mapas-cong" class="resumo"></p>
         <p id="mapas-status" aria-live="polite"></p>
+        <button class="ghost" id="mapas-geral" type="button" hidden>Mapa geral · Prévia</button>
         <div id="mapas-lista" class="mapas-grade"></div>
       </div>
       <div class="card">
@@ -1944,6 +1965,13 @@ html.anotar-ios-app #anotar-estrutura > nav {
       <p id="mapa-compartilhar-dica" role="status" hidden><button type="button" id="mapa-baixar">Salvar imagem</button> e anexar pelo <a href="https://web.whatsapp.com/" target="_blank" rel="noopener noreferrer">WhatsApp Web</a>.</p>
     </div>
   </div>
+</dialog>
+<dialog id="geo-dialogo" aria-labelledby="geo-titulo">
+  <div class="geo-topo"><div><h3 id="geo-titulo">Territórios · Mapa geral</h3><p class="geo-revisao">Prévia do Master. Limites ainda não homologados.</p></div><button type="button" id="geo-fechar" class="modal-fechar-x" aria-label="Fechar"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
+  <div class="geo-controles"><select id="geo-territorio" aria-label="Selecionar território"><option value="">Todos os territórios</option></select><button type="button" id="geo-menos" aria-label="Diminuir mapa">−</button><button type="button" id="geo-mais" aria-label="Ampliar mapa">+</button><button type="button" id="geo-geral" aria-label="Voltar ao mapa geral">Geral</button></div>
+  <p id="geo-status" role="status"></p>
+  <svg id="geo-svg" role="group" aria-label="Mapa dinâmico. Arraste ou amplie com dois dedos." preserveAspectRatio="xMidYMid meet"><g id="geo-ruas"></g><g id="geo-poligonos"></g><g id="geo-rotulos"></g></svg>
+  <div class="geo-legenda"><span><i class="geo-ok"></i>Precisão preliminar</span><span><i class="geo-rever"></i>Revisar limite</span><span><i class="geo-conflito"></i>Sem atribuição</span></div>
 </dialog>
 <dialog id="mural-excluir" class="mural-dialogo" aria-labelledby="mural-excluir-t">
   <div class="mural-dialogo-corpo">
@@ -3887,7 +3915,7 @@ const mapasCid = () => eu?.congregacao?.id;
 async function carregarMapas() {
   const versao = ++mapasVersao, cid = mapasCid();
   const lista = $("#mapas-lista"), status = $("#mapas-status");
-  lista.replaceChildren();
+  lista.replaceChildren(); $("#mapas-geral").hidden=true;
   $("#mapas-cong").textContent = eu?.congregacao?.nome || "";
   status.textContent = "Carregando mapas…";
   try {
@@ -3898,6 +3926,7 @@ async function carregarMapas() {
     if (dados.congregacao !== cid) throw Error();
     status.textContent = dados.numeros.length ? "" : "Nenhum mapa enviado para esta congregação.";
     const inativos = new Set(dados.inativos || []);
+    $("#mapas-geral").hidden=!(eu?.tipo==="master"&&dados.dinamico===true);
     for (const n of dados.numeros) {
       const b = document.createElement("button");
       b.type = "button"; b.className = "ghost"; b.dataset.numero = n; b.textContent = String(n).padStart(2, "0");
@@ -3915,6 +3944,142 @@ async function carregarMapas() {
     if (versao === mapasVersao) status.textContent = "Não foi possível carregar os mapas. Volte e tente de novo.";
   }
 }
+
+/* Prévia dinâmica: somente leitura, os cartões existentes permanecem disponíveis. */
+(()=>{
+  const dlg=$("#geo-dialogo"),svg=$("#geo-svg"),select=$("#geo-territorio"),status=$("#geo-status"),ruasg=$("#geo-ruas"),poligonos=$("#geo-poligonos"),rotulos=$("#geo-rotulos");
+  const NS="http://www.w3.org/2000/svg",mk=(tag,props={})=>{const el=document.createElementNS(NS,tag);for(const [k,v] of Object.entries(props))el.setAttribute(k,String(v));return el;};
+  let dados=null,view=null,total=null,pedido,vez=0,selecionado="",movido=false,alvo="",adj=new Map();
+  const palette=["#278479","#4c86ab","#715c9a","#43865e","#326a98","#957651"];
+  const path=g=>{
+    if(!g)return "";
+    if(g.type==="GeometryCollection")return g.geometries.map(path).join(" ");
+    const ps=g.type==="Polygon"?[g.coordinates]:g.type==="MultiPolygon"?g.coordinates:[];
+    return ps.map(p=>p.map(a=>a.length?"M"+a.map(([x,y])=>x+","+(-y)).join("L")+"Z":"").join(" ")).join(" ");
+  };
+  const box=(b,pad=0)=>[b[0]-pad,-b[3]-pad,b[2]-b[0]+2*pad,b[3]-b[1]+2*pad];
+  function showLabels(){
+    if(!dados||!view||!dlg.open)return;
+    rotulos.replaceChildren();
+    const rect=svg.getBoundingClientRect(),sc=Math.min(rect.width/view[2],rect.height/view[3]);
+    if(!sc||!Number.isFinite(sc))return;
+    const occupied=[];
+    const inside=(x,y)=>x>=view[0]&&x<=view[0]+view[2]&&y>=view[1]&&y<=view[1]+view[3];
+    const labels=Object.entries(dados.ruas).filter(([n])=>view[2]<total[2]*.5||/^Avenida (Sarandi|Sertorio|Assis Brasil|dos Gauchos|Dique Sarandi|Salvador Leao)/i.test(n));
+    for(const [n,segs] of labels){
+      let max=0,best=null;
+      for(const [ax,ay,bx,by] of segs){
+        const x=(ax+bx)/2,y=-(ay+by)/2,len=Math.hypot(ax-bx,ay-by);
+        if(inside(x,y)&&len>max){max=len;best=[x,y]}
+      }
+      if(!best||max*sc<15)continue;
+      const [x,y]=best,txt=n.replace("Avenida ","Av. ").replace("Sertorio","Sertório"),size=11/sc;
+      const width=txt.length*size*.48,height=size*1.2;
+      const collision=occupied.some(([a,b,w,h])=>Math.abs(x-a)<(w+width)/2&&Math.abs(y-b)<(h+height)/2);
+      if(collision)continue;
+      const label=mk("text",{x,y,"text-anchor":"middle","dominant-baseline":"middle","font-size":size,fill:"#53635d","stroke-width":2/sc});
+      label.textContent=txt;rotulos.append(label);occupied.push([x,y,width,height]);
+    }
+    const occupiedNums=[];
+    for(const t of dados.territorios){
+      let [x,y]=[t.rotulo[0],-t.rotulo[1]];
+      if(!inside(x,y))continue;
+      const r=(selecionado===String(t.numero)?13:10)/sc,dist=2*r+3/sc;
+      const offsets=[[0,0],[0,-dist],[dist*.8,0],[-dist*.8,0],[0,dist],[dist*.8,-dist],[-dist*.8,-dist],[dist*.8,dist]];
+      const original=[x,y];
+      for(const [dx,dy] of offsets){
+        if(inside(x+dx,y+dy)&&!occupiedNums.some(([a,b])=>Math.hypot(x+dx-a,y+dy-b)<dist)){x+=dx;y+=dy;break;}
+      }
+      occupiedNums.push([x,y]);
+      const c=t.revisar?"#a66416":"#1d6b74";
+      if(x!==original[0]||y!==original[1])rotulos.append(mk("line",{x1:original[0],y1:original[1],x2:x,y2:y,stroke:c,"vector-effect":"non-scaling-stroke"}));
+      rotulos.append(mk("circle",{cx:x,cy:y,r,fill:"#fff",stroke:c,"stroke-width":1.4,"vector-effect":"non-scaling-stroke","pointer-events":"none"}));
+      const label=mk("text",{x,y,"dominant-baseline":"central","text-anchor":"middle","font-size":(selecionado===String(t.numero)?13:11)/sc,"font-weight":700,fill:c,"stroke-width":1/sc});
+      label.textContent=String(t.numero).padStart(2,"0");rotulos.append(label);
+    }
+  }
+  function setView(b){view=b.map(Number);svg.setAttribute("viewBox",view.join(" "));showLabels();}
+  function escolher(n){
+    escolhido(n);
+    if(!n){setView(total.slice());status.textContent=dados.territorios.length+" territórios · toque numa área para ampliar.";return;}
+    const t=dados.territorios.find(q=>String(q.numero)===String(n));
+    if(!t){escolhido("");setView(total.slice());return;}
+    setView(box(t.bbox,22));
+    status.textContent="Território "+t.numero+" · "+(t.revisar?"Limite precisa de revisão.":"Precisão preliminar. Confira antes de aprovar.");
+  }
+  function escolhido(n){
+    selecionado=String(n||"");select.value=selecionado;
+    for(const p of poligonos.querySelectorAll("[data-territorio]"))p.dataset.selecionado=String(p.dataset.territorio===selecionado?1:0);
+  }
+  function render(d){
+    dados=d;total=box(d.bbox);select.replaceChildren(new Option("Todos os territórios",""));
+    ruasg.replaceChildren();poligonos.replaceChildren();
+    for(const [nome,segs] of Object.entries(d.ruas)){
+      const p=mk("path",{d:segs.map(([ax,ay,bx,by])=>"M"+ax+","+(-ay)+"L"+bx+","+(-by)).join(" "),fill:"none",stroke:/^Avenida/i.test(nome)?"#aab6aa":"#cdd2c8","stroke-width":/^Avenida/i.test(nome)?1.6:.75,"vector-effect":"non-scaling-stroke"});
+      const title=mk("title");title.textContent=nome;p.append(title);ruasg.append(p);
+    }
+    poligonos.append(mk("path",{d:path(d.contorno),fill:"none",stroke:"#465c55","stroke-width":1.5,"stroke-dasharray":"4 3","vector-effect":"non-scaling-stroke","pointer-events":"none"}));
+    for(const t of d.territorios){
+      select.append(new Option("Território "+String(t.numero).padStart(2,"0"),t.numero));
+      const color=t.revisar?"#c58a35":palette[(t.numero-1)%palette.length];
+      const p=mk("path",{d:path(t.geometria),fill:color,stroke:color,"fill-rule":"evenodd","class":"geo-area","data-territorio":t.numero,tabindex:0,role:"button","aria-label":"Ampliar território "+t.numero});
+      const title=mk("title");title.textContent="Território "+t.numero;p.append(title);
+      p.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();escolher(t.numero);}});
+      poligonos.append(p);
+    }
+    poligonos.append(mk("path",{d:path(d.conflitos),fill:"#c93649",stroke:"#9b2639","fill-rule":"evenodd","vector-effect":"non-scaling-stroke","pointer-events":"none"}));
+    escolher("");
+  }
+  $("#mapas-geral").addEventListener("click",async()=>{
+    if(eu?.tipo!=="master")return;
+    const cid=mapasCid(),n=++vez;pedido?.abort();pedido=new AbortController();
+    dados=null;view=null;ruasg.replaceChildren();poligonos.replaceChildren();rotulos.replaceChildren();
+    status.textContent="Carregando a malha de ruas...";
+    if(!dlg.open)dlg.showModal();
+    try{
+      const r=await fetch("/api/territorios/dinamico",{cache:"no-store",signal:pedido.signal});
+      const d=await r.json();if(n!==vez||!dlg.open||cid!==mapasCid())return;
+      if(!r.ok||d.congregacao!==cid)throw Error(d.erro||"Não foi possível carregar o mapa.");
+      render(d);
+    }catch(e){if(n===vez&&e.name!=="AbortError")status.textContent=e.message||"Não foi possível carregar o mapa.";}
+  });
+  $("#geo-fechar").onclick=()=>dlg.close();
+  dlg.addEventListener("close",()=>{++vez;pedido?.abort();dados=null;view=null;adj.clear();ruasg.replaceChildren();poligonos.replaceChildren();rotulos.replaceChildren();});
+  select.onchange=()=>{if(dados)escolher(select.value);};
+  $("#geo-geral").onclick=()=>{if(dados)escolher("");};
+  function zoom(f,centro=null){
+    if(!view||!total)return;
+    const w=Math.max(30,Math.min(total[2]*2,view[2]*f)),factor=w/view[2];
+    const [cx,cy]=centro||[view[0]+view[2]/2,view[1]+view[3]/2];
+    setView([cx+(view[0]-cx)*factor,cy+(view[1]-cy)*factor,w,view[3]*factor]);
+  }
+  $("#geo-mais").onclick=()=>zoom(.72);$("#geo-menos").onclick=()=>zoom(1.38);
+  function point(x,y){const p=svg.createSVGPoint();p.x=x;p.y=y;const c=svg.getScreenCTM();if(!c)return null;const q=p.matrixTransform(c.inverse());return [q.x,q.y];}
+  svg.addEventListener("wheel",e=>{if(view){e.preventDefault();zoom(e.deltaY>0?1.15:.87,point(e.clientX,e.clientY));}},{passive:false});
+  svg.addEventListener("pointerdown",e=>{
+    if(!view||e.button!==0)return;
+    if(!adj.size){movido=false;alvo=e.target.closest("[data-territorio]")?.dataset.territorio||"";}
+    else movido=true;
+    adj.set(e.pointerId,[e.clientX,e.clientY]);svg.setPointerCapture(e.pointerId);
+  });
+  svg.addEventListener("pointermove",e=>{
+    if(!view||!adj.has(e.pointerId))return;
+    const old=adj.get(e.pointerId),dx=e.clientX-old[0],dy=e.clientY-old[1];
+    if(Math.hypot(dx,dy)>2)movido=true;
+    if(adj.size===1){
+      const a=point(...old),b=point(e.clientX,e.clientY);
+      if(a&&b)setView([view[0]+a[0]-b[0],view[1]+a[1]-b[1],view[2],view[3]]);
+    }else if(adj.size===2){
+      const other=[...adj.entries()].find(([id])=>id!==e.pointerId)[1];
+      const d0=Math.hypot(old[0]-other[0],old[1]-other[1]),d1=Math.hypot(e.clientX-other[0],e.clientY-other[1]);
+      if(d0>5&&d1>5)zoom(d0/d1,point((e.clientX+other[0])/2,(e.clientY+other[1])/2));
+    }
+    adj.set(e.pointerId,[e.clientX,e.clientY]);
+  });
+  function end(e){const was=adj.size;adj.delete(e.pointerId);if(e.type==="pointerup"&&was===1&&!movido&&alvo&&dados)escolher(alvo);if(!adj.size)alvo="";}
+  svg.addEventListener("pointerup",end);svg.addEventListener("pointercancel",end);
+  if(typeof ResizeObserver!=="undefined")new ResizeObserver(()=>{if(dlg.open)showLabels();}).observe(svg);
+})();
 
 const mapaDialogo = $("#mapa-dialogo"), mapaImagem = $("#mapa-imagem"), mapaStatus = $("#mapa-status");
 const mapaTela = $("#mapa-tela"), mapaCompartilhar = $("#mapa-compartilhar"), mapaDica = $("#mapa-compartilhar-dica");

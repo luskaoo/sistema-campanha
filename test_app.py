@@ -1827,6 +1827,28 @@ for cli in (pt,bt):
     assert gps_r.get_json() == {"ruas":["Rua Meio da Quadra"]}
     assert gps_r.headers["Cache-Control"] == "private, no-store"
 
+# Prévia dinâmica independente dos cartões, somente Master e mesma congregação.
+quad={"type":"Polygon","coordinates":[[[x-20,y-20],[x+20,y-20],[x+20,y+20],[x-20,y+20],[x-20,y-20]]]}
+rasc={"versao":1,"congregacao":1,"status":"rascunho_nao_homologado","bbox":[x-60,y-60,x+60,y+60],
+      "territorios":[{"numero":7,"geometria":quad,"bbox":[x-20,y-20,x+20,y+20],"rotulo":[x,y],"revisar":True}],
+      "conflitos_sem_atribuicao":{"type":"GeometryCollection","geometries":[]},"contorno_indicativo":quad}
+arq_geo=os.path.join(app.pasta_mapas(1),"rascunho-dinamico.json")
+with open(arq_geo,"w",encoding="utf-8") as f:app.json.dump(rasc,f)
+assert anon_mapa.get("/api/territorios/dinamico").status_code==401
+assert at.get("/api/territorios/dinamico").status_code==403
+assert "dinamico" not in at.get("/api/territorios").get_json()
+assert mt.get("/api/territorios/dinamico").status_code==404  # Master em Beta
+assert mt.post("/api/congregacao/selecionar",json={"id":1}).status_code==200
+assert mt.get("/api/territorios").get_json()["dinamico"] is True
+prev=mt.get("/api/territorios/dinamico")
+assert prev.status_code==200 and prev.headers["Cache-Control"]=="private, no-store"
+assert prev.get_json()["territorios"][0]["numero"]==7
+assert "Rua Meio da Quadra" in prev.get_json()["ruas"]
+assert mt.get("/api/territorios/1/7").data==novo_png
+assert mt.post("/api/congregacao/selecionar",json={"id":beta_mapa}).status_code==200
+os.unlink(arq_geo)
+print("MAPA_DINAMICO_PREVIA_MASTER_OK")
+
 
 
 import json, os,tempfile, threading,io

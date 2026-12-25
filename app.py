@@ -2451,6 +2451,47 @@ def territorios_situacao_registro():
     return mapa_privado(jsonify(congregacao=g.cong, inativos=inativos, recentes=recentes, dia=hoje.isoformat()))
 
 
+def rascunho_mapa_dinamico(cid):
+    """Mapa de revisão, independente dos cartões em uso e da base de visitas."""
+    arquivo = os.path.join(pasta_mapas(cid),"rascunho-dinamico.json")
+    try:
+        if os.path.getsize(arquivo)>2_000_000:
+            return None
+        with open(arquivo,encoding="utf-8") as f:
+            d=json.load(f)
+        if d.get("versao")!=1 or d.get("congregacao")!=cid or d.get("status")!="rascunho_nao_homologado":
+            return None
+        x0,y0,x1,y1=d["bbox"]
+        if not (0<x1-x0<=10000 and 0<y1-y0<=10000) or not 1<=len(d["territorios"])<=999:
+            return None
+        return d
+    except (OSError,ValueError,KeyError,TypeError):
+        return None
+
+
+@app.get("/api/territorios/dinamico")
+@exige("master")
+def mapa_dinamico_previa():
+    from pathlib import Path
+    d=rascunho_mapa_dinamico(g.cong)
+    if d is None:
+        return mapa_privado(jsonify(erro="Prévia ainda não disponível.")),404
+    x0,y0,x1,y1=d["bbox"]
+    try:
+        with closing(sqlite3.connect(Path(base_ruas_poa()).as_uri()+"?mode=ro&immutable=1",uri=True)) as c:
+            ruas={}
+            for nome,ax,ay,bx,by in c.execute("""SELECT r.nome,p.ax,p.ay,p.bx,p.by
+                 FROM trechos t JOIN pontos p ON p.id=t.id JOIN ruas r ON r.id=p.rua
+                 WHERE t.xmin<=? AND t.xmax>=? AND t.ymin<=? AND t.ymax>=? LIMIT 20001""",(x1,x0,y1,y0)):
+                ruas.setdefault(nome,[]).append([round(ax,1),round(ay,1),round(bx,1),round(by,1)])
+            if sum(map(len,ruas.values()))>20000:
+                return mapa_privado(jsonify(erro="A área da prévia é muito grande.")),422
+    except sqlite3.Error:
+        return mapa_privado(jsonify(erro="Malha de ruas indisponível.")),503
+    return mapa_privado(jsonify(congregacao=g.cong,bbox=d["bbox"],territorios=d["territorios"],
+        conflitos=d["conflitos_sem_atribuicao"],contorno=d["contorno_indicativo"],ruas=ruas))
+
+
 @app.get("/api/territorios")
 @exige(*PAPEIS_MAPA)
 def listar_mapas():
@@ -2460,7 +2501,9 @@ def listar_mapas():
         entradas = []
     numeros = sorted(int(x[:-4]) for x in entradas if re.fullmatch(r"[1-9][0-9]{0,2}\.img", x))
     inativos = [n for n in numeros if f"{n}.inativo" in entradas]
-    return mapa_privado(jsonify(congregacao=g.cong, numeros=numeros, inativos=inativos))
+    resposta=dict(congregacao=g.cong,numeros=numeros,inativos=inativos)
+    if g.eu["tipo"]=="master" and rascunho_mapa_dinamico(g.cong):resposta["dinamico"]=True
+    return mapa_privado(jsonify(**resposta))
 
 
 @app.post("/api/territorios/<int:cid>/<int:numero>/situacao")
