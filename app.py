@@ -2502,7 +2502,11 @@ def listar_mapas():
     numeros = sorted(int(x[:-4]) for x in entradas if re.fullmatch(r"[1-9][0-9]{0,2}\.img", x))
     inativos = [n for n in numeros if f"{n}.inativo" in entradas]
     resposta=dict(congregacao=g.cong,numeros=numeros,inativos=inativos)
-    if g.eu["tipo"]=="master" and rascunho_mapa_dinamico(g.cong):resposta["dinamico"]=True
+    if g.eu["tipo"]=="master":
+        previa=rascunho_mapa_dinamico(g.cong)
+        if previa:
+            resposta["dinamico"]=True
+            resposta["previa_territorios"]=[{"numero":t["numero"],"revisar":t["revisar"]} for t in previa["territorios"]]
     return mapa_privado(jsonify(**resposta))
 
 

@@ -1840,6 +1840,7 @@ assert "dinamico" not in at.get("/api/territorios").get_json()
 assert mt.get("/api/territorios/dinamico").status_code==404  # Master em Beta
 assert mt.post("/api/congregacao/selecionar",json={"id":1}).status_code==200
 assert mt.get("/api/territorios").get_json()["dinamico"] is True
+assert mt.get("/api/territorios").get_json()["previa_territorios"] == [{"numero":7,"revisar":True}]
 prev=mt.get("/api/territorios/dinamico")
 assert prev.status_code==200 and prev.headers["Cache-Control"]=="private, no-store"
 assert prev.get_json()["territorios"][0]["numero"]==7

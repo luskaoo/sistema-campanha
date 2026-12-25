@@ -813,6 +813,10 @@ nav {
 
 .mapas-grade { display:grid; grid-template-columns:repeat(auto-fill,minmax(4.1rem,1fr)); gap:.55rem; }
 .mapas-grade button { aspect-ratio:1; min-height:44px; font-size:1.25rem; }
+.mapas-grade .mapa-dinamico{background:var(--cor-territorio);border:1px solid var(--cor-territorio);color:#fff;font-weight:800;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.15rem;}
+.mapas-grade .mapa-dinamico small{font-size:.65rem;font-weight:600;line-height:1;}
+.mapas-grade .mapa-dinamico[data-revisar="1"]{outline:2px dashed #fff;outline-offset:-5px;}
+.mapas-grade .mapa-dinamico:focus-visible{outline:3px solid #1b1b1b;outline-offset:2px;}
 .mapas-grade .mapa-inativo { background:#e5e7eb; color:#374151; border-color:#9ca3af; opacity:1; }
 .mapa-inativo small { display:block; font-size:.62rem; line-height:1.15; }
 #mapa-gerencia { display:flex; flex-wrap:wrap; gap:.4rem; align-items:center; padding:.45rem .55rem; background:#172131; }
@@ -1096,13 +1100,19 @@ nav {
 .geo-controles select{font-size:max(16px,1em)}
 #geo-svg{display:block;width:100%;flex:1 1 0;min-height:0;border:1px solid var(--line);border-radius:.65rem;touch-action:none;background:#f2f4ee;user-select:none}
 #geo-svg text{font-family:system-ui,sans-serif;pointer-events:none;paint-order:stroke;stroke:#fff;stroke-width:2px;stroke-linejoin:round}
-#geo-svg .geo-area{cursor:pointer;vector-effect:non-scaling-stroke;stroke-width:1.5px;fill-opacity:.32}
-#geo-svg .geo-area[data-selecionado="1"]{stroke-width:3px;fill-opacity:.48}
+#geo-svg .geo-area{cursor:pointer;vector-effect:non-scaling-stroke;stroke-width:1.8px;fill-opacity:.73}
+#geo-svg .geo-area[data-revisar="1"]{stroke-dasharray:5 3;stroke-width:2.2px}
+#geo-svg[data-individual="1"] .geo-area[data-selecionado="0"]{fill-opacity:.10;stroke-opacity:.30}
+#geo-svg .geo-area[data-selecionado="1"]{stroke-width:3px;fill-opacity:.82}
+#geo-svg text.geo-numero{stroke:none;paint-order:normal}
+#geo-svg #geo-ruas{pointer-events:none}
+#geo-original{width:100%;min-height:44px;margin:0;border:1px solid var(--line);border-radius:.55rem;background:#fff;color:var(--ink);font-weight:600}
+#geo-original[hidden]{display:none}
 #geo-status{margin:0;font-size:.86rem;color:var(--muted);min-height:1.25em}
 .geo-legenda{display:flex;flex-wrap:wrap;gap:.25rem .6rem;font-size:.75rem;color:var(--muted)}
 .geo-legenda span{display:inline-flex;gap:.3rem;align-items:center}
 .geo-legenda i{width:.8rem;height:.8rem;border-radius:.2rem;display:inline-block}
-.geo-ok{background:#278479}.geo-rever{background:#c58a35}.geo-conflito{background:#c93649}
+.geo-ok{background:transparent;border:2px solid #41554b}.geo-rever{background:transparent;border:2px dashed #41554b}.geo-conflito{background:#ed3850;border:1px solid #751022}
 /* A tela antiga nunca aparece antes da inicialização, mesmo se o CSS externo falhar. */
 #form.form-v2 > .passo,#form.form-v2 > .field,#form.form-v2 > #seguimento,#form.form-v2 > #mais,
 #form.form-v2 > #erro,#form.form-v2 > #ultima,#form.form-v2 > #sinais-form,#form.form-v2 > button[type=submit],#form.form-v2 > #v2-voltar-simples {display:none!important}
@@ -1970,8 +1980,9 @@ html.anotar-ios-app #anotar-estrutura > nav {
   <div class="geo-topo"><div><h3 id="geo-titulo">Territórios · Mapa geral</h3><p class="geo-revisao">Prévia do Master. Limites ainda não homologados.</p></div><button type="button" id="geo-fechar" class="modal-fechar-x" aria-label="Fechar"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
   <div class="geo-controles"><select id="geo-territorio" aria-label="Selecionar território"><option value="">Todos os territórios</option></select><button type="button" id="geo-menos" aria-label="Diminuir mapa">−</button><button type="button" id="geo-mais" aria-label="Ampliar mapa">+</button><button type="button" id="geo-geral" aria-label="Voltar ao mapa geral">Geral</button></div>
   <p id="geo-status" role="status"></p>
-  <svg id="geo-svg" role="group" aria-label="Mapa dinâmico. Arraste ou amplie com dois dedos." preserveAspectRatio="xMidYMid meet"><g id="geo-ruas"></g><g id="geo-poligonos"></g><g id="geo-rotulos"></g></svg>
-  <div class="geo-legenda"><span><i class="geo-ok"></i>Precisão preliminar</span><span><i class="geo-rever"></i>Revisar limite</span><span><i class="geo-conflito"></i>Sem atribuição</span></div>
+  <svg id="geo-svg" role="group" aria-label="Mapa dinâmico. Arraste ou amplie com dois dedos." preserveAspectRatio="xMidYMid meet"><g id="geo-poligonos"></g><g id="geo-ruas"></g><g id="geo-rotulos"></g></svg>
+  <div class="geo-legenda"><span><i class="geo-ok"></i>Precisão preliminar</span><span><i class="geo-rever"></i>Limite a revisar (tracejado)</span><span><i class="geo-conflito"></i>Sem atribuição</span></div>
+  <button type="button" id="geo-original" hidden>Ver cartão original</button>
 </dialog>
 <dialog id="mural-excluir" class="mural-dialogo" aria-labelledby="mural-excluir-t">
   <div class="mural-dialogo-corpo">
@@ -3910,12 +3921,15 @@ $("#prog-novo").addEventListener("submit",e=>{
 });
 
 /* ---------- mapas de território ---------- */
-let mapasVersao = 0;
+let mapasVersao = 0, abrirMapaDinamico, mapasOriginais = new Map();
 const mapasCid = () => eu?.congregacao?.id;
+// Cores escolhidas por distância perceptual entre vizinhos na prévia; números estáveis.
+const coresTerritorio=["#a02b08","#341daf","#086ea0","#1d24af","#c20a9e","#158436","#911847","#9b6608","#15844d","#607b14","#177e8c","#4d7f15","#911860","#398415","#a04a08","#078312","#084ea0","#bf0ac2","#158307","#990ac2","#1d42af","#157f76","#af201d","#717613","#5d1891","#441891","#af1d38","#157f60","#847315"];
+const corTerritorio=n=>coresTerritorio[(Number(n)-1)%coresTerritorio.length]||"#41554b";
 async function carregarMapas() {
   const versao = ++mapasVersao, cid = mapasCid();
   const lista = $("#mapas-lista"), status = $("#mapas-status");
-  lista.replaceChildren(); $("#mapas-geral").hidden=true;
+  lista.replaceChildren(); mapasOriginais = new Map(); $("#mapas-geral").hidden=true;
   $("#mapas-cong").textContent = eu?.congregacao?.nome || "";
   status.textContent = "Carregando mapas…";
   try {
@@ -3926,7 +3940,10 @@ async function carregarMapas() {
     if (dados.congregacao !== cid) throw Error();
     status.textContent = dados.numeros.length ? "" : "Nenhum mapa enviado para esta congregação.";
     const inativos = new Set(dados.inativos || []);
-    $("#mapas-geral").hidden=!(eu?.tipo==="master"&&dados.dinamico===true);
+    const previa=eu?.tipo==="master"&&dados.dinamico===true;
+    const revisao=new Map((previa?dados.previa_territorios||[]:[]).map(t=>[Number(t.numero),!!t.revisar]));
+    $("#mapas-geral").hidden=!previa;
+    mapasOriginais=new Map(dados.numeros.map(n=>[String(n),{cid,numero:n,inativo:inativos.has(n)}]));
     for (const n of dados.numeros) {
       const b = document.createElement("button");
       b.type = "button"; b.className = "ghost"; b.dataset.numero = n; b.textContent = String(n).padStart(2, "0");
@@ -3937,7 +3954,12 @@ async function carregarMapas() {
         b.disabled = eu?.tipo !== "master";
       }
       b.setAttribute("aria-label", (b.disabled ? "Território " : "Abrir território ") + n + (inativo ? ", inativo" : ""));
-      if (!b.disabled) b.addEventListener("click", () => abrirMapa(cid, n, inativo));
+      if(previa&&revisao.has(Number(n))&&!inativo){
+        b.classList.add("mapa-dinamico");b.style.setProperty("--cor-territorio",corTerritorio(n));
+        b.dataset.revisar=String(revisao.get(Number(n))?1:0);
+        const detalhe=document.createElement("small");detalhe.textContent=revisao.get(Number(n))?"Revisar":"Prévia";b.append(detalhe);
+        b.addEventListener("click",()=>abrirMapaDinamico(n));
+      }else if (!b.disabled) b.addEventListener("click", () => abrirMapa(cid, n, inativo));
       lista.append(b);
     }
   } catch {
@@ -3950,7 +3972,6 @@ async function carregarMapas() {
   const dlg=$("#geo-dialogo"),svg=$("#geo-svg"),select=$("#geo-territorio"),status=$("#geo-status"),ruasg=$("#geo-ruas"),poligonos=$("#geo-poligonos"),rotulos=$("#geo-rotulos");
   const NS="http://www.w3.org/2000/svg",mk=(tag,props={})=>{const el=document.createElementNS(NS,tag);for(const [k,v] of Object.entries(props))el.setAttribute(k,String(v));return el;};
   let dados=null,view=null,total=null,pedido,vez=0,selecionado="",movido=false,alvo="",adj=new Map();
-  const palette=["#278479","#4c86ab","#715c9a","#43865e","#326a98","#957651"];
   const path=g=>{
     if(!g)return "";
     if(g.type==="GeometryCollection")return g.geometries.map(path).join(" ");
@@ -3982,6 +4003,7 @@ async function carregarMapas() {
     }
     const occupiedNums=[];
     for(const t of dados.territorios){
+      if(selecionado&&String(t.numero)!==selecionado)continue;
       let [x,y]=[t.rotulo[0],-t.rotulo[1]];
       if(!inside(x,y))continue;
       const r=(selecionado===String(t.numero)?13:10)/sc,dist=2*r+3/sc;
@@ -3991,10 +4013,10 @@ async function carregarMapas() {
         if(inside(x+dx,y+dy)&&!occupiedNums.some(([a,b])=>Math.hypot(x+dx-a,y+dy-b)<dist)){x+=dx;y+=dy;break;}
       }
       occupiedNums.push([x,y]);
-      const c=t.revisar?"#a66416":"#1d6b74";
+      const c=corTerritorio(t.numero);
       if(x!==original[0]||y!==original[1])rotulos.append(mk("line",{x1:original[0],y1:original[1],x2:x,y2:y,stroke:c,"vector-effect":"non-scaling-stroke"}));
-      rotulos.append(mk("circle",{cx:x,cy:y,r,fill:"#fff",stroke:c,"stroke-width":1.4,"vector-effect":"non-scaling-stroke","pointer-events":"none"}));
-      const label=mk("text",{x,y,"dominant-baseline":"central","text-anchor":"middle","font-size":(selecionado===String(t.numero)?13:11)/sc,"font-weight":700,fill:c,"stroke-width":1/sc});
+      rotulos.append(mk("circle",{cx:x,cy:y,r,fill:c,stroke:"#fff","stroke-width":1.8,"vector-effect":"non-scaling-stroke","pointer-events":"none",...(t.revisar?{"stroke-dasharray":"3 2"}:{})}));
+      const label=mk("text",{x,y,"dominant-baseline":"central","text-anchor":"middle","font-size":(selecionado===String(t.numero)?13:11)/sc,"font-weight":800,fill:"#fff","class":"geo-numero"});
       label.textContent=String(t.numero).padStart(2,"0");rotulos.append(label);
     }
   }
@@ -4009,9 +4031,12 @@ async function carregarMapas() {
   }
   function escolhido(n){
     selecionado=String(n||"");select.value=selecionado;
+    svg.dataset.individual=selecionado?"1":"0";
+    $("#geo-titulo").textContent=selecionado?"Território "+selecionado.padStart(2,"0"):"Territórios · Mapa geral";
+    $("#geo-original").hidden=!mapasOriginais.has(selecionado);
     for(const p of poligonos.querySelectorAll("[data-territorio]"))p.dataset.selecionado=String(p.dataset.territorio===selecionado?1:0);
   }
-  function render(d){
+  function render(d,numero=""){
     dados=d;total=box(d.bbox);select.replaceChildren(new Option("Todos os territórios",""));
     ruasg.replaceChildren();poligonos.replaceChildren();
     for(const [nome,segs] of Object.entries(d.ruas)){
@@ -4021,28 +4046,32 @@ async function carregarMapas() {
     poligonos.append(mk("path",{d:path(d.contorno),fill:"none",stroke:"#465c55","stroke-width":1.5,"stroke-dasharray":"4 3","vector-effect":"non-scaling-stroke","pointer-events":"none"}));
     for(const t of d.territorios){
       select.append(new Option("Território "+String(t.numero).padStart(2,"0"),t.numero));
-      const color=t.revisar?"#c58a35":palette[(t.numero-1)%palette.length];
-      const p=mk("path",{d:path(t.geometria),fill:color,stroke:color,"fill-rule":"evenodd","class":"geo-area","data-territorio":t.numero,tabindex:0,role:"button","aria-label":"Ampliar território "+t.numero});
+      const color=corTerritorio(t.numero);
+      const p=mk("path",{d:path(t.geometria),fill:color,stroke:color,"fill-rule":"evenodd","class":"geo-area","data-territorio":t.numero,"data-revisar":t.revisar?1:0,tabindex:0,role:"button","aria-label":"Ampliar território "+t.numero});
       const title=mk("title");title.textContent="Território "+t.numero;p.append(title);
       p.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();escolher(t.numero);}});
       poligonos.append(p);
     }
-    poligonos.append(mk("path",{d:path(d.conflitos),fill:"#c93649",stroke:"#9b2639","fill-rule":"evenodd","vector-effect":"non-scaling-stroke","pointer-events":"none"}));
-    escolher("");
+    poligonos.append(mk("path",{d:path(d.conflitos),fill:"#ed3850",stroke:"#751022","fill-rule":"evenodd","vector-effect":"non-scaling-stroke","pointer-events":"none"}));
+    escolher(numero);
   }
-  $("#mapas-geral").addEventListener("click",async()=>{
+  abrirMapaDinamico=async(numero="")=>{
     if(eu?.tipo!=="master")return;
     const cid=mapasCid(),n=++vez;pedido?.abort();pedido=new AbortController();
-    dados=null;view=null;ruasg.replaceChildren();poligonos.replaceChildren();rotulos.replaceChildren();
+    dados=null;view=null;selecionado=String(numero||"");ruasg.replaceChildren();poligonos.replaceChildren();rotulos.replaceChildren();
+    $("#geo-titulo").textContent=selecionado?"Território "+selecionado.padStart(2,"0"):"Territórios · Mapa geral";
+    $("#geo-original").hidden=!mapasOriginais.has(selecionado);
     status.textContent="Carregando a malha de ruas...";
     if(!dlg.open)dlg.showModal();
     try{
       const r=await fetch("/api/territorios/dinamico",{cache:"no-store",signal:pedido.signal});
       const d=await r.json();if(n!==vez||!dlg.open||cid!==mapasCid())return;
       if(!r.ok||d.congregacao!==cid)throw Error(d.erro||"Não foi possível carregar o mapa.");
-      render(d);
+      render(d,numero);
     }catch(e){if(n===vez&&e.name!=="AbortError")status.textContent=e.message||"Não foi possível carregar o mapa.";}
-  });
+  };
+  $("#mapas-geral").addEventListener("click",()=>abrirMapaDinamico());
+  $("#geo-original").onclick=()=>{const card=mapasOriginais.get(selecionado);if(card&&card.cid===mapasCid()){dlg.close();abrirMapa(card.cid,card.numero,card.inativo);}};
   $("#geo-fechar").onclick=()=>dlg.close();
   dlg.addEventListener("close",()=>{++vez;pedido?.abort();dados=null;view=null;adj.clear();ruasg.replaceChildren();poligonos.replaceChildren();rotulos.replaceChildren();});
   select.onchange=()=>{if(dados)escolher(select.value);};
