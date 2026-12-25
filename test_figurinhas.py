@@ -143,6 +143,19 @@ im=Image.open(io.BytesIO(b.get(f"{BASE}/{j}/imagem").data));assert im.n_frames>1
 for k in range(im.n_frames):
  im.seek(k);im.load();assert im.convert("RGBA").getchannel("A").getextrema()[0]==0
 assert b.post(f"{BASE}/{j}/salvar",json={}).status_code==200
+# Exports never make another generation or expose a different user's media.
+assert a.get(f"{BASE}/{j}/imagem?formato=gif").status_code==404
+assert b.get(f"{BASE}/{j}/imagem?formato=gif&baixar=1").mimetype=="image/gif"
+gif=b.get(f"{BASE}/{j}/imagem?formato=gif");assert gif.status_code==200
+with Image.open(io.BytesIO(gif.data)) as outgif:
+ assert outgif.n_frames>1 and outgif.size==(512,512) and outgif.convert("RGBA").getchannel("A").getextrema()[0]==0
+gif.close()
+from mural_midia import _ffmpeg
+if _ffmpeg():
+ video=b.get(f"{BASE}/{j}/imagem?formato=mp4&baixar=1");assert video.status_code==200 and video.mimetype=="video/mp4" and video.data[4:8]==b"ftyp";video.close()
+assert a.get(f"{BASE}/{i}/imagem?formato=mp4").status_code==400
+assert len(chamadas)==2
+
 assert {x["id"] for x in m.get(BASE+"?escopo=todas").json["itens"]}=={i,j}
 assert gerar(c,"teste-usuario-c-0000000000").status_code==429
 assert m.post(f"{BASE}/{i}/excluir",json={"confirmar":True}).status_code==200

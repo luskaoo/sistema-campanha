@@ -26,6 +26,7 @@ MODELOS = {"gpt-image-2.6-flare", "gpt-image-2.6-sunburst", "gpt-image-2.5-flare
 PROMPT = 'Crie uma figurinha de mascote humano em animação 3D de alta qualidade, estilo personagem colecionável de filme animado, NÃO uma miniatura fotográfica. Use proporções caricaturais: cabeça grande e redonda (aproximadamente 40% da altura), corpo baixinho e compacto, mãos e botas ligeiramente grandes, olhos grandes expressivos, sobrancelhas e sorriso bem desenhados, superfícies suaves e materiais estilizados, iluminação de estúdio suave, cores vivas e acabamento de brinquedo 3D. Preserve a identidade reconhecível de cada pessoa da foto (formato do rosto, cabelo, barba, óculos, idade e tom de pele), mas traduza os traços em uma caricatura amigável, sem poros, textura fotográfica ou corpo realista. Represente exatamente de uma a quatro pessoas, sempre humanas, nunca frutas, cuias, animais ou objetos. Vista pilcha gaúcha ou vestido de prenda colorido, com bombacha, lenço, botas, colete, chapéu ou laços e detalhes criativos quando apropriado. Varie as expressões, poses e detalhes da roupa em cada geração; não repita um molde. Corpo inteiro, gestos expressivos e composição equilibrada. Preencha a maior parte do quadro sem cortar pés, mãos ou chapéus; contorno delicado de adesivo. Somente personagens isolados, fundo transparente, sem textos, marcas ou paisagem.'
 MAX_FOTO = 12 * 1024**2
 MAX_GALERIA = 300 * 1024**2
+EXPORTACOES_ANIMADAS = threading.BoundedSemaphore(2)
 RESERVA = 4 * 1024**2
 TZ = timezone(timedelta(hours=-3))
 # USD em milionésimos, para não arredondar cada geração a centavos.
@@ -339,6 +340,47 @@ def preparar_arquivos(dados,tipo="estatica",expressao=""):
     except (UnidentifiedImageError,OSError,Image.DecompressionBombError):
         raise ValueError("A figurinha gerada não pôde ser aberta.")
 
+def exportar_animacao(dados,formato):
+    """Derivados do WebP já salvo: nenhuma nova chamada ou taxa de IA."""
+    import subprocess,tempfile
+    if len(dados)>500*1024 or formato not in ("gif","mp4"):raise ValueError("Formato de animação inválido.")
+    if not EXPORTACOES_ANIMADAS.acquire(blocking=False):raise ValueError("Outras animações estão sendo preparadas. Tenta de novo.")
+    try:
+        quadros=[];duracoes=[]
+        with Image.open(io.BytesIO(dados),formats=["WEBP"]) as im:
+            if im.size!=(512,512) or not 2<=im.n_frames<=60:raise ValueError("Esta figurinha não tem animação válida.")
+            for i in range(im.n_frames):
+                im.seek(i);im.load();f=im.convert("RGBA");f.info.clear();duracao=int(im.info.get("duration",0))
+                if duracao<8:raise ValueError("Duração inválida da animação.")
+                duracoes.append(max(10,round(duracao/10)*10))
+                if f.getchannel("A").getextrema()[0]==255:f=sem_fundo_uniforme(f)
+                if formato=="gif":
+                    # GIF só tem transparência binária; reserva um índice fora da paleta de cores.
+                    rgb=f.convert("RGB").quantize(colors=255,method=Image.Quantize.MEDIANCUT)
+                    pal=rgb.getpalette() or [];rgb.putpalette((pal+[0]*768)[:768]);rgb.paste(255,mask=f.getchannel("A").point(lambda a:255 if a<128 else 0));quadros.append(rgb)
+                else:
+                    fundo=Image.new("RGB",f.size,"white");fundo.paste(f,mask=f.getchannel("A"));quadros.append(fundo)
+        if sum(duracoes)>10100:raise ValueError("Animação longa demais.")
+        b=io.BytesIO();opts=dict(format="GIF",save_all=True,append_images=quadros[1:],duration=duracoes,loop=0,disposal=2,optimize=False)
+        if formato=="gif":opts.update(transparency=255)
+        quadros[0].save(b,**opts)
+        if formato=="gif":
+            with Image.open(io.BytesIO(b.getvalue())) as ver:
+                if ver.n_frames<2:raise ValueError("A animação não pôde ser preservada.")
+            return b.getvalue()
+        from mural_midia import _ffmpeg,_ambiente
+        ff=_ffmpeg()
+        if not ff:raise ValueError("Vídeo indisponível neste momento. Usa o GIF animado.")
+        with tempfile.TemporaryDirectory(prefix="figurinha-export-") as d:
+            destino=Path(d)/"animacao.mp4"
+            subprocess.run([ff,"-hide_banner","-loglevel","error","-f","gif","-ignore_loop","1","-i","pipe:0","-an","-vf","fps=25","-c:v","libx264","-pix_fmt","yuv420p","-threads","1","-preset","veryfast","-crf","20","-movflags","+faststart","-t","10.1","-f","mp4",str(destino)],input=b.getvalue(),capture_output=True,env=_ambiente(),timeout=20,check=True)
+            if not 0<destino.stat().st_size<=4*1024**2:raise ValueError("O vídeo ficou grande demais.")
+            return destino.read_bytes()
+    except (OSError,UnidentifiedImageError,subprocess.SubprocessError) as e:
+        raise ValueError("Não consegui exportar a animação neste formato.") from None
+    finally:EXPORTACOES_ANIMADAS.release()
+
+
 def arquivo(base, ident, formato):
     return base / (str(int(ident))+"."+formato)
 
@@ -582,16 +624,20 @@ def registrar(app, exige, db_path):
     @exige()
     def figurinhas_imagem(ident):
         formato=request.args.get("formato","webp")
-        if formato not in ("webp","png"):return erro("Formato inválido.")
+        if formato not in ("webp","png","gif","mp4"):return erro("Formato inválido.")
         pasta=base()
         with closing(conectar(pasta)) as c:
             r=achar(c,ident)
             if not r or r["estado"]!="pronto":return erro("Figurinha não encontrada.",404)
-            p=arquivo(pasta,ident,formato)
+            if formato in ("gif","mp4") and (r["tipo"]!="animada" or not r["salvo"]):return erro("Exportação disponível somente para figurinhas animadas salvas.",400)
+            p=arquivo(pasta,ident,"webp" if formato in ("gif","mp4") else formato)
             try:conteudo=p.read_bytes()
             except FileNotFoundError:return erro("Figurinha não encontrada.",404)
-            return privado(send_file(io.BytesIO(conteudo),mimetype="image/"+formato,as_attachment=request.args.get("baixar")=="1",
-                                     download_name="figurinha-porto-alegre-"+str(ident)+"."+formato,max_age=0,conditional=False))
+        if formato in ("gif","mp4"):
+            try:conteudo=exportar_animacao(conteudo,formato)
+            except ValueError as e:return erro(str(e),422)
+        mime="video/mp4" if formato=="mp4" else "image/"+formato
+        return privado(send_file(io.BytesIO(conteudo),mimetype=mime,as_attachment=request.args.get("baixar")=="1",download_name="figurinha-porto-alegre-"+str(ident)+"."+formato,max_age=0,conditional=False))
     @app.post(BASE+"/<int:ident>/excluir")
     @exige()
     def figurinhas_excluir(ident):

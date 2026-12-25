@@ -133,15 +133,30 @@ const iconesGaleria={
 function botao(t,fn,cls="ghost"){const b=node("button",t,cls);b.type="button";b.addEventListener("click",fn);return b;}
 function acaoGaleria(nome,rotulo,fn){const b=botao("",fn,"fig-icone fig-acao-"+nome);b.title=rotulo;b.setAttribute("aria-label",rotulo);b.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+iconesGaleria[nome]+'</svg>';return b;}
 const exportDlg=$("fig-exportar"), exportOpcoes=$("fig-exportar-opcoes");
+let exportVez=0,exportAbort=null;
 $("fig-exportar-x").onclick=()=>exportDlg.close();
-function baixarLink(r,fmt,label){const a=node("a",label,"ghost");a.href=linkImagem(r.id,fmt,true);a.download="figurinha-porto-alegre-"+r.id+"."+fmt;a.onclick=()=>{if(exportDlg.open)exportDlg.close();};return a;}
+exportDlg.addEventListener("close",()=>{exportVez++;exportAbort?.abort();exportAbort=null;exportOpcoes.replaceChildren();});
+function baixarLink(r,fmt,label){const a=node("a",label,"ghost");a.href=linkImagem(r.id,fmt,true);a.download="figurinha-porto-alegre-"+r.id+"."+fmt;return a;}
+function prepararCompartilhar(r,fmt,rotulo,vez){
+ const b=botao("Preparando "+rotulo.toLowerCase()+"...",()=>{},"ghost");b.disabled=true;exportOpcoes.prepend(b);
+ const ctrl=exportAbort;
+ fetch(linkImagem(r.id,fmt),{credentials:"same-origin",cache:"no-store",signal:ctrl.signal}).then(async resp=>{if(!resp.ok)throw Error();const blob=await resp.blob();return new File([blob],"figurinha-porto-alegre-"+r.id+"."+fmt,{type:fmt==="mp4"?"video/mp4":"image/gif"});}).then(file=>{
+  if(!exportDlg.open||vez!==exportVez)return;
+  if(!navigator.share||!navigator.canShare?.({files:[file]})){b.remove();return;}
+  b.textContent=rotulo;b.disabled=false;b.onclick=()=>{navigator.share({files:[file]}).catch(e=>{if(e.name!=="AbortError")texto("fig-exportar-status","Não consegui compartilhar. Usa o download e anexa no WhatsApp.");});};
+ }).catch(()=>{if(vez===exportVez)b.remove();});
+}
 function abrirExportacao(r,whatsapp=false){
  if(exportDlg.open)return;
- texto("fig-exportar-titulo",whatsapp?"Adicionar ao WhatsApp":"Baixar figurinha");
- texto("fig-exportar-texto",whatsapp?"Baixa a figurinha original e importa pelo aplicativo de figurinhas compatível com WhatsApp. O compartilhamento como foto pode remover o movimento ou a transparência.":"Escolhe o formato para baixar.");
- exportOpcoes.replaceChildren(baixarLink(r,"webp",whatsapp?"Baixar original para importar":"Figurinha para WhatsApp"));
- if(!whatsapp&&r.tipo!=="animada")exportOpcoes.append(baixarLink(r,"png","Imagem PNG sem fundo"));
+ const animada=r.tipo==="animada";const vez=++exportVez;exportAbort?.abort();exportAbort=new AbortController();
+ texto("fig-exportar-titulo",whatsapp?"Compartilhar no WhatsApp":"Baixar figurinha");
+ texto("fig-exportar-texto",whatsapp?(animada?"Compartilha a animação como GIF ou vídeo de fundo branco. Para adicionar como figurinha de verdade, importa o WebP original em um app compatível.":"Baixa a figurinha sem fundo e importa pelo aplicativo de figurinhas compatível com WhatsApp."):"Escolhe o formato para baixar.");
+ texto("fig-exportar-status","");exportOpcoes.replaceChildren();
+ if(animada){exportOpcoes.append(baixarLink(r,"gif","Baixar GIF animado"),baixarLink(r,"mp4","Baixar vídeo (fundo branco)"));}
+ exportOpcoes.append(baixarLink(r,"webp",whatsapp?"Baixar figurinha original (WebP)":"Figurinha original para WhatsApp"));
+ if(!animada)exportOpcoes.append(baixarLink(r,"png","Imagem PNG sem fundo"));
  exportDlg.showModal();
+ if(whatsapp&&animada&&navigator.share){prepararCompartilhar(r,"gif","Compartilhar GIF",vez);prepararCompartilhar(r,"mp4","Compartilhar vídeo",vez);}
 }
 async function publicarMural(r,botao){
  if(!ativo||!conta||!r.meu||botao.disabled)return;

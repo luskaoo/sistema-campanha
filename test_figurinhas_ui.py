@@ -80,7 +80,9 @@ try:
   assert pg.locator(".fig-item .fig-acoes button").count()==4
   assert len(set(round(e["y"],1) for e in pg.locator(".fig-item .fig-acoes button").evaluate_all("xs=>xs.map(x=>x.getBoundingClientRect().toJSON())")))==1
   pg.get_by_role("button",name="Compartilhar no WhatsApp").click();expect(pg.locator("#fig-exportar")).to_be_visible()
-  expect(pg.locator("#fig-exportar-opcoes a")).to_have_attribute("href",__import__('re').compile(r"formato=webp&baixar=1"))
+  expect(pg.locator('#fig-exportar-opcoes a[href*="formato=webp"]')).to_have_attribute("href",__import__('re').compile(r"formato=webp&baixar=1"))
+  expect(pg.locator('#fig-exportar-opcoes a[href*="formato=gif"]')).to_be_visible()
+  expect(pg.locator('#fig-exportar-opcoes a[href*="formato=mp4"]')).to_be_visible()
   pg.locator("#fig-exportar-x").click()
   pg.get_by_role("button",name="Publicar no Mural").click();expect(pg.locator("#excluir")).to_be_visible()
   pg.locator("#excluir-ok").click();expect(pg.locator("#fig-galeria-status")).to_contain_text("enviada para o Mural")
