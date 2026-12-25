@@ -478,6 +478,12 @@ function painel(container){
         const seta=E("span",">","nc-previa-seta");seta.setAttribute("aria-hidden","true");
         resumo.append(seta,E("span",l.nome,"nc-previa-nome"),E("strong",String(l.casas.length),"nc-previa-quantidade"));
         det.append(resumo);
+        if(l.casas.length){
+          const nota=l.alterada?"Prévia alterada: o percurso será conferido ao salvar.":
+            l.distancia_conferida?"Maior distância estimada: "+l.distancia_m+" m (limite 500 m).":
+            "Sem localização confirmada em parte da lista: confira a rua e os números próximos.";
+          det.append(E("p",nota,"nc-nota nc-distancia-previa"));
+        }
         for(const a of l.casas){
           const linha=E("div","","nc-linha"), sel=E("select");
           sel.setAttribute("aria-label","Mover "+casaTexto(a));
@@ -486,7 +492,7 @@ function painel(container){
             if(!sel.value)return;
             const novo=get(Number(sel.value));
             if(novo&&novo.casas.length>=req.limite){status.textContent="A outra lista já chegou ao limite.";sel.value="";return}
-            l.casas=l.casas.filter(x=>x!==a);if(novo)novo.casas.push(a);editar();
+            l.casas=l.casas.filter(x=>x!==a);l.alterada=true;if(novo){novo.casas.push(a);novo.alterada=true}editar();
           };
           linha.append(E("span",casaTexto(a)+" · T"+a.territorio),sel);det.append(linha);
         }
@@ -499,7 +505,7 @@ function painel(container){
         const linha=E("div","","nc-linha"), sel=E("select");
         sel.append(opt("Devolver para…",""),...d.listas.map(x=>opt(x.nome,x.usuario)));
         sel.setAttribute("aria-label","Devolver "+casaTexto(a));
-        sel.onchange=()=>{const l=get(Number(sel.value));if(l&&l.casas.length<req.limite){l.casas.push(a);editar()}
+        sel.onchange=()=>{const l=get(Number(sel.value));if(l&&l.casas.length<req.limite){l.casas.push(a);l.alterada=true;editar()}
           else if(l){status.textContent="A outra lista já chegou ao limite.";sel.value=""}};
         linha.append(E("span",casaTexto(a)),sel);area.append(linha);
       }
@@ -509,7 +515,7 @@ function painel(container){
       await api("/gerar",{...req,listas:dados});
       previa.replaceChildren();await carregar();status.textContent="Listas salvas. Agora envia pelo Anotar, link ou QR Code.";
     }),"nc-primario");
-    card.append(E("h3","Prévia das listas"),totais,area,confirmar);
+    card.append(E("h3","Prévia das listas"),E("p","Endereços agrupados por rua, número e percurso estimado de até 500 m. Sem coordenadas, confira as faixas de numeração. Não completamos listas com casas distantes.","nc-nota"),totais,area,confirmar);
     previa.append(card);editar();
   }
   async function compartilhar(l,qr){

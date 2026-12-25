@@ -4120,7 +4120,7 @@ def corrigir_tentativa_nc(c, lista, casa, retorno, novo, agora):
     return True
 
 
-registrar_nc(app,db,exige,corpo,resumo,casas_nao_em_casa,registrar_tentativa_nc,corrigir_tentativa_nc)
+registrar_nc(app,db,exige,corpo,resumo,casas_nao_em_casa,registrar_tentativa_nc,corrigir_tentativa_nc,base_ruas_poa,projetar_poa)
 
 registrar_treino(app, db, exige, corpo, buscar_ruas_por_gps, sugerir_ruas_rapido)
 

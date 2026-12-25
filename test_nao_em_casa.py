@@ -341,6 +341,65 @@ assert hc()[1]["tentativas"]==1 and hc()[1]["resultado"]=="atendeu"
 print("NAO_EM_CASA_CORRECAO_PUBLICADOR_LINK_OK")
 
 
+def testar_proximidade():
+    import sqlite3, math
+    from nao_em_casa import GeoNC,plano_proximo,resumo_proximidade
+    with tempfile.TemporaryDirectory() as d:
+        base=Path(d)/"ruas-poa.sqlite3";ref=base.with_name("enderecos-poa-nc.sqlite3")
+        with closing(sqlite3.connect(base)) as c,c:
+            c.executescript("""CREATE TABLE ruas(id INTEGER PRIMARY KEY,nome TEXT);
+            CREATE TABLE pontos(id INTEGER PRIMARY KEY,rua INTEGER,ax REAL,ay REAL,bx REAL,by REAL);
+            CREATE TABLE trechos(id INTEGER PRIMARY KEY,xmin REAL,xmax REAL,ymin REAL,ymax REAL);""")
+            for i,nome in enumerate(("Avenida Fictícia","Rua Próxima","Rua Isolada","Rua Retorno"),1):
+                c.execute("INSERT INTO ruas VALUES(?,?)",(i,nome))
+            trechos=[(1,x,0,x+100,0) for x in range(0,1200,100)]
+            trechos += [(2,100,0,100,100),(2,100,100,100,200),(3,100,300,100,400)]
+            # Rua com percurso longo, dois extremos geograficamente próximos.
+            trechos += [(4,500,100,500,200),(4,500,200,500,400),(4,500,400,700,400),(4,700,400,700,100)]
+            for i,(ru,ax,ay,bx,by) in enumerate(trechos,1):
+                c.execute("INSERT INTO pontos VALUES(?,?,?,?,?,?)",(i,ru,ax,ay,bx,by))
+                c.execute("INSERT INTO trechos VALUES(?,?,?,?,?)",(i,min(ax,bx),max(ax,bx),min(ay,by),max(ay,by)))
+        with closing(sqlite3.connect(ref)) as c,c:
+            c.execute("CREATE TABLE pontos_endereco(rua TEXT,curta TEXT,numero INT,mod TEXT,lat REAL,lon REAL)")
+            pts=[("avenida ficticia","ficticia",5,"",0,5),("avenida ficticia","ficticia",20,"",0,20),
+                 ("avenida ficticia","ficticia",30,"",0,30),("avenida ficticia","ficticia",980,"",0,980),
+                 ("avenida ficticia","ficticia",1000,"",0,1000),("avenida ficticia","ficticia",1010,"",0,1010),
+                 ("rua proxima","proxima",50,"",50,100),("rua isolada","isolada",20,"",350,100),
+                 ("rua retorno","retorno",1,"",100,500),("rua retorno","retorno",2,"",100,700),
+                 ("avenida ficticia","ficticia",400,"",0,400),("avenida ficticia","ficticia",800,"",0,800)]
+            c.executemany("INSERT INTO pontos_endereco VALUES(?,?,?,?,?,?)",pts)
+        def r(k,rua,num,terr=1,uid=0):
+            return dict(local=k,rua=rua,numero=str(num),unidade="",territorio=terr,usuario=uid)
+        fila={a["local"]:a for a in [r("a","Avenida Fictícia",5,1,1),r("b","Avenida Fictícia",20,2),r("c","Avenida Fictícia",30,3),
+            r("d","Avenida Fictícia",980,1),r("e","Avenida Fictícia",1000,1,1),r("f","Avenida Fictícia",1010,2),r("g","Rua Próxima",50,9)]}
+        with GeoNC(str(base),lambda lat,lon:(lon,lat)) as geo:
+            pos={k:geo.posicao(v) for k,v in fila.items()}
+            assert all(p is not None for p in pos.values())
+            aloc=plano_proximo(fila,[1,2],4,geo,pos)
+            grupos=[{a["local"] for a in l} for l in aloc.values()]
+            assert {"a","b","c","g"} in grupos and {"d","e","f"} in grupos,grupos
+            assert all(resumo_proximidade(l,geo,pos)["distancia_m"]<=500 for l in aloc.values())
+            assert resumo_proximidade([fila["a"],fila["e"]],geo,pos) is None
+            isolada=r("i","Rua Isolada",20);pos["i"]=geo.posicao(isolada)
+            assert pos["i"] is not None and resumo_proximidade([fila["g"],isolada],geo,pos) is None
+            xx,yy=r("x","Rua Retorno",1),r("y","Rua Retorno",2)
+            pos.update(x=geo.posicao(xx),y=geo.posicao(yy))
+            assert geo.distancia(pos["x"],pos["y"])>500
+            zz,ww=r("z","Avenida Fictícia",400),r("w","Avenida Fictícia",800)
+            pos.update(z=geo.posicao(zz),w=geo.posicao(ww))
+            assert resumo_proximidade([fila["a"],zz],geo,pos) is not None
+            assert resumo_proximidade([zz,ww],geo,pos) is not None
+            assert resumo_proximidade([fila["a"],zz,ww],geo,pos) is None
+            desconhecido=r("h","Rua Sem Dados",5);pos["h"]=None
+            assert resumo_proximidade([fila["a"],desconhecido],geo,pos) is None
+            outro=r("j","Rua Sem Dados",30);pos["j"]=None
+            assert resumo_proximidade([desconhecido,outro],geo,pos)=={"distancia_m":None,"distancia_conferida":False}
+    print("NAO_EM_CASA_PROXIMIDADE_500M_OK")
+
+
+testar_proximidade()
+
+
 def testar_correcao_e_master():
     from playwright.sync_api import sync_playwright, expect
     from werkzeug.serving import make_server
