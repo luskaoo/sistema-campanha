@@ -10,7 +10,13 @@ app.salvar_usuario("Publicador Fig A","","1234","publicador",1)
 app.salvar_usuario("Publicador Fig B","","1234","publicador",1)
 out=io.BytesIO();im=Image.new("RGBA",(1024,1024));ImageDraw.Draw(im).ellipse((120,120,900,900),fill="#f48e23");im.save(out,"PNG")
 foto=io.BytesIO();Image.new("RGB",(864,1536),"#a9c3eb").save(foto,"JPEG")
-fig.gerar_openai=lambda *args:(out.getvalue(),20,30)
+anim=io.BytesIO();frames=[]
+for x in (100,150,200,150):
+ frame=Image.new("RGBA",(512,512));draw=ImageDraw.Draw(frame)
+ draw.ellipse((185,70,325,210),fill="#f48e23");draw.rectangle((230,210,280,410),fill="#187295")
+ draw.ellipse((x,220,x+60,280),fill="#f48e23");frames.append(frame)
+frames[0].save(anim,"GIF",save_all=True,append_images=frames[1:],duration=200,loop=0,disposal=2)
+fig.gerar_openai=lambda *args:(anim.getvalue() if args[-1]=="animada" else out.getvalue(),20,30)
 fig.testar_openai=lambda *args:(True,"Conexão OK.")
 server=make_server("127.0.0.1",0,app.app,threaded=True);threading.Thread(target=server.serve_forever,daemon=True).start()
 base=f"http://127.0.0.1:{server.server_port}"

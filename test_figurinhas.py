@@ -44,12 +44,38 @@ assert a.get(BASE+"/config").json["ativo"]
 # Resultado fictício e foto sintética. A entrada não é gravada na galeria.
 out=io.BytesIO();im=Image.new("RGBA",(1024,1024),(0,0,0,0));dr=ImageDraw.Draw(im);dr.ellipse((180,150,850,890),fill="#FF9900");im.save(out,"PNG")
 entrada=io.BytesIO();Image.new("RGB",(420,630),"#b7cfee").save(entrada,"JPEG")
+# Simulate an actual multi-frame response with independently moving elements.
+anim=io.BytesIO();frames=[]
+for x in (100,150,200,150):
+ frame=Image.new("RGBA",(512,512));draw=ImageDraw.Draw(frame)
+ draw.ellipse((185,70,325,210),fill="#f48e23")
+ draw.rectangle((230,210,280,410),fill="#187295")
+ draw.ellipse((x,220,x+60,280),fill="#f48e23");frames.append(frame)
+frames[0].save(anim,"GIF",save_all=True,append_images=frames[1:],duration=200,loop=0,disposal=2)
+# Confirm API edits use native motion and the actual photo, no retry or simulated bounce.
+import base64
+real_abrir=fig.abrir_openai
+class Resposta(io.BytesIO):
+ pass
+def responder(req,timeout):
+ assert req.full_url.endswith("/v1/images/edits")
+ assert req.get_header("Content-type").startswith("multipart/form-data")
+ for trecho in (b'name="output_format"\r\n\r\ngif',b'name="frame_count"\r\n\r\n8',b'name="frame_duration_ms"\r\n\r\n200',b'name="image[]"',b'name="store"\r\n\r\nfalse'):
+  assert trecho in req.data,trecho
+ return Resposta(json.dumps({"data":[{"b64_json":base64.b64encode(anim.getvalue()).decode()}]}).encode())
+fig.abrir_openai=responder
+assert fig.gerar_openai(entrada.getvalue(),key,args["modelo"],"medium",fig.PROMPT,"pulando","qa", "animada")[0]==anim.getvalue()
+fig.abrir_openai=real_abrir
+try:
+ fig.preparar_arquivos(out.getvalue(),"animada")
+except ValueError as e:assert "anima" in str(e)
+else:raise AssertionError("PNG estático não é animação")
 chamadas=[]
-def mock(foto,chave,modelo,qualidade,prompt,expressao,identificador):
+def mock(foto,chave,modelo,qualidade,prompt,expressao,identificador,tipo="estatica"):
  assert chave==key and prompt==fig.PROMPT and expressao in ("","pulando","feliz") and modelo==args["modelo"]
  assert Image.open(io.BytesIO(foto)).format=="JPEG"
  chamadas.append((modelo,expressao))
- return out.getvalue(),100,200
+ return (anim.getvalue() if tipo=="animada" else out.getvalue()),100,200
 fig.gerar_openai=mock
 def gerar(cli,chave,cons="sim",header=True,tipo="estatica",expressao=""):
  return cli.post(BASE+"/gerar",data={"foto":(io.BytesIO(entrada.getvalue()),"teste.jpg"),"consentimento":cons,"chave":chave,"tipo":tipo,"expressao":expressao},
@@ -83,7 +109,7 @@ for fmt in ("png","webp"):
  if fmt=="webp":assert im.size==(512,512) and len(p.data)<=102400
 r=gerar(b,"teste-usuario-b-0000000000",tipo="animada",expressao="pulando");assert r.status_code==202
 j=r.json["id"];assert aguardar(b,j)["estado"]=="pronto"
-im=Image.open(io.BytesIO(b.get(f"{BASE}/{j}/imagem").data));assert im.n_frames>1
+im=Image.open(io.BytesIO(b.get(f"{BASE}/{j}/imagem").data));assert im.n_frames>1 and im.size==(512,512)
 assert b.post(f"{BASE}/{j}/salvar",json={}).status_code==200
 assert {x["id"] for x in m.get(BASE+"?escopo=todas").json["itens"]}=={i,j}
 assert gerar(c,"teste-usuario-c-0000000000").status_code==429
