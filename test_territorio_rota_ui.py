@@ -32,10 +32,14 @@ try:
    else:a.click()
    assert pg.evaluate('window.lastRota')==href
    expect(pg.locator('#geo-territorio')).to_have_value('')
+   expect(pg.locator('#geo-rota-escolher')).to_be_visible()
+   pg.screenshot(path=f'.qa-venv/geo-geral-{w}.png')
    pg.locator('#geo-territorio').select_option('8');expect(pg.locator('#geo-rota')).to_be_visible();expect(pg.locator('[data-geo-rota]')).to_have_count(1)
    assert pg.locator('#geo-rota').get_attribute('href')==pg.locator('[data-geo-rota="8"]').get_attribute('href')
    assert pg.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
    pg.locator('#geo-fechar').click();pg.locator('#mapas-lista [data-numero="7"]').click();expect(pg.locator('#geo-rota')).to_be_visible();assert pg.locator('#geo-rota').get_attribute('href')==href
+   pg.screenshot(path=f'.qa-venv/geo-individual-{w}.png')
+   pg.locator('#geo-original').click();expect(pg.locator('#mapa-dialogo')).to_be_visible();expect(pg.locator('#mapa-rota')).to_be_visible();assert pg.locator('#mapa-rota').get_attribute('href')==href
    assert not errors,errors;c.close()
   b.close()
 finally:server.shutdown()

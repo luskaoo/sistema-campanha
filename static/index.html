@@ -1148,7 +1148,11 @@ nav {
 #geo-svg .geo-area[data-selecionado="1"]{stroke-width:3px;fill-opacity:.82}
 #geo-svg text.geo-numero{stroke:none;paint-order:normal}
 #geo-svg .geo-rota-pin{cursor:pointer;outline:none}#geo-svg .geo-rota-pin:focus-visible path{stroke:#222;stroke-width:3}
-.geo-topo-acoes{display:flex;align-items:center;gap:.3rem;flex:none}#geo-rota{width:44px;height:44px;display:grid;place-items:center;color:#1b557c;text-decoration:none;background:transparent;border:0}#geo-rota[hidden]{display:none}
+.geo-topo-acoes,.mapa-topo-acoes{display:flex;align-items:center;gap:.3rem;flex:none}
+#geo-rota,#geo-rota-escolher,#mapa-rota{display:inline-flex;align-items:center;justify-content:center;gap:.25rem;min-height:44px;padding:.25rem .35rem;color:#1b557c;text-decoration:none;background:transparent;border:0;box-shadow:none;font:inherit;font-size:.82rem;font-weight:700;white-space:nowrap;border-radius:8px;}
+#mapa-rota{color:#bceaff}#geo-rota svg,#geo-rota-escolher svg,#mapa-rota svg{flex:none;width:23px;height:23px}
+#geo-rota[hidden],#geo-rota-escolher[hidden],#mapa-rota[hidden]{display:none!important}
+@media(max-width:360px){#geo-rota span,#geo-rota-escolher span,#mapa-rota span{font-size:.72rem}#geo-rota,#geo-rota-escolher,#mapa-rota{padding:0 .1rem;gap:.15rem}.geo-topo h3{font-size:1rem}}
 #geo-svg #geo-ruas{pointer-events:none}
 #geo-original{width:100%;min-height:44px;margin:0;border:1px solid var(--line);border-radius:.55rem;background:#fff;color:var(--ink);font-weight:600}
 #geo-original[hidden],#geo-endereco-acoes[hidden]{display:none}
@@ -2170,7 +2174,7 @@ html.anotar-ios-app #anotar-estrutura > nav {
 
 <dialog id="mapa-dialogo" aria-labelledby="mapa-titulo">
   <div class="mapa-modal">
-    <div><div class="mapa-barra"><h3 id="mapa-titulo">Mapa</h3><form method="dialog"><button type="submit" autofocus>Fechar</button></form></div>
+    <div><div class="mapa-barra"><h3 id="mapa-titulo">Mapa</h3><div class="mapa-topo-acoes"><a id="mapa-rota" target="_blank" rel="noopener noreferrer" aria-label="Abrir rota no Google Maps" title="Abrir rota no Google Maps" hidden><svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M20 10c0 5-8 10-8 10S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.6"/></svg><span>Google Maps</span></a><form method="dialog"><button type="submit" autofocus>Fechar</button></form></div></div>
     <div id="mapa-gerencia" hidden>
       <button type="button" id="mapa-situacao"></button>
       <button type="button" id="mapa-troca-cartao" hidden>Trocar imagem</button>
@@ -2194,7 +2198,7 @@ html.anotar-ios-app #anotar-estrutura > nav {
   </div>
 </dialog>
 <dialog id="geo-dialogo" aria-labelledby="geo-titulo">
-  <div class="geo-topo"><div><h3 id="geo-titulo">Territórios · Mapa geral</h3><p class="geo-revisao">Mapa de consulta. Limites ainda em revisão.</p></div><div class="geo-topo-acoes"><a id="geo-rota" hidden target="_blank" rel="noopener noreferrer" aria-label="Abrir rota no Google Maps" title="Abrir rota no Google Maps"><svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M20 10c0 5-8 10-8 10S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.6"/></svg></a><button type="button" id="geo-fechar" class="modal-fechar-x" aria-label="Fechar"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div></div>
+  <div class="geo-topo"><div><h3 id="geo-titulo">Territórios · Mapa geral</h3><p class="geo-revisao">Mapa de consulta. Limites ainda em revisão.</p></div><div class="geo-topo-acoes"><a id="geo-rota" hidden target="_blank" rel="noopener noreferrer" aria-label="Abrir rota no Google Maps" title="Abrir rota no Google Maps"><svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M20 10c0 5-8 10-8 10S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.6"/></svg><span>Google Maps</span></a><button type="button" id="geo-rota-escolher" aria-label="Escolher território para rota no Google Maps" title="Escolher território para rota no Google Maps" hidden><svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M20 10c0 5-8 10-8 10S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.6"/></svg><span>Google Maps</span></button><button type="button" id="geo-fechar" class="modal-fechar-x" aria-label="Fechar"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div></div>
   <div class="geo-controles"><select id="geo-territorio" aria-label="Selecionar território"><option value="">Todos os territórios</option></select><button type="button" id="geo-menos" aria-label="Diminuir mapa">−</button><button type="button" id="geo-mais" aria-label="Ampliar mapa">+</button><button type="button" id="geo-geral" aria-label="Voltar ao mapa geral">Geral</button></div>
   <p id="geo-status" role="status"></p>
   <svg id="geo-svg" role="group" aria-label="Mapa dinâmico. Arraste ou amplie com dois dedos." preserveAspectRatio="xMidYMid meet"><g id="geo-poligonos"></g><g id="geo-ruas"></g><g id="geo-rotulos"></g></svg>
@@ -4190,6 +4194,10 @@ const mapasCid = () => eu?.congregacao?.id;
 // Cores escolhidas por distância perceptual entre vizinhos na prévia; números estáveis.
 const coresTerritorio=["#a02b08","#341daf","#086ea0","#1d24af","#c20a9e","#158436","#911847","#9b6608","#15844d","#607b14","#177e8c","#4d7f15","#911860","#398415","#a04a08","#078312","#084ea0","#bf0ac2","#158307","#990ac2","#1d42af","#157f76","#af201d","#717613","#5d1891","#441891","#af1d38","#157f60","#847315"];
 const corTerritorio=n=>coresTerritorio[(Number(n)-1)%coresTerritorio.length]||"#41554b";
+function urlRotaTerritorio(p){
+  if(!Array.isArray(p)||p.length!==2||!p.every(Number.isFinite)||p[0]<-90||p[0]>90||p[1]<-180||p[1]>180)return "";
+  const u=new URL("https://www.google.com/maps/dir/");u.search=new URLSearchParams({api:"1",destination:p.join(","),travelmode:"walking",dir_action:"navigate"}).toString();return u.href;
+}
 async function carregarMapas() {
   const versao = ++mapasVersao, cid = mapasCid();
   const lista = $("#mapas-lista"), status = $("#mapas-status");
@@ -4253,10 +4261,11 @@ async function carregarMapas() {
   const pontoValido=p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite);
   const rotaUrl=t=>{
     if(enderecoModo||!pontoValido(t?.rota)||territorioInativo(t.numero))return "";
-    const u=new URL("https://www.google.com/maps/dir/");u.search=new URLSearchParams({api:"1",destination:t.rota.join(","),travelmode:"walking",dir_action:"navigate"}).toString();return u.href;
+    return urlRotaTerritorio(t.rota);
   };
-  const rotaCab=$("#geo-rota");
-  function atualizarRota(){const t=dados?.territorios.find(q=>String(q.numero)===selecionado),url=rotaUrl(t);rotaCab.hidden=!url;if(url){rotaCab.href=url;rotaCab.setAttribute("aria-label","Google Maps: território "+t.numero);}else rotaCab.removeAttribute("href");}
+  const rotaCab=$("#geo-rota"),rotaEscolher=$("#geo-rota-escolher");
+  function atualizarRota(){const t=dados?.territorios.find(q=>String(q.numero)===selecionado),url=rotaUrl(t);rotaCab.hidden=!url;rotaEscolher.hidden=!!enderecoModo||!!selecionado||!dados;if(url){rotaCab.href=url;rotaCab.setAttribute("aria-label","Google Maps: território "+t.numero);}else rotaCab.removeAttribute("href");}
+  rotaEscolher.onclick=()=>{if(!dados||enderecoModo)return;status.textContent="Escolhe o território na lista ou toca no pin numerado para abrir o Google Maps.";select.focus();try{select.showPicker?.();}catch{}};
   const path=g=>{
     if(!g)return "";
     if(g.type==="GeometryCollection")return g.geometries.map(path).join(" ");
@@ -4506,7 +4515,7 @@ async function carregarMapas() {
 })();
 
 const mapaDialogo = $("#mapa-dialogo"), mapaImagem = $("#mapa-imagem"), mapaStatus = $("#mapa-status");
-const mapaTela = $("#mapa-tela"), mapaCompartilhar = $("#mapa-compartilhar"), mapaDica = $("#mapa-compartilhar-dica");
+const mapaTela = $("#mapa-tela"), mapaCompartilhar = $("#mapa-compartilhar"), mapaDica = $("#mapa-compartilhar-dica"), mapaRota=$("#mapa-rota");
 const mapaControles = ["#mapa-menos","#mapa-mais","#mapa-girar","#mapa-ajustar","#mapa-compartilhar"].map(x => $(x));
 let mapaEstado, mapaArquivo, mapaObjeto, mapaPedido, mapaPronto = false;
 let mapaCartao;
@@ -4626,6 +4635,7 @@ if ("ResizeObserver" in window) new ResizeObserver(mapaDesenhar).observe(mapaTel
 else window.addEventListener("resize",mapaDesenhar);
 
 function fecharMapa() {
+  mapaRota.hidden=true;mapaRota.removeAttribute("href");
   mapaCartao = null;
   mapaPedido?.abort(); mapaPedido = null; mapaPontos.clear();
   mapaPronto = false; mapaArquivo = null; mapaImagem.hidden = true; mapaImagem.removeAttribute("src");
@@ -4651,6 +4661,13 @@ async function abrirMapa(cid, numero, inativo = false) {
     fechar.classList.remove("modal-fechar-x");fechar.removeAttribute("aria-label");fechar.textContent="Fechar";
   }
   mapaDialogo.showModal();
+  if(!inativo){
+    fetch("/api/territorios/dinamico",{signal:pedido.signal,cache:"no-store"}).then(r=>r.ok?r.json():null).then(d=>{
+      if(pedido!==mapaPedido||!mapaDialogo.open||cid!==mapasCid()||d?.congregacao!==cid)return;
+      const t=d.territorios.find(q=>String(q.numero)===String(numero)),url=urlRotaTerritorio(t?.rota);
+      if(url){mapaRota.href=url;mapaRota.hidden=false;mapaRota.setAttribute("aria-label","Google Maps: território "+numero);}
+    }).catch(()=>{});
+  }
   try {
     const r = await fetch("/api/territorios/" + cid + "/" + numero,{signal:pedido.signal,cache:"no-store"});
     const blob = await r.blob(), ext = {"image/png":"png","image/jpeg":"jpg","image/webp":"webp"}[blob.type];
