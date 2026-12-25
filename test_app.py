@@ -2384,6 +2384,10 @@ with app.closing(app.db()) as c,c:
     c.execute("INSERT INTO marcos VALUES (?,?)",(f"nc_pessoal:{v_pessoal}","1"))
     visita_calor(4,0,cong=beta_calor)
     visita_calor(5,0,excluido=1)
+    # Qualquer resultado da aba Registro, inclusive nova anotação do mesmo endereço.
+    anterior=visita_calor(5,9)
+    nova=visita_calor(5,4)
+    c.execute("UPDATE visitas SET resultado='re',falou=1 WHERE id=?",(nova,))
     visita_calor(6,-1)
     # RR não importado: horário da anotação, não envio nem criação do link.
     momento=app.datetime.combine(hoje_calor-app.timedelta(days=2),app.datetime.min.time(),app.timezone(app.timedelta(hours=-3))).timestamp()
@@ -2395,10 +2399,17 @@ with app.closing(app.db()) as c,c:
     c.execute("INSERT INTO rapido_exclusoes VALUES(?,'a',1,1,0)",(l,))
     c.execute("INSERT INTO rapido_linhas VALUES(?,'a',2,'46','atendeu',?,1)",(l,momento+86400))
     c.execute("INSERT INTO rapido_sem_visita VALUES(?,'a',2)",(l,))
+    # Resultado não visitar também é trabalho de campo quando veio do RR.
+    c.execute("INSERT INTO rapido_ajustes VALUES(?,'a',2,'Rua Sintética','rua sintetica','46',6,'','','',1,0)",(l,))
+    # Outra anotação de RR corrigida para território indefinido não aquece o antigo.
+    c.execute("INSERT INTO rapido_linhas VALUES(?,'a',4,'47','nc',?,1)",(l,momento+2*86400))
+    c.execute("INSERT INTO rapido_ajustes VALUES(?,'a',4,'Rua Sintética','rua sintetica','47',NULL,'','','',1,0)",(l,))
+    # Nova tentativa de campo dentro do RR continua válida, sem confundir com lista NC.
+    c.execute("INSERT INTO rapido_linhas VALUES(?,'a',5,'42','nc',?,2)",(l,momento+86400))
     importado=visita_calor(8,3)
     c.execute("INSERT INTO rapido_linhas VALUES(?,'a',3,'48','nc',?,1)",(l,momento+86400))
     c.execute("INSERT INTO rapido_transferencias VALUES(?,'a',3,?,1,0,'teste')",(l,importado))
-esperado_calor={"1":7,"2":8,"3":15,"4":None,"5":None,"6":None,"7":2,"8":3}
+esperado_calor={"1":7,"2":8,"3":15,"4":None,"5":4,"6":1,"7":1,"8":3}
 for cli in (master_calor,pub_calor):
     r=cli.get("/api/territorios?atividade=1")
     assert r.status_code==200 and r.get_json()["atividade"]==esperado_calor,r.get_json()

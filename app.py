@@ -2580,16 +2580,15 @@ def atividade_painel_territorios(c, numeros):
         GROUP BY v.territorio
         """,(hoje,)))
     receber(c.execute("""
-        SELECT COALESCE(a.territorio,rt.numero),MAX(date(v.anotado,'unixepoch','-3 hours'))
+        SELECT CASE WHEN a.lote IS NULL THEN rt.numero ELSE a.territorio END,MAX(date(v.anotado,'unixepoch','-3 hours'))
         FROM rapido_links t JOIN rapido_lotes b ON b.link_id=t.id
         JOIN rapido_linhas v ON (v.link_id,v.lote)=(b.link_id,b.lote)
         LEFT JOIN rapido_territorios rt ON rt.link_id=t.id
         LEFT JOIN rapido_ajustes a ON (a.link_id,a.lote,a.ordem)=(v.link_id,v.lote,v.ordem)
         WHERE t.congregacao_id=? AND date(v.anotado,'unixepoch','-3 hours')<=?
-          AND NOT EXISTS(SELECT 1 FROM rapido_sem_visita e WHERE (e.link_id,e.lote,e.ordem)=(v.link_id,v.lote,v.ordem))
           AND NOT EXISTS(SELECT 1 FROM rapido_exclusoes e WHERE (e.link_id,e.lote,e.ordem)=(v.link_id,v.lote,v.ordem))
           AND NOT EXISTS(SELECT 1 FROM rapido_transferencias e WHERE (e.link_id,e.lote,e.ordem)=(v.link_id,v.lote,v.ordem))
-        GROUP BY COALESCE(a.territorio,rt.numero)
+        GROUP BY CASE WHEN a.lote IS NULL THEN rt.numero ELSE a.territorio END
         """,(g.cong,hoje)))
     return {str(n):dias.get(n) for n in numeros}
 
