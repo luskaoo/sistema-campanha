@@ -292,7 +292,9 @@ def testar_interface_voltas():
             page.route("**/api/nao-em-casa/**",lambda route:route.abort())
             casa=lambda n:card.locator(".nc-casa").filter(has_text=str(n))
             casa(9874).locator(".nc-ausente").click()
+            page.locator("dialog.nc-modal[open]").get_by_role("button",name="Confirmar",exact=True).click()
             casa(9875).get_by_role("button",name="Atendeu",exact=True).click()
+            page.locator("dialog.nc-modal[open]").get_by_role("button",name="Confirmar",exact=True).click()
             expect(card.get_by_text("2 de 2 endereços anotados")).to_be_visible()
             expect(card.get_by_text("Anotações feitas (2)")).to_be_visible()
             expect(casa(9874)).to_be_hidden()
@@ -301,6 +303,7 @@ def testar_interface_voltas():
             page.locator('#tabs [data-p="nao-em-casa"]').click()
             expect(casa(9875)).to_be_hidden()
             casa(9874).get_by_role("button",name="Atendeu",exact=True).click()
+            page.locator("dialog.nc-modal[open]").get_by_role("button",name="Confirmar",exact=True).click()
             page.unroute("**/api/nao-em-casa/**")
             page.locator("#nc-app").get_by_role("button",name="Sincronizar anotações").click()
             expect(page.locator("#nc-app").get_by_role("button",name="Sincronizar anotações")).to_have_count(0)
@@ -312,7 +315,122 @@ def testar_interface_voltas():
     print("NAO_EM_CASA_INTERFACE_OFFLINE_OK")
 
 
+# Publicador comum e link externo: o último resultado é corrigido sem nova tentativa.
+for numero in (9881,9882):
+    ins(alice,numero,terr=27)
+req,pre=gerar([alice],2,27)
+lc=confirmar(req,pre).json["listas"][0]
+assert post(m,f"/listas/{lc}",acao="anotar").status_code==200
+hc=lambda:next(l["casas"] for l in a.get(x+"/minhas").json["listas"] if l["id"]==lc)
+c1,c2=(h["id"] for h in hc())
+assert post(a,f"/minhas/{lc}",casa=c1,resultado="atendeu",quando=time.time()*1000).status_code==201
+h=hc()[0]
+corr=dict(acao="corrigir",casa=c1,tentativa=1,resultado="nc",resultado_anterior="atendeu",quando=h["quando"],versao=h["versao"],editado=time.time()*1000)
+assert post(b,f"/minhas/{lc}",**corr).status_code==404
+assert post(a,f"/minhas/{lc}",**corr).status_code==200
+assert post(a,f"/minhas/{lc}",**corr).status_code==200
+assert hc()[0]["tentativas"]==1 and hc()[0]["resultado"]=="nc"
+token=post(m,f"/listas/{lc}",acao="link").json["link"].split("#nc-")[1]
+assert post(guest,"/externo",token=token,casa=c2,resultado="nc",quando=time.time()*1000).status_code==201
+h=next(h for h in post(guest,"/externo",token=token).json["listas"][0]["casas"] if h["id"]==c2)
+corr=dict(acao="corrigir",casa=c2,tentativa=1,resultado="atendeu",resultado_anterior="nc",quando=h["quando"],versao=h["versao"],editado=time.time()*1000)
+assert post(guest,"/externo",token=token,**corr).status_code==200
+assert post(m,f"/revisar/{c2}",acao="confirmar").status_code==200
+assert post(guest,"/externo",token=token,**corr).status_code==409
+assert hc()[1]["tentativas"]==1 and hc()[1]["resultado"]=="atendeu"
+print("NAO_EM_CASA_CORRECAO_PUBLICADOR_LINK_OK")
+
+
+def testar_correcao_e_master():
+    from playwright.sync_api import sync_playwright, expect
+    from werkzeug.serving import make_server
+    from threading import Thread
+    master_id=m.get("/api/eu").json["id"]
+    assert m.post("/api/congregacao/selecionar",json={"id":1}).status_code==200
+    for numero in (9901,9902,9903):
+        ins(master_id,numero,terr=28)
+    assert master_id in {u["id"] for u in m.get(x+"/gestao").json["usuarios"]}
+    assert master_id not in {u["id"] for u in admin.get(x+"/gestao").json["usuarios"]}
+    req,prev=gerar([master_id],3,28)
+    lid=confirmar(req,prev).json["listas"][0]
+    assert post(m,f"/listas/{lid}",acao="anotar").status_code==200
+    assert not a.get(x+"/minhas").json["listas"] or lid not in {l["id"] for l in a.get(x+"/minhas").json["listas"]}
+    casas=lambda:next(l["casas"] for l in m.get(x+"/minhas").json["listas"] if l["id"]==lid)
+    ids={h["numero"]:h["id"] for h in casas()}
+    srv=make_server("127.0.0.1",0,app.app,threaded=True);Thread(target=srv.serve_forever,daemon=True).start()
+    url=f"http://127.0.0.1:{srv.server_port}"
+    try:
+        with sync_playwright() as pw:
+            browser=pw.chromium.launch(channel="msedge",headless=True)
+            ctx=browser.new_context(viewport={"width":320,"height":850},is_mobile=True,has_touch=True,service_workers="block")
+            page=ctx.new_page();page.set_default_timeout(8000)
+            assert page.request.post(url+"/api/entrar",data={"nome":"Master NC","senha":"senha123"}).ok
+            page.goto(url);page.locator('#tabs [data-p="nao-em-casa"]').click()
+            expect(page.locator(".nc-lista-presentes label").filter(has_text="Master NC")).to_be_visible()
+            page.get_by_role("button",name="Minhas listas",exact=True).click()
+            row=lambda num:page.locator("#nc-app .nc-casa").filter(has_text=num)
+            dlg=page.locator("dialog.nc-modal[open]")
+            def confirm():dlg.get_by_role("button",name="Confirmar",exact=True).click()
+            row("9901").locator(".nc-ausente").click()
+            expect(dlg).to_contain_text("Confirmar resultado?")
+            dlg.get_by_role("button",name="Fechar").click()
+            assert next(h for h in casas() if h["id"]==ids["9901"])["tentativas"]==0
+            row("9901").locator(".nc-ausente").click();confirm()
+            expect(page.get_by_text("Anotações feitas (1)")).to_be_visible()
+            page.get_by_text("Anotações feitas (1)").click()
+            expect(row("9901").locator(".nc-editar-resultado")).to_be_enabled()
+            with closing(app.db()) as c:
+                anterior=dict(c.execute("SELECT * FROM nc_retornos WHERE casa=?",(ids["9901"],)).fetchone())
+                v=dict(c.execute("SELECT * FROM visitas WHERE id=?",(anterior["visita"],)).fetchone())
+            row("9901").locator(".nc-editar-resultado").click()
+            expect(dlg).to_contain_text("De Não em casa para:")
+            confirm()
+            expect(row("9901").locator(".nc-selo")).to_have_text("Atendeu")
+            expect(row("9901").locator(".nc-editar-resultado")).to_be_enabled()
+            with closing(app.db()) as c:
+                apos=dict(c.execute("SELECT * FROM nc_retornos WHERE casa=?",(ids["9901"],)).fetchone())
+                visita=dict(c.execute("SELECT * FROM visitas WHERE id=?",(apos["visita"],)).fetchone())
+                assert apos["visita"]==anterior["visita"] and apos["quando"]==anterior["quando"]
+                assert visita["resultado"]=="conversa" and visita["falou"]==1
+                assert all(visita[k]==v[k] for k in ("id","usuario_id","data","hora","visita","territorio","digitado_por"))
+                assert c.execute("SELECT COUNT(*) FROM correcoes WHERE visita_id=?",(v["id"],)).fetchone()[0]==1
+            # Voltar Atendeu -> NC, sem repetir a tentativa.
+            row("9901").locator(".nc-editar-resultado").click();confirm()
+            expect(row("9901").locator(".nc-selo")).to_have_text("Não em casa")
+            expect(row("9901").locator(".nc-editar-resultado")).to_be_enabled()
+            # Offline: cancelar a escolha, registrar Atendeu e corrigi-lo antes do primeiro envio.
+            page.route("**/api/nao-em-casa/**",lambda route:route.abort())
+            row("9902").locator(".nc-atendeu").click();confirm()
+            expect(row("9902").locator(".nc-editar-resultado")).to_be_enabled()
+            row("9902").locator(".nc-editar-resultado").click();confirm()
+            expect(row("9902").locator(".nc-selo")).to_have_text("Não em casa")
+            with closing(app.db()) as c:
+                assert c.execute("SELECT COUNT(*) FROM nc_retornos WHERE casa=?",(ids["9902"],)).fetchone()[0]==0
+            page.unroute("**/api/nao-em-casa/**")
+            page.get_by_role("button",name="Sincronizar anotações").click()
+            expect(page.get_by_role("button",name="Sincronizar anotações")).to_have_count(0)
+            h=next(h for h in casas() if h["id"]==ids["9902"])
+            assert h["tentativas"]==1 and h["resultado"]=="nc"
+            assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+            ctx.close();browser.close()
+    finally:srv.shutdown()
+    h=next(h for h in casas() if h["id"]==ids["9901"])
+    payload={"acao":"corrigir","casa":h["id"],"tentativa":1,"resultado":"atendeu","resultado_anterior":"nc","quando":h["quando"],"versao":h["versao"],"editado":time.time()*1000}
+    assert post(a,f"/minhas/{lid}",**payload).status_code==404
+    assert post(m,f"/minhas/{lid}",**dict(payload,versao=anterior["recebido"])).status_code==409
+    # Uma visita posterior nunca é sobrescrita pelo lápis da lista.
+    ins(alice,9901,"conversa",terr=28,horas=0)
+    # Se a visita nova tiver o mesmo minuto, o ID mais alto desempata.
+    assert post(m,f"/minhas/{lid}",**payload).status_code==409
+    assert m.post("/api/congregacao/selecionar",json={"id":beta}).status_code==200
+    assert lid not in {l["id"] for l in m.get(x+"/minhas").json["listas"]}
+    assert post(m,f"/minhas/{lid}",**payload).status_code==404
+    assert m.post("/api/congregacao/selecionar",json={"id":1}).status_code==200
+    print("NAO_EM_CASA_CORRECAO_MASTER_OK")
+
+
 if __name__=="__main__":
     import sys
     if "--browser" in sys.argv:
         testar_interface_voltas()
+        testar_correcao_e_master()

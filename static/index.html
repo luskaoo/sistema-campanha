@@ -1031,7 +1031,7 @@ nav {
 .nc-presentes-vazia{padding:.5rem;margin:0;color:var(--muted)}
 .nc-linha,.nc-casa{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,auto);gap:.35rem;align-items:center;padding:.35rem 0;border-top:1px solid var(--line)}
 .nc-linha select{max-width:9rem}
-.nc-casa:has(button){grid-template-columns:minmax(0,1fr) minmax(0,1.15fr) minmax(0,.85fr)}
+.nc-casa:has(>button){grid-template-columns:minmax(0,1fr) minmax(0,1.15fr) minmax(0,.85fr)}
 .nc-casa>*{overflow-wrap:anywhere}
 #nc-app .nc-casa:has(.nc-outro){grid-template-columns:minmax(1.6rem,.45fr) minmax(0,1.3fr) minmax(0,.9fr) minmax(0,.7fr)}
 #nc-app .nc-casa:has(.nc-outro)>button{min-width:0;margin:0;padding:.25rem .15rem;line-height:1.12}
@@ -1049,11 +1049,13 @@ nav {
 
 .nc-selo{display:inline-grid;place-items:center;width:7.25rem;max-width:100%;min-height:32px;text-align:center;line-height:1.15;font-weight:700;border-radius:999px;padding:.25rem .4rem;background:var(--soft)}
 .nc-selo[data-res="nc"],.nc-casa .nc-ausente{background:var(--res-nc-bg);color:var(--res-nc-fg);border-color:var(--res-nc-borda)}
-.nc-casa:not(:has(button)){grid-template-columns:minmax(0,1fr) 7.25rem}
+.nc-casa:not(:has(>button)){grid-template-columns:minmax(0,1fr) minmax(0,auto)}
+.nc-selo-linha{display:flex;align-items:center;justify-content:flex-end;gap:.15rem}
+.nc-selo-linha .nc-editar-resultado{flex:none;width:44px;min-height:44px;padding:0;border:0;background:transparent;color:var(--ink);box-shadow:none;display:grid;place-items:center}
 #nc-app .nc-casa.nc-casa-longa:has(.nc-outro){grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,.75fr)}
-:is(#nc-app,#nc-publico) .nc-casa.nc-casa-longa:has(button):not(:has(.nc-outro)){grid-template-columns:repeat(2,minmax(0,1fr))}
-:is(#nc-app,#nc-publico) .nc-casa.nc-casa-longa:has(button)>span:first-child{grid-column:1/-1;line-height:1.25}
-:is(#nc-app,#nc-publico) .nc-casa.nc-casa-longa:not(:has(button)){grid-template-columns:minmax(0,1fr) minmax(5.8rem,7.25rem)}
+:is(#nc-app,#nc-publico) .nc-casa.nc-casa-longa:has(>button):not(:has(.nc-outro)){grid-template-columns:repeat(2,minmax(0,1fr))}
+:is(#nc-app,#nc-publico) .nc-casa.nc-casa-longa:has(>button)>span:first-child{grid-column:1/-1;line-height:1.25}
+:is(#nc-app,#nc-publico) .nc-casa.nc-casa-longa:not(:has(>button)){grid-template-columns:minmax(0,1fr) minmax(0,auto)}
 .nc-selo-status{display:block;margin-top:.2rem;text-align:center;font-size:.78rem;color:var(--muted)}
 .nc-card details{margin:.5rem 0}
 .nc-modal{position:fixed;inset:0;margin:auto;height:fit-content;overflow:auto;color:var(--ink);background:#fff;border:1px solid var(--line);border-radius:1rem;width:min(27rem,calc(100% - 2rem));max-height:80dvh;padding:1rem}
@@ -4655,7 +4657,7 @@ $("#excluir").addEventListener("cancel", (e) => {
 <script src="/ativacao_grupo_master.js?v=7"></script>
 <script src="/treinamento.js?v=1"></script>
 <script src="/campo-visivel.js?v=4"></script>
-<script src="/nao-em-casa.js?v=21"></script>
+<script src="/nao-em-casa.js?v=22"></script>
 <script src="/mural.js?v=15"></script>
 <script src="/agenda.js?v=campanha-retornos-19"></script>
 <script src="/instalar-anotar.js?v=1"></script>

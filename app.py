@@ -4096,7 +4096,31 @@ def registrar_tentativa_nc(c, lista, casa, atual, res, quando, digitador, detalh
     return c.execute(f"INSERT INTO visitas ({', '.join(v)}) VALUES ({','.join('?'*len(v))})",tuple(v.values())).lastrowid
 
 
-registrar_nc(app,db,exige,corpo,resumo,casas_nao_em_casa,registrar_tentativa_nc)
+def corrigir_tentativa_nc(c, lista, casa, retorno, novo, agora):
+    # Corrige somente a última tentativa simples desta lista; não recria visitas,
+    # não transfere autoria, não altera horário, fichas nem tentativas anteriores.
+    r=c.execute(f"SELECT {COLUNAS} FROM vivas WHERE id=?",(retorno["visita"],)).fetchone()
+    antigo="nc" if retorno["resultado"]=="nc" else "conversa"
+    if (not r or r["usuario_id"]!=lista["usuario"] or ident(r)!=casa["local"]
+            or resultado_de(r)!=antigo or r["acomp_id"] is not None or r["retorno_opcao"]):
+        return False
+    todas,chave=agrupador(c)
+    grupo=chave(r)
+    if not todas or not any(t["id"]==r["id"] for t in todas):return False
+    if [t for t in todas if chave(t)==grupo or ident(t)==casa["local"]][-1]["id"]!=r["id"]:return False
+    if c.execute("SELECT 1 FROM fichas_vivas WHERE local=? AND estado IN ('ativo','aceito','nao_visitar')",(casa["local"],)).fetchone():
+        return False
+    if novo==retorno["resultado"]:return True
+    resultado="nc" if novo=="nc" else "conversa"
+    c.execute("UPDATE visitas SET resultado=?,falou=? WHERE id=? AND congregacao_id=?",
+              (resultado,int(novo!="nc"),r["id"],g.cong))
+    rotulos={"nc":"Não em casa","atendeu":"Atendeu"}
+    c.execute("INSERT INTO correcoes(visita_id,quando,autor,texto) VALUES(?,?,?,?)",
+              (r["id"],agora,g.eu["nome"],"Resultado: "+rotulos[retorno["resultado"]]+" → "+rotulos[novo]+" (lista Não em Casa)"))
+    return True
+
+
+registrar_nc(app,db,exige,corpo,resumo,casas_nao_em_casa,registrar_tentativa_nc,corrigir_tentativa_nc)
 
 registrar_treino(app, db, exige, corpo, buscar_ruas_por_gps, sugerir_ruas_rapido)
 

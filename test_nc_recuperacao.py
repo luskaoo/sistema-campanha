@@ -51,6 +51,7 @@ def run():
                     route.fulfill(status=409,json={"erro":"Já existe outro resultado."})
                 page.route("**/api/nao-em-casa/minhas/*",rejeitar)
                 page.locator("#nc-app .nc-casa").filter(has_text="101").locator(".nc-ausente").click()
+                page.locator("dialog.nc-modal[open]").get_by_role("button",name="Confirmar",exact=True).click()
                 rec=page.locator(".nc-recuperacao")
                 expect(rec).to_contain_text("Rua Fictícia Recuperar, 101")
                 expect(rec).to_contain_text("Não enviado: Já existe outro resultado.")

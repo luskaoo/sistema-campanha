@@ -42,7 +42,7 @@ function modal(t,content,actions){
 }
 function icone(tipo,rotulo,fn){
   const b=B("",fn,"nc-icone");
-  const paths={enviar:"M22 2 9.5 14.5M22 2l-8 20-4.5-7.5L2 10 22 2Z",link:"M10 13a3.5 3.5 0 0 0 5 0l4-4a3.5 3.5 0 0 0-5-5l-2 2m2 5a3.5 3.5 0 0 0-5 0l-4 4a3.5 3.5 0 0 0 5 5l2-2",qr:"M3 3h6v6H3zm12 0h6v6h-6zM3 15h6v6H3zm12 0h2m4 0v6h-6v-2",lixeira:"M3 6h18M8 6V4h8v2m3 0-1 14H6L5 6m5 4v6m4-6v6"};
+  const paths={enviar:"M22 2 9.5 14.5M22 2l-8 20-4.5-7.5L2 10 22 2Z",link:"M10 13a3.5 3.5 0 0 0 5 0l4-4a3.5 3.5 0 0 0-5-5l-2 2m2 5a3.5 3.5 0 0 0-5 0l-4 4a3.5 3.5 0 0 0 5 5l2-2",qr:"M3 3h6v6H3zm12 0h6v6h-6zM3 15h6v6H3zm12 0h2m4 0v6h-6v-2",editar:"M15 5l4 4M4 20l4-1 12-12-4-4L4 15l0 5Z",lixeira:"M3 6h18M8 6V4h8v2m3 0-1 14H6L5 6m5 4v6m4-6v6"};
   b.title=rotulo;b.setAttribute("aria-label",rotulo);
   b.innerHTML='<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="'+paths[tipo]+'"/></svg>';
   return b;
@@ -177,7 +177,7 @@ function filaTela(container,usuario,chavePublica=null,digest="",demo=null){
       resumo.append(E("span","Anotações feitas ("+concluidas+")"),seta);
       det.ontoggle=()=>{if(det.open)abertas.add(l.id);else abertas.delete(l.id);seta.textContent=det.open?"⌄":"›"};
       det.append(resumo);
-      const possiveis=l.casas.filter(a=>(ultimo(a,q)?.resultado||a.resultado)==="nc"&&tentativas(a,q)<4&&a.estado!=="arquivado");
+      const possiveis=l.casas.filter(a=>(ultimo(a,q)?.resultado||a.resultado)==="nc"&&tentativas(a,q)<4&&a.estado!=="arquivado"&&ultimo(a,q)?.acao!=="corrigir");
       const emVolta=a=>possiveis.includes(a)&&rodada?.get(a.id)===tentativas(a,q);
       const marcada=a=>feito(a)&&!emVolta(a);
       const faltam=l.casas.filter(emVolta).length;
@@ -196,14 +196,19 @@ function filaTela(container,usuario,chavePublica=null,digest="",demo=null){
           const marcado=p?.resultado||a.resultado;
           const status=E("div"), selo=E("span",rotulosNC[marcado],"nc-selo");
           selo.dataset.res=marcado;
-          status.append(selo);
+          const linha=E("div","","nc-selo-linha");linha.append(selo);
+          if(["nc","atendeu"].includes(marcado)&&Date.now()<l.expira*1000&&(demo||p&&!p.acao||a.pode_corrigir&&!p)){
+            const editar=icone("editar","Alterar resultado: "+casaTexto(a),()=>editarResultado(l,a,marcado));
+            editar.classList.add("nc-editar-resultado");editar.disabled=mandando;linha.append(editar);
+          }
+          status.append(linha);
           if((p&&!demo)||a.estado==="revisar")status.append(E("small",p?(p.falha?"Não enviado":"Aguardando envio"):"Em conferência","nc-selo-status"));
           const n=tentativas(a,q);
           if(n>1)status.append(E("small",n+" tentativas","nc-selo-status"));
           row.append(status);
         }else{
-          const b1=B("Não em casa",()=>marcar(l,a,"nc"),"nc-ausente");
-          const b2=B("Atendeu",()=>marcar(l,a,"atendeu"),"nc-atendeu");
+          const b1=B("Não em casa",()=>confirmarResultado(l,a,"nc"),"nc-ausente");
+          const b2=B("Atendeu",()=>confirmarResultado(l,a,"atendeu"),"nc-atendeu");
           b1.disabled=b2.disabled=Date.now()>=l.expira*1000;
           row.append(b1,b2);
           if(!externo){
@@ -268,6 +273,32 @@ function filaTela(container,usuario,chavePublica=null,digest="",demo=null){
     },"nc-primario");
     const d=modal(rotulosNC[resultado],box,[confirmar]);
   }
+  function confirmarResultado(l,a,resultado){
+    const box=E("div"),selo=E("span",rotulosNC[resultado],"nc-selo");
+    selo.dataset.res=resultado;box.append(E("p",casaTexto(a),"nc-nota"),selo);
+    const d=modal("Confirmar resultado?",box,[B("Confirmar",()=>{d.close();marcar(l,a,resultado)},"nc-primario")]);
+  }
+  function editarResultado(l,a,anterior){
+    const novo=anterior==="nc"?"atendeu":"nc";
+    const box=E("div"),msg=E("p","","nc-status"),selo=E("span",rotulosNC[novo],"nc-selo");
+    selo.dataset.res=novo;box.append(E("p",casaTexto(a),"nc-nota"),E("p","De "+rotulosNC[anterior]+" para:"),selo,msg);
+    const d=modal("Alterar resultado?",box,[B("Confirmar",async()=>{
+      if(mandando){msg.textContent="Aguarde a sincronização.";return}
+      const atual=listas.find(x=>x.id===l.id)?.casas.find(x=>x.id===a.id);
+      if(!atual||Date.now()>=l.expira*1000){msg.textContent="A lista encerrou ou mudou. Atualize antes de alterar.";return}
+      const q=demo?[]:ler(fila,[]),p=ultimo(atual,q),r=p?.resultado||atual.resultado,n=tentativas(atual,q);
+      if(r!==anterior||n!==tentativas(a,q)||p?.acao){msg.textContent="O resultado mudou. Feche e confira novamente.";return}
+      if(demo){resultados.set(a.id,{resultado:novo,tentativa:n});d.close();render();return}
+      const base={lista:l.id,casa:a.id,tentativa:n,resultado:novo,resultado_anterior:anterior,acao:"corrigir",editado:Date.now(),quando:p?.quando||atual.quando,
+        versao:atual.versao,pendente_local:!!p,endereco:casaTexto(a),territorio:a.territorio};
+      if(!p&&!atual.pode_corrigir){msg.textContent="Atualize a lista antes de corrigir.";return}
+      const nova=p?q.map(x=>mesma(x,p)?base:x):[...q,base];
+      if(!salvar(fila,nova)){msg.textContent="Não consegui guardar a alteração neste aparelho.";return}
+      // Não iniciar nova volta enquanto uma correção ainda aguarda sincronização.
+      const rodada=rodadas.get(l.id);if(rodada?.has(a.id)){rodada.delete(a.id);guardarVolta(l,rodada)}
+      d.close();s.textContent="Resultado corrigido neste aparelho.";render();await carregar(true);
+    },"nc-primario")]);
+  }
   async function marcar(l,a,resultado){
     if(demo){
       if(!final&&!enviandoTreino&&Date.now()<l.expira*1000){resultados.set(a.id,{resultado,tentativa:tentativas(a,[])+1});render()}
@@ -312,12 +343,13 @@ function filaTela(container,usuario,chavePublica=null,digest="",demo=null){
           if(x.permanente&&!manual){bloqueadas.push(x);continue;}
           try{
             const dados={lista:x.lista,casa:x.casa,tentativa:x.tentativa||1,resultado:x.resultado,quando:x.quando};
+            if(x.acao==="corrigir")Object.assign(dados,{acao:x.acao,resultado_anterior:x.resultado_anterior,editado:x.editado,versao:x.versao,pendente_local:x.pendente_local});
             const retorno=await (externo?api("/externo",{token:chavePublica,...dados},true):api("/minhas/"+x.lista,dados));
             if(retorno.ok!==true||!["enviado","revisar","arquivado"].includes(retorno.estado))throw new Error("Resposta inesperada. A anotação continua guardada.");
             if(!alterarFila(x,()=>[]))throw new Error("Não consegui atualizar a fila deste aparelho.");
             const casa=listas.find(l=>l.id===x.lista)?.casas.find(a=>a.id===x.casa);
             if(casa&&(casa.tentativas||0)<=(x.tentativa||1)){
-              Object.assign(casa,{estado:retorno.estado,resultado:x.resultado,tentativas:x.tentativa||1});
+              Object.assign(casa,{estado:retorno.estado,resultado:x.resultado,tentativas:x.tentativa||1,quando:retorno.quando,versao:retorno.versao,pode_corrigir:!!retorno.versao&&(!externo||retorno.estado==="revisar")});
               const guardado=ler(cache,{});if(antes.guardado)salvar(cache,{...guardado,listas,guardado:Date.now()});
             }
             enviados++;
@@ -703,7 +735,7 @@ if(root){
     const mount=E("div");root.replaceChildren(mount);
     const podeGerenciar=["master","admin","dirigente"].includes(usuario.tipo);
     // Quem também participa do trabalho entra primeiro nas listas recebidas.
-    // O Master global não recebe designações e continua direto na gestão.
+    // Master entra na gestão por padrão, mas também pode receber sua própria lista.
     let pessoal=usuario.tipo!=="master"||!navigator.onLine;
     const acoes=E("div","","nc-acoes nc-visoes"), conteudo=E("div");
     const gestao=B("Gerenciar listas",()=>abrir(false));
@@ -713,7 +745,7 @@ if(root){
       const aviso=E("p",e.message,"nc-status");aviso.setAttribute("role","alert");
       conteudo.replaceChildren(aviso,resposta);
     }
-    if(podeGerenciar&&usuario.tipo!=="master"){acoes.setAttribute("role","group");acoes.setAttribute("aria-label","Não em Casa");acoes.append(minhas,gestao);mount.append(acoes)}
+    if(podeGerenciar){acoes.setAttribute("role","group");acoes.setAttribute("aria-label","Não em Casa");acoes.append(minhas,gestao);mount.append(acoes)}
     mount.append(conteudo);
     function abrir(verMinhas){
       pessoal=verMinhas;
