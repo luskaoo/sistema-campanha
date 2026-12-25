@@ -34,10 +34,10 @@ function dadosFoto(f){return new Promise((resolve,reject)=>{const r=new FileRead
 function agendarLimpeza(vencimento){
  clearTimeout(cacheTimer);cacheTimer=setTimeout(()=>{limparCacheFoto();if(vinculoFoto){limparFoto();consent.checked=false;atualizarBotao();}},Math.max(0,vencimento-Date.now()));
 }
-function guardarFoto(id,dados,tipo,expressao){
+function guardarFoto(id,dados,tipo,expressao,estilo){
  if(!conta?.id||!dados)return;
  const vence=Date.now()+PRAZO_FOTO;
- try{sessionStorage.setItem(CACHE_FOTO,JSON.stringify({uid:conta.id,cong:conta.congregacao?.id,id,dados,tipo,expressao,vence}));agendarLimpeza(vence);}catch{}
+ try{sessionStorage.setItem(CACHE_FOTO,JSON.stringify({uid:conta.id,cong:conta.congregacao?.id,id,dados,tipo,expressao,estilo,vence}));agendarLimpeza(vence);}catch{}
 }
 function recuperarFoto(r){
  if(fotoAtual)return;
@@ -52,6 +52,7 @@ function recuperarFoto(r){
   visualizarFoto(arquivoPronto,"Foto da geração anterior");vinculoFoto=r.id;consent.checked=true;
   const tipo=c.tipo==="animada"?"animada":"estatica";form.querySelector('[name="fig-tipo"][value="'+tipo+'"]').checked=true;
   $("fig-expressao").value=typeof c.expressao==="string"?c.expressao.slice(0,100):"";
+  $("fig-estilo").value=["3d","cartoon","realista","caricatura"].includes(c.estilo)?c.estilo:"3d";
   agendarLimpeza(c.vence);
  }catch{limparCacheFoto();limparFoto();}
 }
@@ -69,7 +70,7 @@ function atualizarBotao(){
  $("fig-salvar").disabled=bloqueado;
  $("fig-cancelar").disabled=alterandoRascunho;
  foto.disabled=consent.disabled=enviando||rascunho?.estado==="processando";
- $("fig-expressao").disabled=foto.disabled;
+ $("fig-expressao").disabled=foto.disabled;$("fig-estilo").disabled=foto.disabled;
  document.querySelectorAll('[name="fig-tipo"]').forEach(e=>e.disabled=foto.disabled);
 }
 function mostrarRascunho(r){
@@ -114,7 +115,7 @@ async function carregarConfig(vez){
  try{
   const r=await api("/config");if(!ativo||vez!==geracao)return;
   config=r;form.hidden=!r.ativo;
-  texto("fig-disponibilidade",r.ativo?(r.restantes>0?"Escolhe uma foto para criar uma figurinha 3D. "+r.restantes+" geração(ões) disponível(is) hoje.":"Limite diário atingido. Tenta amanhã."):"A criação de figurinhas ainda não está liberada para tua conta.");
+  texto("fig-disponibilidade",r.ativo?(r.restantes>0?"Escolhe uma foto para criar uma figurinha. "+r.restantes+" geração(ões) disponível(is) hoje." :(r.orcamento_atingido?"Orçamento diário atingido. Tenta amanhã ou fala com o Master.":"Limite diário atingido. Tenta amanhã.")):"A criação de figurinhas ainda não está liberada para tua conta.");
   if(vinculoFoto&&r.rascunho?.id!==vinculoFoto){limparFoto();limparCacheFoto();consent.checked=false;foto.value="";}
   recuperarFoto(r.rascunho);mostrarRascunho(r.rascunho);
  }catch(e){if(ativo&&vez===geracao){form.hidden=true;texto("fig-disponibilidade",e.message);}}
@@ -204,58 +205,60 @@ async function prepararFoto(file){
 form.addEventListener("submit",async e=>{
  e.preventDefault();if(enviando||alterandoRascunho||rascunho?.estado==="processando"||!ativo||!config?.ativo||config.restantes<=0)return;
  const f=fotoAtual;if(!f||!consent.checked)return texto("fig-gerar-status","Escolhe uma foto e confirma a autorização.");
- const tipo=form.querySelector("[name=fig-tipo]:checked")?.value||"estatica",expressao=$("fig-expressao").value.trim();
+ const tipo=form.querySelector("[name=fig-tipo]:checked")?.value||"estatica",expressao=$("fig-expressao").value.trim(),estilo=$("fig-estilo").value;
  if(f.size>12*1024*1024)return texto("fig-gerar-status","A foto pode ter no máximo 12 MB.");
  enviando=true;atualizarBotao();const vez=geracao;texto("fig-gerar-status","Preparando foto…");
  try{
   const arquivo=arquivoPronto||await prepararFoto(f);
   let dados=null;try{dados=await dadosFoto(arquivo);}catch{}
   if(!ativo||vez!==geracao)return;
-  const body=new FormData();body.append("foto",arquivo);body.append("consentimento","sim");body.append("chave",chave());body.append("tipo",tipo);body.append("expressao",expressao);
+  const body=new FormData();body.append("foto",arquivo);body.append("consentimento","sim");body.append("chave",chave());body.append("tipo",tipo);body.append("expressao",expressao);body.append("estilo",estilo);
   const r=await api("/gerar",{method:"POST",headers:{"X-Anotar-Figurinha":"1"},body});
   if(!ativo||vez!==geracao)return;
-  arquivoPronto=arquivo;vinculoFoto=r.id;guardarFoto(r.id,dados,tipo,expressao);
+  arquivoPronto=arquivo;vinculoFoto=r.id;guardarFoto(r.id,dados,tipo,expressao,estilo);
   mostrarRascunho({id:r.id,estado:r.estado,tipo:tipo});texto("fig-gerar-status","Figurinha em preparação. Salva a prévia quando estiver pronta.");
   await carregarConfig(vez);
  }catch(err){if(ativo&&vez===geracao)texto("fig-gerar-status",err.message);}
  finally{enviando=false;if(ativo)atualizarBotao();}
 });
 const admin=$("fig-admin");
-function pc(){return matchMedia("(min-width:900px)").matches&&!/iPhone|iPad|iPod|Android|Mobile/i.test(navigator.userAgent)&&!(navigator.maxTouchPoints>1&&/Macintosh/.test(navigator.userAgent));}
 function adminEstado(r){
  texto("fig-admin-chave-estado",r.chave_configurada?"Chave da IA cadastrada (criptografada).":"Nenhuma chave da IA cadastrada.");
  const modelos=$("fig-admin-modelo");modelos.replaceChildren(...r.modelos.map(m=>new Option(m,m)));
  modelos.value=r.modelo;$("fig-admin-qualidade").value=r.qualidade;$("fig-admin-prompt").value=r.prompt;
  $("fig-admin-acesso").value=r.acesso;$("fig-admin-ativo").checked=r.ativo;
  $("fig-admin-usuario").value=r.limite_usuario;$("fig-admin-total").value=r.limite_total;
+ $("fig-admin-gasto").value=(r.limite_gasto_centavos/100).toFixed(2);
+ const usd=n=>new Intl.NumberFormat("pt-BR",{style:"currency",currency:"USD",currencyDisplay:"code",minimumFractionDigits:2,maximumFractionDigits:4}).format(n);
+ texto("fig-admin-orcamento","Gasto estimado hoje: "+usd(r.gasto_estimado_micro/1e6)+" · Reserva/pendências: "+usd(r.reservado_micro/1e6)+" · Disponível: "+usd(Math.max(0,r.limite_gasto_centavos/100-(r.gasto_estimado_micro+r.reservado_micro)/1e6)));
+
  $("fig-admin-chave").value="";$("fig-admin-remover").checked=false;
  texto("fig-admin-uso","Gerações hoje: "+r.geracoes_hoje+" / "+r.limite_total+" · API cobrada por geração.");
 }
 async function carregarAdmin(){
- if(adminConta?.tipo!=="master"||!pc()){admin.hidden=true;return;}
+ if(adminConta?.tipo!=="master"){admin.hidden=true;return;}
  const vez=++adminPedido;
- try{const r=await api("/admin");if(vez!==adminPedido||!pc()||adminConta?.tipo!=="master")return;adminEstado(r);admin.hidden=false;}
+ try{const r=await api("/admin");if(vez!==adminPedido||adminConta?.tipo!=="master")return;adminEstado(r);admin.hidden=false;}
  catch(e){if(vez===adminPedido){admin.hidden=false;texto("fig-admin-chave-estado",e.message);}}
 }
 window.figurinhasAdminAbrir=eu=>{adminConta=eu;admin.hidden=true;texto("fig-admin-status","");carregarAdmin();};
 window.figurinhasAdminFechar=()=>{adminPedido++;adminConta=null;admin.hidden=true;admin.open=false;$("fig-admin-chave").value="";};
-window.matchMedia("(min-width:900px)").addEventListener("change",()=>{if(adminConta?.tipo==="master"){if(!pc()){adminPedido++;admin.hidden=true;$("fig-admin-chave").value="";}else carregarAdmin();}});
 function adminTravar(sim){adminOcupado=sim;$("fig-admin-teste").disabled=$("fig-admin-salvar").disabled=sim;}
 $("fig-admin-form").addEventListener("submit",async e=>{
- e.preventDefault();if(adminOcupado||adminConta?.tipo!=="master"||!pc())return;adminTravar(true);
+ e.preventDefault();if(adminOcupado||adminConta?.tipo!=="master")return;adminTravar(true);
  const vez=adminPedido;
  try{
   const r=await post("/admin",{
    api_key:$("fig-admin-chave").value.trim(),remover_chave:$("fig-admin-remover").checked,
    modelo:$("fig-admin-modelo").value,qualidade:$("fig-admin-qualidade").value,prompt:$("fig-admin-prompt").value,
-   acesso:$("fig-admin-acesso").value,ativo:$("fig-admin-ativo").checked,limite_usuario:+$("fig-admin-usuario").value,limite_total:+$("fig-admin-total").value
+   acesso:$("fig-admin-acesso").value,ativo:$("fig-admin-ativo").checked,limite_usuario:+$("fig-admin-usuario").value,limite_total:+$("fig-admin-total").value,limite_gasto_centavos:Math.round(Number($("fig-admin-gasto").value)*100)
   });
   if(adminPedido===vez){adminEstado(r);texto("fig-admin-status","Configuração salva.");}
  }catch(e){if(adminPedido===vez)texto("fig-admin-status",e.message);}
  finally{$("fig-admin-chave").value="";adminTravar(false);}
 });
 $("fig-admin-teste").addEventListener("click",async()=>{
- if(adminOcupado||adminConta?.tipo!=="master"||!pc())return;adminTravar(true);
+ if(adminOcupado||adminConta?.tipo!=="master")return;adminTravar(true);
  const vez=adminPedido;texto("fig-admin-status","Testando conexão…");
  try{const r=await post("/admin/testar",{api_key:$("fig-admin-chave").value.trim(),modelo:$("fig-admin-modelo").value});
   if(adminPedido===vez)texto("fig-admin-status",r.mensagem+" Nenhuma imagem foi gerada.");

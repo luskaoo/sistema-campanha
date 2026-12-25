@@ -1212,7 +1212,7 @@ nav {
 .fig-admin-botoes{display:grid;grid-template-columns:1fr 1fr;gap:.6rem;align-items:center;}
 .fig-admin-botoes .send{margin:0;min-height:44px;}
 #fig-admin-form textarea{min-height:160px;}
-@media(max-width:899px){#fig-admin{display:none!important}}
+@media(max-width:420px){.fig-admin-botoes{grid-template-columns:1fr}.fig-admin-botoes button{min-height:44px;width:100%}}
 /* Nova publicação: seletor único, com prévias locais e opção explícita. */
 #mural-envio .mural-dialogo-corpo{gap:.75rem}
 #mural-envio [data-mural-fechar]{width:44px;height:44px;min-height:44px;padding:0;border:0;background:transparent;box-shadow:none;font-size:1.35rem;border-radius:0;}
@@ -1675,7 +1675,9 @@ html.anotar-ios-app #anotar-estrutura > nav {
           <div class="field"><label for="fig-admin-qualidade">Qualidade</label><select id="fig-admin-qualidade"><option value="low">Baixa (econômica)</option><option value="medium">Média</option><option value="high">Alta</option></select></div>
           <div class="field"><label for="fig-admin-prompt">Prompt fixo do agente</label><textarea id="fig-admin-prompt" maxlength="4000" rows="7" required></textarea><small>O publicador não pode modificar o prompt. A figurinha sempre terá fundo transparente, sem cenário.</small></div>
           <div class="field"><label for="fig-admin-acesso">Liberar para</label><select id="fig-admin-acesso"><option value="master">Somente Master (teste)</option><option value="todos">Todos os usuários</option></select></div>
-          <div class="par"><div class="field"><label for="fig-admin-usuario">Limite por usuário/dia</label><input id="fig-admin-usuario" type="number" min="1" max="10" required></div><div class="field"><label for="fig-admin-total">Limite geral/dia</label><input id="fig-admin-total" type="number" min="1" max="100" required></div></div>
+          <div class="par"><div class="field"><label for="fig-admin-usuario">Limite por usuário/dia</label><input id="fig-admin-usuario" type="number" min="1" step="1" required></div><div class="field"><label for="fig-admin-total">Limite geral/dia</label><input id="fig-admin-total" type="number" min="1" max="100" required></div></div>
+          <div class="field"><label for="fig-admin-gasto">Limite de gasto diário (USD)</label><input id="fig-admin-gasto" type="number" min="0" max="10000000" step="0.01" required><small>Reserva estimada antes de cada geração. Zero pausa novas gerações. O valor final da API pode variar.</small></div>
+          <p class="resumo" id="fig-admin-orcamento" aria-live="polite"></p>
           <label class="sn consentir"><input id="fig-admin-ativo" type="checkbox"><span>Ativar geração de figurinhas</span></label>
           <p class="resumo" id="fig-admin-uso"></p>
           <div class="fig-admin-botoes"><button class="ghost" id="fig-admin-teste" type="button">Testar conexão</button><button class="send" id="fig-admin-salvar" type="submit">Salvar</button></div>
@@ -1750,6 +1752,7 @@ html.anotar-ios-app #anotar-estrutura > nav {
             <input id="fig-foto" type="file" accept="image/*,.heic,.heif" class="fig-arquivo" aria-label="Selecionar foto de até quatro pessoas">
             <label for="fig-foto" class="fig-upload"><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="9" width="38" height="31" rx="6"/><circle cx="16" cy="20" r="3"/><path d="m6 35 12-10 8 6 8-9 9 9"/><circle cx="39" cy="10" r="7" fill="#fff4e7"/><path d="M39 6v8m-4-4h8"/></svg><strong id="fig-foto-titulo">Escolher foto</strong><small>Uma a quatro pessoas</small><img id="fig-foto-previa" alt="Foto escolhida" hidden></label>
           </div>
+          <div class="field"><label for="fig-estilo">Estilo da figurinha</label><select id="fig-estilo"><option value="3d">3D (mascote)</option><option value="cartoon">Cartoon</option><option value="realista">Realista</option><option value="caricatura">Caricatura</option></select></div>
           <fieldset class="fig-tipos"><legend>Tipo de figurinha</legend>
             <label><input type="radio" name="fig-tipo" value="estatica" checked><span>Estática</span></label>
             <label><input type="radio" name="fig-tipo" value="animada"><span>Animada</span></label>
@@ -5293,7 +5296,7 @@ window.AnotarMaps=(()=>{
 </script>
 <script src="/nao-em-casa.js?v=28"></script>
 <script src="/mural.js?v=16"></script>
-<script src="/figurinhas.js?v=2"></script>
+<script src="/figurinhas.js?v=3"></script>
 <script src="/agenda.js?v=campanha-retornos-20"></script>
 <script src="/instalar-anotar.js?v=1"></script>
 <script src="/registros-v2.js?v=32"></script>

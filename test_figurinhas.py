@@ -19,14 +19,23 @@ BASE="/api/figurinhas"
 assert not m.get(BASE+"/config").json["ativo"]
 assert a.get(BASE+"/admin").status_code==403
 assert d.get(BASE+"/admin").status_code==403
-assert m.get(BASE+"/admin",headers={"User-Agent":"iPhone Mobile"}).status_code==403
+mobile={"User-Agent":"iPhone Mobile","Sec-CH-UA-Mobile":"?1"}
+assert m.get(BASE+"/admin",headers=mobile).status_code==200
+assert a.get(BASE+"/admin",headers=mobile).status_code==403
+assert d.post(BASE+"/admin",headers=mobile,json={}).status_code==403
 cfg=m.get(BASE+"/admin").json
 assert not cfg["chave_configurada"] and "chave" not in cfg
 key="sk-proj-TESTE-NAO-E-CHAVE-REAL-123456789"
 args=dict(ativo=False,acesso="todos",modelo="gpt-image-2.6-flare",qualidade="medium",prompt=fig.PROMPT,limite_usuario=1,limite_total=2,api_key=key,remover_chave=False)
-r=m.post(BASE+"/admin",json=args);assert r.status_code==200,r.json
+r=m.post(BASE+"/admin",json=args,headers=mobile);assert r.status_code==200,r.json
 assert r.json["chave_configurada"] and "chave" not in r.json and key not in r.get_data(as_text=True)
 assert not a.get(BASE+"/config").json["ativo"]
+# Master pode configurar mais de dez gerações sem alterar o limite geral.
+r=m.post(BASE+"/admin",json={**args,"api_key":"","limite_usuario":250});assert r.status_code==200 and r.json["limite_usuario"]==250 and r.json["limite_total"]==2
+for valor in (0,-1,True,1.5,2**53):
+ assert m.post(BASE+"/admin",json={**args,"api_key":"","limite_usuario":valor}).status_code==400
+assert a.post(BASE+"/admin",json={**args,"api_key":"","limite_usuario":100}).status_code==403
+assert m.post(BASE+"/admin",json={**args,"api_key":""}).status_code==200
 root=Path(app.DB).parent/"figurinhas"
 with sqlite3.connect(root/"galeria.sqlite3") as con:
  encrypted=con.execute("SELECT chave FROM config").fetchone()[0]
@@ -36,7 +45,7 @@ assert (root/"chave-criptografia").is_file()
 tests=[]
 fig.testar_openai=lambda k,model:(tests.append((k,model)) or (True,"Conexão OK"))
 assert a.post(BASE+"/admin/testar",json={}).status_code==403
-assert m.post(BASE+"/admin/testar",json={}).json["ok"]
+assert m.post(BASE+"/admin/testar",json={},headers=mobile).json["ok"]
 assert tests==[(key,args["modelo"])]
 args.update(ativo=True,api_key="")
 assert m.post(BASE+"/admin",json=args).status_code==200
@@ -61,7 +70,7 @@ def responder(req,timeout):
  assert req.full_url.endswith("/v1/images/edits")
  assert req.get_header("Content-type")=="application/json"
  payload=json.loads(req.data)
- assert payload["output_format"]=="gif" and payload["frame_count"]==8 and payload["frame_duration_ms"]==200
+ assert payload["output_format"]=="gif" and payload["frame_count"]==8 and payload["frame_duration_ms"]==300
  assert payload["store"] is False and payload["moderation"]=="auto"
  assert payload["images"][0]["image_url"]=="data:image/jpeg;base64,"+base64.b64encode(entrada.getvalue()).decode()
  assert "background" not in payload
@@ -83,14 +92,14 @@ try:
 except ValueError as e:assert "anima" in str(e)
 else:raise AssertionError("PNG estático não é animação")
 chamadas=[]
-def mock(foto,chave,modelo,qualidade,prompt,expressao,identificador,tipo="estatica"):
+def mock(foto,chave,modelo,qualidade,prompt,expressao,identificador,tipo="estatica",estilo="3d"):
  assert chave==key and prompt==fig.PROMPT and expressao in ("","pulando","feliz") and modelo==args["modelo"]
  assert Image.open(io.BytesIO(foto)).format=="JPEG"
- chamadas.append((modelo,expressao))
- return (anim.getvalue() if tipo=="animada" else out.getvalue()),100,200
+ chamadas.append((modelo,expressao,estilo))
+ return (anim.getvalue() if tipo=="animada" else out.getvalue()),100,200,6800
 fig.gerar_openai=mock
-def gerar(cli,chave,cons="sim",header=True,tipo="estatica",expressao=""):
- return cli.post(BASE+"/gerar",data={"foto":(io.BytesIO(entrada.getvalue()),"teste.jpg"),"consentimento":cons,"chave":chave,"tipo":tipo,"expressao":expressao},
+def gerar(cli,chave,cons="sim",header=True,tipo="estatica",expressao="",estilo="3d"):
+ return cli.post(BASE+"/gerar",data={"foto":(io.BytesIO(entrada.getvalue()),"teste.jpg"),"consentimento":cons,"chave":chave,"tipo":tipo,"expressao":expressao,"estilo":estilo},
                  content_type="multipart/form-data",headers={"X-Anotar-Figurinha":"1"} if header else {})
 def aguardar(cli,id):
  for _ in range(100):
@@ -119,7 +128,7 @@ for fmt in ("png","webp"):
  assert p.status_code==200 and p.headers["Cache-Control"].startswith("private")
  im=Image.open(io.BytesIO(p.data));assert "A" in im.mode and im.getchannel("A").getextrema()[0]==0
  if fmt=="webp":assert im.size==(512,512) and len(p.data)<=102400
-r=gerar(b,"teste-usuario-b-0000000000",tipo="animada",expressao="pulando");assert r.status_code==202
+r=gerar(b,"teste-usuario-b-0000000000",tipo="animada",expressao="pulando",estilo="caricatura");assert r.status_code==202
 j=r.json["id"];assert aguardar(b,j)["estado"]=="pronto"
 im=Image.open(io.BytesIO(b.get(f"{BASE}/{j}/imagem").data));assert im.n_frames>1 and im.size==(512,512)
 assert b.post(f"{BASE}/{j}/salvar",json={}).status_code==200
@@ -129,7 +138,7 @@ assert m.post(f"{BASE}/{i}/excluir",json={"confirmar":True}).status_code==200
 assert not (root/(str(i)+".png")).exists()
 assert a.get(f"{BASE}/{i}/imagem").status_code==404
 assert gerar(a,"teste-usuario-a-sem-limite-00").status_code==429
-assert len(chamadas)==2
+assert len(chamadas)==2 and chamadas[1][2]=="caricatura"
 # Aumenta limites só no banco fictício para testar descartes e nova versão.
 args.update(limite_usuario=3,limite_total=6)
 assert m.post(BASE+"/admin",json=args).status_code==200
@@ -143,4 +152,12 @@ novo=r.json["id"];assert aguardar(a,novo)["estado"]=="pronto"
 assert a.post(f"{BASE}/{novo}/salvar",json={}).status_code==200
 assert a.get(BASE).json["itens"][0]["id"]==novo
 assert len(chamadas)==4
+# Zero budget stops all requests even when quantity remains; prior charges remain accounted for.
+assert m.post(BASE+"/admin",json={**args,"limite_gasto_centavos":0},headers=mobile).status_code==200
+assert a.get(BASE+"/config").json["orcamento_atingido"]
+assert gerar(b,"teste-orcamento-bloqueado-0001").status_code==429
+assert len(chamadas)==4
+r=m.post(BASE+"/admin",json={**args,"limite_gasto_centavos":600},headers=mobile);assert r.status_code==200
+assert r.json["limite_gasto_centavos"]==600 and r.json["gasto_estimado_micro"]==4*6800
+assert not b.get(BASE+"/config").json["orcamento_atingido"]
 print("FIGURINHAS_PRIVACIDADE_CUSTOS_CRIPTO_CONEXAO_OK",flush=True)
