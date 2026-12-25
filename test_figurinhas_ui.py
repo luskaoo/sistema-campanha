@@ -81,7 +81,7 @@ try:
   assert len(set(round(e["y"],1) for e in pg.locator(".fig-item .fig-acoes button").evaluate_all("xs=>xs.map(x=>x.getBoundingClientRect().toJSON())")))==1
   pg.get_by_role("button",name="Compartilhar no WhatsApp").click();expect(pg.locator("#fig-exportar")).to_be_visible()
   expect(pg.locator('#fig-exportar-opcoes a[href*="formato=webp"]')).to_have_attribute("href",__import__('re').compile(r"formato=webp&baixar=1"))
-  expect(pg.locator('#fig-exportar-opcoes a[href*="formato=gif"]')).to_be_visible()
+  expect(pg.locator('#fig-exportar-opcoes a[href*="formato=gif"]')).to_contain_text("fundo branco")
   expect(pg.locator('#fig-exportar-opcoes a[href*="formato=mp4"]')).to_be_visible()
   pg.locator("#fig-exportar-x").click()
   pg.get_by_role("button",name="Publicar no Mural").click();expect(pg.locator("#excluir")).to_be_visible()
@@ -93,6 +93,9 @@ try:
   assert posts[0]["estado"]=="pronto" and posts[0]["tipo"]=="figurinha"
   midia=c.request.get(base+posts[0]["midia"]);assert midia.ok and midia.headers["content-type"].startswith("image/webp")
   im=Image.open(io.BytesIO(midia.body()));assert im.n_frames>1 and im.convert("RGBA").getpixel((0,0))[3]==0
+  from mural_midia import _ffmpeg
+  if _ffmpeg():
+   copia=c.request.get(base+posts[0]["midia"]+"?compartilhar=1");assert copia.ok and copia.headers["content-type"].startswith("video/mp4") and copia.body()[4:8]==b"ftyp"
   pg.locator(".fig-item").scroll_into_view_if_needed();pg.screenshot(path=".qa-venv/fig-acoes-galeria-390.png")
 
   assert not pg.evaluate("sessionStorage.getItem('anotar-figurinha-rascunho-v1')")

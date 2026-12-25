@@ -145,10 +145,19 @@ for k in range(im.n_frames):
 assert b.post(f"{BASE}/{j}/salvar",json={}).status_code==200
 # Exports never make another generation or expose a different user's media.
 assert a.get(f"{BASE}/{j}/imagem?formato=gif").status_code==404
+assert c.get(f"{BASE}/{i}/imagem?formato=jpg").status_code==404
+jpg=a.get(f"{BASE}/{i}/imagem?formato=jpg");assert jpg.status_code==200 and jpg.mimetype=="image/jpeg"
+with Image.open(io.BytesIO(jpg.data)) as outjpg:assert outjpg.mode=="RGB" and outjpg.getpixel((0,0))==(255,255,255)
+assert b.get(f"{BASE}/{j}/imagem?formato=jpg").status_code==400
 assert b.get(f"{BASE}/{j}/imagem?formato=gif&baixar=1").mimetype=="image/gif"
 gif=b.get(f"{BASE}/{j}/imagem?formato=gif");assert gif.status_code==200
 with Image.open(io.BytesIO(gif.data)) as outgif:
- assert outgif.n_frames>1 and outgif.size==(512,512) and outgif.convert("RGBA").getchannel("A").getextrema()[0]==0
+ assert outgif.n_frames>1 and outgif.size==(512,512)
+ frames=[]
+ for k in range(outgif.n_frames):
+  outgif.seek(k);rgba=outgif.convert("RGBA");assert rgba.getchannel("A").getextrema()==(255,255) and rgba.getpixel((0,0))==(255,255,255,255)
+  frames.append(rgba.tobytes())
+ assert len(set(frames))>1
 gif.close()
 from mural_midia import _ffmpeg
 if _ffmpeg():

@@ -617,13 +617,20 @@
       prepara=controle;share.disabled=true;aviso("Preparando o arquivo para compartilhar…",mensagem);
       fetch(url,{signal:controle.signal,credentials:"same-origin",cache:"no-store"}).then(r=>{
         if(!r.ok)throw Error();return r.blob();
-      }).then(blob=>{
+      }).then(async blob=>{
         if(atual!==p||!viewer.open||prepara!==controle)return;
         if(fotoUnica){
           fotoObjeto=URL.createObjectURL(blob);n.src=fotoObjeto;
         }
-        const tipo=p.tipo==="video"?"video/mp4":p.tipo==="figurinha"?"image/webp":"image/jpeg";
-        const file=new File([blob],nomeArquivo(p,foto),{type:tipo});
+        if(p.tipo==="figurinha"){
+          const u=new URL(url,location.href);u.searchParams.set("compartilhar","1");
+          const r=await fetch(u,{signal:controle.signal,credentials:"same-origin",cache:"no-store"});if(!r.ok)throw Error();
+          blob=await r.blob();if(atual!==p||!viewer.open||prepara!==controle)return;
+        }
+        const tipo=p.tipo==="figurinha"?blob.type:p.tipo==="video"?"video/mp4":"image/jpeg";
+        if(p.tipo==="figurinha"&&!["video/mp4","image/jpeg"].includes(tipo))throw Error();
+        const nome=p.tipo==="figurinha"?"Anotar-mural-"+Number(p.id)+(tipo==="video/mp4"?".mp4":".jpg"):nomeArquivo(p,foto);
+        const file=new File([blob],nome,{type:tipo});
         if(!navigator.canShare||navigator.canShare({files:[file]}))midiaArquivo=file;
       }).catch(()=>{
         if(fotoUnica&&atual===p&&viewer.open&&prepara===controle&&!n.src)n.src=url;
@@ -655,7 +662,13 @@
   }
   share.addEventListener("click",()=>{
     const p=atual;if(!p)return;
-    const msg=$m("mural-viewer-status"),alternativa=()=>aviso("Toca no ícone de baixar e compartilha o arquivo na rede social que preferir.",msg);
+    const msg=$m("mural-viewer-status"),alternativa=()=>{
+      if(p.tipo==="figurinha"){
+        aviso("Baixa a cópia com fundo branco para compartilhar.",msg);
+        const u=new URL(urlMidia(p,false,true,fotoAtual),location.href);u.searchParams.set("compartilhar","1");
+        const a=el("a"," Baixar para compartilhar");a.href=u.href;a.setAttribute("download","");msg.append(a);
+      }else aviso("Toca no ícone de baixar e compartilha o arquivo na rede social que preferir.",msg);
+    };
     if(!midiaArquivo)return alternativa();
     try{
       navigator.share({files:[midiaArquivo]}).then(()=>{contarCompartilhar(p);if(atual===p&&viewer.open)aviso("",msg);}).catch(e=>{if(e.name!=="AbortError")alternativa();});

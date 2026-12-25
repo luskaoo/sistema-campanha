@@ -354,15 +354,9 @@ def exportar_animacao(dados,formato):
                 if duracao<8:raise ValueError("Duração inválida da animação.")
                 duracoes.append(max(10,round(duracao/10)*10))
                 if f.getchannel("A").getextrema()[0]==255:f=sem_fundo_uniforme(f)
-                if formato=="gif":
-                    # GIF só tem transparência binária; reserva um índice fora da paleta de cores.
-                    rgb=f.convert("RGB").quantize(colors=255,method=Image.Quantize.MEDIANCUT)
-                    pal=rgb.getpalette() or [];rgb.putpalette((pal+[0]*768)[:768]);rgb.paste(255,mask=f.getchannel("A").point(lambda a:255 if a<128 else 0));quadros.append(rgb)
-                else:
-                    fundo=Image.new("RGB",f.size,"white");fundo.paste(f,mask=f.getchannel("A"));quadros.append(fundo)
+                fundo=Image.new("RGB",f.size,"white");fundo.paste(f,mask=f.getchannel("A"));quadros.append(fundo)
         if sum(duracoes)>10100:raise ValueError("Animação longa demais.")
         b=io.BytesIO();opts=dict(format="GIF",save_all=True,append_images=quadros[1:],duration=duracoes,loop=0,disposal=2,optimize=False)
-        if formato=="gif":opts.update(transparency=255)
         quadros[0].save(b,**opts)
         if formato=="gif":
             with Image.open(io.BytesIO(b.getvalue())) as ver:
@@ -379,6 +373,28 @@ def exportar_animacao(dados,formato):
     except (OSError,UnidentifiedImageError,subprocess.SubprocessError) as e:
         raise ValueError("Não consegui exportar a animação neste formato.") from None
     finally:EXPORTACOES_ANIMADAS.release()
+
+
+def exportar_imagem_branca(dados):
+    """Copia estaticas para JPEG opaco, preservando o WebP original."""
+    if not 0<len(dados)<=500*1024:raise ValueError("Arquivo inválido.")
+    try:
+        with Image.open(io.BytesIO(dados),formats=["WEBP"]) as im:
+            if im.size!=(512,512) or im.n_frames!=1:raise ValueError("Imagem estática inválida.")
+            f=im.convert("RGBA")
+            fundo=Image.new("RGB",f.size,"white");fundo.paste(f,mask=f.getchannel("A"))
+            b=io.BytesIO();fundo.save(b,"JPEG",quality=94,subsampling=0,optimize=True)
+            return b.getvalue()
+    except (OSError,UnidentifiedImageError) as e:raise ValueError("Imagem indisponível.") from e
+
+
+def exportar_mural_branco(dados):
+    if not 0<len(dados)<=500*1024:raise ValueError("Arquivo inválido.")
+    try:
+        with Image.open(io.BytesIO(dados),formats=["WEBP"]) as im:
+            animada=im.n_frames>1
+    except (OSError,UnidentifiedImageError) as e:raise ValueError("Imagem indisponível.") from e
+    return ("mp4",exportar_animacao(dados,"mp4")) if animada else ("jpg",exportar_imagem_branca(dados))
 
 
 def arquivo(base, ident, formato):
@@ -624,19 +640,23 @@ def registrar(app, exige, db_path):
     @exige()
     def figurinhas_imagem(ident):
         formato=request.args.get("formato","webp")
-        if formato not in ("webp","png","gif","mp4"):return erro("Formato inválido.")
+        if formato not in ("webp","png","gif","mp4","jpg"):return erro("Formato inválido.")
         pasta=base()
         with closing(conectar(pasta)) as c:
             r=achar(c,ident)
             if not r or r["estado"]!="pronto":return erro("Figurinha não encontrada.",404)
             if formato in ("gif","mp4") and (r["tipo"]!="animada" or not r["salvo"]):return erro("Exportação disponível somente para figurinhas animadas salvas.",400)
-            p=arquivo(pasta,ident,"webp" if formato in ("gif","mp4") else formato)
+            if formato=="jpg" and (r["tipo"]=="animada" or not r["salvo"]):return erro("Formato disponível somente para figurinhas estáticas salvas.",400)
+            p=arquivo(pasta,ident,"webp" if formato in ("gif","mp4","jpg") else formato)
             try:conteudo=p.read_bytes()
             except FileNotFoundError:return erro("Figurinha não encontrada.",404)
         if formato in ("gif","mp4"):
             try:conteudo=exportar_animacao(conteudo,formato)
             except ValueError as e:return erro(str(e),422)
-        mime="video/mp4" if formato=="mp4" else "image/"+formato
+        if formato=="jpg":
+            try:conteudo=exportar_imagem_branca(conteudo)
+            except ValueError as e:return erro(str(e),422)
+        mime="video/mp4" if formato=="mp4" else "image/jpeg" if formato=="jpg" else "image/"+formato
         return privado(send_file(io.BytesIO(conteudo),mimetype=mime,as_attachment=request.args.get("baixar")=="1",download_name="figurinha-porto-alegre-"+str(ident)+"."+formato,max_age=0,conditional=False))
     @app.post(BASE+"/<int:ident>/excluir")
     @exige()

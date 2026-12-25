@@ -186,8 +186,24 @@ def run():
                 r=visitantes[3].get(item[campo]);assert r.status_code==200 and r.mimetype=="image/webp"
                 with Image.open(BytesIO(r.data)) as im:assert im.n_frames==2 and im.convert("RGBA").getpixel((0,0))[3]==0
                 r.close()
+            if ff:
+                copia=visitantes[3].get(item["midia"]+"?compartilhar=1")
+                assert copia.status_code==200 and copia.mimetype=="video/mp4" and copia.data[4:8]==b"ftyp"
+                assert {v.strip() for v in copia.headers["Cache-Control"].split(",")}=={"private","no-store"};copia.close()
             expect(master.post("/api/congregacao/selecionar",json={"id":outra}),200);expect(master.get(item["midia"]),404)
+            expect(master.get(item["midia"]+"?compartilhar=1"),404)
             expect(master.post("/api/congregacao/selecionar",json={"id":1}),200)
+            stat=BytesIO();frame_a.save(stat,format="WEBP")
+            statid=expect(envio(master,stat.getvalue(),"figurinha"),201)["id"]
+            for _ in range(160):
+                item=expect(master.get(API),200)["posts"][0]
+                if item["estado"]!="processando":break
+                time.sleep(.05)
+            assert item["id"]==statid and item["estado"]=="pronto",item
+            r=visitantes[3].get(item["midia"]+"?compartilhar=1")
+            assert r.status_code==200 and r.mimetype=="image/jpeg"
+            with Image.open(BytesIO(r.data)) as im:assert im.mode=="RGB" and im.getpixel((0,0))==(255,255,255)
+            r.close()
         with patch.object(mural,"somente_leitura",return_value=True):
             assert expect(master.get(API),200)["somente_leitura"]
             expect(envio(master,raw),409)

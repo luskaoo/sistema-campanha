@@ -337,6 +337,14 @@ def registrar(app, db, exige, corpo, chave_nome, db_path, auditar, muitos_envios
         arquivo = miniatura if mini else midia
         if not arquivo.is_file() or arquivo.is_symlink():
             return erro("Mídia indisponível.", 404)
+        if not mini and p["tipo"]=="figurinha" and request.args.get("compartilhar")=="1":
+            from io import BytesIO
+            from figurinhas import exportar_mural_branco
+            try:fmt,dados=exportar_mural_branco(arquivo.read_bytes())
+            except (OSError,ValueError):return erro("Não consegui preparar o compartilhamento.",422)
+            resp=send_file(BytesIO(dados),mimetype="video/mp4" if fmt=="mp4" else FOTO_MIME,as_attachment=request.args.get("baixar")=="1",download_name=f"anotar-mural-{pid}.{fmt}",conditional=False,max_age=0)
+            resp.headers["Cache-Control"]="private, no-store"
+            return resp
         mime = "image/webp" if p["tipo"]=="figurinha" else FOTO_MIME if mini or p["tipo"] == "foto" else VIDEO_MIME
         nome = f"anotar-mural-{pid}" + (f"-foto-{foto}" if foto > 1 else "") + (".webp" if mime=="image/webp" else ".jpg" if mime == FOTO_MIME else ".mp4")
         return send_file(arquivo, mimetype=mime, conditional=True, etag=False,

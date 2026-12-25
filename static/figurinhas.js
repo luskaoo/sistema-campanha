@@ -140,7 +140,7 @@ function baixarLink(r,fmt,label){const a=node("a",label,"ghost");a.href=linkImag
 function prepararCompartilhar(r,fmt,rotulo,vez){
  const b=botao("Preparando "+rotulo.toLowerCase()+"...",()=>{},"ghost");b.disabled=true;exportOpcoes.prepend(b);
  const ctrl=exportAbort;
- fetch(linkImagem(r.id,fmt),{credentials:"same-origin",cache:"no-store",signal:ctrl.signal}).then(async resp=>{if(!resp.ok)throw Error();const blob=await resp.blob();return new File([blob],"figurinha-porto-alegre-"+r.id+"."+fmt,{type:fmt==="mp4"?"video/mp4":"image/gif"});}).then(file=>{
+ fetch(linkImagem(r.id,fmt),{credentials:"same-origin",cache:"no-store",signal:ctrl.signal}).then(async resp=>{if(!resp.ok)throw Error();const blob=await resp.blob();return new File([blob],"figurinha-porto-alegre-"+r.id+"."+fmt,{type:fmt==="mp4"?"video/mp4":fmt==="jpg"?"image/jpeg":"image/gif"});}).then(file=>{
   if(!exportDlg.open||vez!==exportVez)return;
   if(!navigator.share||!navigator.canShare?.({files:[file]})){b.remove();return;}
   b.textContent=rotulo;b.disabled=false;b.onclick=()=>{navigator.share({files:[file]}).catch(e=>{if(e.name!=="AbortError")texto("fig-exportar-status","Não consegui compartilhar. Usa o download e anexa no WhatsApp.");});};
@@ -150,13 +150,13 @@ function abrirExportacao(r,whatsapp=false){
  if(exportDlg.open)return;
  const animada=r.tipo==="animada";const vez=++exportVez;exportAbort?.abort();exportAbort=new AbortController();
  texto("fig-exportar-titulo",whatsapp?"Compartilhar no WhatsApp":"Baixar figurinha");
- texto("fig-exportar-texto",whatsapp?(animada?"Compartilha a animação como GIF ou vídeo de fundo branco. Para adicionar como figurinha de verdade, importa o WebP original em um app compatível.":"Baixa a figurinha sem fundo e importa pelo aplicativo de figurinhas compatível com WhatsApp."):"Escolhe o formato para baixar.");
+ texto("fig-exportar-texto",whatsapp?(animada?"Compartilha a animação como GIF ou vídeo de fundo branco. Para adicionar como figurinha de verdade, importa o WebP original em um app compatível.":"Compartilha como imagem de fundo branco. Para adicionar como figurinha nativa, importa o WebP original em um app compatível."):"Escolhe o formato para baixar.");
  texto("fig-exportar-status","");exportOpcoes.replaceChildren();
- if(animada){exportOpcoes.append(baixarLink(r,"gif","Baixar GIF animado"),baixarLink(r,"mp4","Baixar vídeo (fundo branco)"));}
+ if(animada){exportOpcoes.append(baixarLink(r,"gif","Baixar GIF animado (fundo branco)"),baixarLink(r,"mp4","Baixar vídeo (fundo branco)"));}
  exportOpcoes.append(baixarLink(r,"webp",whatsapp?"Baixar figurinha original (WebP)":"Figurinha original para WhatsApp"));
- if(!animada)exportOpcoes.append(baixarLink(r,"png","Imagem PNG sem fundo"));
+ if(!animada)exportOpcoes.append(baixarLink(r,"jpg","Baixar imagem (fundo branco)"),baixarLink(r,"png","Imagem PNG sem fundo"));
  exportDlg.showModal();
- if(whatsapp&&animada&&navigator.share){prepararCompartilhar(r,"gif","Compartilhar GIF",vez);prepararCompartilhar(r,"mp4","Compartilhar vídeo",vez);}
+ if(whatsapp&&navigator.share){if(animada){prepararCompartilhar(r,"gif","Compartilhar GIF",vez);prepararCompartilhar(r,"mp4","Compartilhar vídeo",vez);}else prepararCompartilhar(r,"jpg","Compartilhar imagem",vez);}
 }
 async function publicarMural(r,botao){
  if(!ativo||!conta||!r.meu||botao.disabled)return;
