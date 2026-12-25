@@ -576,3 +576,63 @@ if __name__=="__main__":
     if "--browser" in sys.argv:
         testar_interface_voltas()
         testar_correcao_e_master()
+
+
+# Navegação e fila pessoal: atribuir a outra pessoa, encerrar, redistribuir.
+app.DB=str(Path(tempfile.mkdtemp())/"navegacao.sqlite")
+m,_=login("Master Navegacao","master")
+a,alice=login("Ana Navegacao")
+b,beto=login("Beto Navegacao")
+def meus(cl):
+    j=cl.get("/api/visitas?agrupar=1&unificado=1&aparelho=qa")
+    assert j.status_code==200,j.json
+    return {v["numero"]:v for v in j.json}
+ins(alice,10,horas=5)
+ins(alice,10,horas=4)
+ins(alice,12,horas=3)
+ins(alice,14,"conversa",horas=5)
+ins(alice,14,"nc",horas=3)
+ins(alice,17,"re",horas=2)
+assert set(meus(a))=={"10","12","14","17"}
+assert not meus(b)
+# Base de coordenadas sintética: apenas números exatos já presentes na lista.
+from nao_em_casa import normalizar_rua,rua_curta
+pasta=Path(app.pasta_mapas(1));pasta.mkdir(parents=True)
+(pasta/"rascunho-dinamico.json").write_text(app.json.dumps({"versao":1,"congregacao":1,"status":"rascunho_nao_homologado","bbox":[1,1,100,100],"territorios":[{"numero":1,"revisar":True}]}),encoding="utf8")
+with closing(app.sqlite3.connect(Path(app.DB).parent/"enderecos-poa-territorios.sqlite3")) as c,c:
+    c.execute("CREATE TABLE pontos_endereco(rua TEXT,curta TEXT,numero INT,mod TEXT,lat REAL,lon REAL)")
+    nome=normalizar_rua("Rua Piloto")
+    for num,lat in [(10,-30.0000),(12,-30.0020)]:
+        c.execute("INSERT INTO pontos_endereco VALUES (?,?,?,?,?,?)",(nome,rua_curta(nome),num,"",lat,-51.140))
+req,prev=gerar([beto],3,1)
+assert set(meus(a))=={"10","12","14","17"} # só a prévia não oculta
+ret=confirmar(req,prev);assert ret.status_code==201,ret.json
+lid=ret.json["listas"][0]
+assert set(meus(a))=={"14","17"}
+assert meus(a)["14"]["resultado"]=="conversa"
+assert not meus(b)
+assert post(m,f"/listas/{lid}",acao="anotar").status_code==200
+l=b.get(x+"/minhas").json["listas"][0]
+assert len(l["pontos_navegacao"])==2
+assert l["cidade_navegacao"]=="Porto Alegre, RS, Brasil"
+assert {c["numero"] for c in l["casas"] if str(c["id"]) in l["pontos_navegacao"]}=={"10","12"}
+assert post(m,f"/listas/{lid}",acao="encerrar").status_code==200
+assert set(meus(a))=={"14","17"} and not meus(b)
+assert m.get(x+"/gestao").json["disponiveis"]==3
+req,prev=gerar([beto],3,1)
+lid=confirmar(req,prev).json["listas"][0]
+assert post(m,f"/listas/{lid}",acao="anotar").status_code==200
+casa=b.get(x+"/minhas").json["listas"][0]["casas"][0]
+retorno=post(b,f"/minhas/{lid}",casa=casa["id"],resultado="nc",quando=int(time.time()*1000))
+assert retorno.status_code==201 and retorno.json["estado"]=="enviado",retorno.json
+assert not meus(b) # NC anotado através da lista não reaparece na fila pessoal
+assert post(m,f"/listas/{lid}",acao="encerrar").status_code==200
+assert set(meus(a))=={"14","17"}
+assert post(m,f"/listas/{lid}",acao="excluir",confirmar=True).status_code==200
+assert set(meus(a))=={"14","17"}
+ins(alice,12,horas=-1) # nova anotação manual posterior pode ser trabalhada
+assert "12" in meus(a)
+assert m.get("/api/visitas?agrupar=1&unificado=1").status_code==200
+with closing(app.db()) as c:
+    assert c.execute("SELECT COUNT(*) FROM visitas WHERE numero='10'").fetchone()[0]>=2
+print("NC_TRANSFERENCIA_VISUAL_E_NAVEGACAO_OK")

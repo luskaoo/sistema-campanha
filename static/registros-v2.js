@@ -1023,6 +1023,7 @@
     if(v.pode_excluir)extraAcoes.push(["Unir endereços","unir",()=>unirCard(v)]);
     if(f&&(f.dono||eu.tipo==="master")&&f.estado!=="nao_visitar")extraAcoes.push(["Arquivar acompanhamento","arquivar",()=>confirmarLixeiraAgenda(f),true]);
     if(v.pode_excluir&&!v.nao_visitar)extraAcoes.push(["Excluir card","lixeira",()=>excluirCard(v),true]);
+    if(meus&&!v.nao_visitar&&v.endereco&&v.numero)icons.append(window.AnotarMaps.link(v.endereco,v.numero,/sarandi/i.test(eu?.congregacao?.nome||"")?window.AnotarMaps.cidadeSarandi:""));
     if(v.pode_editar_endereco)icons.append(iconeLivre("lapis","Editar endereço",()=>api.editarTentativa(v,true)));
     if(f?.dono&&(ativas(f)||f.aceito_dia))icons.append(iconeLivre("pessoa","Acompanhar",()=>acompanharFicha(f)));
     if(extraAcoes.length)icons.append(menuVisual(extraAcoes));

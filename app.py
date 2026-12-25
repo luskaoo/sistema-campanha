@@ -1606,11 +1606,26 @@ def cards(meu, item, *, piloto=False):
         grupos = {}
         for r in todas:
             grupos.setdefault(chave(r), []).append(r)
+        # Uma visita NC atribuída à lista deixa a fila pessoal para sempre,
+        # inclusive depois do encerramento/retirada. O histórico geral fica intacto.
+        nc_designadas=set()
+        if meu:
+            origens={r[0] for r in c.execute("""SELECT a.origem FROM nc_casas a
+                JOIN nc_listas l ON l.id=a.lista WHERE l.cong=?""",(g.cong,))}
+            retornos={r[0] for r in c.execute("""SELECT r.visita FROM nc_retornos r
+                JOIN nc_casas a ON a.id=r.casa JOIN nc_listas l ON l.id=a.lista WHERE l.cong=? AND r.visita IS NOT NULL
+                UNION SELECT r.visita FROM nc_voltas r JOIN nc_casas a ON a.id=r.casa
+                JOIN nc_listas l ON l.id=a.lista WHERE l.cong=? AND r.visita IS NOT NULL""",(g.cong,g.cong))}
+            marcos=origens|retornos
+            for todos in grupos.values():
+                limite=max((ordem(r) for r in todos if r["id"] in marcos),default=None)
+                if limite is not None:
+                    nc_designadas.update(r["id"] for r in todos if resultado_de(r)=="nc" and ordem(r)<=limite)
         hoje_dele = hoje_pt() if meu and periodo == "hoje" else a.get("hoje", "")
         lista = []
         for k, todos in grupos.items():
             # em "Meus registros" (e sempre para o publicador) o card só tem as tentativas da própria pessoa
-            rows = [r for r in todos if r["id"] in servem] if meu or g.eu["tipo"] == "publicador" else todos
+            rows = [r for r in todos if r["id"] in servem and r["id"] not in nc_designadas] if meu or g.eu["tipo"] == "publicador" else todos
             if unificado and (de or ate):
                 rows = [r for r in rows if (not de or r["data"] >= de) and (not ate or r["data"] <= ate)]
             if not rows or not any(r["id"] in servem for r in rows):
@@ -1700,7 +1715,7 @@ def cards(meu, item, *, piloto=False):
             compartilhado = {}
             if meu and unificado:
                 ids_proprios = {r["id"] for r in rows}
-                outros = [r for r in todos if r["id"] not in ids_proprios and ordem(r) > ordem(rows[0])
+                outros = [r for r in todos if r["id"] not in ids_proprios and r["id"] not in nc_designadas and ordem(r) > ordem(rows[0])
                           and r["usuario_id"] != g.eu["id"] and r["publicador_id"] not in meus_pubs
                           and resultado_de(r) in ("nc","conversa")]
                 publica = lambda r: {"id":r["id"],"data":r["data"],"hora":r["hora"],
@@ -1736,7 +1751,7 @@ def cards(meu, item, *, piloto=False):
                 "tentativas": itens,
                 **({"fichas": sorted({r["acomp_id"] for r in todos if r["acomp_id"] in libero_ids})} if meu else {}),
                 # só diz se o NC continua aberto; quem resolveu e como, não
-                "nc_hoje": meu and not s["nao_visitar"] and not todos[-1]["falou"] and any(r["data"] == hoje_dele for r in rows),
+                "nc_hoje": meu and not s["nao_visitar"] and not todos[-1]["falou"] and todos[-1]["id"] not in nc_designadas and any(r["data"] == hoje_dele for r in rows),
                 # o que a exclusão do card inteiro atinge, mesmo com filtro ou em "Meus registros"
                 "n_total": len(todos) if master else len(rows),
                 "pode_excluir": master and not piloto,
@@ -2709,29 +2724,62 @@ def ponto_mapa(x, y, geometria):
     return dentro, distancia
 
 
-def pontos_territorio_por_endereco(rua, numero):
+def pontos_geograficos_endereco(rua, numero, c):
     """Somente número/modificador exato. Não interpola nem usa média ou GPS da rua."""
-    from pathlib import Path
     from nao_em_casa import normalizar_rua, rua_curta
     m = re.fullmatch(r"\s*([0-9]{1,8})(?:\s*([a-zA-Z]))?\s*", str(numero or ""))
     nome = normalizar_rua(rua)
     if not m or not nome or not int(m[1]):
         return []
     n, mod = int(m[1]), (m[2] or "").casefold()
-    base = Path(DB).resolve().parent / "enderecos-poa-territorios.sqlite3"
+    registros = c.execute("SELECT rua,lat,lon FROM pontos_endereco WHERE rua=? AND numero=? AND mod=? LIMIT 101",
+                              (nome,n,mod)).fetchall()
+    if not registros:
+        registros = c.execute("SELECT rua,lat,lon FROM pontos_endereco WHERE curta=? AND numero=? AND mod=? LIMIT 101",
+                              (rua_curta(nome),n,mod)).fetchall()
+    if not registros or len(registros)>100 or len({r[0] for r in registros})!=1:
+        return []
+    if any(r[1] is None or r[2] is None for r in registros):
+        return []
+    return [(r[1],r[2]) for r in registros]
+
+
+def pontos_territorio_por_endereco(rua, numero):
+    from pathlib import Path
+    base=Path(DB).resolve().parent/"enderecos-poa-territorios.sqlite3"
     if not base.is_file():
         return []
     with closing(sqlite3.connect(base.as_uri()+"?mode=ro&immutable=1",uri=True)) as c:
-        registros = c.execute("SELECT rua,lat,lon FROM pontos_endereco WHERE rua=? AND numero=? AND mod=? LIMIT 101",
-                              (nome,n,mod)).fetchall()
-        if not registros:
-            registros = c.execute("SELECT rua,lat,lon FROM pontos_endereco WHERE curta=? AND numero=? AND mod=? LIMIT 101",
-                                  (rua_curta(nome),n,mod)).fetchall()
-        if not registros or len(registros)>100 or len({r[0] for r in registros})!=1:
-            return []
-        if any(r[1] is None or r[2] is None for r in registros):
-            return []
-        return [projetar_poa(r[1],r[2]) for r in registros]
+        return [projetar_poa(lat,lon) for lat,lon in pontos_geograficos_endereco(rua,numero,c)]
+
+
+def coordenadas_navegacao(casas, cid):
+    """Pontos públicos do IBGE, apenas para endereços já autorizados da lista."""
+    from pathlib import Path
+    from math import hypot,isfinite
+    if not rascunho_mapa_dinamico(cid):
+        return {}
+    base=Path(DB).resolve().parent/"enderecos-poa-territorios.sqlite3"
+    pontos={}
+    try:
+        if base.is_file():
+            with closing(sqlite3.connect(base.as_uri()+"?mode=ro&immutable=1",uri=True)) as c:
+                cache={}
+                for a in casas:
+                    k=(a["rua"],a["numero"])
+                    if k not in cache:
+                        ps=pontos_geograficos_endereco(*k,c)
+                        if ps and all(isfinite(lat) and isfinite(lon) for lat,lon in ps):
+                            xy=[projetar_poa(lat,lon) for lat,lon in ps]
+                            if all(hypot(x-u,y-v)<=20 for x,y in xy for u,v in xy):
+                                # Um ponto verdadeiro; nunca a média de lados opostos da rua.
+                                cache[k]=list(ps[0])
+                            else:cache[k]=None
+                        else:cache[k]=None
+                    if cache[k] is not None:pontos[a["id"]]=cache[k]
+    except (OSError,ValueError,TypeError,sqlite3.Error):
+        pass
+    return {"cidade_navegacao":"Porto Alegre, RS, Brasil","pontos_navegacao":pontos}
 
 
 def sugerir_territorio_geo(mapas, pontos, inativos, precisao=0):
@@ -4338,7 +4386,7 @@ def corrigir_tentativa_nc(c, lista, casa, retorno, novo, agora):
     return True
 
 
-registrar_nc(app,db,exige,corpo,resumo,casas_nao_em_casa,registrar_tentativa_nc,corrigir_tentativa_nc,base_ruas_poa,projetar_poa)
+registrar_nc(app,db,exige,corpo,resumo,casas_nao_em_casa,registrar_tentativa_nc,corrigir_tentativa_nc,base_ruas_poa,projetar_poa,coordenadas_navegacao)
 
 registrar_treino(app, db, exige, corpo, buscar_ruas_por_gps, sugerir_ruas_rapido)
 

@@ -229,7 +229,7 @@ def plano_proximo(fila,ids,limite,geo,pos,sementes=None):
     return alocadas
 
 
-def registrar(app, db, exige, corpo, resumo, candidatos, gravar, corrigir_visita, base_ruas=None, projetar=None):
+def registrar(app, db, exige, corpo, resumo, candidatos, gravar, corrigir_visita, base_ruas=None, projetar=None, navegar=None):
     def resp(d, status=200):
         r=jsonify(d)
         r.status_code=status
@@ -269,6 +269,8 @@ def registrar(app, db, exige, corpo, resumo, candidatos, gravar, corrigir_visita
         d={k:lst[k] for k in ("id","nome","no_app","limite")}
         if gestao:
             d["usuario"]=lst["usuario"]
+        if navegar and fim(lst)>agora:
+            d.update(navegar(casas,lst["cong"]))
         return dict(d,casas=casas,ativa=fim(lst)>agora,expira=fim(lst))
 
     def disponiveis(c, todas, agora):

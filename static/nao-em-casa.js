@@ -10,6 +10,16 @@ const prefix="/api/nao-em-casa";
 const rotulosNC={nc:"Não em casa",atendeu:"Atendeu",re:"Revisita",eb:"Estudo",nao_visitar:"Não visitar"};
 const dia=t=>new Date(t*1000).toLocaleString("pt-BR",{timeZone:"America/Sao_Paulo",dateStyle:"short",timeStyle:"short"});
 const casaTexto=a=>a.rua+", "+a.numero+(a.unidade?" · "+a.unidade:"");
+function rotaSemGps(a,cidade){
+  const box=E("div"),link=window.AnotarMaps.link(a.rua,a.numero,cidade);
+  link.title="Abrir primeiro endereço";link.setAttribute("aria-label","Abrir primeiro endereço no Google Maps");
+  box.append(E("p","Não foi possível comparar as distâncias. Podes começar pelo primeiro endereço pendente:"),E("strong",a.rua+", "+a.numero));
+  modal("Abrir rota",box,[link]);
+}
+function rotaMaisProxima(l,casas,rotulo){
+  return window.AnotarMaps.proxima(casas,l.pontos_navegacao||{},l.cidade_navegacao||"",rotaSemGps,rotulo);
+}
+
 async function api(url,j,pub=false){
   const c=new AbortController(),timer=setTimeout(()=>c.abort(),12000);
   try{
@@ -166,7 +176,8 @@ function filaTela(container,usuario,chavePublica=null,digest="",demo=null){
     if(!listas.length)wrap.append(E("p","Nenhuma lista ativa.","nc-nota"));
     for(const l of listas){
       const card=E("article","","nc-card");
-      card.append(E("h3",externo?l.nome:"Minha lista"),E("p","Válida até "+dia(l.expira),"nc-nota"));
+      const topoRota=E("div","","nc-rota-cab");topoRota.append(E("h3",externo?l.nome:"Minha lista"));
+      card.append(topoRota,E("p","Válida até "+dia(l.expira),"nc-nota"));
       const feito=a=>!!(a.estado||ultimo(a,q));
       const concluidas=l.casas.filter(feito).length;
       card.append(E("p",concluidas+" de "+l.casas.length+" endereços anotados","nc-nota"));
@@ -184,10 +195,19 @@ function filaTela(container,usuario,chavePublica=null,digest="",demo=null){
       resumo.firstElementChild.textContent="Anotações feitas ("+l.casas.filter(marcada).length+")";
       if(faltam)card.append(E("p","Nova volta · "+faltam+(faltam===1?" endereço falta":" endereços faltam"),"nc-nota"));
       const ruas=new Map();
+      if(!demo&&l.casas.some(a=>!marcada(a))&&Date.now()<l.expira*1000)
+        topoRota.append(rotaMaisProxima(l,()=>l.casas.filter(a=>!marcada(a)),"Google Maps: casa pendente mais próxima da lista"));
       for(const a of [...l.casas.filter(a=>!marcada(a)),...l.casas.filter(marcada)]){
         const titulo=a.rua+" · Território "+a.territorio;
         const alvo=marcada(a)?det:pendentes;
-        if(ruas.get(alvo)!==titulo){ruas.set(alvo,titulo);alvo.append(E("h4",titulo))}
+        if(ruas.get(alvo)!==titulo){
+          ruas.set(alvo,titulo);
+          const cabRua=E("div","","nc-rota-cab");cabRua.append(E("h4",titulo));
+          if(!demo&&!marcada(a)&&Date.now()<l.expira*1000)cabRua.append(rotaMaisProxima(l,
+            ()=>l.casas.filter(x=>!marcada(x)&&x.rua===a.rua&&x.territorio===a.territorio),
+            "Google Maps: primeira casa pendente em "+a.rua));
+          alvo.append(cabRua);
+        }
         const row=E("div","","nc-casa"), n=E("span",a.numero+(a.unidade?" · "+a.unidade:""));
         if(a.unidade||String(a.numero).trim().length>5)row.classList.add("nc-casa-longa");
         const p=ultimo(a,q);
@@ -599,6 +619,7 @@ function painel(container){
     for(const l of estado.listas){
       const card=E("article","","nc-card nc-card-gestao"), top=E("div","","nc-top"), botoes=E("div","","nc-icones");
       top.append(E("h4",l.nome),E("span",l.casas.length+(l.casas.length===1?" casa":" casas"),"nc-contagem-lista"));
+      if(l.ativa&&l.casas.some(a=>!a.estado))top.append(rotaMaisProxima(l,()=>l.casas.filter(a=>!a.estado),"Google Maps: casa pendente mais próxima da lista de "+l.nome));
       if(l.ativa){
         const app=icone("enviar","Enviar pelo Anotar",()=>acao(app,async()=>{await operar(l,{acao:"anotar"});status.textContent="Lista disponível no Anotar de "+l.nome+"."}));
         const link=icone("link","Link da lista",()=>acao(link,()=>compartilhar(l,false)));

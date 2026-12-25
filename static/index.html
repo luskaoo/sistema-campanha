@@ -866,6 +866,13 @@ nav {
 .prog-turnos { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.5rem; }
 .prog-turno { min-width:0; border-radius:8px; background:var(--soft); padding:.5rem; overflow-wrap:anywhere; }
 .prog-turno label,.prog-turno small { display:block; }
+/* Dias encerrados continuam consultáveis e editáveis, mas em tons neutros. */
+.prog-dia.prog-passado{background:#fafafa;border-color:#e2e5e8;color:#59636b}
+.prog-dia.prog-passado .prog-turno,.prog-dia.prog-passado .prog-turno.prog-minha{background:#f0f2f3;color:#5b636b;border-color:#dce0e3}
+.prog-dia.prog-passado .prog-turno select{background:#f7f8f8;border-color:#d6dade;color:#59636b}
+.prog-dia.prog-passado .prog-distintivo{background:#e7ece9;color:#51665a}
+.prog-dia.prog-hoje{border-color:var(--orange)}
+
 .prog-turno select,#prog-admin input { width:100%; min-width:0; min-height:44px; margin:.2rem 0; }
 .prog-pendencia { color:#9f1c27; font-weight:700; }
 .prog-botoes { display:flex; flex-wrap:wrap; gap:.5rem; margin-top:.7rem; }
@@ -1087,6 +1094,12 @@ nav {
 .nc-modal::backdrop{background:#25170688}
 .nc-modal .nc-acoes{margin-top:.8rem}
 .nc-qr{display:block;width:min(100%,15rem);height:auto;margin:.4rem auto;image-rendering:pixelated}
+/* Rotas externas: ícone sem caixa, área de toque acessível. */
+.anotar-maps-icon{display:inline-flex!important;align-items:center;justify-content:center;flex:none;min-width:40px;min-height:40px;padding:0!important;border:0!important;background:transparent!important;color:var(--ink)!important;box-shadow:none!important;text-decoration:none;cursor:pointer}
+.anotar-maps-icon:focus-visible{outline:2px solid var(--orange);outline-offset:1px;border-radius:6px}
+.anotar-maps-icon[disabled]{opacity:.45;cursor:wait}
+.nc-rota-cab{display:flex;align-items:center;justify-content:space-between;gap:.25rem;min-width:0}
+.nc-rota-cab h3,.nc-rota-cab h4{min-width:0;flex:1;overflow-wrap:anywhere;margin:.2rem 0}
 #mapas-geral{width:100%;margin:.35rem 0 .75rem;background:#fff;color:var(--ink)}
 #geo-dialogo{box-sizing:border-box;position:fixed;inset:0;width:min(96vw,1000px);height:min(94dvh,940px);max-height:94dvh;max-width:96vw;margin:auto;padding:.85rem;border-radius:1rem;border:1px solid var(--line);background:#fff;color:var(--ink);overflow:hidden}
 #geo-dialogo[open]{display:flex;flex-direction:column;gap:.4rem}
@@ -3762,7 +3775,10 @@ function progRender(d) {
   if (!editor && !d.publicada) { lista.append(el("p","vazio","Ainda não há programação publicada para esta semana.")); return; }
   for (const [i,dia] of ["Segunda","Terça","Quarta","Quinta","Sexta","Sábado","Domingo"].entries()) {
     const card=el("article","prog-dia"), turnos=el("div","prog-turnos");
-    card.append(el("h3","",dia+" · "+progRotulo(progSoma(d.semana,i)).slice(0,5)),turnos);
+    const dataDia=progSoma(d.semana,i),hojeCampanha=diaSituacaoTerr();
+    card.classList.toggle("prog-passado",dataDia<hojeCampanha);
+    card.classList.toggle("prog-hoje",dataDia===hojeCampanha);
+    card.append(el("h3","",dia+" · "+progRotulo(dataDia).slice(0,5)),turnos);
     for (const [t,rotulo] of [["manha","Manhã"],["tarde","Tarde"]]) {
       const k=i+":"+t, item=d.grade[k], bloco=el("div","prog-turno");
       const label=el(editor ? "label" : "strong","",rotulo);
@@ -4880,11 +4896,69 @@ $("#excluir").addEventListener("cancel", (e) => {
 <script src="/ativacao_grupo_master.js?v=7"></script>
 <script src="/treinamento.js?v=1"></script>
 <script src="/campo-visivel.js?v=4"></script>
-<script src="/nao-em-casa.js?v=26"></script>
+<script>
+window.AnotarMaps=(()=>{
+  const svg='<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11.2 21 3 12.8 21l-2.2-7.6L3 11.2Z"/></svg>';
+  const cidadeSarandi="Porto Alegre, RS, Brasil";
+  function url(rua,numero,cidade=""){
+    const destino=[rua,numero,cidade].filter(Boolean).join(", ");
+    const u=new URL("https://www.google.com/maps/dir/");
+    u.search=new URLSearchParams({api:"1",destination:destino,travelmode:"walking",dir_action:"navigate"}).toString();
+    return u.href;
+  }
+  function link(rua,numero,cidade=""){
+    const a=document.createElement("a");a.className="anotar-maps-icon";
+    a.href=url(rua,numero,cidade);a.target="_blank";a.rel="noopener noreferrer";
+    a.title="Abrir rota no Google Maps";a.setAttribute("aria-label","Google Maps: "+rua+", "+numero);
+    a.innerHTML=svg;return a;
+  }
+  function escolher(casas,pontos,coords){
+    let melhor=null,d=Infinity;
+    for(const a of casas){
+      const p=pontos?.[a.id];
+      if(!Array.isArray(p)||p.length!==2||!p.every(Number.isFinite))continue;
+      const rad=Math.PI/180,lat=coords.latitude*rad,lat2=p[0]*rad,dl=(p[1]-coords.longitude)*rad;
+      const x=Math.sin((lat2-lat)/2)**2+Math.cos(lat)*Math.cos(lat2)*Math.sin(dl/2)**2;
+      if(x<d){d=x;melhor=a;}
+    }
+    return melhor;
+  }
+  function rota(casa,cidade){
+    // Navegação na mesma aba quando a permissão GPS termina assincronamente,
+    // sem popup bloqueado e sem passar a localização do publicador no link.
+    const a=link(casa.rua,casa.numero,cidade);a.target="_self";document.body.append(a);a.click();a.remove();
+  }
+  function proxima(casas,pontos,cidade,semGps,rotulo="Navegar até o endereço pendente mais próximo"){
+    const b=document.createElement("button");b.type="button";b.className="anotar-maps-icon";b.innerHTML=svg;
+    b.title=rotulo;b.setAttribute("aria-label",rotulo);
+    b.onclick=()=>{
+      if(b.disabled)return;
+      const lista=typeof casas==="function"?casas():casas;
+      if(!lista.length)return;
+      if(lista.length===1){rota(lista[0],cidade);return;}
+      if(!navigator.geolocation||!lista.some(a=>Array.isArray(pontos?.[a.id]))){semGps(lista[0],cidade);return;}
+      b.disabled=true;b.setAttribute("aria-busy","true");
+      const limpar=()=>{b.disabled=false;b.removeAttribute("aria-busy");};
+      const falha=()=>{limpar();if(!b.isConnected)return;const atuais=typeof casas==="function"?casas():casas;if(atuais.length)semGps(atuais[0],cidade);};
+      navigator.geolocation.getCurrentPosition(({coords})=>{
+        limpar();if(!b.isConnected)return;
+        if(!Number.isFinite(coords.latitude)||!Number.isFinite(coords.longitude)||coords.accuracy>150){falha();return;}
+        const atuais=typeof casas==="function"?casas():casas;
+        if(!atuais.length)return;
+        const perto=escolher(atuais,pontos,coords);
+        if(perto)rota(perto,cidade);else falha();
+      },falha,{enableHighAccuracy:true,timeout:8000,maximumAge:10000});
+    };
+    return b;
+  }
+  return {url,link,proxima,escolher,cidadeSarandi};
+})();
+</script>
+<script src="/nao-em-casa.js?v=27"></script>
 <script src="/mural.js?v=15"></script>
 <script src="/agenda.js?v=campanha-retornos-19"></script>
 <script src="/instalar-anotar.js?v=1"></script>
-<script src="/registros-v2.js?v=27"></script>
+<script src="/registros-v2.js?v=28"></script>
 <script>
 (() => {
   const erro = () => {
