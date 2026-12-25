@@ -447,7 +447,7 @@ input:focus, textarea:focus, select:focus { scroll-margin: 6rem 0 10rem; }
 #f-terr-abrir[aria-expanded="true"] svg { transform:rotate(180deg); }
 #f-terr-grade { display:grid;grid-template-columns:repeat(auto-fit,minmax(2.45rem,1fr));gap:.35rem;padding:.45rem;border:1px solid var(--line);border-radius:.85rem;min-width:0; }
 #f-terr-grade button { min-height:2.75rem;min-width:0;padding:0;border:1px solid var(--line);border-radius:.55rem;background:#fff;font-weight:700; }
-#f-terr-grade button[data-terr=""] {grid-column:1/-1}
+#f-terr-grade button[data-terr=""],#f-terr-grade button[data-terr="pendente"] {grid-column:1/-1}
 #f-terr-grade button[aria-pressed="true"] {background:var(--soft);border-color:var(--orange)}
 .ultima { padding: .6rem .9rem; border-radius: 12px; background: var(--soft); border: 1.5px solid var(--line); font-size: .9rem; font-weight: 600; }
 .ultima[hidden] { display: none; }
@@ -1099,7 +1099,8 @@ nav {
 .geo-controles button{font-weight:700}
 .geo-controles select{font-size:max(16px,1em)}
 #geo-svg{display:block;width:100%;flex:1 1 0;min-height:0;border:1px solid var(--line);border-radius:.65rem;touch-action:none;background:#f2f4ee;user-select:none}
-#geo-svg text{font-family:system-ui,sans-serif;pointer-events:none;paint-order:stroke;stroke:#fff;stroke-width:2px;stroke-linejoin:round}
+#geo-svg text{font-family:system-ui,sans-serif;pointer-events:none;paint-order:stroke;stroke:#fff;stroke-linejoin:round;font-weight:600}
+@media(max-width:600px){#geo-dialogo{width:100vw;max-width:100vw;height:98dvh;max-height:98dvh;border-radius:.55rem;padding:.5rem}.geo-legenda{font-size:.68rem}.geo-revisao{font-size:.73rem}}
 #geo-svg .geo-area{cursor:pointer;vector-effect:non-scaling-stroke;stroke-width:1.8px;fill-opacity:.73}
 #geo-svg .geo-area[data-revisar="1"]{stroke-dasharray:5 3;stroke-width:2.2px}
 #geo-svg[data-individual="1"] .geo-area[data-selecionado="0"]{fill-opacity:.10;stroke-opacity:.30}
@@ -1113,6 +1114,11 @@ nav {
 .geo-legenda span{display:inline-flex;gap:.3rem;align-items:center}
 .geo-legenda i{width:.8rem;height:.8rem;border-radius:.2rem;display:inline-block}
 .geo-ok{background:transparent;border:2px solid #41554b}.geo-rever{background:transparent;border:2px dashed #41554b}.geo-conflito{background:#ed3850;border:1px solid #751022}
+.v2-territorio-auto{display:flex;align-items:center;flex-wrap:wrap;gap:.35rem;margin:.45rem 0;color:var(--muted);font-size:.85rem}
+.v2-territorio-auto[hidden],.v2-territorio-auto select[hidden]{display:none!important}
+.v2-territorio-auto p{margin:0;flex:1 1 auto}.v2-territorio-auto select{width:100%;min-height:44px;font:inherit}
+.v2-territorio-auto p[data-encontrado="1"]{color:#185b29;font-weight:700}
+#v2-terr-auto[hidden],.v2-territorio[hidden]{display:none!important}
 /* A tela antiga nunca aparece antes da inicialização, mesmo se o CSS externo falhar. */
 #form.form-v2 > .passo,#form.form-v2 > .field,#form.form-v2 > #seguimento,#form.form-v2 > #mais,
 #form.form-v2 > #erro,#form.form-v2 > #ultima,#form.form-v2 > #sinais-form,#form.form-v2 > button[type=submit],#form.form-v2 > #v2-voltar-simples {display:none!important}
@@ -1688,10 +1694,10 @@ html.anotar-ios-app #anotar-estrutura > nav {
         <h2 id="territorios-t">Territórios</h2>
         <p id="mapas-cong" class="resumo"></p>
         <p id="mapas-status" aria-live="polite"></p>
-        <button class="ghost" id="mapas-geral" type="button" hidden>Mapa geral · Prévia</button>
+        <button class="ghost" id="mapas-geral" type="button" hidden>Mapa geral</button>
         <div id="mapas-lista" class="mapas-grade"></div>
       </div>
-      <div class="card">
+      <div class="card" id="mapas-upload">
         <h3>Enviar imagens</h3>
         <p>Selecione uma ou várias imagens e confira o número de cada mapa. Use PNG, JPG ou WebP de até 900 KB por imagem.</p>
         <form id="mapas-form">
@@ -1977,7 +1983,7 @@ html.anotar-ios-app #anotar-estrutura > nav {
   </div>
 </dialog>
 <dialog id="geo-dialogo" aria-labelledby="geo-titulo">
-  <div class="geo-topo"><div><h3 id="geo-titulo">Territórios · Mapa geral</h3><p class="geo-revisao">Prévia do Master. Limites ainda não homologados.</p></div><button type="button" id="geo-fechar" class="modal-fechar-x" aria-label="Fechar"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
+  <div class="geo-topo"><div><h3 id="geo-titulo">Territórios · Mapa geral</h3><p class="geo-revisao">Mapa de consulta. Limites ainda em revisão.</p></div><button type="button" id="geo-fechar" class="modal-fechar-x" aria-label="Fechar"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
   <div class="geo-controles"><select id="geo-territorio" aria-label="Selecionar território"><option value="">Todos os territórios</option></select><button type="button" id="geo-menos" aria-label="Diminuir mapa">−</button><button type="button" id="geo-mais" aria-label="Ampliar mapa">+</button><button type="button" id="geo-geral" aria-label="Voltar ao mapa geral">Geral</button></div>
   <p id="geo-status" role="status"></p>
   <svg id="geo-svg" role="group" aria-label="Mapa dinâmico. Arraste ou amplie com dois dedos." preserveAspectRatio="xMidYMid meet"><g id="geo-poligonos"></g><g id="geo-ruas"></g><g id="geo-rotulos"></g></svg>
@@ -2120,7 +2126,7 @@ if (location.hash === "#ativacao-concluida") {
 } else {
   try { eu = JSON.parse(ler("eu")); } catch {}
 }
-const PAGINAS = { master: ["registrar", "treinamento", "rapido", "nao-em-casa", "registros", "meus", "agenda", "dashboard", "admin", "usuarios", "territorios", "programacao"], admin: ["registrar", "nao-em-casa", "registros", "meus", "agenda", "usuarios", "territorios", "programacao"], dirigente: ["registrar", "nao-em-casa", "registros", "meus", "agenda", "usuarios", "territorios", "programacao"], publicador: ["registrar", "nao-em-casa", "meus", "agenda"] }; // publicador só vê os próprios registros
+const PAGINAS = { master: ["registrar", "treinamento", "rapido", "nao-em-casa", "registros", "meus", "agenda", "dashboard", "admin", "usuarios", "territorios", "programacao"], admin: ["registrar", "nao-em-casa", "registros", "meus", "agenda", "usuarios", "territorios", "programacao"], dirigente: ["registrar", "nao-em-casa", "registros", "meus", "agenda", "usuarios", "territorios", "programacao"], publicador: ["registrar", "nao-em-casa", "meus", "agenda", "territorios"] }; // publicador só vê os próprios registros
 // link de convite: "/#convite=TOKEN" (depois do # o token não vai para o log do servidor)
 const tokenDoLink = () => (location.hash.match(/^#convite=([\w-]+)/) || [])[1] || "";
 let convite = tokenDoLink(); // enquanto houver convite, a tela é a de aceitar, mesmo com alguém logado
@@ -2336,6 +2342,7 @@ gpsBotao.addEventListener("click", () => {
 const terr = $("#territorio"), chaveTerr = () => `territorio:${eu?.id}:${eu?.congregacao?.id}`;
 const TERRITORIOS = Array.from({ length: 30 }, (_, i) => String(i + 1));
 for (const s of [terr, $("#f-terr")]) s.append(...TERRITORIOS.map((n) => new Option(n, n)));
+$("#f-terr").append(new Option("A confirmar","pendente"));
 const terrTrocar = $("#terr-trocar"), terrOpcoes = $("#terr-opcoes");
 let situacaoTerr = {chave:"",inativos:new Set(),recentes:new Set(),dia:""}, pedidoTerr = 0;
 const diaSituacaoTerr = () => new Date(Date.now()-3*3600e3).toISOString().slice(0,10);
@@ -2343,15 +2350,15 @@ const chaveSituacaoTerr = () => "territorios-inativos:" + eu?.id + ":" + eu?.con
 function territorioInativo(n) {
   const chave=chaveSituacaoTerr();
   if (situacaoTerr.chave!==chave) {
-    let lista=[], recentes=[], dia="";
+    let lista=[], recentes=[], dia="", automatico=false;
     try {
       const v=JSON.parse(ler(chave)||"[]");
       if(Array.isArray(v))lista=v;
       else if(v&&Array.isArray(v.inativos)) {
-        lista=v.inativos; recentes=Array.isArray(v.recentes)?v.recentes:[]; dia=v.dia||"";
+        lista=v.inativos; recentes=Array.isArray(v.recentes)?v.recentes:[]; dia=v.dia||""; automatico=v.automatico===true;
       }
     } catch {}
-    situacaoTerr={chave,inativos:new Set(lista.map(String)),recentes:new Set(recentes.map(String)),dia};
+    situacaoTerr={chave,inativos:new Set(lista.map(String)),recentes:new Set(recentes.map(String)),dia,automatico};
   }
   return situacaoTerr.inativos.has(String(n));
 }
@@ -2376,8 +2383,8 @@ async function carregarSituacaoTerritorios(){
   const r=await chamar("GET","/api/territorios/situacao");
   if(!r.ok||r.congregacao!==cid||vez!==pedidoTerr||chave!==chaveSituacaoTerr()||!Array.isArray(r.inativos))return;
   const recentes=Array.isArray(r.recentes)?r.recentes:[];
-  situacaoTerr={chave,inativos:new Set(r.inativos.map(String)),recentes:new Set(recentes.map(String)),dia:r.dia||""};
-  guardar(chave, JSON.stringify({inativos:r.inativos,recentes,dia:r.dia||""}));
+  situacaoTerr={chave,inativos:new Set(r.inativos.map(String)),recentes:new Set(recentes.map(String)),dia:r.dia||"",automatico:r.automatico===true};
+  guardar(chave, JSON.stringify({inativos:r.inativos,recentes,dia:r.dia||"",automatico:r.automatico===true}));
   if(!$("#registrar").hidden) {
     mostrarTerritorio(!terrOpcoes.hidden);
     window.AnRegistroV2?.situacaoTerritorios?.();
@@ -2815,16 +2822,16 @@ function cartao(v, n, novo) {
 const regTerr = $("#f-terr"), regOrdem = $("#f-ordem"), regNC = $("#f-nc"), regPub = $("#f-pub"), regRes = $("#f-result");
 const regTerrAbrir=$("#f-terr-abrir"), regTerrGrade=$("#f-terr-grade");
 function marcarTerrFiltro(){
-  regTerrAbrir.querySelector("span").textContent=regTerr.value||"Todos";
+  regTerrAbrir.querySelector("span").textContent=regTerr.value==="pendente"?"A confirmar":regTerr.value||"Todos";
   regTerrGrade.querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.terr===regTerr.value)));
 }
 function abrirTerrFiltro(aberto){
   regTerrGrade.hidden=!aberto;regTerrAbrir.setAttribute("aria-expanded",String(aberto));
   marcarTerrFiltro();
 }
-for(const n of ["",...TERRITORIOS]){
-  const b=document.createElement("button");b.type="button";b.dataset.terr=n;b.textContent=n||"Todos";
-  b.setAttribute("aria-label",n?"Território "+n:"Todos os territórios");
+for(const n of ["","pendente",...TERRITORIOS]){
+  const b=document.createElement("button");b.type="button";b.dataset.terr=n;b.textContent=n==="pendente"?"A confirmar":n||"Todos";
+  b.setAttribute("aria-label",n==="pendente"?"Territórios a confirmar":n?"Território "+n:"Todos os territórios");
   b.onclick=()=>{regTerr.value=n;abrirTerrFiltro(false);regTerr.dispatchEvent(new Event("change",{bubbles:true}));regTerrAbrir.focus({preventScroll:true});};
   regTerrGrade.append(b);
 }
@@ -2880,7 +2887,7 @@ function marcarFiltrosRegistros() {
   marcarTerrFiltro();
   const ativos = [
     regVisao === "meus" && usarRegistroV2() && $("#v2-pendentes").checked && "revisitas pendentes",
-    regTerr.value && ("território " + regTerr.value),
+    regTerr.value && (regTerr.value==="pendente"?"território a confirmar":"território " + regTerr.value),
     regRes.value && (regRes.selectedOptions[0]?.textContent.toLowerCase()||"resultado"),
     regVisao === "meus" && regNC.checked && "NC de hoje",
     autorNoFiltro() && regPub.value && !modoResponsaveis() && "publicador",
@@ -2978,7 +2985,7 @@ function desenharRegistros() {
   if(modoResponsaveis()) {window.AnRegistroV2?.gestao(lista,regBrutos);return;}
   const origem=mine&&usarRegistroV2()?window.AnRegistroV2.completarRegistros(regBrutos):regBrutos;
   const dados = mine ? origem.filter(v => (!q || buscaCasa(v, q))
-    && (!regTerr.value || +v.territorio===+regTerr.value || v.tentativas.some(t => t.territorio && +t.territorio === +regTerr.value))
+    && (!regTerr.value || (regTerr.value==="pendente"?(!v.territorio||v.tentativas.some(t=>!t.territorio)):(+v.territorio===+regTerr.value || v.tentativas.some(t => t.territorio && +t.territorio === +regTerr.value))))
     && (!regRes.value || (usarRegistroV2() ? window.AnRegistroV2?.resultadoFiltro(v)===regRes.value : Boolean(v.falou)===(regRes.value==="sim")))
     && (!regNC.checked || v.nc_hoje)
     && (!usarRegistroV2()||!window.AnRegistroV2?.pendentes||window.AnRegistroV2.filtroPendente(v))) : regBrutos;
@@ -3930,6 +3937,7 @@ async function carregarMapas() {
   const versao = ++mapasVersao, cid = mapasCid();
   const lista = $("#mapas-lista"), status = $("#mapas-status");
   lista.replaceChildren(); mapasOriginais = new Map(); $("#mapas-geral").hidden=true;
+  $("#mapas-upload").hidden=eu?.tipo==="publicador";
   $("#mapas-cong").textContent = eu?.congregacao?.nome || "";
   status.textContent = "Carregando mapas…";
   try {
@@ -3940,7 +3948,7 @@ async function carregarMapas() {
     if (dados.congregacao !== cid) throw Error();
     status.textContent = dados.numeros.length ? "" : "Nenhum mapa enviado para esta congregação.";
     const inativos = new Set(dados.inativos || []);
-    const previa=eu?.tipo==="master"&&dados.dinamico===true;
+    const previa=dados.dinamico===true;
     const revisao=new Map((previa?dados.previa_territorios||[]:[]).map(t=>[Number(t.numero),!!t.revisar]));
     $("#mapas-geral").hidden=!previa;
     mapasOriginais=new Map(dados.numeros.map(n=>[String(n),{cid,numero:n,inativo:inativos.has(n)}]));
@@ -3994,11 +4002,11 @@ async function carregarMapas() {
         if(inside(x,y)&&len>max){max=len;best=[x,y]}
       }
       if(!best||max*sc<15)continue;
-      const [x,y]=best,txt=n.replace("Avenida ","Av. ").replace("Sertorio","Sertório"),size=11/sc;
-      const width=txt.length*size*.48,height=size*1.2;
+      const [x,y]=best,txt=n.replace("Avenida ","Av. ").replace("Sertorio","Sertório"),size=12/sc;
+      const width=txt.length*size*.55,height=size*1.3;
       const collision=occupied.some(([a,b,w,h])=>Math.abs(x-a)<(w+width)/2&&Math.abs(y-b)<(h+height)/2);
       if(collision)continue;
-      const label=mk("text",{x,y,"text-anchor":"middle","dominant-baseline":"middle","font-size":size,fill:"#53635d","stroke-width":2/sc});
+      const label=mk("text",{x,y,"text-anchor":"middle","dominant-baseline":"middle","font-size":size,fill:"#253a32","stroke-width":2.5/sc});
       label.textContent=txt;rotulos.append(label);occupied.push([x,y,width,height]);
     }
     const occupiedNums=[];
@@ -4040,8 +4048,8 @@ async function carregarMapas() {
     dados=d;total=box(d.bbox);select.replaceChildren(new Option("Todos os territórios",""));
     ruasg.replaceChildren();poligonos.replaceChildren();
     for(const [nome,segs] of Object.entries(d.ruas)){
-      const p=mk("path",{d:segs.map(([ax,ay,bx,by])=>"M"+ax+","+(-ay)+"L"+bx+","+(-by)).join(" "),fill:"none",stroke:/^Avenida/i.test(nome)?"#aab6aa":"#cdd2c8","stroke-width":/^Avenida/i.test(nome)?1.6:.75,"vector-effect":"non-scaling-stroke"});
-      const title=mk("title");title.textContent=nome;p.append(title);ruasg.append(p);
+      const p=mk("path",{d:segs.map(([ax,ay,bx,by])=>"M"+ax+","+(-ay)+"L"+bx+","+(-by)).join(" "),fill:"none",stroke:/^Avenida/i.test(nome)?"#fdfdf8":"#e9ede5","stroke-width":/^Avenida/i.test(nome)?2.2:1.15,"vector-effect":"non-scaling-stroke"});
+      const contorno=p.cloneNode();contorno.setAttribute("stroke","#89988e");contorno.setAttribute("stroke-width",/^Avenida/i.test(nome)?3.1:1.75);const title=mk("title");title.textContent=nome;p.append(title);ruasg.append(contorno,p);
     }
     poligonos.append(mk("path",{d:path(d.contorno),fill:"none",stroke:"#465c55","stroke-width":1.5,"stroke-dasharray":"4 3","vector-effect":"non-scaling-stroke","pointer-events":"none"}));
     for(const t of d.territorios){
@@ -4056,7 +4064,7 @@ async function carregarMapas() {
     escolher(numero);
   }
   abrirMapaDinamico=async(numero="")=>{
-    if(eu?.tipo!=="master")return;
+    if(!mapasCid())return;
     const cid=mapasCid(),n=++vez;pedido?.abort();pedido=new AbortController();
     dados=null;view=null;selecionado=String(numero||"");ruasg.replaceChildren();poligonos.replaceChildren();rotulos.replaceChildren();
     $("#geo-titulo").textContent=selecionado?"Território "+selecionado.padStart(2,"0"):"Territórios · Mapa geral";
@@ -4317,7 +4325,7 @@ $("#mapas-form").addEventListener("submit", async e => {
   const campos = [...mapasNumeros.querySelectorAll("input")];
   const numeros = campos.map(x => +x.value), botao = $("#mapas-enviar");
   const substituir = $("#mapas-trocar");
-  if (!cid || !arquivos.length || arquivos.length !== numeros.length || botao.disabled) return;
+  if (eu?.tipo==="publicador" || !cid || !arquivos.length || arquivos.length !== numeros.length || botao.disabled) return;
   if (new Set(numeros).size !== numeros.length) { mensagem.textContent = "Use um número diferente para cada imagem."; return; }
   if (arquivos.some(f => f.size > 900 * 1024)) { mensagem.textContent = "Cada imagem pode ter até 900 KB."; return; }
   const vaiSubstituir = substituir.checked;
@@ -4876,7 +4884,7 @@ $("#excluir").addEventListener("cancel", (e) => {
 <script src="/mural.js?v=15"></script>
 <script src="/agenda.js?v=campanha-retornos-19"></script>
 <script src="/instalar-anotar.js?v=1"></script>
-<script src="/registros-v2.js?v=26"></script>
+<script src="/registros-v2.js?v=27"></script>
 <script>
 (() => {
   const erro = () => {

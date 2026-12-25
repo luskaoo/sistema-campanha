@@ -1321,7 +1321,9 @@ def filtros(a):
         onde.append("data <= ?")
         args.append(ate)
     terr = a.get("territorio", "")
-    if terr:
+    if terr=="pendente":
+        onde.append("territorio = ''")
+    elif terr:
         if not re.fullmatch(r"\d{1,6}", terr, re.ASCII):
             raise ValueError(terr)
         onde.append("territorio <> '' AND CAST(territorio AS INTEGER) = ?")  # "07" e "7" são o mesmo território
@@ -1899,6 +1901,30 @@ def corrigir(vid):
     return jsonify(ok=True)
 
 
+@app.put("/api/visitas/<int:vid>/territorio")
+@exige()
+def corrigir_territorio_visita(vid):
+    j=corpo()
+    terr=j.get("territorio")
+    if not isinstance(terr,str) or not re.fullmatch(r"[1-9]|[12]\d|30",terr,re.ASCII):
+        return jsonify(erro="Escolha um território ativo."),400
+    if os.path.isfile(os.path.join(pasta_mapas(g.cong),f"{terr}.inativo")):
+        return jsonify(erro="Este território está inativo."),400
+    with closing(db()) as c,c:
+        c.execute("BEGIN IMMEDIATE")
+        r=c.execute(f"SELECT {COLUNAS} FROM vivas WHERE id=?",(vid,)).fetchone()
+        meus_pubs={x["id"] for x in c.execute("SELECT id FROM publicadores WHERE usuario_id=?",(g.eu["id"],))}
+        if not r or not pode_corrigir(c,r,meus_pubs):
+            return jsonify(erro="Registro não encontrado."),404
+        if j.get("anterior")!=r["territorio"]:
+            return jsonify(erro="O território mudou. Reabra o registro."),409
+        if terr!=r["territorio"]:
+            c.execute("UPDATE visitas SET territorio=? WHERE id=? AND congregacao_id=?",(terr,vid,g.cong))
+            c.execute("UPDATE nc_casas SET territorio=? WHERE origem=? AND lista IN (SELECT id FROM nc_listas WHERE cong=?)",(int(terr),vid,g.cong))
+            c.execute("INSERT INTO correcoes(visita_id,quando,autor,texto) VALUES (?,?,?,?)",(vid,time.time(),g.eu["nome"],f"Território: {r['territorio'] or 'A confirmar'} → {terr}"))
+    return jsonify(ok=True)
+
+
 @app.put("/api/visitas/<int:vid>/publicador")
 @exige("master")
 def corrigir_publicador_visita(vid):
@@ -2448,7 +2474,7 @@ def territorios_situacao_registro():
               AND NOT EXISTS(SELECT 1 FROM rapido_transferencias e WHERE (e.link_id,e.lote,e.ordem)=(v.link_id,v.lote,v.ordem))
             """, (g.cong, de, ate)))
     recentes = sorted(int(n) for n in recentes if re.fullmatch(r"[1-9][0-9]{0,2}", n))
-    return mapa_privado(jsonify(congregacao=g.cong, inativos=inativos, recentes=recentes, dia=hoje.isoformat()))
+    return mapa_privado(jsonify(congregacao=g.cong, inativos=inativos, recentes=recentes, dia=hoje.isoformat(), automatico=rascunho_mapa_dinamico(g.cong) is not None))
 
 
 def rascunho_mapa_dinamico(cid):
@@ -2470,7 +2496,7 @@ def rascunho_mapa_dinamico(cid):
 
 
 @app.get("/api/territorios/dinamico")
-@exige("master")
+@exige(*PAPEIS_MAPA, "publicador")
 def mapa_dinamico_previa():
     from pathlib import Path
     d=rascunho_mapa_dinamico(g.cong)
@@ -2488,12 +2514,14 @@ def mapa_dinamico_previa():
                 return mapa_privado(jsonify(erro="A área da prévia é muito grande.")),422
     except sqlite3.Error:
         return mapa_privado(jsonify(erro="Malha de ruas indisponível.")),503
-    return mapa_privado(jsonify(congregacao=g.cong,bbox=d["bbox"],territorios=d["territorios"],
+    inativos = {t["numero"] for t in d["territorios"] if os.path.isfile(os.path.join(pasta_mapas(g.cong), f"{t['numero']}.inativo"))}
+    visiveis = [t for t in d["territorios"] if g.eu["tipo"]=="master" or t["numero"] not in inativos]
+    return mapa_privado(jsonify(congregacao=g.cong,bbox=d["bbox"],territorios=visiveis,
         conflitos=d["conflitos_sem_atribuicao"],contorno=d["contorno_indicativo"],ruas=ruas))
 
 
 @app.get("/api/territorios")
-@exige(*PAPEIS_MAPA)
+@exige(*PAPEIS_MAPA, "publicador")
 def listar_mapas():
     try:
         entradas = os.listdir(pasta_mapas(g.cong))
@@ -2502,11 +2530,10 @@ def listar_mapas():
     numeros = sorted(int(x[:-4]) for x in entradas if re.fullmatch(r"[1-9][0-9]{0,2}\.img", x))
     inativos = [n for n in numeros if f"{n}.inativo" in entradas]
     resposta=dict(congregacao=g.cong,numeros=numeros,inativos=inativos)
-    if g.eu["tipo"]=="master":
-        previa=rascunho_mapa_dinamico(g.cong)
-        if previa:
-            resposta["dinamico"]=True
-            resposta["previa_territorios"]=[{"numero":t["numero"],"revisar":t["revisar"]} for t in previa["territorios"]]
+    previa=rascunho_mapa_dinamico(g.cong)
+    if previa:
+        resposta["dinamico"]=True
+        resposta["previa_territorios"]=[{"numero":t["numero"],"revisar":t["revisar"]} for t in previa["territorios"] if g.eu["tipo"]=="master" or t["numero"] not in inativos]
     return mapa_privado(jsonify(**resposta))
 
 
@@ -2534,8 +2561,10 @@ def situacao_mapa(cid, numero):
 
 
 @app.route("/api/territorios/<int:cid>/<int:numero>", methods=["GET", "POST"])
-@exige(*PAPEIS_MAPA)
+@exige(*PAPEIS_MAPA, "publicador")
 def mapa_territorio(cid, numero):
+    if request.method=="POST" and g.eu["tipo"] not in PAPEIS_MAPA:
+        return jsonify(erro="Sua conta não tem acesso a isso."),403
     if cid != g.cong or not 1 <= numero <= 999:
         return jsonify(erro="Território não encontrado nesta congregação."), 404
     pasta = pasta_mapas(g.cong)
@@ -2647,6 +2676,134 @@ def distancia_trecho2(x, y, ax, ay, bx, by):
     d = dx*dx+dy*dy
     t = max(0., min(1., ((x-ax)*dx+(y-ay)*dy)/d)) if d else 0.
     return (x-ax-t*dx)**2+(y-ay-t*dy)**2
+
+
+def ponto_anel(x, y, anel):
+    dentro, distancia = False, float("inf")
+    for (ax, ay), (bx, by) in zip(anel, anel[1:]):
+        distancia = min(distancia, distancia_trecho2(x, y, ax, ay, bx, by))
+        if (ay > y) != (by > y) and x < ax + (y-ay)*(bx-ax)/(by-ay):
+            dentro = not dentro
+    return dentro, distancia**0.5
+
+
+def ponto_mapa(x, y, geometria):
+    """A distância à borda considera os recortes internos, não só o contorno."""
+    dentro, distancia = False, float("inf")
+    tipo, coordenadas = geometria["type"], geometria["coordinates"]
+    if tipo == "Polygon":
+        coordenadas = [coordenadas]
+    elif tipo != "MultiPolygon":
+        return dentro, distancia
+    for poligono in coordenadas:
+        if not poligono:
+            continue
+        exterior, d = ponto_anel(x, y, poligono[0])
+        distancia = min(distancia, d)
+        furo = False
+        for anel in poligono[1:]:
+            i, d = ponto_anel(x, y, anel)
+            furo |= i
+            distancia = min(distancia, d)
+        dentro |= exterior and not furo
+    return dentro, distancia
+
+
+def pontos_territorio_por_endereco(rua, numero):
+    """Somente número/modificador exato. Não interpola nem usa média ou GPS da rua."""
+    from pathlib import Path
+    from nao_em_casa import normalizar_rua, rua_curta
+    m = re.fullmatch(r"\s*([0-9]{1,8})(?:\s*([a-zA-Z]))?\s*", str(numero or ""))
+    nome = normalizar_rua(rua)
+    if not m or not nome or not int(m[1]):
+        return []
+    n, mod = int(m[1]), (m[2] or "").casefold()
+    base = Path(DB).resolve().parent / "enderecos-poa-territorios.sqlite3"
+    if not base.is_file():
+        return []
+    with closing(sqlite3.connect(base.as_uri()+"?mode=ro&immutable=1",uri=True)) as c:
+        registros = c.execute("SELECT rua,lat,lon FROM pontos_endereco WHERE rua=? AND numero=? AND mod=? LIMIT 101",
+                              (nome,n,mod)).fetchall()
+        if not registros:
+            registros = c.execute("SELECT rua,lat,lon FROM pontos_endereco WHERE curta=? AND numero=? AND mod=? LIMIT 101",
+                                  (rua_curta(nome),n,mod)).fetchall()
+        if not registros or len(registros)>100 or len({r[0] for r in registros})!=1:
+            return []
+        if any(r[1] is None or r[2] is None for r in registros):
+            return []
+        return [projetar_poa(r[1],r[2]) for r in registros]
+
+
+def sugerir_territorio_geo(mapas, pontos, inativos, precisao=0):
+    """Classifica apenas se todos os pontos concordam e se afastam de outras áreas."""
+    possiveis, escolhidos = set(), []
+    for x,y in pontos:
+        internos, proximos = [], []
+        for mapa in mapas:
+            n = mapa["numero"]
+            margem = max(8.,float(mapa["margem_m"])) + precisao
+            if "bbox" in mapa:
+                x0,y0,x1,y1=mapa["bbox"]
+                if not (x0-margem<=x<=x1+margem and y0-margem<=y<=y1+margem):
+                    continue
+            dentro, distancia = ponto_mapa(x,y,mapa["geometria"])
+            if dentro:
+                internos.append((n,distancia,margem,mapa["confiavel"]))
+                if n not in inativos:
+                    possiveis.add(n)
+            elif distancia <= margem:
+                proximos.append(n)
+        if len(internos)==1:
+            n,distancia,margem,confiavel=internos[0]
+            if n not in inativos and confiavel and distancia>margem and not proximos:
+                escolhidos.append(n)
+    resultado = escolhidos[0] if pontos and len(escolhidos)==len(pontos) and len(set(escolhidos))==1 else None
+    return {"territorio":resultado,"candidatos":sorted(possiveis),
+            "motivo":"encontrado" if resultado else "conferir" if possiveis else "indefinido"}
+
+
+def sugestao_territorio_endereco(cid, rua, numero):
+    """Sugestão provisória: sem decidir em divisas ou em áreas a revisar."""
+    vazio = {"territorio":None,"candidatos":[],"motivo":"indisponivel"}
+    d=rascunho_mapa_dinamico(cid)
+    if not d:
+        return vazio
+    try:
+        mapas=[]
+        inativos=set()
+        pasta=pasta_mapas(cid)
+        for t in d["territorios"]:
+            n=t["numero"]
+            if type(n) is not int or not 1<=n<=30:
+                return vazio
+            if os.path.isfile(os.path.join(pasta,f"{n}.inativo")):
+                inativos.add(n)
+            # Mapa substituído perde a elegibilidade, mas continua sendo uma
+            # área de incerteza para evitar atribuição indevida ao vizinho.
+            path=os.path.join(pasta,f"{n}.img")
+            valido=False
+            if os.path.isfile(path):
+                with open(path,"rb") as f:
+                    dados=f.read(MAPA_MAX+1)
+                valido=len(dados)<=MAPA_MAX and hashlib.sha256(dados).hexdigest()==t.get("hash_cartao")
+            mapas.append({**t,"confiavel":valido and not t["revisar"],"margem_m":20 if t["revisar"] or not valido else 12})
+        pontos=pontos_territorio_por_endereco(rua,numero)
+        if not pontos:
+            return {**vazio,"motivo":"endereco_nao_encontrado"}
+        r=sugerir_territorio_geo(mapas,pontos,inativos)
+        return {**r,"fonte":"IBGE","provisorio":True}
+    except (OSError,ValueError,KeyError,TypeError,sqlite3.Error):
+        return vazio
+
+
+@app.post("/api/territorios/sugerir")
+@exige()
+def sugerir_territorio():
+    j=corpo()
+    rua,numero=j.get("rua"),j.get("numero")
+    if not isinstance(rua,str) or not isinstance(numero,str) or len(rua)>160 or len(numero)>60:
+        return mapa_privado(jsonify(territorio=None,candidatos=[],motivo="indefinido"))
+    return mapa_privado(jsonify(sugestao_territorio_endereco(g.cong,rua,numero)))
 
 
 def ruas_proximas(c, x, y, precisao):
@@ -3330,11 +3487,13 @@ def corrigir_endereco_card():
     if not isinstance(k, str) or not k:
         return jsonify(erro="Card inválido."), 400
     corrigir_terr = "territorio" in j
-    if corrigir_terr and g.eu["tipo"] != "master":
-        return jsonify(erro="Somente o Master pode corrigir o território."), 403
+    if corrigir_terr and g.eu["tipo"] not in ("master","dirigente","publicador"):
+        return jsonify(erro="Sua conta não pode corrigir o território."), 403
     terr = j.get("territorio")
     if corrigir_terr and (not isinstance(terr, str) or not re.fullmatch(r"[1-9]|[12]\d|30", terr, re.ASCII)):
         return jsonify(erro="Escolha o território (1 a 30)."), 400
+    if corrigir_terr and os.path.isfile(os.path.join(pasta_mapas(g.cong),f"{terr}.inativo")):
+        return jsonify(erro="Este território está inativo."),400
     campos = ("endereco", "numero", "complemento", "bloco", "apto")
     bruto = {x: " ".join(str(j.get(x) or "").split()) for x in campos}
     if not bruto["endereco"] or len(bruto["endereco"]) > 160:
@@ -3350,8 +3509,10 @@ def corrigir_endereco_card():
             return jsonify(erro="Esse card mudou. Atualize a lista."), 404
         if g.eu["tipo"] != "master":
             meus_pubs = {r["id"] for r in c.execute("SELECT id FROM publicadores WHERE usuario_id=?", (g.eu["id"],))}
-            if any(r["usuario_id"] != g.eu["id"] and r["publicador_id"] not in meus_pubs for r in rows):
-                return jsonify(erro="Somente o Master pode corrigir o endereço de um card com tentativas de outra pessoa."), 403
+            ref_pre = next((r for r in rows if r["id"] == j.get("referencia")),None)
+            so_territorio = corrigir_terr and ref_pre and all(novo[x] == (rua_limpa(ref_pre[x]) if x=="endereco" else ref_pre[x]) for x in campos)
+            if not (g.eu["tipo"]=="dirigente" and so_territorio) and any(r["usuario_id"] != g.eu["id"] and r["publicador_id"] not in meus_pubs for r in rows):
+                return jsonify(erro="Peça ao Master para corrigir o endereço de um card com tentativas de outra pessoa."), 403
         # Não sobrescreve o endereço do card se ele mudou desde que o modal abriu.
         ref = next((r for r in rows if r["id"] == j.get("referencia")), None)
         anterior = j.get("anterior")
@@ -3594,6 +3755,16 @@ def criar():
     em_nome = str(j.get("em_nome") or "")  # "id:N" (tem conta) ou "pub:N" (sem acesso): ficha de papel
     if em_nome and g.eu["tipo"] not in LIDERANCA:
         return jsonify(erro="Sua conta não pode registrar em nome de outra pessoa."), 403
+    if j.get("territorio_auto") is True and rascunho_mapa_dinamico(g.cong) is not None:
+        if j.get("territorio_manual") is not True:
+            rua,numero=j.get("endereco"),j.get("numero")
+            if isinstance(rua,str) and isinstance(numero,str) and len(rua)<=160 and len(numero)<=60:
+                r=sugestao_territorio_endereco(g.cong,rua,numero)
+                j["territorio"]=str(r["territorio"] or "")
+            else:
+                j["territorio"]=""
+        if j.get("territorio")=="":
+            j.pop("territorio",None)  # validação legada aceita ausência; permanece pendente
     v, erro = validar(j, g.eu["nome"], sem_hora=bool(em_nome), numero_livre=j.get("numero_livre") is True)
     if erro:
         return jsonify(erro=erro), 400

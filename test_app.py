@@ -1749,8 +1749,8 @@ def enviar_mapa(cli, cid=1, n=7, dados=mini_png, substituir="", header=True):
                     headers={"X-Anotar-Mapa": "1"} if header else {})
 assert anon_mapa.get("/api/territorios").status_code == 401
 assert anon_mapa.get("/api/territorios/1/7").status_code == 401
-assert pt.get("/api/territorios").status_code == 403
-assert pt.get("/api/territorios/1/7").status_code == 403
+assert pt.get("/api/territorios").status_code == 200
+assert pt.get("/api/territorios/1/7").status_code == 404
 assert enviar_mapa(pt).status_code == 403
 assert enviar_mapa(dt, header=False).status_code == 400
 assert enviar_mapa(at, dados=b"<svg></svg>").status_code == 415
@@ -1835,8 +1835,11 @@ rasc={"versao":1,"congregacao":1,"status":"rascunho_nao_homologado","bbox":[x-60
 arq_geo=os.path.join(app.pasta_mapas(1),"rascunho-dinamico.json")
 with open(arq_geo,"w",encoding="utf-8") as f:app.json.dump(rasc,f)
 assert anon_mapa.get("/api/territorios/dinamico").status_code==401
-assert at.get("/api/territorios/dinamico").status_code==403
-assert "dinamico" not in at.get("/api/territorios").get_json()
+for cli in (at,dt,pt):
+    assert cli.get("/api/territorios/dinamico").status_code==200
+    assert cli.get("/api/territorios").get_json()["dinamico"] is True
+    assert cli.get("/api/territorios/1/7").status_code==200
+assert bt.get("/api/territorios/dinamico").status_code==404
 assert mt.get("/api/territorios/dinamico").status_code==404  # Master em Beta
 assert mt.post("/api/congregacao/selecionar",json={"id":1}).status_code==200
 assert mt.get("/api/territorios").get_json()["dinamico"] is True
@@ -1846,9 +1849,48 @@ assert prev.status_code==200 and prev.headers["Cache-Control"]=="private, no-sto
 assert prev.get_json()["territorios"][0]["numero"]==7
 assert "Rua Meio da Quadra" in prev.get_json()["ruas"]
 assert mt.get("/api/territorios/1/7").data==novo_png
+assert mt.post(sit,json={"ativo":False}).status_code==200
+assert pt.get("/api/territorios/dinamico").get_json()["territorios"]==[]
+assert pt.get("/api/territorios/1/7").status_code==403
+assert enviar_mapa(pt).status_code==403
+assert mt.post(sit,json={"ativo":True}).status_code==200
 assert mt.post("/api/congregacao/selecionar",json={"id":beta_mapa}).status_code==200
+# Sugestão por endereço exato e autorização para corrigir (sem modificar visitas anteriores).
+from pathlib import Path
+from nao_em_casa import normalizar_rua,rua_curta
+rasc["territorios"][0]["revisar"]=False
+rasc["territorios"][0]["hash_cartao"]=app.hashlib.sha256(novo_png).hexdigest()
+with open(arq_geo,"w",encoding="utf8") as f:app.json.dump(rasc,f)
+with app.closing(app.sqlite3.connect(Path(app.DB).parent/"enderecos-poa-territorios.sqlite3")) as c,c:
+    c.execute("CREATE TABLE pontos_endereco(rua TEXT,curta TEXT,numero INT,mod TEXT,lat REAL,lon REAL)")
+    nome=normalizar_rua("Rua Teste Geográfico")
+    c.execute("INSERT INTO pontos_endereco VALUES (?,?,?,?,?,?)",(nome,rua_curta(nome),42,"",gps_lat,gps_lon))
+assert pt.post("/api/territorios/sugerir",json={"rua":"Rua Teste Geográfico","numero":"42"}).get_json()["territorio"]==7
+assert bt.post("/api/territorios/sugerir",json={"rua":"Rua Teste Geográfico","numero":"42"}).get_json()["territorio"] is None
+assert anon_mapa.post("/api/territorios/sugerir",json={}).status_code==401
+novo_base={"data":app.date.today().isoformat(),"hora":"10:00","endereco":"Rua Teste Geográfico","numero":"42","resultado":"nc","territorio":"","territorio_auto":True,"numero_livre":True,"obs":""}
+v1=pt.post("/api/visitas",json=novo_base)
+assert v1.status_code==201,v1.get_json()
+v2=pt.post("/api/visitas",json={**novo_base,"numero":"99"})
+assert v2.status_code==201,v2.get_json()
+a1,a2=v1.get_json()["id"],v2.get_json()["id"]
+with app.closing(app.db()) as c:
+    assert c.execute("SELECT territorio FROM visitas WHERE id=?",(a1,)).fetchone()[0]=="7"
+    assert c.execute("SELECT territorio FROM visitas WHERE id=?",(a2,)).fetchone()[0]==""
+assert {v["id"] for v in dt.get("/api/visitas?territorio=pendente").get_json()}=={a2}
+assert bt.put(f"/api/visitas/{a1}/territorio",json={"territorio":"8","anterior":"7"}).status_code==404
+assert at.put(f"/api/visitas/{a1}/territorio",json={"territorio":"8","anterior":"7"}).status_code==404
+assert pt.put(f"/api/visitas/{a1}/territorio",json={"territorio":"8","anterior":"7"}).status_code==200
+assert dt.put(f"/api/visitas/{a2}/territorio",json={"territorio":"9","anterior":""}).status_code==200
+assert dt.put(f"/api/visitas/{a2}/territorio",json={"territorio":"10","anterior":""}).status_code==409
+with app.closing(app.db()) as c:
+    assert c.execute("SELECT territorio FROM visitas WHERE id=?",(a2,)).fetchone()[0]=="9"
+    assert c.execute("SELECT COUNT(*) FROM correcoes WHERE visita_id IN (?,?)",(a1,a2)).fetchone()[0]==2
+rasc["territorios"][0]["revisar"]=True
+with open(arq_geo,"w",encoding="utf8") as f:app.json.dump(rasc,f)
+assert pt.post("/api/territorios/sugerir",json={"rua":"Rua Teste Geográfico","numero":"42"}).get_json()["territorio"] is None
 os.unlink(arq_geo)
-print("MAPA_DINAMICO_PREVIA_MASTER_OK")
+print("MAPA_DINAMICO_CONSULTA_E_TERRITORIO_AUTOMATICO_OK")
 
 
 
