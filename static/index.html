@@ -1056,6 +1056,11 @@ nav {
 :is(#nc-app,#nc-publico) .nc-casa.nc-casa-longa:has(>button):not(:has(.nc-outro)){grid-template-columns:repeat(2,minmax(0,1fr))}
 :is(#nc-app,#nc-publico) .nc-casa.nc-casa-longa:has(>button)>span:first-child{grid-column:1/-1;line-height:1.25}
 :is(#nc-app,#nc-publico) .nc-casa.nc-casa-longa:not(:has(>button)){grid-template-columns:minmax(0,1fr) minmax(0,auto)}
+.nc-resultados-gestao{display:flex;gap:.35rem;flex-wrap:wrap;margin:.45rem 0}
+.nc-resultados-gestao .nc-resultado-contagem{width:auto;min-height:28px;font-size:.85rem;padding:.2rem .55rem}
+.nc-resultado-linha{display:flex;flex-direction:column;align-items:flex-end;gap:.25rem;min-width:0}
+.nc-resultado-linha select{width:100%;max-width:9rem}
+.nc-resultado-linha button{max-width:100%;overflow-wrap:anywhere}
 .nc-selo-status{display:block;margin-top:.2rem;text-align:center;font-size:.78rem;color:var(--muted)}
 .nc-card details{margin:.5rem 0}
 .nc-modal{position:fixed;inset:0;margin:auto;height:fit-content;overflow:auto;color:var(--ink);background:#fff;border:1px solid var(--line);border-radius:1rem;width:min(27rem,calc(100% - 2rem));max-height:80dvh;padding:1rem}

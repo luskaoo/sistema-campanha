@@ -458,7 +458,7 @@ function painel(container){
   const fs=E("div","","nc-acoes nc-painel-botoes");fs.append(gerar,atualiza);
   form.append(E("h3","Listas do turno"),total,configs,presentes,fs);
   container.replaceChildren(status,form,previa,listas);
-  let estado={}, links=new Map();
+  let estado={}, links=new Map(), detalhesAbertos=new Map();
   async function acao(b,fn){
     b.disabled=true;status.textContent="";
     try{await fn()}catch(e){status.textContent=e.message}
@@ -578,7 +578,21 @@ function painel(container){
           "Excluir lista",()=>operar(l,{acao:"excluir",confirmar:true})));
         excluir.classList.add("nc-excluir");botoes.append(excluir);
       }
-      const det=E("details");det.open=l.casas.some(a=>a.estado==="revisar");det.append(E("summary","Ver endereços"));
+      const feitos=l.casas.filter(x=>x.estado).length, conferir=l.casas.filter(x=>x.estado==="revisar").length;
+      const resultados=E("div","","nc-resultados-gestao");
+      resultados.setAttribute("aria-label","Resultados da lista");
+      for(const [res,rotulo] of Object.entries(rotulosNC)){
+        const qtd=l.casas.filter(a=>a.estado&&a.estado!=="arquivado"&&a.resultado===res).length;
+        if(qtd){const selo=E("span",rotulo+" "+qtd,"nc-resultado-contagem nc-selo");selo.dataset.res=res;resultados.append(selo)}
+      }
+      const pendentes=l.casas.length-feitos;
+      if(pendentes)resultados.append(E("span","Pendentes "+pendentes,"nc-resultado-contagem nc-selo"));
+      const arquivados=l.casas.filter(a=>a.estado==="arquivado").length;
+      if(arquivados)resultados.append(E("span","Arquivados "+arquivados,"nc-resultado-contagem nc-selo"));
+      const det=E("details");
+      det.open=detalhesAbertos.get(l.id)??(conferir>0||(l.ativa&&feitos>0&&feitos===l.casas.length));
+      det.ontoggle=()=>detalhesAbertos.set(l.id,det.open);
+      det.append(E("summary","Ver endereços e resultados"));
       for(const a of l.casas){
         const linha=E("div","","nc-linha");linha.append(E("span",casaTexto(a)+" · T"+a.territorio));
         if(a.estado==="revisar"){
@@ -589,17 +603,25 @@ function painel(container){
             const revisar=async ac=>{try{await api("/revisar/"+a.id,{acao:ac});d.close();await carregar()}catch(e){mensagem.textContent=e.message}};
             const d=modal("Conferir retorno",box,[B("Arquivar sem publicar",()=>confirmar("Arquivar retorno?","O retorno fica no histórico, sem criar uma tentativa em Registros.","Arquivar",()=>revisar("arquivar"))),B("Enviar para Registros",()=>revisar("confirmar"),"nc-primario")]);
           });
-          linha.append(btn);
+          const res=E("div","","nc-resultado-linha");
+          res.append(btn);linha.append(res);
         }else if(a.estado){
-          const selo=E("span",a.estado==="arquivado"?"Arquivado":rotulosNC[a.resultado],"nc-selo");
-          if(a.estado!=="arquivado")selo.dataset.res=a.resultado;
-          linha.append(selo);
+          const res=E("div","","nc-resultado-linha");
+          const selo=E("span",rotulosNC[a.resultado]||"Resultado registrado","nc-selo");
+          selo.dataset.res=a.resultado;
+          res.append(selo);
+          if(a.estado==="arquivado")res.append(E("small","Arquivado · não publicado","nc-selo-status"));
+          if(a.tentativas>1)res.append(E("small",a.tentativas+" tentativas","nc-selo-status"));
+          linha.append(res);
         }else if(l.ativa){
           const sel=E("select");sel.setAttribute("aria-label","Alterar "+casaTexto(a));
           sel.append(opt("Alterar",""),opt("Retirar","retirar"),...ativas.filter(x=>x.id!==l.id).map(x=>opt("Mover para "+x.nome,x.id)));
           sel.onchange=()=>{const valor=sel.value;sel.value="";if(!valor)return;
             confirmar("Alterar lista?",casaTexto(a),valor==="retirar"?"Retirar":"Mover",()=>operar(l,{acao:valor==="retirar"?"retirar":"mover",casa:a.id,destino:Number(valor)||null}));
-          };linha.append(sel);
+          };const res=E("div","","nc-resultado-linha");
+          res.append(E("span","Pendente","nc-selo"),sel);linha.append(res);
+        }else{
+          linha.append(E("span","Não anotado","nc-selo"));
         }
         det.append(linha);
       }
@@ -611,8 +633,7 @@ function painel(container){
       }else if(!l.pode_anotar&&l.ativa){
         info.append(E("span","Convite pendente: usar link ou QR Code"));
       }
-      const feitos=l.casas.filter(x=>x.estado).length, conferir=l.casas.filter(x=>x.estado==="revisar").length;
-      card.append(top,info,E("p",feitos+" de "+l.casas.length+" trabalhados · "+conferir+" aguardando conferência","nc-nota"),det);
+      card.append(top,info,E("p",feitos+" de "+l.casas.length+" trabalhados · "+conferir+" aguardando conferência","nc-nota"),resultados,det);
       if(l.ativa)card.append(B("Encerrar lista",()=>confirmar("Encerrar lista?","Ela some do menu do publicador. Casas sem atendimento voltam à fila quando não houver envio para conferir.","Encerrar",()=>operar(l,{acao:"encerrar"}))));
       if(!l.ativa&&l.casas.some(x=>x.estado==="revisar"))ativos.append(card);else(l.ativa?ativos:arq).append(card);
     }

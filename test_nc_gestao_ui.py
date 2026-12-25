@@ -165,12 +165,37 @@ def run():
                 expect(p.get_by_role("heading",name="Minha lista",exact=True)).to_have_count(0)
                 p.get_by_role("button",name="Minhas listas",exact=True).click()
                 expect(p.get_by_role("heading",name="Minha lista",exact=True)).to_be_visible()
+                # O dirigente acompanha cada resultado da lista recebida antes de encerrar.
+                with closing(app.db()) as c,c:
+                    for num in (901,902,903,904):
+                        c.execute("""INSERT INTO visitas(data,hora,nome,endereco,numero,resultado,falou,territorio,visita,usuario_id,congregacao_id)
+                            VALUES(?,'08:00','Fictício','Rua Resultado',?,'nc',0,5,1,?,1)""",(app.hoje_pt(),str(num),uid_pub))
+                req_resultados=dict(usuarios=[uid_pub],limite=4,territorio=5,horas=4)
+                pre=master.post(base+"/gerar",json=req_resultados).json["listas"]
+                dados={str(uid_pub):[{k:a[k] for k in ("local","origem")} for a in pre[0]["casas"]]}
+                lista_r=master.post(base+"/gerar",json=dict(req_resultados,listas=dados)).json["listas"][0]
+                assert master.post(base+f"/listas/{lista_r}",json={"acao":"anotar"}).status_code==200
+                casas_r=next(l["casas"] for l in pub.get(base+"/minhas").json["listas"] if l["id"]==lista_r)
+                for casa,res in zip(casas_r,("nc","atendeu","re")):
+                    assert pub.post(base+f"/minhas/{lista_r}",json=dict(casa=casa["id"],resultado=res,quando=time.time()*1000)).status_code==201
+                p.get_by_role("button",name="Gerenciar listas").click()
+                card_r=p.locator("#nc-app .nc-card").filter(has_text="Ana NC · 4 casa(s)")
+                expect(card_r.locator(".nc-resultados-gestao")).to_contain_text("Não em casa 1")
+                expect(card_r.locator(".nc-resultados-gestao")).to_contain_text("Atendeu 1")
+                expect(card_r.locator(".nc-resultados-gestao")).to_contain_text("Revisita 1")
+                expect(card_r.locator(".nc-resultados-gestao")).to_contain_text("Pendentes 1")
+                card_r.get_by_text("Ver endereços e resultados",exact=True).click()
+                for numero,res in zip(("901","902","903","904"),("Não em casa","Atendeu","Revisita","Pendente")):
+                    expect(card_r.locator(".nc-linha").filter(has_text=numero).locator(".nc-selo")).to_have_text(res)
+                p.get_by_role("button",name="Atualizar",exact=True).click()
+                expect(card_r.get_by_text("Rua Resultado, 901",exact=False)).to_be_visible()
+                assert p.evaluate("document.documentElement.scrollWidth<=innerWidth")
                 ctx.close();browser.close()
         finally:
             server.shutdown();thread.join(timeout=5)
 
         assert [l["id"] for l in lider.get(base+"/minhas").json["listas"]]==[ids_por_usuario[uid_lider]]
-        assert [l["id"] for l in pub.get(base+"/minhas").json["listas"]]==[ids_por_usuario[uid_pub]]
+        assert {l["id"] for l in pub.get(base+"/minhas").json["listas"]}=={ids_por_usuario[uid_pub],lista_r}
         assert fora.get(base+"/minhas").json=={"listas":[]}
         r=enviar(admin,ids)
         assert r.status_code==200 and r.json==dict(ok=True,enviadas=0,ja_enviadas=2,sem_acesso=1,encerradas=0),r.json
@@ -191,6 +216,7 @@ def run():
             assert len(salvas)==len({r["local"] for r in salvas})==4
         print("GESTAO_NC_LOTE_E_VISOES_320_390_1024_OK")
         print("NC_MULTIPLOS_TERRITORIOS_SELECAO_REFRESH_E_SALVAR_OK")
+        print("NC_GESTAO_RESULTADOS_ANTES_ENCERRAR_OK")
 
 if __name__=="__main__":
     run()
