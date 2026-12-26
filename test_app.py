@@ -2423,3 +2423,12 @@ r=beta_cli.get("/api/territorios?atividade=1").get_json()["atividade"]
 assert r["4"]==0 and all(v is None for n,v in r.items() if n!="4"),r
 assert app.app.test_client().get("/api/territorios?atividade=1").status_code==401
 print("PAINEL_CALOR_OK",flush=True)
+
+# Cada publicação deve manter a versão anunciada idêntica à versão da página.
+from pathlib import Path as _VersionPath
+import re as _version_re
+_static=_VersionPath(__file__).resolve().parent/"static"
+_sw=_version_re.search(r'const NOME = "anotar-publico-v(\d+)"',(_static/"offline.js").read_text(encoding="utf-8"))
+_html=_version_re.search(r'const local=(\d+), painel=',(_static/"index.html").read_text(encoding="utf-8"))
+assert _sw and _html and _sw.group(1)==_html.group(1), "Aviso de atualização: versões do HTML e do service worker divergentes."
+print("VERSAO_HTML_WORKER_OK")

@@ -124,6 +124,22 @@ try:
    assert not errors,errors
    acao(ctx,"nc","encerrar");acao(ctx,"designacao","encerrar")
    ctx.close()
+  # A versão atual não deve continuar pedindo atualização após recarregar.
+  import re
+  v=int(re.search(r'const NOME = "anotar-publico-v(\d+)"',(Path(__file__).parent/"static"/"offline.js").read_text(encoding="utf-8")).group(1))
+  ctx=b.new_context(viewport={"width":390,"height":844},is_mobile=True,has_touch=True,service_workers="block")
+  login(ctx,"Master Designacao Teste")
+  anunciado=[v+1]
+  ctx.route("**/offline.js?verificar=1",lambda route:route.fulfill(status=200,content_type="application/javascript",body=f'const NOME = "anotar-publico-v{anunciado[0]}";'))
+  pg=ctx.new_page();pg.goto(base);expect(pg.locator("#app-atualizacao")).to_be_visible()
+  pg.locator("#app-atualizar").click()
+  expect(pg.locator("#excluir")).to_be_visible()
+  anunciado[0]=v
+  pg.get_by_role("button",name="Atualizar",exact=True).last.click()
+  expect(pg.locator("#app-atualizacao")).not_to_be_visible()
+  pg.reload();expect(pg.locator("#app-atualizacao")).not_to_be_visible()
+  assert "?v=" not in pg.url
+  ctx.close()
   b.close()
  print("SAIDAS_REAIS_UI: 320/390/1024, rolagem, dupla, exceção manual, login individual, NC e permissões OK")
 finally:

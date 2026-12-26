@@ -5459,7 +5459,7 @@ window.AnotarMaps=(()=>{
     document.getElementById("app-iniciando").hidden=true;
     document.querySelector("nav").hidden=false;
     // Não recarrega automaticamente: pode haver uma anotação em andamento.
-    const local=144, painel=document.getElementById("app-atualizacao"), botao=document.getElementById("app-atualizar");
+    const local=146, painel=document.getElementById("app-atualizacao"), botao=document.getElementById("app-atualizar");
     let verificada=0, nova=0, conferindo=false;
     async function conferir(){
       if(convite||redefinicao||document.hidden||!navigator.onLine||conferindo||Date.now()-verificada<5000)return;
@@ -5468,7 +5468,7 @@ window.AnotarMaps=(()=>{
         const r=await fetch("/offline.js?verificar=1",{cache:"no-store",credentials:"omit"});
         if(!r.ok)return;
         const n=Number((await r.text()).match(/const NOME = "anotar-publico-v(\d+)"/)?.[1]);
-        if(Number.isSafeInteger(n)&&n>local){nova=n;painel.hidden=false;}
+        if(Number.isSafeInteger(n)){nova=n>local?n:0;painel.hidden=!nova;}
       }catch{}finally{conferindo=false;}
     }
     botao.addEventListener("click",async()=>{
