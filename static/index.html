@@ -874,9 +874,10 @@ nav {
 #mapas-numeros label { display:grid; grid-template-columns:minmax(0,1fr) 5rem; align-items:center; gap:.5rem; margin:.4rem 0; }
 #mapas-numeros span { overflow-wrap:anywhere; }
 #mapas-numeros input { min-width:0; width:100%; }
-#mapa-dialogo { width:min(76rem,calc(100% - 1rem)); height:min(54rem,calc(100dvh - 1rem)); max-width:none; max-height:none; padding:0; border:1px solid #334155; border-radius:16px; color:#f8fafc; background:#101722; overflow:hidden; }
+#mapa-dialogo { position:fixed; inset:0; margin:auto; width:min(76rem,calc(100% - 1rem)); height:min(54rem,calc(100dvh - 1rem)); max-width:none; max-height:none; padding:0; border:1px solid #334155; border-radius:16px; color:#f8fafc; background:#101722; overflow:hidden; }
 #mapa-dialogo::backdrop { background:rgba(5,10,18,.88); }
 .mapa-modal { display:grid; grid-template-rows:auto minmax(0,1fr) auto; height:100%; }
+#mapa-quadras-config { color:var(--ink); margin:0 .5rem .35rem; padding:.35rem .65rem; }
 .mapa-barra,.mapa-acoes { display:flex; align-items:center; justify-content:space-between; gap:.4rem; padding:.55rem clamp(.5rem,2vw,1rem); background:#172131; }
 .mapa-barra h3 { margin:0; color:inherit; }
 .mapa-acoes { flex-wrap:wrap; padding-bottom:max(.55rem,env(safe-area-inset-bottom)); }
@@ -2267,8 +2268,8 @@ html.anotar-ios-app #anotar-estrutura > nav {
       <button type="button" id="mapa-troca-cartao" hidden>Trocar imagem</button>
       <input type="file" id="mapa-nova-imagem" accept="image/png,image/jpeg,image/webp" hidden>
       <span id="mapa-gerencia-status" role="status"></span>
-    </div></div>
-    <div id="mapa-quadras-config" class="des-config-quadras" hidden></div>
+    </div>
+    <div id="mapa-quadras-config" class="des-config-quadras" hidden></div></div>
     <div id="mapa-tela" role="group" aria-label="Mapa interativo. Use dois dedos para ampliar ou girar.">
       <p id="mapa-status" role="status"></p>
       <img id="mapa-imagem" alt="" draggable="false" hidden>
@@ -5533,7 +5534,7 @@ window.AnotarMaps=(()=>{
     document.getElementById("app-iniciando").hidden=true;
     document.querySelector("nav").hidden=false;
     // Não recarrega automaticamente: pode haver uma anotação em andamento.
-    const local=155, painel=document.getElementById("app-atualizacao"), botao=document.getElementById("app-atualizar");
+    const local=156, painel=document.getElementById("app-atualizacao"), botao=document.getElementById("app-atualizar");
     let verificada=0, nova=0, conferindo=false;
     async function conferir(){
       if(convite||redefinicao||document.hidden||!navigator.onLine||conferindo||Date.now()-verificada<5000)return;

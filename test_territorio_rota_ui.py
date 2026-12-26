@@ -10,7 +10,7 @@ app.salvar_usuario("Master Geo UI","","1234","master",1)
 app.salvar_usuario("Publicador Geo UI","","1234","publicador",1)
 x,y=app.projetar_poa(-30.0276,-51.2287)
 folder=Path(app.pasta_mapas(1));folder.mkdir(parents=True,exist_ok=True)
-for n in (7,8):Image.new('RGB',(20,20),'white').save(folder/f'{n}.img',format='PNG')
+for n in (7,8):Image.new('RGB',(800,500),'#a45c24').save(folder/f'{n}.img',format='PNG')
 def quad(cx):return {"type":"Polygon","coordinates":[[[cx-20,y-20],[cx+20,y-20],[cx+20,y+20],[cx-20,y+20],[cx-20,y-20]]]}
 territorios=[{"numero":n,"geometria":quad(cx),"bbox":[cx-20,y-20,cx+20,y+20],"rotulo":[cx,y],"revisar":n==7} for n,cx in [(7,x),(8,x+100)]]
 rasc={"versao":1,"congregacao":1,"status":"rascunho_nao_homologado","bbox":[x-50,y-60,x+150,y+60],"territorios":territorios,"conflitos_sem_atribuicao":{"type":"GeometryCollection","geometries":[]},"contorno_indicativo":quad(x)}
@@ -22,7 +22,7 @@ server=make_server('127.0.0.1',0,app.app,threaded=True);threading.Thread(target=
 try:
  with sync_playwright() as p:
   b=p.chromium.launch(channel='msedge',headless=True)
-  for w in (320,390,1024):
+  for w in (320,390,1024,1920):
    c=b.new_context(viewport={'width':w,'height':844},is_mobile=w<600,has_touch=w<600,service_workers='block');assert c.request.post(url+'/api/entrar',data={'nome':'Master Geo UI','senha':'1234'}).ok
    if c.request.get(url+"/api/territorios/1/7/quadras").json()["quantidade"] is None:assert c.request.put(url+"/api/territorios/1/7/quadras",data={"quantidade":4,"anterior":None}).ok
    pg=c.new_page();errors=[];pg.on('pageerror',lambda e:errors.append(str(e)))
@@ -60,11 +60,17 @@ try:
    expect(tile).to_have_attribute("data-revisar","1")
    assert c.request.get(url+"/api/territorios/1/7/quadras").json()["quantidade"]==5
    pg.locator('#geo-original').click();expect(pg.locator('#mapa-dialogo')).to_be_visible();expect(pg.locator('#mapa-rota')).to_be_visible();assert pg.locator('#mapa-rota').get_attribute('href')==href
+   img=pg.locator('#mapa-imagem');expect(img).to_be_visible();expect(pg.locator('#mapa-ajustar')).to_be_enabled()
+   def mapa_visivel():
+    return pg.evaluate("""()=>{const d=document.querySelector('#mapa-dialogo').getBoundingClientRect(),t=document.querySelector('#mapa-tela').getBoundingClientRect(),i=document.querySelector('#mapa-imagem'),r=i.getBoundingClientRect(),a=document.querySelector('.mapa-acoes').getBoundingClientRect(); return i.naturalWidth===800 && t.height>160 && r.width>100 && r.height>100 && r.top>=t.top-1 && r.bottom<=t.bottom+1 && Math.abs((d.left+d.right)/2-innerWidth/2)<2 && a.bottom<=innerHeight+1 && t.bottom<=a.top+1}""")
+   assert mapa_visivel(), 'Original card has no visible image area or is not centered'
    cfg=pg.locator("#mapa-quadras-config")
    cfg.get_by_role("button",name="Editar quantidade de quadras").click()
    cfg.get_by_label("Quantidade de quadras",exact=True).fill("4")
    cfg.get_by_role("button",name="Salvar",exact=True).click()
    expect(tile.locator(".mapa-detalhe")).to_have_text("15 dias | 4Q")
+   assert mapa_visivel()
+   pg.screenshot(path=f'.qa-venv/geo-original-{w}.png')
    assert c.request.get(url+"/api/territorios/1/7/quadras").json()["quantidade"]==4
    assert not errors,errors;c.close()
   b.close()
