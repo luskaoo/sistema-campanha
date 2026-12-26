@@ -48,17 +48,17 @@ def chave_grupo(ids):
 
 def validar_grupos(grupos, presentes, pessoas):
     if not isinstance(grupos,list) or not 1<=len(grupos)<=160:
-        raise ValueError("Gere pelo menos uma dupla.")
+        raise ValueError("Gere pelo menos uma designação.")
     todos=[]
     for grupo in grupos:
         ids=grupo.get("ids") if isinstance(grupo,dict) else None
-        if not isinstance(ids,list) or len(ids) not in (2,3) or any(type(i) is not int or i not in pessoas for i in ids):
+        if not isinstance(ids,list) or len(ids) not in (1,2,3) or any(type(i) is not int or i not in pessoas for i in ids):
             raise ValueError("Confira a composição das duplas.")
         ps=[pessoas[i] for i in ids]
         menores=[p for p in ps if p["faixa"] in ("Adolescente","Criança")]
         if any(p["grupo"] not in ("H","M") or p["faixa"] not in FAIXAS for p in ps):
             raise ValueError("Confirme grupo e faixa etária de todas as pessoas presentes.")
-        if len({p["grupo"] for p in ps})!=1 or len(menores)>1 or (menores and menores[0]["faixa"]=="Criança" and len(ids)!=3):
+        if len({p["grupo"] for p in ps})!=1 or len(menores)>1 or (menores and (len(ids)==1 or menores[0]["faixa"]=="Criança" and len(ids)!=3)):
             raise ValueError("Duplas do mesmo grupo; adolescente com adulto e criança com dois adultos.")
         todos+=ids
     if len(todos)!=len(set(todos)) or set(todos)!=set(presentes):

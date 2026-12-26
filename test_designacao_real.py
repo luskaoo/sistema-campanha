@@ -36,6 +36,21 @@ post(leader,"iniciar")
 for uid in [aid,bid,cid,did]:
     post(leader,"classificar",usuario=uid,grupo="H",faixa="Adulto")
 post(leader,"classificar",usuario=eid,grupo="H",faixa="Adulto",status=400)
+# Um adulto pode receber uma designação individual, mas um menor jamais.
+post(leader,"classificar",usuario=aid,grupo="H",faixa="Adolescente")
+post(a,"presenca",presente=True)
+post(leader,"previa",grupos=[{"ids":[aid],"quadras":[]}],config={},status=400)
+post(leader,"classificar",usuario=aid,grupo="H",faixa="Criança")
+post(leader,"previa",grupos=[{"ids":[aid],"quadras":[]}],config={},status=400)
+post(leader,"classificar",usuario=aid,grupo="H",faixa="Adulto")
+post(leader,"previa",grupos=[{"ids":[aid],"quadras":["1:1"]}],config={"1":{"limite":2,"quadras":[1]}})
+assert get(leader)["turno"]["grupos"][0]["ids"]==[aid]
+assert not get(a)["recebida"]
+post(leader,"enviar",usuarios=[aid])
+assert get(a)["recebida"]["ids"]==[aid]
+post(leader,"encerrar")
+post(leader,"iniciar")
+
 for cli in [a,b,c,d]:
     post(cli,"presenca",presente=True)
 post(a,"presenca",usuario=bid,presente=False,status=403)
@@ -92,4 +107,26 @@ assert get(leader)["turno"]["presentes"]==[]
 post(leader,"novo",nome="Convidado Pendente Teste",vinculo="fora")
 with closing(app.db()) as db:
     assert db.execute("SELECT senha FROM usuarios WHERE nome='Convidado Pendente Teste'").fetchone()[0]==""
+# O Não em Casa aproveita a mesma regra: lista individual real e privada.
+post(leader,"encerrar","nc")
+post(leader,"iniciar","nc")
+post(a,"presenca","nc",presente=True)
+post(leader,"previa","nc",grupos=[{"ids":[aid]}])
+with closing(app.db()) as db,db:
+    db.execute("INSERT INTO visitas(data,hora,nome,endereco,numero,resultado,falou,territorio,visita,usuario_id,congregacao_id) VALUES(?,?,?,?,?,'nc',0,1,1,?,1)",(t.date().isoformat(),t.strftime("%H:%M"),"TESTE","Rua Individual","31",aid))
+st=get(leader,"nc");req={"usuarios":[aid],"limite":2,"territorio":1,"horas":8,"saida_id":st["id"],"saida_rev":st["rev"]}
+r=leader.post(x+"/gerar",json=req);assert r.status_code==200,r.json
+lista=r.json["listas"][0];assert lista["nome"]=="André Real Teste"
+r=leader.post(x+"/gerar",json={**req,"listas":{str(aid):[{"local":v["local"],"origem":v["origem"]} for v in lista["casas"]]}})
+assert r.status_code==201,r.json
+ind=r.json["listas"][0]
+assert a.get(x+"/minhas").json=={"listas":[]}
+assert leader.post(x+f"/listas/{ind}",json={"acao":"anotar"}).status_code==200
+aa=a.get(x+"/minhas").json["listas"];assert len(aa)==1 and aa[0]["id"]==ind
+assert b.get(x+"/minhas").json=={"listas":[]}
+j={"casa":aa[0]["casas"][0]["id"],"resultado":"atendeu","quando":int(time.time()*1000)}
+assert a.post(x+f"/minhas/{ind}",json=j).status_code==201
+with closing(app.db()) as db:
+    assert db.execute("SELECT usuario_id FROM visitas ORDER BY id DESC LIMIT 1").fetchone()[0]==aid
+print("NC_INDIVIDUAL_GERAR_ENVIAR_REGISTRAR_OK")
 print("SAIDAS_REAIS: escopo por congregação, presença exclusiva, excesso manual, duplas NC, autoria, duplicidade e encerramento OK")

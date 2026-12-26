@@ -54,6 +54,10 @@ try:
    for i,n in enumerate(("André Teste","Bruno Teste","Caio Teste","Daniel Teste"),1):
     pg.locator(f'[data-pres-id="{users[n]}"]').check()
     expect(pg.locator("#des-presenca-lista")).to_contain_text(f"{i} presentes")
+    if i==1:
+     pg.locator("#des-sortear").click()
+     expect(pg.locator("#des-pares article")).to_have_count(1)
+     expect(pg.locator("#des-pares article")).to_contain_text("Individual")
    expect(pg.locator("#des-presenca-lista")).to_contain_text("4 presentes")
    pg.locator("#des-territorio").select_option("1")
    pg.locator("#des-limite").fill("1");pg.locator("#des-limite").dispatch_event("change")
@@ -103,6 +107,9 @@ try:
    for i,n in enumerate(("André Teste","Bruno Teste"),1):
     pg.locator(f'#nc-app [data-pres-id="{users[n]}"]').check()
     expect(pg.locator("#nc-app [data-pres-toggle]")).to_contain_text(f"{i} presentes")
+    if i==1:
+     pg.get_by_role("button",name="Sugerir duplas",exact=True).click()
+     expect(pg.locator("#nc-app .nc-card-gestao").filter(has_text="Individual")).to_have_count(1)
    expect(pg.locator("#nc-app [data-pres-toggle]")).to_contain_text("2 presentes")
    pg.get_by_role("button",name="Sugerir duplas",exact=True).click()
    expect(pg.locator("#nc-app .nc-card-gestao h4").first).to_contain_text(" | ")

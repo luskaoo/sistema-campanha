@@ -30,3 +30,15 @@ assert.deepEqual(completo.map(g=>g.ids),grupos10.map(g=>g.ids));
 console.log("Distribuição parcial, múltiplos territórios e preservação das duplas OK.");
 
 assert.ok(pessoasIniciais().every(p=>!p.selecionado));
+
+const solo=[{id:1,nome:"Adulto",grupo:"H",faixa:"Adulto",selecionado:true}];
+assert.deepEqual(m.duplas(solo),[{ids:[1],quadras:[]}]);
+assert.equal(m.validar(m.distribuir(m.duplas(solo),[1],2),solo,[1],2),"");
+for(const faixa of ["Adolescente","Criança"]){
+ const menorSolo=[{...solo[0],faixa}];
+ assert.throws(()=>m.duplas(menorSolo));
+ assert.ok(m.validar([{ids:[1],quadras:[1]}],menorSolo,[1],2));
+}
+const ambos=[...solo,{...solo[0],id:2,grupo:"M"}];
+assert.deepEqual(m.duplas(ambos).map(g=>g.ids),[[1],[2]]);
+console.log("Designação individual de adulto permitida; menores sozinhos bloqueados.");
