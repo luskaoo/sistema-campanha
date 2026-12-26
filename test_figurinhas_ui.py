@@ -31,9 +31,9 @@ try:
    pg.locator("#tab-mais").click();pg.locator(f"#mais-abas [data-p={p}]").click()
   # Uma versao em memoria avisa ao retomar, sem apagar ou recarregar uma anotacao.
   vctx=b.new_context(viewport={"width":390,"height":844},is_mobile=True,has_touch=True,service_workers="block")
-  vctx.route("**/offline.js?verificar=1",lambda route:route.fulfill(status=200,content_type="application/javascript",body='const NOME = "anotar-publico-v137";'))
+  vctx.route("**/offline.js?verificar=1",lambda route:route.fulfill(status=200,content_type="application/javascript",body='const NOME = "anotar-publico-v138";'))
   assert vctx.request.post(base+"/api/entrar",data={"nome":"Master Fig UI","senha":"1234"}).ok
-  vp=vctx.new_page();vp.goto(base+"/?v=136#/admin")
+  vp=vctx.new_page();vp.goto(base+"/?v=137#/admin")
   expect(vp.locator("#app-atualizacao")).to_be_visible()
   assert "?v=" not in vp.url
   vp.wait_for_selector("#tab-mais",state="visible");ir(vp,"admin");url_atual=vp.url
@@ -174,8 +174,25 @@ try:
   ir(pg,"figurinhas");pg.locator("#fig-escopo").select_option("todas")
   expect(pg.locator(".fig-item")).to_have_count(1)
   assert "Publicador Fig A" in pg.locator(".fig-item").inner_text()
+  pg.get_by_role("button",name="Transferir figurinha").click();expect(pg.locator("#fig-exportar")).to_be_visible()
+  expect(pg.locator("#fig-transferir-destino")).to_be_visible()
+  pg.get_by_role("searchbox",name="Buscar destinatário").fill("Fig B")
+  pg.locator("#fig-transferir-destino").select_option(label="Publicador Fig B")
+  pg.locator("#fig-exportar input[type=checkbox]").check()
+  pg.get_by_role("button",name="Transferir",exact=True).click()
+  expect(pg.locator("#fig-exportar")).not_to_be_visible()
+  expect(pg.locator(".fig-item")).to_contain_text("Publicador Fig B")
+  expect(pg.locator("#fig-galeria-status")).to_contain_text("transferida")
   assert not errs,errs
   c.close()
+  bc,bp,be=abrir("Publicador Fig B",320);ir(bp,"figurinhas");expect(bp.locator(".fig-item")).to_have_count(1)
+  assert bp.get_by_role("button",name="Transferir figurinha").count()==0
+  assert bp.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
+  assert not be,be
+  bc.close()
+  ac,ap,ae=abrir("Publicador Fig A",390);ir(ap,"figurinhas");expect(ap.locator(".fig-item")).to_have_count(0)
+  assert not ae,ae
+  ac.close()
   # Master-only pilot must hide menus and reject deep links even for signed-in users.
   c,pg,errs=abrir("Master Fig UI",390);ir(pg,"admin");expect(pg.locator("#fig-admin")).to_be_visible();pg.locator("#fig-admin summary").click()
   pg.locator("#fig-admin-acesso").select_option("master");pg.locator("#fig-admin-salvar").click();expect(pg.locator("#fig-admin-status")).to_contain_text("Configura")

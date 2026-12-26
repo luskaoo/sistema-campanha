@@ -129,6 +129,7 @@ const iconesGaleria={
  baixar:'<path d="M12 3v12m-5-5 5 5 5-5M4 16v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/>',
  whats:'<path d="M20.5 11.8a8.6 8.6 0 0 1-8.7 8.6 8.8 8.8 0 0 1-4.1-1L3 21l1.6-4.4A8.6 8.6 0 1 1 20.5 11.8Z"/><path d="M8.3 7.8c.4-.3.7-.2 1 .1l1.2 1.9c.3.4.1.6-.3 1l-.4.4c.8 1.6 1.7 2.5 3.3 3.2l.5-.5c.3-.3.6-.4.9-.2l1.8 1.1c.4.3.3.5.2.9-.2 1-.9 1.5-2 1.4-3.8-.4-7.5-4-7.8-7.4-.1-.9.3-1.5.9-1.9Z"/>',
  mural:'<path d="M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Z"/><path d="M3 16l5-5 4 4 3-3 6 6M18 2v6m-3-3h6"/><circle cx="8" cy="8" r="1"/>',
+ transferir:'<path d="M4 7h14m-4-4 4 4-4 4M20 17H6m4-4-4 4 4 4"/>',
  excluir:'<path d="M3 6h18M8 6V3h8v3m3 0-1 15H6L5 6m3 4v7m4-7v7m4-7v7"/>'
 };
 function botao(t,fn,cls="ghost"){const b=node("button",t,cls);b.type="button";b.addEventListener("click",fn);return b;}
@@ -219,6 +220,28 @@ async function publicarMural(r,botao){
   const j=await resp.json().catch(()=>({}));if(!resp.ok)throw Error(j.erro||"Não consegui publicar a figurinha.");if(atual())texto("fig-galeria-status","Figurinha enviada para o Mural. Aguarda a preparação.");
  }catch(e){if(atual())texto("fig-galeria-status",e.message);}finally{botao.disabled=false;}
 }
+async function transferirFigurinha(r){
+ if(!ativo||conta?.tipo!=="master"||exportDlg.open)return;
+ const vez=++exportVez,sessao=geracao;
+ const atual=()=>ativo&&sessao===geracao&&vez===exportVez&&exportDlg.open&&conta?.tipo==="master";
+ texto("fig-exportar-titulo","Transferir figurinha");texto("fig-exportar-texto","Escolhe quem vai receber. A figurinha sai da galeria atual e continua visível ao Master em Todas as figurinhas.");
+ texto("fig-exportar-status","Carregando usuários.");exportOpcoes.replaceChildren();exportDlg.showModal();
+ try{
+  const dados=await api("/"+r.id+"/destinatarios");if(!atual())return;
+  if(dados.proprietario!==r.proprietario){texto("fig-exportar-status","A figurinha mudou de dono. Atualiza a galeria.");return;}
+  if(!dados.usuarios.length){texto("fig-exportar-status","Nenhum outro usuário ativo desta congregação.");return;}
+  const f=node("form",null,"field"),label=node("label","Destinatário"),sel=node("select");sel.id="fig-transferir-destino";sel.required=true;label.htmlFor=sel.id;
+  const busca=node("input");busca.type="search";busca.placeholder="Buscar por nome";busca.setAttribute("aria-label","Buscar destinatário");
+  function filtrar(){const anterior=sel.value,normalizar=t=>t.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();sel.replaceChildren();const vazio=node("option","Seleciona um usuário");vazio.value="";sel.append(vazio);for(const u of dados.usuarios.filter(u=>normalizar(u.nome).includes(normalizar(busca.value)))){const o=node("option",u.nome);o.value=String(u.id);sel.append(o);}if([...sel.options].some(o=>o.value===anterior))sel.value=anterior;}
+  busca.addEventListener("input",filtrar);filtrar();
+  const autorizar=node("label",null,"sn consentir"),check=node("input");check.type="checkbox";check.required=true;autorizar.append(check,node("span","Confirmo que tenho autorização das pessoas retratadas para entregar esta figurinha ao destinatário."));
+  const submit=node("button","Transferir","send");submit.type="submit";f.append(label,busca,sel,autorizar,submit);exportOpcoes.append(f);texto("fig-exportar-status","");
+  f.addEventListener("submit",async e=>{e.preventDefault();if(!atual()||submit.disabled||!sel.value||!check.checked)return;submit.disabled=true;
+   try{const d=await post("/"+r.id+"/transferir",{destinatario:Number(sel.value),proprietario:r.proprietario,confirmar:true});if(!atual())return;exportDlg.close();await carregarGaleria();if(ativo&&sessao===geracao)texto("fig-galeria-status","Figurinha transferida para "+d.destinatario+".");}
+   catch(err){if(atual()){texto("fig-exportar-status",err.message);submit.disabled=false;}}
+  });
+ }catch(err){if(atual())texto("fig-exportar-status",err.message);}
+}
 function cartao(r){
  const c=node("article",null,"fig-item"),a=node("div",null,"fig-acoes");
  if(r.estado==="pronto"){
@@ -226,6 +249,7 @@ function cartao(r){
   if(r.autor)c.append(node("p",r.autor));
   a.append(acaoGaleria("baixar","Baixar figurinha",()=>abrirExportacao(r)),acaoGaleria("whats","Compartilhar no WhatsApp",()=>abrirExportacao(r,true)));
   if(r.meu){const mural=acaoGaleria("mural","Publicar no Mural",()=>publicarMural(r,mural));a.append(mural);}
+  if(conta?.tipo==="master"&&r.salvo&&r.proprietario)a.append(acaoGaleria("transferir","Transferir figurinha",()=>transferirFigurinha(r)));
  }else{c.append(node("p",aguardandoGeracao(r)?(r.em_fila?"Na fila · posição "+(r.posicao_fila||1):"Criando tua figurinha."):r.erro||"Geração não concluída."));if(r.autor)c.append(node("p",r.autor));}
  if(!aguardandoGeracao(r)){
   a.append(acaoGaleria("excluir","Excluir figurinha",async()=>{

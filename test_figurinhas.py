@@ -152,8 +152,11 @@ for fmt in ("png","webp"):
 r=gerar(b,"teste-usuario-b-0000000000",tipo="animada",expressao="pulando",estilo="caricatura");assert r.status_code==202
 j=r.json["id"];assert aguardar(b,j)["estado"]=="pronto"
 im=Image.open(io.BytesIO(b.get(f"{BASE}/{j}/imagem").data));assert im.n_frames>1 and im.size==(512,512)
+duracoes_webp=[]
 for k in range(im.n_frames):
  im.seek(k);im.load();assert im.convert("RGBA").getchannel("A").getextrema()[0]==0
+ duracoes_webp.append(im.info["duration"])
+assert duracoes_webp==[250]*im.n_frames,duracoes_webp
 assert b.post(f"{BASE}/{j}/salvar",json={}).status_code==200
 # Exports never make another generation or expose a different user's media.
 assert a.get(f"{BASE}/{j}/imagem?formato=gif").status_code==404
@@ -178,6 +181,40 @@ assert a.get(f"{BASE}/{i}/imagem?formato=mp4").status_code==400
 assert len(chamadas)==2
 
 assert {x["id"] for x in m.get(BASE+"?escopo=todas").json["itens"]}=={i,j}
+# Transfer only the existing saved file, by Master, preserving generator limits and destination privacy.
+with closing(app.db()) as con:
+    ids={r['nome'].casefold():r['id'] for r in con.execute('SELECT id,nome FROM usuarios')}
+ida=ids['publicador a qa'];idb=ids['publicador b qa'];idc=ids['publicador c qa']
+trans=lambda cli,ident,de,para,sim=True:cli.post(f"{BASE}/{ident}/transferir",json={"proprietario":de,"destinatario":para,"confirmar":sim})
+assert a.get(f"{BASE}/{i}/destinatarios").status_code==403
+assert d.get(f"{BASE}/{i}/destinatarios").status_code==403
+assert trans(a,i,ida,idb).status_code==403 and trans(d,i,ida,idb).status_code==403
+assert 'proprietario' not in a.get(BASE).json['itens'][0]
+dest=m.get(f"{BASE}/{i}/destinatarios").json
+assert dest['proprietario']==ida and idb in {x['id'] for x in dest['usuarios']} and idc not in {x['id'] for x in dest['usuarios']}
+assert all(set(x)=={'id','nome'} for x in dest['usuarios'])
+assert trans(m,i,ida,idc).status_code==400 and trans(m,i,ida,ida).status_code==400 and trans(m,i,ida,idb,False).status_code==400
+assert trans(m,i,idb,ida).status_code==409
+original=a.get(f"{BASE}/{i}/imagem").data
+import whatsapp_fig as wa
+with closing(wa.abrir(root)) as con,con:
+    con.execute("INSERT INTO wa_pedido(codigo,uid,item,cong,telefone,criado,rev,estado) VALUES(?,?,?,?,?,?,?,?)",('teste-transferencia',ida,i,1,b'',time.time(),'qa','enviando'))
+assert trans(m,i,ida,idb).status_code==409
+with closing(wa.abrir(root)) as con,con:con.execute("UPDATE wa_pedido SET estado='pendente' WHERE codigo='teste-transferencia'")
+assert trans(m,i,ida,idb).status_code==200
+assert a.get(f"{BASE}/{i}/imagem").status_code==404 and a.get(BASE).json['itens']==[]
+assert b.get(f"{BASE}/{i}/imagem").data==original and {x['id'] for x in b.get(BASE).json['itens']}=={i,j}
+assert m.get(f"{BASE}/{i}/imagem").data==original and m.get(f"{BASE}/{i}").json['autor'].casefold()=="publicador b qa"
+assert gerar(a,"teste-usuario-a-0000000000").status_code==409
+assert gerar(a,"teste-usuario-a-apos-transferir").status_code==429
+assert len(chamadas)==2
+with closing(wa.abrir(root)) as con:
+    assert con.execute("SELECT estado FROM wa_pedido WHERE codigo='teste-transferencia'").fetchone()[0]=='cancelado'
+    assert con.execute('SELECT gerador FROM itens WHERE id=?',(i,)).fetchone()[0]==ida
+    assert list(con.execute('SELECT de,para FROM transferencias_fig WHERE item=?',(i,)).fetchone())==[ida,idb]
+    assert fig.contagem(con,ida)[0]==1 and fig.contagem(con,idb)[0]==1
+assert trans(m,i,idb,ida).status_code==200 and a.get(f"{BASE}/{i}/imagem").data==original
+assert b.get(f"{BASE}/{i}/imagem").status_code==404
 assert gerar(c,"teste-usuario-c-0000000000").status_code==429
 assert m.post(f"{BASE}/{i}/excluir",json={"confirmar":True}).status_code==200
 assert not (root/(str(i)+".png")).exists()

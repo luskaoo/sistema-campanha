@@ -104,6 +104,12 @@ def conectar(base):
         try:c.execute("ALTER TABLE itens ADD COLUMN marca REAL NOT NULL DEFAULT 0")
         except sqlite3.OperationalError:
             if "marca" not in {x["name"] for x in c.execute("PRAGMA table_info(itens)")}:raise
+    # O dono atual pode mudar, mas o gerador original preserva custo, limite e idempotencia.
+    if "gerador" not in {x["name"] for x in c.execute("PRAGMA table_info(itens)")}:
+        try:c.execute("ALTER TABLE itens ADD COLUMN gerador INTEGER")
+        except sqlite3.OperationalError:
+            if "gerador" not in {x["name"] for x in c.execute("PRAGMA table_info(itens)")}:raise
+    c.execute("CREATE TABLE IF NOT EXISTS transferencias_fig(id INTEGER PRIMARY KEY AUTOINCREMENT,item INTEGER NOT NULL,de INTEGER NOT NULL,para INTEGER NOT NULL,master INTEGER NOT NULL,quando REAL NOT NULL)")
     c.execute("CREATE INDEX IF NOT EXISTS itens_fila ON itens(estado,executando,id)")
     c.execute("CREATE TABLE IF NOT EXISTS orcamento(id INTEGER PRIMARY KEY CHECK(id=1),centavos INTEGER NOT NULL)")
     c.execute("CREATE TABLE IF NOT EXISTS gastos(item_id INTEGER PRIMARY KEY,reserva INTEGER NOT NULL,custo INTEGER)")
@@ -143,7 +149,7 @@ def api_key(base, cfg):
 
 def contagem(c, usuario):
     total = c.execute("SELECT count(*) FROM itens WHERE dia=?", (dia(),)).fetchone()[0]
-    meus = c.execute("SELECT count(*) FROM itens WHERE dia=? AND usuario=?", (dia(), usuario)).fetchone()[0]
+    meus = c.execute("SELECT count(*) FROM itens WHERE dia=? AND COALESCE(gerador,usuario)=?", (dia(), usuario)).fetchone()[0]
     return meus, total
 
 def normalizar_foto(f):
@@ -361,7 +367,9 @@ def preparar_arquivos(dados,tipo="estatica",expressao=""):
                 raise ValueError("A imagem gerada não está no formato esperado.")
             originais=[];duracoes=[];caixas=[]
             for frame in ImageSequence.Iterator(im):
-                duracoes.append(max(300 if animado else 20,int(frame.info.get("duration",300))))
+                duracao=max(300 if animado else 20,int(frame.info.get("duration",300)))
+                # Reproduz a mesma sequência 20% mais rápido, sem regenerar ou perder quadros.
+                duracoes.append(max(20,round(duracao/1.2)) if animado else duracao)
                 img=frame.convert("RGBA")
                 img=sem_fundo_uniforme(img)
                 minimo,maximo=img.getchannel("A").getextrema()
@@ -578,7 +586,7 @@ def registrar(app, exige, db_path):
     def dados_item(c,r, master=False):
         d={k:r[k] for k in ("id","estado","criado","erro","tipo","salvo")}
         d["meu"]=r["usuario"]==g.eu["id"]
-        if master:d["autor"]=r["nome"]
+        if master:d.update(autor=r["nome"],proprietario=r["usuario"])
         if r["estado"]=="fila":
             # Clientes que ainda usam a interface anterior continuam aguardando uma geração.
             d.update(estado="processando",em_fila=True,posicao_fila=posicao_fila(c,r["id"]))
@@ -668,8 +676,11 @@ def registrar(app, exige, db_path):
         with closing(conectar(pasta)) as c,c:
             c.execute("BEGIN IMMEDIATE");estagnados(c);expirar_rascunhos(pasta,c);cfg=config(c)
             if not permitido(cfg):return erro("A geração não está liberada.",403)
-            existente=c.execute("SELECT * FROM itens WHERE usuario=? AND chave=?",(uid,chave_req)).fetchone()
-            if existente:return json_priv(dados_item(c,existente,g.eu["tipo"]=="master"),202)
+            existente=c.execute("SELECT * FROM itens WHERE COALESCE(gerador,usuario)=? AND chave=?",(uid,chave_req)).fetchone()
+            if existente:
+                if existente["usuario"]!=uid:return erro("Esta solicitação já foi concluída e transferida.",409)
+                return json_priv(dados_item(c,existente,g.eu["tipo"]=="master"),202)
+            if c.execute("SELECT 1 FROM itens WHERE usuario=? AND chave=?",(uid,chave_req)).fetchone():return erro("Usa uma nova solicitação.",409)
             if tipo=="animada" and cfg["modelo"] not in ("gpt-image-2.6-flare","gpt-image-2.6-sunburst"):return erro("O modelo atual não permite animações. Fale com o Master.")
             meus,total=contagem(c,uid)
             if restantes_quantidade(cfg,meus,total)==0:return erro("Limite diário de gerações atingido. Tenta amanhã.",429)
@@ -770,6 +781,37 @@ def registrar(app, exige, db_path):
             except ValueError as e:return erro(str(e),422)
         mime="video/mp4" if formato=="mp4" else "image/jpeg" if formato=="jpg" else "image/"+formato
         return privado(send_file(io.BytesIO(conteudo),mimetype=mime,as_attachment=request.args.get("baixar")=="1",download_name="figurinha-porto-alegre-"+str(ident)+"."+formato,max_age=0,conditional=False))
+    def elegivel_transferencia(r):
+        return r and r["salvo"] and r["estado"]=="pronto" and not r["executando"]
+    @app.get(BASE+"/<int:ident>/destinatarios")
+    @exige("master")
+    def figurinhas_destinatarios(ident):
+        with closing(conectar(base())) as c:
+            r=achar(c,ident)
+            if not elegivel_transferencia(r):return erro("Figurinha não disponível para transferir.",404)
+        with closing(sqlite3.connect(db_path())) as contas:
+            rows=contas.execute("SELECT id,nome FROM usuarios WHERE ativo=1 AND congregacao_id=? AND id<>? ORDER BY nome COLLATE NOCASE,id",(r["congregacao"],r["usuario"])).fetchall()
+        return json_priv({"usuarios":[{"id":uid,"nome":nome} for uid,nome in rows],"proprietario":r["usuario"]})
+    @app.post(BASE+"/<int:ident>/transferir")
+    @exige("master")
+    def figurinhas_transferir(ident):
+        j=request.get_json(silent=True)
+        if not isinstance(j,dict) or j.get("confirmar") is not True or type(j.get("destinatario")) is not int or type(j.get("proprietario")) is not int:return erro("Confirma o destinatário e a autorização para transferir.")
+        with closing(conectar(base())) as c,c:
+            c.execute("BEGIN IMMEDIATE");r=achar(c,ident)
+            if not elegivel_transferencia(r):return erro("Figurinha não disponível para transferir.",404)
+            if r["usuario"]!=j["proprietario"]:return erro("A figurinha mudou de dono. Atualiza a galeria.",409)
+            with closing(sqlite3.connect(db_path())) as contas:
+                dest=contas.execute("SELECT id,nome FROM usuarios WHERE id=? AND ativo=1 AND congregacao_id=? AND id<>?",(j["destinatario"],r["congregacao"],r["usuario"])).fetchone()
+            if not dest:return erro("Escolhe um usuário ativo da mesma congregação.",400)
+            if c.execute("SELECT 1 FROM itens WHERE usuario=? AND chave=?",(dest[0],r["chave"])).fetchone():return erro("O destinatário já possui esta solicitação.",409)
+            # Pedidos ainda pendentes do antigo dono perdem validade. Não interromper um envio já em andamento.
+            if c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='wa_pedido'").fetchone():
+                if c.execute("SELECT 1 FROM wa_pedido WHERE item=? AND estado='enviando'",(ident,)).fetchone():return erro("Aguarda o envio pelo WhatsApp terminar.",409)
+                c.execute("UPDATE wa_pedido SET estado='cancelado' WHERE item=? AND estado='pendente'",(ident,))
+            c.execute("UPDATE itens SET gerador=COALESCE(gerador,usuario),usuario=?,nome=? WHERE id=?",(dest[0],dest[1],ident))
+            c.execute("INSERT INTO transferencias_fig(item,de,para,master,quando) VALUES(?,?,?,?,?)",(ident,r["usuario"],dest[0],g.eu["id"],time.time()))
+        return json_priv({"ok":True,"destinatario":dest[1]})
     @app.post(BASE+"/<int:ident>/excluir")
     @exige()
     def figurinhas_excluir(ident):
