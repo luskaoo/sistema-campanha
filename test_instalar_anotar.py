@@ -151,14 +151,60 @@ def run():
             assert page.evaluate("window.geoChamadas")==0
             if instalado:expect(dlg.locator("#inst-app")).not_to_be_visible()
             else:expect(dlg.locator("#inst-app")).to_be_visible()
-            before=page.evaluate("Object.keys(localStorage)")
+            before=page.evaluate("Object.fromEntries(Object.entries(localStorage))")
             dlg.locator("#inst-gps").click()
-            assert page.evaluate("window.geoChamadas")==1 and page.evaluate("Object.keys(localStorage)")==before
+            assert page.evaluate("window.geoChamadas")==1
+            assert page.evaluate("Object.fromEntries(Object.entries(localStorage))")=={**before,"anotar-localizacao-orientada-v1":"1"}
             if not instalado:
                 expect(dlg.locator("#inst-localizacao")).not_to_be_visible()
                 dlg.locator("#inst-ok").click()
             expect(dlg).not_to_be_visible()
             ctx.close()
+        # iOS may report prompt or omit the Permissions API after resuming.
+        # A previously accepted onboarding must not ask again, even across a real reload.
+        for estado in ("prompt","indisponivel"):
+            ctx,page,dlg=abrir(IOS,True)
+            def simular_geo():
+                page.evaluate("""estado=>{
+                    window.geoChamadas=0;
+                    Object.defineProperty(navigator,'standalone',{get:()=>true,configurable:true});
+                    Object.defineProperty(navigator,'permissions',{value:estado==='indisponivel'?undefined:{query:()=>Promise.resolve({state:'prompt'})},configurable:true});
+                    Object.defineProperty(navigator,'geolocation',{value:{getCurrentPosition:(ok)=>{window.geoChamadas++;ok({coords:{latitude:12,longitude:34}})}},configurable:true});
+                }""",estado)
+            simular_geo()
+            page.evaluate("anotarInstalacao.atualizar(true,true)")
+            expect(dlg).to_be_visible()
+            dlg.locator("#inst-gps").click()
+            expect(dlg).not_to_be_visible()
+            assert page.evaluate("geoChamadas")==1
+            for _ in range(2):
+                page.evaluate("""window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true}));document.dispatchEvent(new Event('visibilitychange'));""")
+                page.wait_for_timeout(800)
+                expect(dlg).not_to_be_visible()
+            page.reload()
+            simular_geo()
+            page.add_script_tag(content=helpers + "\nfunction fecharAnimado(dlg){dlg.close();}")
+            page.add_script_tag(content=module)
+            page.evaluate("anotarInstalacao.atualizar(true,true)")
+            page.wait_for_timeout(900)
+            expect(dlg).not_to_be_visible()
+            assert page.evaluate("geoChamadas")==0
+            assert page.evaluate("Object.fromEntries(Object.entries(localStorage))")=={"anotar-localizacao-orientada-v1":"1"}
+            page.evaluate("anotarInstalacao.atualizar(false);anotarInstalacao.atualizar(true,true)")
+            page.wait_for_timeout(800)
+            expect(dlg).not_to_be_visible()
+            # The pin still makes its own deliberate permission request.
+            page.evaluate("navigator.geolocation.getCurrentPosition(()=>anotarInstalacao.localizacaoConcedida())")
+            assert page.evaluate("geoChamadas")==1
+            ctx.close()
+        # Dismissal is remembered too, so a refusal doesn't become a recurring modal.
+        ctx,page,dlg=abrir(IOS,True)
+        page.evaluate("Object.defineProperty(navigator,'permissions',{value:{query:()=>Promise.resolve({state:'prompt'})},configurable:true});anotarInstalacao.atualizar(true,true)")
+        expect(dlg).to_be_visible();dlg.locator("#inst-fechar").click()
+        page.evaluate("anotarInstalacao.atualizar(false);anotarInstalacao.atualizar(true,true);window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true}))")
+        page.wait_for_timeout(900);expect(dlg).not_to_be_visible()
+        assert page.evaluate("localStorage.getItem('anotar-localizacao-orientada-v1')")=="1"
+        ctx.close()
         # An already granted permission suppresses the GPS request when installed.
         ctx,page,dlg=abrir(IOS,True)
         page.evaluate("""Object.defineProperty(navigator,'permissions',{value:{query:()=>Promise.resolve({state:'granted'})},configurable:true}); anotarInstalacao.atualizar(true,true)""")

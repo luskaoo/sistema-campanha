@@ -103,6 +103,7 @@
     if(!navigator.geolocation||!numInput.value.trim()||emNome()||territorio!=="auto")return;
     const chave=chaveEnderecoAuto(),vez=++vezAuto,ref=contexto(),rua=ruaFixa,numero=numInput.value.trim();clearTimeout(timerAuto);gpsAuto.disabled=true;msgAuto("Identificando território pelo GPS...");
     navigator.geolocation.getCurrentPosition(async({coords})=>{
+      window.anotarInstalacao?.localizacaoConcedida?.();
       gpsAuto.disabled=false;if(vez!==vezAuto||chave!==chaveEnderecoAuto()||ref!==contexto()||raiz.hidden)return;
       const gps={latitude:coords.latitude,longitude:coords.longitude,precisao:coords.accuracy};gpsCasa={ref,rua,quando:Date.now(),coords:gps};
       const r=await chamar("POST","/api/territorios/sugerir",{rua,numero,gps,gps_visita:true}).catch(()=>({ok:false}));aplicarAuto(r,chave,vez);
@@ -636,6 +637,7 @@
     limparSugestoesRegistro();pin.disabled=true;status.textContent="Buscando a tua localização.";
     const valido=()=>vez===gpsVez&&c===contexto()&&!raiz.hidden&&!ruaFixa;
     navigator.geolocation.getCurrentPosition(async ({coords})=>{
+      window.anotarInstalacao?.localizacaoConcedida?.();
       if(!valido())return;
       const r=await chamar("POST","/api/ruas/localizar",{latitude:coords.latitude,longitude:coords.longitude,precisao:coords.accuracy});
       if(!valido())return;

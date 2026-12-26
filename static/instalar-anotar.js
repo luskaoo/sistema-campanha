@@ -17,9 +17,16 @@
   const instalado=()=>instaladoNestaEntrada||standalone.matches||navigator.standalone===true||
     matchMedia("(display-mode: fullscreen)").matches||matchMedia("(display-mode: minimal-ui)").matches;
   const precisaApp=()=>movel&&!instalado()&&!instalacaoVista;
-  const precisaGeo=()=>movel&&geoAtivo&&geoEstado!=="granted";
+  // The browser owns permission. Remember only that this device received the
+  // onboarding, never a coordinate or an assertion that permission persists.
+  const GEO_ORIENTADA="anotar-localizacao-orientada-v1";
+  let geoOrientada=false;
+  try{geoOrientada=localStorage.getItem(GEO_ORIENTADA)==="1";}catch{}
+  function lembrarGeo(){geoOrientada=true;try{localStorage.setItem(GEO_ORIENTADA,"1");}catch{}}
+  const precisaGeo=()=>movel&&geoAtivo&&!geoOrientada&&geoEstado!=="granted";
   const fechar=()=>{if(dlg.open)fecharAnimado(dlg);};
-  const x=botaoFecharModal(dlg,fechar);x.id="inst-fechar";anterior.remove();
+  const dispensar=()=>{if(dlg.open&&!loc.hidden)lembrarGeo();fechar();};
+  const x=botaoFecharModal(dlg,dispensar);x.id="inst-fechar";anterior.remove();
   dlg.querySelector(".conf-corpo").prepend(topoModalX(titulo,x));
   const navegador=()=>ios?"Safari":"Chrome ou outro navegador externo";
   function pintar(){
@@ -113,12 +120,15 @@
     let consulta;try{consulta=navigator.permissions.query({name:"geolocation"});}catch{return;}
     Promise.resolve(consulta).then(p=>{
       if(!logado||geoEpoch!==epoch)return;
+      if(permissao&&permissao!==p)permissao.onchange=null;
       permissao=p;geoEstado=p.state;
-      p.onchange=()=>{if(logado&&geoEpoch===epoch){geoEstado=p.state;if(dlg.open)pintar();else agendar();}};
+      if(geoEstado==="granted")lembrarGeo();
+      p.onchange=()=>{if(logado&&geoEpoch===epoch){geoEstado=p.state;if(geoEstado==="granted")lembrarGeo();if(dlg.open)pintar();else agendar();}};
       if(dlg.open)pintar();else agendar();
     }).catch(()=>{});
   }
   window.anotarInstalacao={
+    localizacaoConcedida(){lembrarGeo();geoEstado="granted";if(dlg.open)pintar();},
     atualizar(autenticado,localizar=false){
       const nova=!!autenticado,querGeo=localizar===true;
       if(!nova){logado=false;mostrado=false;instalacaoVista=false;geoAtivo=false;geoEpoch++;geoEstado="desconhecido";geoPedido=false;
@@ -139,9 +149,9 @@
   document.addEventListener("visibilitychange",()=>agendar());
   document.addEventListener("close",()=>agendar(),true);
   document.addEventListener("focusout",()=>agendar(),true);
-  window.addEventListener("pageshow",e=>{if(e.persisted){mostrado=dlg.open;checarPermissao();agendar();}});
-  dlg.addEventListener("cancel",e=>{e.preventDefault();fechar();});
-  dlg.addEventListener("click",e=>{if(e.target===dlg)fechar();});
+  window.addEventListener("pageshow",e=>{if(e.persisted){if(!geoPedido)checarPermissao();agendar();}});
+  dlg.addEventListener("cancel",e=>{e.preventDefault();dispensar();});
+  dlg.addEventListener("click",e=>{if(e.target===dlg)dispensar();});
   principal.addEventListener("click",()=>{
     if(trabalhoLocalPendente()){fechar();return;}
     if(!ios&&!incorporado&&evento){
@@ -154,7 +164,7 @@
   gps.addEventListener("click",()=>{
     if(!logado||!geoAtivo||geoPedido||!navigator.geolocation||!window.isSecureContext)return;
     const epoch=geoEpoch;geoPedido=true;pintar();
-    const terminar=estado=>{if(!logado||epoch!==geoEpoch)return;geoPedido=false;geoEstado=estado;if(dlg.open)pintar();};
+    const terminar=estado=>{if(!logado||epoch!==geoEpoch)return;geoPedido=false;geoEstado=estado;if(estado==="granted")lembrarGeo();if(dlg.open)pintar();};
     // Deliberate gesture only: the coordinates are discarded, with no API call or persistence.
     try{navigator.geolocation.getCurrentPosition(()=>terminar("granted"),e=>terminar(e.code===1?"denied":"erro"),{enableHighAccuracy:false,timeout:10000,maximumAge:0});}
     catch{terminar("erro");}

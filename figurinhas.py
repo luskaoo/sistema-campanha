@@ -491,8 +491,9 @@ def preparar_arquivos(dados,tipo="estatica",expressao=""):
             originais=[];duracoes=[];caixas=[]
             for frame in ImageSequence.Iterator(im):
                 duracao=max(300 if animado else 20,int(frame.info.get("duration",300)))
-                # Reproduz a mesma sequência 20% mais rápido, sem regenerar ou perder quadros.
-                duracoes.append(max(20,round(duracao/1.2)) if animado else duracao)
+                # 300 ms da origem viram 200 ms (antes, 250 ms): 25% mais rápido,
+                # preservando a sequência e os quadros originais.
+                duracoes.append(max(20,round(duracao/1.5)) if animado else duracao)
                 img=frame.convert("RGBA")
                 img=sem_fundo_uniforme(img)
                 minimo,maximo=img.getchannel("A").getextrema()
@@ -839,14 +840,26 @@ def registrar(app, exige, db_path):
         master=g.eu["tipo"]=="master";todas=master and request.args.get("escopo")=="todas"
         antes=request.args.get("antes","")
         if antes and not re.fullmatch(r"[0-9]{1,15}",antes):return erro("Página inválida.")
+        usuario=request.args.get("usuario","") if todas else ""
+        if usuario and not re.fullmatch(r"[0-9]{1,15}",usuario):return erro("Usuário inválido.")
         filtros=["removido IS NULL","salvo=1"];args=[]
         if not todas:filtros.append("usuario=?");args.append(g.eu["id"])
-        if antes:filtros.append("id<?");args.append(int(antes))
+        elif usuario:filtros.append("usuario=?");args.append(int(usuario))
         with closing(conectar(base())) as c,c:
             if not visivel(config(c)):return erro("Figurinhas indisponíveis para tua conta.",403)
             estagnados(c)
+            # Count the entire selected gallery, independently of its pagination.
+            total=c.execute("SELECT count(*) FROM itens WHERE "+" AND ".join(filtros),args).fetchone()[0]
+            dados={"total":total}
+            if todas:
+                # Current owners, including historic/inactive accounts with saved stickers.
+                donos=c.execute("SELECT usuario,nome,count(*) AS total,max(id) FROM itens WHERE removido IS NULL AND salvo=1 GROUP BY usuario ORDER BY nome COLLATE NOCASE,usuario").fetchall()
+                dados["usuarios"]=[{"id":r["usuario"],"nome":r["nome"] or "Usuário "+str(r["usuario"]),"total":r["total"]} for r in donos]
+                dados["total_geral"]=sum(r["total"] for r in donos)
+            if antes:filtros.append("id<?");args.append(int(antes))
             rows=c.execute("SELECT * FROM itens WHERE "+" AND ".join(filtros)+" ORDER BY id DESC LIMIT 21",args).fetchall()
-            return json_priv({"itens":[dados_item(c,r,master) for r in rows[:20]],"proximo":rows[19]["id"] if len(rows)>20 else None})
+            dados.update(itens=[dados_item(c,r,master) for r in rows[:20]],proximo=rows[19]["id"] if len(rows)>20 else None)
+            return json_priv(dados)
     def achar(c,ident):
         if not visivel(config(c)):return None
         r=c.execute("SELECT * FROM itens WHERE id=? AND removido IS NULL",(ident,)).fetchone()

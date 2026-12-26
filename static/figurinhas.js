@@ -2,6 +2,7 @@
 "use strict";
 const $=id=>document.getElementById(id),BASE="/api/figurinhas";
 const form=$("fig-form"),foto=$("fig-foto"),consent=$("fig-consentimento"),galeria=$("fig-galeria"),escopo=$("fig-escopo");
+const filtroUsuario=$("fig-usuario"),blocoFiltro=$("fig-galeria-filtro");
 let ativo=false,conta=null,geracao=0,pedido=0,timer=null,previaUrl=null,proximo=null,enviando=false,config=null;
 let fotoAtual=null,arquivoPronto=null,vinculoFoto=null,cacheTimer=null;
 const CACHE_FOTO="anotar-figurinha-rascunho-v1",PRAZO_FOTO=30*60*1000;
@@ -249,34 +250,56 @@ function cartao(r){
  }
  if(a.childElementCount){a.style.setProperty("--acoes",a.childElementCount);c.append(a);if(r.meu&&r.estado==="pronto"){const status=node("small",null,"resumo fig-acao-status");status.hidden=true;status.setAttribute("role","status");c.append(status);}}return c;
 }
+function atualizarFiltroUsuarios(usuarios,selecionado){
+ const nomeAnterior=filtroUsuario.selectedOptions[0]?.textContent||"Usuário selecionado";
+ const opcoes=[new Option("Todos os usuários","")];
+ for(const u of usuarios)opcoes.push(new Option(u.nome+" ("+u.total+")",String(u.id)));
+ if(selecionado&&!usuarios.some(u=>String(u.id)===selecionado))
+  opcoes.push(new Option(nomeAnterior.replace(/ \(\d+\)$/,"")+" (0)",selecionado));
+ filtroUsuario.replaceChildren(...opcoes);filtroUsuario.value=selecionado;
+}
+function limparGaleriaFiltro(){
+ proximo=null;$("fig-mais").hidden=true;galeria.replaceChildren();texto("fig-galeria-total","");texto("fig-galeria-status","Carregando.");
+}
 async function carregarGaleria(mais=false){
- if(!ativo)return;clearTimeout(timer);const vez=geracao,ordem=++pedido;
+ if(!ativo||mais&&!proximo)return;clearTimeout(timer);const vez=geracao,ordem=++pedido;
+ const todas=conta?.tipo==="master"&&escopo.value==="todas",usuario=todas?filtroUsuario.value:"";
  try{
-  const q=new URLSearchParams({escopo:conta?.tipo==="master"?escopo.value:"minhas"});
+  const q=new URLSearchParams({escopo:todas?"todas":"minhas"});
+  if(usuario)q.set("usuario",usuario);
   if(mais&&proximo)q.set("antes",String(proximo));
   const r=await api("?"+q);if(!ativo||vez!==geracao||ordem!==pedido)return;
   if(!mais)galeria.replaceChildren();
   for(const i of r.itens||[])galeria.append(cartao(i));
   proximo=r.proximo;$("fig-mais").hidden=!proximo;
+  if(todas&&Array.isArray(r.usuarios))atualizarFiltroUsuarios(r.usuarios,usuario);
+  const total=Number.isSafeInteger(r.total)?r.total:null;
+  texto("fig-galeria-total",total===null?"":"Total: "+total+(total===1?" figurinha":" figurinhas")+(usuario&&Number.isSafeInteger(r.total_geral)?" de "+r.total_geral:""));
   texto("fig-galeria-status",galeria.childElementCount?"":"Ainda não há figurinhas.");
   if((r.itens||[]).some(aguardandoGeracao)){
    timer=setTimeout(()=>{carregarGaleria();carregarConfig(geracao);},3500);
   }
- }catch(e){if(ativo&&vez===geracao)texto("fig-galeria-status",e.message);}
+ }catch(e){if(ativo&&vez===geracao&&ordem===pedido)texto("fig-galeria-status",e.message);}
 }
 $("fig-mais").addEventListener("click",()=>carregarGaleria(true));
 $("fig-atualizar").addEventListener("click",()=>{carregarConfig(geracao);carregarGaleria();});
-escopo.addEventListener("change",()=>{document.querySelector(".fig-galeria-head h3").textContent=escopo.value==="todas"?"Todas as figurinhas":"Minha galeria";carregarGaleria();});
+escopo.addEventListener("change",()=>{
+ const todas=conta?.tipo==="master"&&escopo.value==="todas";
+ document.querySelector(".fig-galeria-head h3").textContent=todas?"Todas as figurinhas":"Minha galeria";
+ blocoFiltro.hidden=!todas;filtroUsuario.replaceChildren(new Option("Todos os usuários",""));
+ limparGaleriaFiltro();carregarGaleria();
+});
+filtroUsuario.addEventListener("change",()=>{limparGaleriaFiltro();carregarGaleria();});
 window.figurinhasAbrir=eu=>{
  conta=eu;ativo=true;geracao++;pedido++;form.hidden=true;config=null;form.reset();selecionarEstilo("3d");limparFoto();mostrarRascunho(null);
- galeria.replaceChildren();escopo.hidden=eu?.tipo!=="master";escopo.value="minhas";
+ limparGaleriaFiltro();escopo.hidden=eu?.tipo!=="master";escopo.value="minhas";blocoFiltro.hidden=true;filtroUsuario.replaceChildren(new Option("Todos os usuários",""));
  document.querySelector(".fig-galeria-head h3").textContent="Minha galeria";
  texto("fig-disponibilidade","Carregando…");texto("fig-gerar-status","");texto("fig-galeria-status","");
  carregarConfig(geracao);carregarGaleria();
 };
 window.figurinhasFechar=()=>{
  if(!ativo)return;progresso("fig-enviando-progresso",null);if(exportDlg.open)exportDlg.close();ativo=false;conta=null;config=null;geracao++;pedido++;clearTimeout(timer);clearTimeout(rascunhoTimer);mostrarRascunho(null);
- limparFoto();form.reset();selecionarEstilo("3d");form.hidden=true;galeria.replaceChildren();texto("fig-gerar-status","");
+ limparFoto();form.reset();selecionarEstilo("3d");form.hidden=true;limparGaleriaFiltro();blocoFiltro.hidden=true;filtroUsuario.replaceChildren(new Option("Todos os usuários",""));texto("fig-gerar-status","");
 };
 async function prepararFoto(file){
  const heic=/\.hei[cf]$/i.test(file.name)||/^image\/hei[cf]$/i.test(file.type);

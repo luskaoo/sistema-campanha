@@ -115,6 +115,7 @@ with Image.open(io.BytesIO(wp_res)) as wp:
  assert wp.n_frames==3
  for idx in range(wp.n_frames):
   wp.seek(idx);wp.load();assert wp.convert("RGBA").getpixel((4,4))[3]==0
+  assert wp.info["duration"]==200
 
 
 # Simulate an actual multi-frame response with independently moving elements.
@@ -225,6 +226,7 @@ i=r.json["id"]
 assert aguardar(a,i)["estado"]=="pronto"
 assert len(chamadas)==1
 assert a.get(BASE).json["itens"]==[] and m.get(BASE+"?escopo=todas").json["itens"]==[]
+assert a.get(BASE).json["total"]==0 and m.get(BASE+"?escopo=todas").json["total"]==0
 assert m.get(f"{BASE}/{i}/imagem").status_code==404
 assert a.post(f"{BASE}/{i}/salvar",json={}).status_code==200
 assert gerar(a,"teste-usuario-a-0000000000").json["id"]==i
@@ -244,7 +246,7 @@ duracoes_webp=[]
 for k in range(im.n_frames):
  im.seek(k);im.load();assert im.convert("RGBA").getchannel("A").getextrema()[0]==0
  duracoes_webp.append(im.info["duration"])
-assert duracoes_webp==[250]*im.n_frames,duracoes_webp
+assert duracoes_webp==[200]*im.n_frames,duracoes_webp
 assert b.post(f"{BASE}/{j}/salvar",json={}).status_code==200
 # Only inline WebP preview remains; alternate download and export routes are unavailable.
 assert a.get(f"{BASE}/{j}/imagem?formato=gif").status_code==404
@@ -261,6 +263,27 @@ assert {x["id"] for x in m.get(BASE+"?escopo=todas").json["itens"]}=={i,j}
 with closing(app.db()) as con:
     ids={r['nome'].casefold():r['id'] for r in con.execute('SELECT id,nome FROM usuarios')}
 ida=ids['publicador a qa'];idb=ids['publicador b qa'];idc=ids['publicador c qa']
+todos=m.get(BASE+"?escopo=todas").json
+assert todos["total"]==todos["total_geral"]==2
+assert {u["id"]:u["total"] for u in todos["usuarios"]}=={ida:1,idb:1}
+filtrado=m.get(BASE+f"?escopo=todas&usuario={ida}").json
+assert filtrado["total"]==1 and filtrado["total_geral"]==2 and [x["id"] for x in filtrado["itens"]]==[i]
+assert m.get(BASE+f"?escopo=todas&usuario={idc}").json["total"]==0
+assert m.get(BASE+"?escopo=todas&usuario=invalido").status_code==400
+for cli, esperado in ((a,1),(b,1),(c,0),(d,0)):
+    dados=cli.get(BASE+f"?escopo=todas&usuario={ida}").json
+    assert dados["total"]==esperado and "usuarios" not in dados and "total_geral" not in dados
+# Synthetic saved rows: total must cover all pages, not just the twenty loaded cards.
+with sqlite3.connect(root/"galeria.sqlite3") as con:
+    con.executemany("INSERT INTO itens(usuario,congregacao,nome,local,tipo,chave,criado,dia,salvo,executando,estado) SELECT usuario,congregacao,nome,local,tipo,?,criado,dia,1,0,'pronto' FROM itens WHERE id=?",[(f"contagem-qa-{n}",i) for n in range(22)])
+    con.execute("INSERT INTO itens(usuario,congregacao,nome,local,tipo,chave,criado,dia,salvo,executando,estado,removido) SELECT usuario,congregacao,nome,local,tipo,'contagem-qa-excluida',criado,dia,1,0,'pronto',1 FROM itens WHERE id=?",(i,))
+for cli,url in ((a,BASE),(m,BASE+f"?escopo=todas&usuario={ida}")):
+    primeira=cli.get(url).json
+    assert primeira["total"]==23 and len(primeira["itens"])==20 and primeira["proximo"]
+    segunda=cli.get(url+("&" if "?" in url else "?")+f"antes={primeira['proximo']}").json
+    assert segunda["total"]==23 and len(segunda["itens"])==3 and segunda["proximo"] is None
+    assert not ({x["id"] for x in primeira["itens"]}&{x["id"] for x in segunda["itens"]})
+with sqlite3.connect(root/"galeria.sqlite3") as con:con.execute("DELETE FROM itens WHERE chave LIKE 'contagem-qa-%'")
 trans=lambda cli,ident,de,para,sim=True:cli.post(f"{BASE}/{ident}/transferir",json={"proprietario":de,"destinatario":para,"confirmar":sim})
 assert a.get(f"{BASE}/{i}/destinatarios").status_code==403
 assert d.get(f"{BASE}/{i}/destinatarios").status_code==403
@@ -280,6 +303,10 @@ with closing(wa.abrir(root)) as con,con:con.execute("UPDATE wa_pedido SET estado
 assert trans(m,i,ida,idb).status_code==200
 assert a.get(f"{BASE}/{i}/imagem").status_code==404 and a.get(BASE).json['itens']==[]
 assert b.get(f"{BASE}/{i}/imagem").data==original and {x['id'] for x in b.get(BASE).json['itens']}=={i,j}
+assert a.get(BASE).json["total"]==0 and b.get(BASE).json["total"]==2
+assert m.get(BASE+f"?escopo=todas&usuario={ida}").json["total"]==0
+assert m.get(BASE+f"?escopo=todas&usuario={idb}").json["total"]==2
+assert m.get(BASE+"?escopo=todas").json["total"]==2
 assert m.get(f"{BASE}/{i}/imagem").data==original and m.get(f"{BASE}/{i}").json['autor'].casefold()=="publicador b qa"
 assert gerar(a,"teste-usuario-a-0000000000").status_code==409
 assert gerar(a,"teste-usuario-a-apos-transferir").status_code==429
@@ -294,6 +321,7 @@ assert b.get(f"{BASE}/{i}/imagem").status_code==404
 assert gerar(c,"teste-usuario-c-0000000000").status_code==429
 assert m.post(f"{BASE}/{i}/excluir",json={"confirmar":True}).status_code==200
 assert not (root/(str(i)+".png")).exists()
+assert a.get(BASE).json["total"]==0 and m.get(BASE+"?escopo=todas").json["total"]==1
 assert a.get(f"{BASE}/{i}/imagem").status_code==404
 assert gerar(a,"teste-usuario-a-sem-limite-00").status_code==429
 assert len(chamadas)==2 and chamadas[1][2]=="caricatura"

@@ -1293,6 +1293,11 @@ nav {
 .fig-galeria-head{display:flex;gap:.45rem;align-items:center;flex-wrap:wrap;}
 .fig-galeria-head h3{margin:0 auto 0 0;font-size:1.05rem;}
 #fig-escopo{min-height:44px;max-width:190px;width:auto;font-size:.79rem;padding:.45rem 1.8rem .45rem .55rem;}
+.fig-galeria-filtro{margin:.45rem 0;display:grid;gap:.3rem;min-width:0;}
+.fig-galeria-filtro[hidden]{display:none;}
+.fig-galeria-filtro label{font-size:.8rem;font-weight:600;}
+#fig-usuario{width:100%;min-width:0;min-height:44px;}
+#fig-galeria-total{margin:.4rem 0;font-weight:600;}
 .fig-icone{height:44px;min-width:36px;display:grid;place-items:center;background:transparent;border:0;padding:.35rem;box-shadow:none;color:var(--ink);}
 .fig-icone svg{width:22px;height:22px;}
 .fig-galeria{display:grid;grid-template-columns:repeat(auto-fill,minmax(136px,1fr));gap:.6rem;margin:.65rem 0 1rem;}
@@ -1923,6 +1928,8 @@ html.anotar-ios-app #anotar-estrutura > nav {
         </div>
       </div>
       <div class="fig-galeria-head"><h3>Minha galeria</h3><select id="fig-escopo" aria-label="Visualizar galeria" hidden><option value="minhas">Minhas figurinhas</option><option value="todas">Todas as figurinhas</option></select><button class="fig-icone" id="fig-atualizar" type="button" aria-label="Atualizar galeria" title="Atualizar galeria"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5M5.5 9A7 7 0 0 1 19 9m-.5 6A7 7 0 0 1 5 15"/></svg></button></div>
+      <div class="fig-galeria-filtro" id="fig-galeria-filtro" hidden><label for="fig-usuario">Filtrar por usuário</label><select id="fig-usuario"><option value="">Todos os usuários</option></select></div>
+      <p class="resumo" id="fig-galeria-total" aria-live="polite"></p>
       <p class="resumo" id="fig-galeria-status" aria-live="polite"></p>
       <div id="fig-galeria" class="fig-galeria"></div>
       <button id="fig-mais" type="button" class="ghost" hidden>Ver mais figurinhas</button>
@@ -2700,6 +2707,7 @@ gpsBotao.addEventListener("click", () => {
   gpsBotao.disabled = true;
   dizer("Buscando a tua localização…");
   navigator.geolocation.getCurrentPosition(async ({coords}) => {
+    window.anotarInstalacao?.localizacaoConcedida?.();
     if (!atual()) { concluir(); return; }
     const pedido = new AbortController();
     gpsConsulta = pedido;
@@ -4670,6 +4678,7 @@ async function carregarMapas() {
     if(!enderecoModo||!dados||!navigator.geolocation)return;
     const n=vez,ref=enderecoModo;btnGPS.disabled=true;status.textContent="Buscando a localização do aparelho...";
     navigator.geolocation.getCurrentPosition(async({coords})=>{
+      window.anotarInstalacao?.localizacaoConcedida?.();
       if(n!==vez||!dlg.open||ref!==enderecoModo)return;
       const r=await chamar("POST","/api/territorios/sugerir",{rua:ref.rua,numero:ref.numero,gps:{latitude:coords.latitude,longitude:coords.longitude,precisao:coords.accuracy}}).catch(()=>({ok:false}));
       if(n!==vez||!dlg.open||ref!==enderecoModo)return;
@@ -5631,6 +5640,7 @@ window.AnotarMaps=(()=>{
       const limpar=()=>{b.disabled=false;b.removeAttribute("aria-busy");};
       const falha=()=>{limpar();if(!b.isConnected)return;const atuais=typeof casas==="function"?casas():casas;if(atuais.length)semGps(atuais[0],cidade);};
       navigator.geolocation.getCurrentPosition(({coords})=>{
+        window.anotarInstalacao?.localizacaoConcedida?.();
         limpar();if(!b.isConnected)return;
         if(!Number.isFinite(coords.latitude)||!Number.isFinite(coords.longitude)||coords.accuracy>150){falha();return;}
         const atuais=typeof casas==="function"?casas():casas;
@@ -5646,12 +5656,12 @@ window.AnotarMaps=(()=>{
 </script>
 <script src="/nao-em-casa.js?v=30"></script>
 <script src="/mural.js?v=20"></script>
-<script src="/figurinhas.js?v=14"></script>
+<script src="/figurinhas.js?v=15"></script>
 <script src="/designacao-piloto.js?v=16"></script>
 <script src="/territorio-quadras.js?v=1"></script>
 <script src="/agenda.js?v=campanha-retornos-21"></script>
-<script src="/instalar-anotar.js?v=2"></script>
-<script src="/registros-v2.js?v=35"></script>
+<script src="/instalar-anotar.js?v=3"></script>
+<script src="/registros-v2.js?v=36"></script>
 <script>
 (() => {
   const erro = () => {
@@ -5671,7 +5681,7 @@ window.AnotarMaps=(()=>{
     document.getElementById("app-iniciando").hidden=true;
     document.querySelector("nav").hidden=false;
     // Não recarrega automaticamente: pode haver uma anotação em andamento.
-    const local=161, painel=document.getElementById("app-atualizacao"), botao=document.getElementById("app-atualizar");
+    const local=162, painel=document.getElementById("app-atualizacao"), botao=document.getElementById("app-atualizar");
     let verificada=0, nova=0, conferindo=false;
     async function conferir(){
       if(convite||redefinicao||document.hidden||!navigator.onLine||conferindo||Date.now()-verificada<5000)return;
