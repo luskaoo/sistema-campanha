@@ -15,6 +15,7 @@ for nome,tipo in [("Master Designacao Teste","master"),("Dirigente Designacao Te
 for i in range(18):app.salvar_usuario(f"Z Pessoa {i:02}","", "1234","publicador",1)
 p=Path(app.pasta_mapas(1));p.mkdir(parents=True,exist_ok=True)
 Image.new("RGB",(100,100),"white").save(p/"1.img",format="PNG")
+Image.new("RGB",(100,100),"white").save(p/"2.img",format="PNG")
 server=make_server("127.0.0.1",0,app.app,threaded=True)
 threading.Thread(target=server.serve_forever,daemon=True).start()
 base=f"http://127.0.0.1:{server.server_port}"
@@ -98,9 +99,40 @@ try:
      expect(pg.locator("#des-pares article")).to_have_count(1)
      expect(pg.locator("#des-pares article")).to_contain_text("Individual")
    expect(pg.locator("#des-presenca-lista")).to_contain_text("4 presentes")
-   pg.locator("#des-territorio").select_option("1")
+   pg.locator("#des-territorio").click()
+   dlg=pg.locator("dialog[open].nc-territorio-modal")
+   dlg.locator('[data-des-selecionar="1"]').click()
+   dlg.locator('[data-des-selecionar="2"]').click()
+   if ctx.request.get(base+"/api/territorios/1/2/quadras").json()["quantidade"] is None:
+    dlg.get_by_role("button",name="Editar quantidade de quadras").click()
+    dlg.get_by_label("Quantidade de quadras",exact=True).fill("2")
+    dlg.get_by_role("button",name="Salvar",exact=True).click()
+   expect(dlg.locator('[data-des-selecionar="2"]')).to_have_attribute("aria-pressed","true")
+   expect(dlg.locator('[data-des-selecionar="1"]')).to_have_attribute("aria-pressed","true")
+   dlg.locator("[data-des-aplicar]").click()
+   expect(pg.locator("#des-territorio")).to_have_text("2 territ.")
+   # Presence-related refreshes must not discard the unsaved selection.
+   pg.locator("#des-atualizar").click()
+   expect(pg.locator("#des-territorio")).to_have_text("2 territ.")
+   pg.locator('[data-des-foco="1"]').click()
    pg.locator("#des-limite").fill("1");pg.locator("#des-limite").dispatch_event("change")
-   pg.locator("#des-sortear").click()
+   pg.locator('[data-des-foco="2"]').click()
+   expect(pg.locator("#des-limite")).to_have_value("2")
+   with pg.expect_response(lambda r:r.url.endswith("/api/saidas/designacao") and r.request.method=="POST" and r.request.post_data_json.get("acao")=="previa") as resp:
+    pg.locator("#des-sortear").click()
+   assert resp.value.ok
+   expect(pg.locator("#des-pares article")).to_have_count(2)
+   pg.locator("#des-distribuir").click()
+   expect(pg.locator("#des-conteudo")).to_contain_text("Sem quadras: 0")
+   st=ctx.request.get(base+"/api/saidas/designacao").json()
+   assert st["turno"]["config"]=={"1":{"limite":1,"quadras":[1]},"2":{"limite":2,"quadras":[1,2]}},st["turno"]["config"]
+   assert all(g["quadras"] for g in st["turno"]["grupos"])
+   # Retain the existing single-capacity/manual-exception test below.
+   pg.locator('[data-des-retirar="2"]').click()
+   expect(pg.locator("#des-territorio")).to_have_text("T1")
+   with pg.expect_response(lambda r:r.url.endswith("/api/saidas/designacao") and r.request.method=="POST" and r.request.post_data_json.get("acao")=="previa") as resp:
+    pg.locator("#des-sortear").click()
+   assert resp.value.ok
    expect(pg.locator("#des-pares article")).to_have_count(2)
    expect(pg.locator("#des-pares")).to_contain_text(" | ")
    for cartao in pg.locator("#des-pares .saida-previa-grupo").all():
