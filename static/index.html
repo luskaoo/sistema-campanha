@@ -1828,6 +1828,7 @@ html.anotar-ios-app #anotar-estrutura > nav {
     <section class="page" id="designacao" aria-labelledby="des-titulo" hidden>
       <h2 id="des-titulo">Designação</h2>
       <div class="nc-visoes des-tabs"><button type="button" id="des-minha" aria-pressed="false">Minha designação</button><button type="button" id="des-gerenciar" aria-pressed="true">Gerenciar designação</button></div>
+      <div id="des-simulacao" hidden></div>
       <p id="des-msg" role="status" aria-live="polite"></p><div id="des-conteudo"></div>
     </section>
     <section class="page" id="figurinhas" aria-labelledby="fig-titulo" hidden>
@@ -5495,7 +5496,7 @@ window.AnotarMaps=(()=>{
 <script src="/nao-em-casa.js?v=30"></script>
 <script src="/mural.js?v=19"></script>
 <script src="/figurinhas.js?v=14"></script>
-<script src="/designacao-piloto.js?v=12"></script>
+<script src="/designacao-piloto.js?v=13"></script>
 <script src="/agenda.js?v=campanha-retornos-21"></script>
 <script src="/instalar-anotar.js?v=1"></script>
 <script src="/registros-v2.js?v=33"></script>
@@ -5518,7 +5519,7 @@ window.AnotarMaps=(()=>{
     document.getElementById("app-iniciando").hidden=true;
     document.querySelector("nav").hidden=false;
     // Não recarrega automaticamente: pode haver uma anotação em andamento.
-    const local=152, painel=document.getElementById("app-atualizacao"), botao=document.getElementById("app-atualizar");
+    const local=153, painel=document.getElementById("app-atualizacao"), botao=document.getElementById("app-atualizar");
     let verificada=0, nova=0, conferindo=false;
     async function conferir(){
       if(convite||redefinicao||document.hidden||!navigator.onLine||conferindo||Date.now()-verificada<5000)return;

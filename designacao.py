@@ -155,7 +155,7 @@ def retomar_designacao(s,uid,ps,mapas,aplicar=False):
         anterior=next(iter(candidatos.values()))
         r={"id":uid,"quando":aviso["quando"],"retornou":time.time(),"observacao":"","autor":uid,"ids":anterior["ids"],"quadras":anterior["quadras"]}
         legado=True
-    if not r.get("retornou") or r.get("restaurada") or not r.get("quadras"):return False
+    if not r.get("retornou") or r.get("restaurada") or not r.get("quadras") and uid not in r.get("recebidos",[]):return False
     ids=r["ids"];qs=r["quadras"];grupo={"ids":ids,"quadras":qs}
     if not all(i in s["presentes"] and i in ps for i in ids):return False
     if "recebidos" in r and uid not in r["recebidos"]:return False
@@ -253,6 +253,12 @@ def registrar(app, db, exige, corpo, inserir_usuario, auditar, titulo_limpo, cha
             out.update(pessoas=list(ps.values()),territorios=mapa(c,g.cong),historico=d["historico"],turno=s if a else None)
             out["em_trabalho_ids"]=list(trabalhando) if a else []
         return out
+    @app.get("/api/saidas/designacao/simulacao")
+    @exige("master")
+    def simulacao_designacao():
+        # Only real map metadata; the simulation itself lives in browser memory.
+        with closing(db()) as c:return resp({"territorios":mapa(c,g.cong),"congregacao":g.cong})
+
     @app.get("/api/saidas/<tipo>")
     @exige()
     def consultar(tipo):
@@ -396,14 +402,41 @@ def registrar(app, db, exige, corpo, inserir_usuario, auditar, titulo_limpo, cha
                                 if not q or type(cap) is not int or not 1<=cap<=20 or not isinstance(qs,list) or any(type(k) is not int or not 1<=k<=q for k in qs) or len(set(qs))!=len(qs):raise ValueError("Confira a quantidade de quadras cadastradas.")
                                 capacidades.update({f"{n}:{k}":cap for k in qs})
                             usados={}
+                            anteriores={chave_grupo(gp["ids"]):gp for gp in s["grupos"]}
                             for grupo in grupos:
                                 qs=grupo.get("quadras",[])
                                 if not isinstance(qs,list) or any(type(k) is not str or k not in capacidades for k in qs) or len(set(qs))!=len(qs):raise ValueError("Confira as quadras atribuídas.")
+                                # Preserve only an already-authorized manual excess on an unchanged pair/block.
+                                anterior=anteriores.get(chave_grupo(grupo["ids"]),{})
+                                grupo["excessos"]=[k for k in anterior.get("excessos",[]) if k in anterior.get("quadras",[]) and k in qs]
                                 for k in qs:
-                                    usados[k]=usados.get(k,0)+1
-                                    if usados[k]>capacidades[k]:raise ValueError("Limite de duplas por quadra excedido.")
+                                    if k not in grupo["excessos"]:
+                                        usados[k]=usados.get(k,0)+1
+                                        if usados[k]>capacidades[k]:raise ValueError("Limite de duplas por quadra excedido.")
                             s["config"]=cfg
-                        s["grupos"]=[{"ids":grupo["ids"],"quadras":grupo.get("quadras",[]) if tipo=="designacao" else []} for grupo in grupos]
+                        s["grupos"]=[{"ids":grupo["ids"],"quadras":grupo.get("quadras",[]) if tipo=="designacao" else [],
+                                      **({"excessos":grupo["excessos"]} if tipo=="designacao" and grupo.get("excessos") else {})} for grupo in grupos]
+                    elif acao=="trocar_dupla" and tipo=="designacao":
+                        a,b=j.get("participante"),j.get("com")
+                        if type(a) is not int or type(b) is not int or a==b or a not in s["presentes"] or b not in s["presentes"]:
+                            raise ValueError("Seleciona dois participantes presentes, de duplas diferentes.")
+                        ga=next((gp for gp in s["grupos"] if a in gp["ids"]),None)
+                        gb=next((gp for gp in s["grupos"] if b in gp["ids"]),None)
+                        if not ga or not gb or ga is gb:
+                            raise ValueError("Seleciona participantes de duas duplas diferentes.")
+                        if j.get("grupo_a")!=ga["ids"] or j.get("grupo_b")!=gb["ids"]:
+                            return err("As duplas mudaram. Confere a prévia antes de trocar.",409)
+                        envolvidos=ga["ids"]+gb["ids"]
+                        if not set(envolvidos)<=set(s["presentes"]):raise ValueError("A presença mudou. Confere as duplas.")
+                        na=[b if i==a else i for i in ga["ids"]]
+                        nb=[a if i==b else i for i in gb["ids"]]
+                        validar_grupos([{"ids":na},{"ids":nb}],envolvidos,ps)
+                        publicados=[i for i in envolvidos if str(i) in s["recebidas"]]
+                        if publicados and j.get("confirmar_publicadas") is not True:
+                            return err("Confirma a troca das duplas já enviadas; será necessário reenviá-las.",409)
+                        ga["ids"]=na;gb["ids"]=nb
+                        for i in publicados:s["recebidas"].pop(str(i),None)
+                        auditar(c,"saida_troca_dupla",f"Troca entre participantes #{a} e #{b}; demais duplas e quadras preservadas.",cong=cid)
                     elif acao=="ajustar_quadra" and tipo=="designacao":
                         ids=j.get("usuarios");k=j.get("quadra");pres=j.get("marcar")
                         if not isinstance(ids,list) or not isinstance(k,str) or type(pres) is not bool or not re.fullmatch(r"[1-9][0-9]{0,2}:[1-9][0-9]?",k):raise ValueError("Confira a dupla e a quadra.")
@@ -422,23 +455,31 @@ def registrar(app, db, exige, corpo, inserir_usuario, auditar, titulo_limpo, cha
                             gp["quadras"].remove(k);gp["excessos"]=[v for v in gp.get("excessos",[]) if v!=k]
                     elif acao=="enviar" and tipo=="designacao":
                         validar_grupos(s["grupos"],s["presentes"],ps)
-                        if any(not x["quadras"] for x in s["grupos"]):raise ValueError("Há duplas sem quadras. Complete a prévia.")
+                        alvos=j.get("usuarios")
+                        if not isinstance(alvos,list) or not alvos or any(type(i) is not int or i not in s["presentes"] for i in alvos):raise ValueError("Confira os destinatários.")
+                        selecionadas=[gp for gp in s["grupos"] if any(i in alvos for i in gp["ids"])]
+                        somente=j.get("somente_pares") is True
+                        if not somente and any(not gp["quadras"] for gp in selecionadas) and j.get("confirmar_sem_quadras") is not True:
+                            raise ValueError("Há duplas sem quadras. Confirma o envio apenas dos nomes para essas duplas.")
                         mapas=mapa(c,cid);usados={}
-                        for gp in s["grupos"]:
+                        for gp in ([] if somente else s["grupos"]):
                             for k in gp["quadras"]:
                                 n,q=map(int,k.split(":"));cfg=s["config"].get(str(n),{})
                                 if not mapas.get(n) or q>mapas[n] or q not in cfg.get("quadras",[]):raise ValueError("O território mudou. Gere a prévia novamente.")
                                 if k not in gp.get("excessos",[]):
                                     usados[k]=usados.get(k,0)+1
                                     if usados[k]>cfg.get("limite",0):raise ValueError("Limite automático de duplas por quadra excedido.")
-                        alvos=j.get("usuarios")
-                        if not isinstance(alvos,list) or not alvos or any(type(i) is not int or i not in s["presentes"] for i in alvos):raise ValueError("Confira os destinatários.")
+                        historico_existente={chave_grupo(x["ids"]) for x in s["recebidas"].values() if not x.get("revisar")}
                         enviadas=[]
-                        for gp in s["grupos"]:
-                            if any(i in alvos for i in gp["ids"]):
-                                enviadas.append(gp)
-                                for i in gp["ids"]:
-                                    if i in alvos:s["recebidas"][str(i)]={**gp,"revisar":False,"quantidades":{str(n):q for n,q in mapa(c,cid).items() if q and any(k.startswith(str(n)+":") for k in gp["quadras"])}}
+                        for gp in selecionadas:
+                            if chave_grupo(gp["ids"]) not in historico_existente:enviadas.append(gp)
+                            for i in gp["ids"]:
+                                if i not in alvos:continue
+                                anterior=s["recebidas"].get(str(i),{})
+                                # Pair-only never removes an already received, current full assignment.
+                                if somente and not anterior.get("revisar") and anterior.get("ids")==gp["ids"] and anterior.get("quadras") and set(anterior["quadras"])==set(gp["quadras"]):continue
+                                dados={"ids":gp["ids"],"quadras":[]} if somente else gp
+                                s["recebidas"][str(i)]={**dados,"revisar":False,"quantidades":{str(n):q for n,q in mapas.items() if q and any(k.startswith(str(n)+":") for k in dados["quadras"])}}
                         historico_add(d,enviadas)
                     elif acao=="encerrar":
                         s["encerrada"]=True

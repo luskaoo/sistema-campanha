@@ -75,12 +75,33 @@ assert get(a)["presente"] and "turno" not in get(a) and get(other)["ativa"] is F
 cfg={"1":{"limite":1,"quadras":[1]}}
 gs=[{"ids":[aid,bid],"quadras":["1:1"]},{"ids":[cid,did],"quadras":[]}]
 post(leader,"previa",grupos=gs,config=cfg)
-post(leader,"enviar",usuarios=[aid,bid],status=400)
+post(leader,"enviar",usuarios=[cid,did],status=400)
 assert get(a)["recebida"] is None
 post(leader,"previa",grupos=[gs[0],{"ids":[cid,did],"quadras":["1:1"]}],config=cfg,status=400)
 post(leader,"ajustar_quadra",usuarios=[cid,did],quadra="1:1",marcar=True,status=409)
 post(leader,"ajustar_quadra",usuarios=[cid,did],quadra="1:1",marcar=True,exceder=True)
 assert get(leader)["turno"]["grupos"][1]["excessos"]==["1:1"]
+# Troca direta entre duplas já com quadras e excesso manual, sem recriar a prévia.
+def troca(a,b,ga,gb,status=200,**kw):
+    return post(leader,"trocar_dupla",participante=a,com=b,grupo_a=ga,grupo_b=gb,status=status,**kw)
+antes=get(leader)["turno"]
+post(a,"trocar_dupla",participante=aid,com=cid,grupo_a=[aid,bid],grupo_b=[cid,did],status=403)
+troca(aid,cid,[aid,bid],[cid],status=409)
+assert get(leader)["turno"]["grupos"]==antes["grupos"]
+# Late arrival does not block exchange between existing valid pairs.
+post(f,"presenca",presente=True)
+trocada=troca(aid,cid,[aid,bid],[cid,did])["turno"]
+assert trocada["grupos"]==[{**antes["grupos"][0],"ids":[cid,bid]},{**antes["grupos"][1],"ids":[aid,did]}]
+assert trocada["config"]==antes["config"] and fid in trocada["presentes"]
+troca(cid,aid,[cid,bid],[aid,did])
+post(f,"presenca",presente=False)
+assert get(leader)["turno"]["grupos"]==antes["grupos"]
+post(leader,"enviar",usuarios=[aid,bid,cid,did])
+troca(aid,cid,[aid,bid],[cid,did],status=409)
+assert get(a)["recebida"]["ids"]==[aid,bid]
+troca(aid,cid,[aid,bid],[cid,did],confirmar_publicadas=True)
+assert all(get(cli)["recebida"] is None for cli in [a,b,c,d])
+troca(cid,aid,[cid,bid],[aid,did])
 post(leader,"enviar",usuarios=[aid,bid,cid,did])
 assert get(a)["recebida"]["nomes"]==["André Real Teste","Bruno Real Teste"]
 assert get(c)["recebida"]["quadras"]==["1:1"] and get(e)["recebida"] is None
@@ -196,3 +217,46 @@ with closing(app.db()) as db:
     assert db.execute("SELECT usuario_id FROM visitas ORDER BY id DESC LIMIT 1").fetchone()[0]==aid
 print("NC_INDIVIDUAL_GERAR_ENVIAR_REGISTRAR_OK")
 print("SAIDAS_REAIS: escopo por congregação, presença exclusiva, excesso manual, duplas NC, autoria, duplicidade e encerramento OK")
+
+# Three pairs: one mapped, two sent as names only, then complement and exchange.
+post(leader,"encerrar","nc")
+post(leader,"encerrar")
+post(leader,"iniciar")
+post(leader,"classificar",usuario=hid,grupo="H",faixa="Adulto")
+for cli in [a,b,c,d,f,h]:post(cli,"presenca",presente=True)
+Image.new("RGB",(40,40),"white").save(p/"2.img",format="PNG")
+assert leader.put("/api/territorios/1/2/quadras",json={"quantidade":2,"anterior":None}).status_code==200
+grupos=[{"ids":[aid,bid],"quadras":["1:1"]},{"ids":[cid,did],"quadras":[]},{"ids":[fid,hid],"quadras":[]}]
+post(leader,"previa",grupos=grupos,config={"1":{"limite":1,"quadras":[1]}})
+assert leader.get("/api/saidas/designacao/simulacao").status_code==403
+sim=m.get("/api/saidas/designacao/simulacao");assert sim.status_code==200 and "pessoas" not in sim.json and sim.json["territorios"]["1"]==1
+post(leader,"enviar",usuarios=[aid,bid],somente_pares=True)
+assert get(a)["recebida"]["quadras"]==[] and get(leader)["turno"]["grupos"][0]["quadras"]==["1:1"]
+post(leader,"enviar",usuarios=[aid,bid])
+post(leader,"enviar",usuarios=[aid,bid],somente_pares=True)
+assert get(a)["recebida"]["quadras"]==["1:1"]
+assert get(a)["recebida"]["quadras"]==["1:1"] and get(c)["recebida"] is None
+post(leader,"enviar",usuarios=[cid,did,fid,hid],status=400)
+post(leader,"enviar",usuarios=[cid,did,fid,hid],confirmar_sem_quadras=True)
+assert get(c)["recebida"]["ids"]==[cid,did] and get(c)["recebida"]["quadras"]==[]
+assert get(f)["recebida"]["quadras"]==[] and get(a)["recebida"]["quadras"]==["1:1"]
+post(f,"presenca",presente=False,confirmar_saida=True,observacao="Pausa antes das quadras")
+post(f,"presenca",presente=True)
+assert get(f)["recebida"]["ids"]==[fid,hid] and get(f)["recebida"]["quadras"]==[]
+cfg2={"1":{"limite":1,"quadras":[1]},"2":{"limite":1,"quadras":[1,2]}}
+completo=[grupos[0],{**grupos[1],"quadras":["2:1"]},{**grupos[2],"quadras":["2:2"]}]
+post(leader,"previa",grupos=completo,config=cfg2)
+assert get(a)["recebida"]["quadras"]==["1:1"] and get(c)["recebida"]["quadras"]==[] and get(f)["recebida"]["quadras"]==[]
+post(leader,"enviar",usuarios=[cid,did,fid,hid])
+assert get(c)["recebida"]["quadras"]==["2:1"] and get(f)["recebida"]["quadras"]==["2:2"]
+ta=link([aid,bid]);tb=link([cid,did]);tc=link([fid,hid])
+terceira=get(f)["recebida"]
+troca(aid,cid,[aid,bid],[cid,did],confirmar_publicadas=True)
+assert all(get(cli)["recebida"] is None for cli in [a,b,c,d])
+assert get(f)["recebida"]==terceira and ext.post(url,json={"token":tc}).status_code==200
+assert ext.post(url,json={"token":ta}).status_code==404 and ext.post(url,json={"token":tb}).status_code==404
+post(leader,"enviar",usuarios=[aid,bid,cid,did])
+assert get(a)["recebida"]["ids"]==[aid,did] and get(a)["recebida"]["quadras"]==["2:1"]
+assert get(c)["recebida"]["ids"]==[cid,bid] and get(c)["recebida"]["quadras"]==["1:1"]
+assert get(f)["recebida"]==terceira
+print("ENVIO_PARCIAL_COMPLEMENTO_TROCA_TRES_DUPLAS_QR_OK")

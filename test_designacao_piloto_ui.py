@@ -43,6 +43,8 @@ try:
    pg=ctx.new_page();errors=[];pg.on("pageerror",lambda e:errors.append(str(e)))
    pg.goto(base);pg.wait_for_selector("#tab-mais",state="visible");pg.locator("#tab-mais").click();pg.locator('#mais-abas [data-p="designacao"]').click()
    expect(pg.locator("#designacao")).to_be_visible()
+   expect(pg.locator("#des-simulacao")).not_to_be_visible()
+   assert ctx.request.get(base+"/api/saidas/designacao/simulacao").status==403
    pg.locator("#tab-mais").click();pg.locator('#mais-abas [data-p="usuarios"]').click()
    expect(pg.locator("#usuarios-lista tr").filter(has_text="André Teste").locator(".u-classificacao")).to_have_text("Homem · Adulto")
    expect(pg.locator("#usuarios-lista tr").filter(has_text="Z Pessoa 00").locator(".u-classificacao")).to_have_text("Não classificado")
@@ -124,18 +126,57 @@ try:
    expect(pg.locator("#des-limite")).to_have_value("2")
    with pg.expect_response(lambda r:r.url.endswith("/api/saidas/designacao") and r.request.method=="POST" and r.request.post_data_json.get("acao")=="previa") as resp:
     pg.locator("#des-sortear").click()
+    pg.get_by_role("button",name="Gerar novamente",exact=True).click()
    assert resp.value.ok
    expect(pg.locator("#des-pares article")).to_have_count(2)
+   # Explicitly send only pairs while no block has been assigned.
+   pg.locator("#des-enviar").click()
+   expect(pg.locator("#excluir")).to_contain_text("Enviar duplas sem quadras?")
+   pg.locator("#excluir-x:visible, #excluir-voltar:visible").click()
+   expect(pg.locator("#excluir")).not_to_be_visible()
+   assert not ctx.request.get(base+"/api/saidas/designacao").json()["turno"]["recebidas"]
+   pg.locator("#des-apenas-pares").click()
+   expect(pg.locator("#excluir")).to_contain_text("Designar somente pares?")
+   pg.get_by_role("button",name="Enviar duplas",exact=True).click()
+   expect(pg.locator("#des-envio-aviso")).to_contain_text("4 de 4 participantes receberam")
+   paironly=ctx.request.get(base+"/api/saidas/designacao").json()["turno"]["recebidas"]
+   assert len(paironly)==4 and all(not x["quadras"] for x in paironly.values())
+   pc=b.new_context(viewport={"width":width,"height":844},service_workers="block");login(pc,"André Teste")
+   pm=pc.new_page();pm.goto(base+"/#/designacao")
+   expect(pm.locator("#des-conteudo")).to_contain_text("Quadras a definir pelo dirigente.")
+   expect(pm.locator("#des-mapa-geral")).to_have_count(0);pc.close()
    pg.locator("#des-distribuir").click()
    expect(pg.locator("#des-conteudo")).to_contain_text("Sem quadras: 0")
+   expect(pg.locator("#des-envio-aviso")).to_contain_text("0 de 4 participantes receberam")
    st=ctx.request.get(base+"/api/saidas/designacao").json()
    assert st["turno"]["config"]=={"1":{"limite":1,"quadras":[1]},"2":{"limite":2,"quadras":[1,2]}},st["turno"]["config"]
    assert all(g["quadras"] for g in st["turno"]["grupos"])
+   antes=st["turno"]["grupos"]
+   pg.locator("#des-sortear").click()
+   expect(pg.locator("#excluir")).to_be_visible()
+   pg.locator("#excluir-x:visible, #excluir-voltar:visible").click()
+   expect(pg.locator("#excluir")).not_to_be_visible()
+   assert ctx.request.get(base+"/api/saidas/designacao").json()["turno"]["grupos"]==antes
+   pg.locator("#des-pares [data-par-editar]").first.click()
+   pg.locator("[data-par-antigo]").select_option(str(antes[0]["ids"][0]))
+   pg.locator("[data-par-novo]").select_option(str(antes[1]["ids"][0]))
+   pg.get_by_role("button",name="Trocar os dois",exact=True).click()
+   expect(pg.locator("#excluir")).to_be_visible()
+   pg.locator("#excluir-x:visible, #excluir-voltar:visible").click()
+   assert ctx.request.get(base+"/api/saidas/designacao").json()["turno"]["grupos"]==antes
+   pg.get_by_role("button",name="Trocar os dois",exact=True).click()
+   with pg.expect_response(lambda r:r.url.endswith("/api/saidas/designacao") and r.request.method=="POST" and r.request.post_data_json.get("acao")=="trocar_dupla") as resp:
+    pg.get_by_role("button",name="Trocar",exact=True).click()
+   assert resp.value.ok
+   depois=resp.value.json()["turno"]["grupos"]
+   assert depois==[{**antes[0],"ids":[antes[1]["ids"][0],antes[0]["ids"][1]]},{**antes[1],"ids":[antes[0]["ids"][0],antes[1]["ids"][1]]}]
+   expect(pg.locator("[data-par-novo]")).to_have_count(0)
    # Retain the existing single-capacity/manual-exception test below.
    pg.locator('[data-des-retirar="2"]').click()
    expect(pg.locator("#des-territorio")).to_have_text("T1")
    with pg.expect_response(lambda r:r.url.endswith("/api/saidas/designacao") and r.request.method=="POST" and r.request.post_data_json.get("acao")=="previa") as resp:
     pg.locator("#des-sortear").click()
+    pg.get_by_role("button",name="Gerar novamente",exact=True).click()
    assert resp.value.ok
    expect(pg.locator("#des-pares article")).to_have_count(2)
    expect(pg.locator("#des-pares")).to_contain_text(" | ")
@@ -152,7 +193,9 @@ try:
    pg.locator("#des-distribuir").click()
    expect(pg.locator("#des-conteudo")).to_contain_text("Sem quadras: 1")
    pg.locator("#des-enviar").click()
-   expect(pg.locator("#des-envio-aviso")).to_contain_text("1 dupla(s) sem quadra")
+   expect(pg.locator("#excluir")).to_contain_text("1 dupla(s) ainda não têm quadra")
+   pg.locator("#excluir-x:visible, #excluir-voltar:visible").click()
+   expect(pg.locator("#excluir")).not_to_be_visible()
    assert not ctx.request.get(base+"/api/saidas/designacao").json()["turno"]["recebidas"]
    active=pg.locator("#des-conteudo .des-active-card").filter(has=pg.locator(".des-atribuicao"))
    expect(active).to_have_count(1)
@@ -297,6 +340,56 @@ try:
    assert not errors,errors
    acao(ctx,"nc","encerrar");acao(ctx,"designacao","encerrar")
    ctx.close()
+  # Ambiente Master: actual registered map metadata but no mutation RPC.
+  Image.new("RGB",(100,100),"white").save(p/"3.img",format="PNG")
+  ctx=b.new_context(viewport={"width":390,"height":844},is_mobile=True,has_touch=True,service_workers="block")
+  login(ctx,"Master Designacao Teste")
+  antes=ctx.request.get(base+"/api/saidas/designacao").json()
+  assert ctx.request.get(base+"/api/territorios/1/3/quadras").json()["quantidade"] is None
+  writes=[]
+  def protect(route):
+   if route.request.method!="GET":
+    writes.append((route.request.method,route.request.url));route.abort()
+   else:route.continue_()
+  ctx.route("**/api/saidas/**",protect);ctx.route("**/api/territorios/**",protect)
+  pg=ctx.new_page();pg.goto(base+"/#/designacao")
+  expect(pg.locator("#des-testar")).to_be_visible()
+  pg.locator("#des-testar").click()
+  expect(pg.locator("#des-simulacao")).to_contain_text("SIMULAÇÃO")
+  expect(pg.locator("#des-presenca-lista")).to_contain_text("34 presentes")
+  pg.locator("#des-sortear").click()
+  expect(pg.locator("#des-pares article").first).to_be_visible()
+  pg.locator("#des-apenas-pares").click()
+  pg.get_by_role("button",name="Enviar duplas",exact=True).click()
+  expect(pg.locator("#des-msg")).to_contain_text("Nada foi enviado")
+  pg.locator("#des-minha").click()
+  expect(pg.locator("#des-conteudo")).to_contain_text("Participante teste 01")
+  expect(pg.locator("#des-conteudo")).to_contain_text("Quadras a definir")
+  pg.locator("#des-gerenciar").click()
+  pg.locator("#des-pares-territorio").click()
+  dlg=pg.locator("dialog[open].nc-territorio-modal")
+  dlg.locator('[data-des-selecionar="1"]').click()
+  dlg.locator('[data-des-selecionar="3"]').click()
+  dlg.get_by_label("Quantidade de quadras",exact=True).fill("4")
+  dlg.get_by_role("button",name="Aplicar no teste",exact=True).click()
+  dlg.locator("[data-des-aplicar]").click()
+  expect(pg.locator("#des-territorio")).to_have_text("2 territ.")
+  pg.locator("#des-distribuir").click()
+  expect(pg.locator(".des-active-card .des-atribuicao").first).to_be_visible()
+  expect(pg.locator("[data-des-link]").first).to_be_disabled()
+  pg.locator("#des-pares-territorio").click()
+  pg.get_by_role("button",name="Enviar duplas",exact=True).click()
+  expect(pg.locator("#des-msg")).to_contain_text("Nada foi enviado")
+  assert not writes,writes
+  pg.locator("#des-sair-teste").click()
+  expect(pg.locator("#des-testar")).to_be_visible()
+  assert ctx.request.get(base+"/api/saidas/designacao").json()==antes
+  assert ctx.request.get(base+"/api/territorios/1/3/quadras").json()["quantidade"] is None
+  # Reload discards any separate fake data.
+  pg.reload();expect(pg.locator("#des-testar")).to_be_visible()
+  assert not writes,writes
+  ctx.close()
+  print("SIMULACAO_MASTER_ZERO_GRAVACOES_MAPAS_REAIS_OK")
   # A versão atual não deve continuar pedindo atualização após recarregar.
   import re
   v=int(re.search(r'const NOME = "anotar-publico-v(\d+)"',(Path(__file__).parent/"static"/"offline.js").read_text(encoding="utf-8")).group(1))

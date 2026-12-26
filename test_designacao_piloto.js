@@ -42,3 +42,10 @@ for(const faixa of ["Adolescente","Criança"]){
 const ambos=[...solo,{...solo[0],id:2,grupo:"M"}];
 assert.deepEqual(m.duplas(ambos).map(g=>g.ids),[[1],[2]]);
 console.log("Designação individual de adulto permitida; menores sozinhos bloqueados.");
+
+const etapa1=[{ids:[1,2],quadras:["9:1"],excessos:["9:1"]},{ids:[3,4],quadras:[]},{ids:[5,6],quadras:[]}];
+const etapa2=m.distribuirPendentes(etapa1,["9:1","10:1","10:2"],()=>1,()=>0.5);
+assert.deepEqual(etapa2[0],etapa1[0]);
+assert.equal(etapa2.filter(g=>g.quadras.length).length,3);
+assert.deepEqual(new Set(etapa2.slice(1).flatMap(g=>g.quadras)),new Set(["10:1","10:2"]));
+console.log("Complementação de territórios preserva designações já atribuídas.");
