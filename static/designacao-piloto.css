@@ -48,3 +48,17 @@
 .des-config-form input{width:100%;min-height:44px;box-sizing:border-box;margin-top:4px}
 .des-config-form button{min-height:44px}
 .des-config-quadras small{display:block;font-size:.8rem;color:#6a6054;line-height:1.35}
+
+#nc-presenca-piloto{padding:12px 14px;margin:12px 0}
+#nc-presenca-piloto[hidden]{display:none}
+#nc-presenca-piloto .des-note{font-size:.85rem;color:#6b6258;margin:7px 0}
+#nc-presenca-piloto .ghost{width:100%;margin:6px 0 0}
+#nc-presenca-piloto details{padding:7px 0;font-size:.9rem}
+
+#nc-presenca-piloto select{width:100%;margin:6px 0;min-height:44px}
+#nc-presenca-piloto .nc-piloto-pessoas{max-height:280px;overflow:auto;margin:8px 0}
+#nc-presenca-piloto .nc-piloto-pessoas label{display:flex;align-items:center;gap:10px;min-height:44px;border-bottom:1px solid #e7ded1}
+#nc-presenca-piloto .nc-piloto-pessoas input{width:22px;height:22px;flex:none}
+
+#nc-presenca-piloto .nc-piloto-duplas{border-top:1px solid #e7ded1;padding-top:12px;margin:10px 0}
+#nc-presenca-piloto .nc-piloto-dupla{padding:9px 0;border-bottom:1px solid #e7ded1;overflow-wrap:anywhere}

@@ -1,6 +1,6 @@
 const assert=require("node:assert/strict"),m=require("./static/designacao-piloto.js");
 for(let i=0;i<200;i++){
- const p=m.pessoasIniciais(),g=m.duplas(p),d=m.distribuir(g,[1,2],2);
+ const p=m.pessoasIniciais().map((p,i)=>({...p,selecionado:i<8||i===9})),g=m.duplas(p),d=m.distribuir(g,[1,2],2);
  assert.equal(m.validar(d,p,[1,2],2),"");
  for(const a of d){const ps=a.ids.map(id=>p.find(x=>x.id===id));assert.equal(new Set(ps.map(x=>x.grupo)).size,1);assert.ok(ps.filter(x=>["Criança","Adolescente"].includes(x.faixa)).length<=1);if(ps.some(x=>x.faixa==="Criança"))assert.equal(ps.filter(x=>["Adulto","Jovem adulto"].includes(x.faixa)).length,2);}
  assert.throws(()=>m.distribuir(g,[1],2));
@@ -10,10 +10,22 @@ for(let i=0;i<200;i++){
 }
 console.log("200 sorteios e proteções de idade, gênero, capacidade e trocas aprovados.");
 
-const p=m.pessoasIniciais(),g=m.duplas(p);
+const p=m.pessoasIniciais().map((p,i)=>({...p,selecionado:i<8||i===9})),g=m.duplas(p);
 assert.equal(new Set(m.distribuir(g,[1,2,3,4,5,6],2).flatMap(x=>x.quadras)).size,2);
 assert.equal(new Set(m.distribuir(g,[1,2,3,4,5,6],4).flatMap(x=>x.quadras)).size,1);
 const historico=[[1,2],[1,3],[5,6],[5,7]];
 const sugestao=m.duplas(p,Math.random,historico);
 assert.ok(m.repeticoes(sugestao,historico)<=2);
 console.log("Distribuicao por capacidade e preferencia por novos parceiros aprovadas.");
+// Multi-território: 10 duplas, quatro vagas em T9-Q1 e oito no segundo território.
+const grupos10=Array.from({length:10},(_,i)=>({ids:[i*2+1,i*2+2],quadras:[]}));
+const cap=q=>q.startsWith("9:")?4:2;
+const parcial=m.distribuir(grupos10,["9:1"],cap,Math.random,true);
+assert.equal(parcial.filter(g=>g.quadras.length).length,4);
+assert.equal(parcial.filter(g=>!g.quadras.length).length,6);
+const completo=m.distribuir(parcial,["9:1","10:1","10:2","10:3","10:4"],cap,Math.random,true);
+assert.ok(completo.every(g=>g.quadras.length));
+assert.deepEqual(completo.map(g=>g.ids),grupos10.map(g=>g.ids));
+console.log("Distribuição parcial, múltiplos territórios e preservação das duplas OK.");
+
+assert.ok(m.pessoasIniciais().every(p=>!p.selecionado));
