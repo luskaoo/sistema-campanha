@@ -132,8 +132,9 @@ try:
   pg.locator("#fig-salvar").click()
   expect(pg.locator(".fig-item")).to_have_count(1)
   assert pg.get_by_role("button",name="Enviar pelo WhatsApp").is_visible()
-  assert pg.locator(".fig-item .fig-acoes button").count()==2
-  assert not pg.locator(".fig-acao-baixar,.fig-acao-mural").count()
+  assert pg.locator(".fig-item .fig-acoes button").count()==3
+  assert not pg.locator(".fig-acao-baixar").count()
+  assert pg.get_by_role("button",name="Publicar no Mural").is_visible()
   assert len(set(round(e["y"],1) for e in pg.locator(".fig-item .fig-acoes button").evaluate_all("xs=>xs.map(x=>x.getBoundingClientRect().toJSON())")))==1
   c.route("**/api/figurinhas/whatsapp/perfil",lambda route:route.fulfill(json={"disponivel":True,"telefone":"5551999999999","bloqueado":True}))
   pg.get_by_role("button",name="Enviar pelo WhatsApp").click();expect(pg.locator("#fig-exportar")).to_be_visible()
@@ -141,6 +142,19 @@ try:
   assert pg.locator("#fig-exportar-opcoes a[download],#fig-exportar-opcoes a[href*=formato]").count()==0
   expect(pg.get_by_role("button",name="Receber figurinha",exact=True)).to_be_visible()
   pg.locator("#fig-exportar-x").click()
+  pg.get_by_role("button",name="Publicar no Mural").click();expect(pg.locator("#excluir")).to_be_visible()
+  pg.locator("#excluir-ok").click();expect(pg.locator("#fig-galeria-status")).to_contain_text("enviada para o Mural")
+  for _ in range(100):
+   posts=c.request.get(base+"/api/mural").json()["posts"]
+   if posts and posts[0]["estado"] not in ("fila","processando"):break
+   time.sleep(.1)
+  assert posts[0]["estado"]=="pronto" and posts[0]["tipo"]=="figurinha"
+  midia=c.request.get(base+posts[0]["midia"]);assert midia.ok and midia.headers["content-type"].startswith("image/webp")
+  im=Image.open(io.BytesIO(midia.body()));assert im.n_frames>1 and im.convert("RGBA").getpixel((0,0))[3]==0
+  from mural_midia import _ffmpeg
+  if _ffmpeg():
+   copia=c.request.get(base+posts[0]["midia"]+"?compartilhar=1");assert copia.ok and copia.headers["content-type"].startswith("video/mp4") and copia.body()[4:8]==b"ftyp"
+  expect(pg.locator(".fig-acao-status")).to_contain_text("enviada para o Mural")
   pg.locator(".fig-item").scroll_into_view_if_needed();pg.screenshot(path=".qa-venv/fig-acoes-galeria-390.png")
 
   assert not pg.evaluate("sessionStorage.getItem('anotar-figurinha-rascunho-v1')")
