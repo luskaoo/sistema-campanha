@@ -61,6 +61,10 @@ assert get(leader)["turno"]["grupos"][0]["ids"]==[aid]
 assert not get(a)["recebida"]
 post(leader,"enviar",usuarios=[aid])
 assert get(a)["recebida"]["ids"]==[aid]
+post(a,"presenca",presente=False,confirmar_saida=True,observacao="Pausa")
+post(a,"presenca",presente=True)
+assert get(a)["recebida"]["ids"]==[aid] and get(a)["recebida"]["quadras"]==["1:1"]
+assert get(leader)["turno"]["saidas_registradas"][-1]["restaurada"]
 post(leader,"encerrar")
 post(leader,"iniciar")
 
@@ -106,6 +110,25 @@ assert get(leader)["turno"]["saidas_registradas"][-1]["retornou"]
 # Reconfirm the pair and exercise transfer to NC after dispatch.
 post(leader,"previa",grupos=[{"ids":[aid,bid],"quadras":["1:1"]},{"ids":[cid,did],"quadras":["1:1"]}],config={"1":{"limite":2,"quadras":[1]}})
 post(leader,"enviar",usuarios=[aid,bid,cid,did])
+tok3=link([aid,bid])
+post(a,"presenca",presente=False,confirmar_saida=True,observacao="Pausa breve")
+assert get(b)["recebida"]["revisar"]
+post(a,"presenca",presente=True)
+assert get(a)["recebida"]["quadras"]==["1:1"] and not get(b)["recebida"]["revisar"]
+assert ext.post(url,json={"token":tok3}).status_code==404
+# Simulate transition from the old published v148 state: departed/returned,
+# no observation record, but the partner's reviewed receipt still exists.
+with closing(app.db()) as db,db:
+    st=__import__("designacao").estado(db,1)
+    t=st["designacao"]
+    t["recebidas"].pop(str(aid),None)
+    t["recebidas"][str(bid)]["revisar"]=True
+    t["grupos"]=[g for g in t["grupos"] if aid not in g["ids"]]
+    t["saidas_registradas"]=[v for v in t["saidas_registradas"] if v["id"]!=aid]
+    __import__("designacao").gravar_estado(db,1,st)
+assert get(a)["pode_retomar"]
+post(a,"retomar")
+assert get(a)["recebida"]["quadras"]==["1:1"] and not get(b)["recebida"]["revisar"]
 post(leader,"iniciar","nc")
 post(a,"presenca","nc",presente=True,status=409)
 post(a,"presenca","nc",presente=True,confirmar_saida=True,observacao="Transferencia")

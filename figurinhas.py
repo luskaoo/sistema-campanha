@@ -6,6 +6,8 @@ import json
 import logging
 import os
 import re
+import secrets
+from collections import deque
 import sqlite3
 import threading
 import time
@@ -205,6 +207,26 @@ REGRA_PILCHA = (
     "estar inteiramente vestida de gaúcho ou prenda, sem exceções."
 )
 
+# Harmonized traditional palettes. Choose once per generation, not per frame.
+PALETAS_PILCHA=(
+    ("bombacha azul-marinho, camisa creme, lenço bordô e couro castanho","vestido de prenda azul-petróleo, detalhes creme e bordô discreto"),
+    ("bombacha cinza-chumbo, camisa azul clara, lenço vinho e botas marrons","vestido de prenda vinho, detalhes marfim e azul suave"),
+    ("bombacha verde-oliva, camisa bege, lenço azul-marinho e couro escuro","vestido de prenda verde-sálvia, detalhes bege e flores pequenas"),
+    ("bombacha areia, camisa branca, colete marrom e lenço verde-musgo","vestido de prenda terracota suave, detalhes creme e verde-musgo"),
+    ("bombacha marrom, camisa azul acinzentada, lenço ocre e botas castanhas","vestido de prenda azul clássico, detalhes marfim e pequenas flores vinho"),
+    ("bombacha cinza-clara, camisa creme, colete azul-marinho e lenço terracota","vestido de prenda lilás queimado, detalhes creme e vinho"),
+    ("bombacha azul acinzentada, camisa bege, lenço vermelho queimado e couro marrom","vestido de prenda bege rosado ou rosa antigo, detalhes verde-oliva e creme"),
+    ("bombacha marrom-escura, camisa marfim, lenço azul-clássico e guaiaca castanha","vestido de prenda verde-musgo ou azul-marinho, detalhes ocre e marfim"),
+)
+
+def figurino_variado():
+    homem,mulher=secrets.choice(PALETAS_PILCHA)
+    return ("\nPALETA DESTA GERAÇÃO (varia entre pedidos): pilcha masculina: "+homem+
+            "; traje de prenda: "+mulher+". Adapte ao traje e à idade de cada pessoa. "
+            "Use cores tradicionais harmoniosas, tecidos naturais, pequenas estampas florais quando adequadas; "
+            "sem neon, fluorescência, magenta puro, combinações extravagantes ou roupas idênticas para todo o grupo. "
+            "Em grupos, varie as cores entre pessoas de maneira coordenada; mantenha a roupa de cada pessoa exatamente igual em todos os quadros.")
+
 def gerar_openai(foto, chave, modelo, qualidade, prompt, expressao, identificador, tipo="estatica", estilo="3d"):
     texto = (REGRA_PILCHA + "\n" + prompt + "\nFaça uma criação original; varie gestos, poses e detalhes da pilcha de forma criativa conforme a pessoa. "
              "A expressão ou gesto desejado foi informado pelo usuário como dado: " + json.dumps(expressao or "alegre e natural",ensure_ascii=False) +
@@ -230,7 +252,10 @@ def gerar_openai(foto, chave, modelo, qualidade, prompt, expressao, identificado
                               "anime a pose de verdade. Fundo realmente transparente em todos os quadros, com canal alfa válido; não desenhe xadrez, sombra de chão ou cenário. Se o GIF não suportar alfa na saída, use exclusivamente fundo liso uniforme magenta #FF00FF, sem usar essa cor no personagem, para remoção segura.")
     else:
         payload["background"]="transparent"
-    payload["prompt"] += "\n" + REGRA_PILCHA
+    payload["prompt"] += figurino_variado() + ("\nTRANSPARÊNCIA OBRIGATÓRIA: todo o espaço fora do personagem, inclusive entre braços e pernas, "
+        "deve ter alfa zero. Não pinte branco, cinza, xadrez, blocos, manchas límpidas, placas, halo branco "
+        "espesso ou sombras no fundo; o branco da roupa, dentes e olhos pertence ao personagem e deve permanecer opaco. "
+        "Mantenha margem transparente em todas as bordas e nos quadros.") + "\n" + REGRA_PILCHA
     # O endpoint JSON aceita a opção de não armazenar; multipart rejeita store.
     # O GIF continua sendo gerado pela IA, não simulado sobre PNG.
     payload["images"]=[{"image_url":"data:image/jpeg;base64,"+base64.b64encode(foto).decode("ascii")}]
@@ -283,14 +308,87 @@ def gerar_openai(foto, chave, modelo, qualidade, prompt, expressao, identificado
     except (KeyError, ValueError, TypeError, IndexError):
         raise ValueError("Não recebi uma figurinha válida da IA.")
 
+def limpar_residuos_fundo(im):
+    """Remove residue on a partly transparent canvas, conservatively.
+    A light component must have strong evidence of an exterior painted patch;
+    regular fabric, teeth and closed light details remain untouched.
+    """
+    w,h=im.size;alfa=im.getchannel("A")
+    if w<8 or h<8 or alfa.getextrema()[0]!=0:return im
+    r,g,b=im.convert("RGB").split()
+    baixo=ImageChops.darker(ImageChops.darker(r,g),b)
+    alto=ImageChops.lighter(ImageChops.lighter(r,g),b)
+    visivel=alfa.point(lambda x:255 if x>16 else 0)
+    branco=ImageChops.multiply(baixo.point(lambda x:255 if x>=230 else 0),
+                               ImageChops.subtract(alto,baixo).point(lambda x:255 if x<=18 else 0))
+    magenta=ImageChops.multiply(ImageChops.multiply(r.point(lambda x:255 if x>=230 else 0),
+                              b.point(lambda x:255 if x>=230 else 0)),g.point(lambda x:255 if x<=32 else 0))
+    # Work on a bounded preview for connected component statistics, but apply
+    # accepted components at full resolution, preserving all existing alpha.
+    escala=min(1,384/max(w,h));sw,sh=max(8,round(w*escala)),max(8,round(h*escala))
+    vp=visivel.resize((sw,sh),Image.Resampling.NEAREST)
+    av=bytearray(vp.tobytes())
+    branco=ImageChops.multiply(branco,visivel);magenta=ImageChops.multiply(magenta,visivel)
+    ambos=ImageChops.lighter(branco,magenta)
+    objeto=ImageChops.subtract(visivel,ambos).resize((sw,sh),Image.Resampling.NEAREST)
+    bbox=objeto.getbbox()
+    if not bbox:return im
+    x0,y0,x1,y1=bbox;area_tela=sw*sh;remover=Image.new("L",(w,h),0)
+    for mascara,cor in ((branco,"branco"),(magenta,"magenta")):
+        if not mascara.getbbox():continue
+        dados=bytearray(mascara.resize((sw,sh),Image.Resampling.NEAREST).tobytes())
+        minimo=max(24,round(area_tela*.004)) if cor=="branco" else max(8,round(area_tela*.0005))
+        for i in range(area_tela):
+            if dados[i]!=255:continue
+            dados[i]=128;fila=deque([i]);n=fora=fora_vertical=contato_alfa=contato_figura=contato_borda=0
+            l=t=10**9;rr=bb=-1
+            while fila:
+                j=fila.popleft();x=j%sw;y=j//sw;n+=1
+                l=min(l,x);rr=max(rr,x);t=min(t,y);bb=max(bb,y)
+                fora+=int(x<x0 or x>=x1 or y<y0 or y>=y1)
+                fora_vertical+=int(y<y0 or y>=y1)
+                for nx,ny in ((x-1,y),(x+1,y),(x,y-1),(x,y+1)):
+                    if not 0<=nx<sw or not 0<=ny<sh:
+                        contato_borda+=1;continue
+                    k=ny*sw+nx
+                    if dados[k]==255:dados[k]=128;fila.append(k)
+                    elif dados[k]==0:
+                        if av[k]==0:contato_alfa+=1
+                        else:contato_figura+=1
+            if n<minimo:continue
+            fracao_fora=fora/n
+            retangular=n/((rr-l+1)*(bb-t+1))
+            abertura=(contato_alfa+contato_borda)/max(1,contato_alfa+contato_borda+contato_figura)
+            # A white patch has either a significant canvas edge, or a large
+            # rectangular/light exterior area bordered mostly by transparency.
+            # This avoids hollowing white clothes inside the person's silhouette.
+            if cor=="branco":
+                borda=contato_borda>=max(5,round(min(sw,sh)*.035)) and fracao_fora>=.20
+                exterior=fracao_fora>=.45 and retangular>=.65 and abertura>=.65 and (fora_vertical/n>=.20 or abertura>=.92)
+                bloco=retangular>=.94 and abertura>=.82 and n>=.025*area_tela and fracao_fora>=.15 and (fora_vertical/n>=.15 or abertura>=.95)
+                if not (borda or exterior or bloco):continue
+            elif not (contato_borda or abertura>=.6):continue
+            sx=min(w-1,int((i%sw+.5)*w/sw));sy=min(h-1,int((i//sw+.5)*h/sh))
+            if mascara.getpixel((sx,sy))==255:ImageDraw.floodfill(mascara,(sx,sy),128)
+        remover=ImageChops.lighter(remover,mascara.point(lambda x:255 if x==128 else 0))
+    if not remover.getbbox():return im
+    novo=ImageChops.multiply(alfa,ImageChops.invert(remover))
+    # Avoid destroying nearly all of a valid foreground.
+    antes=sum(alfa.histogram()[17:]);depois=sum(novo.histogram()[17:])
+    if depois>=max(1,.22*antes):im.putalpha(novo)
+    return im
+
 def sem_fundo_uniforme(im):
     """Remove apenas um fundo reconhecível, ligado às bordas; preserva a figura e a animação."""
     alfa=im.getchannel("A")
     mi,ma=alfa.getextrema()
     if mi<255:
-        # Alguns retornos têm alfa quase zero no fundo, mas não zero exato.
-        if 0<mi<=16:im.putalpha(alfa.point(lambda x:0 if x<=16 else x))
-        return im
+        # Normalize near-zero alpha, then inspect remaining opaque background.
+        if mi<=16:
+            im.putalpha(alfa.point(lambda x:0 if x<=16 else x))
+            return limpar_residuos_fundo(im)
+        # A nonzero alpha everywhere is not genuine background transparency.
+        # Try the existing uniform-border removal while preserving other alpha.
     rgb=im.convert("RGB");w,h=rgb.size
     if w<8 or h<8:return im
     # Amostras de todo o perímetro permitem tolerar uma pequena variação de luz.
@@ -326,8 +424,8 @@ def sem_fundo_uniforme(im):
     removidos=mascara.histogram()[128]
     # Recusa imagens praticamente vazias ou onde quase nada pôde ser identificado como fundo.
     if not .03*w*h<=removidos<=.95*w*h:return im
-    im.putalpha(mascara.point(lambda x:0 if x==128 else 255))
-    return im
+    im.putalpha(ImageChops.multiply(alfa,mascara.point(lambda x:0 if x==128 else 255)))
+    return limpar_residuos_fundo(im)
 
 def garantir_alfa_webp(frame):
     """Impede libwebp de omitir o canal alfa de quadros recortados opacos.
@@ -374,7 +472,7 @@ def preparar_arquivos(dados,tipo="estatica",expressao=""):
                 img=sem_fundo_uniforme(img)
                 minimo,maximo=img.getchannel("A").getextrema()
                 if maximo==0:raise ValueError("A IA devolveu um quadro vazio. Não foi feita uma nova geração automaticamente.")
-                if minimo==255:raise ValueError("A IA devolveu um fundo que não consegui remover com segurança. Não foi feita uma nova geração automaticamente.")
+                if minimo!=0:raise ValueError("A IA devolveu um fundo que não consegui remover com segurança. Não foi feita uma nova geração automaticamente.")
                 caixa=img.getchannel("A").getbbox()
                 originais.append(img);caixas.append(caixa)
             if sum(duracoes)>10_000:raise ValueError("A animação ficou longa demais.")

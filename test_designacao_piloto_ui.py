@@ -46,6 +46,10 @@ try:
    expect(pg.locator("#usuarios-lista tr").filter(has_text="André Teste").locator(".u-classificacao")).to_have_text("Homem · Adulto")
    expect(pg.locator("#usuarios-lista tr").filter(has_text="Z Pessoa 00").locator(".u-classificacao")).to_have_text("Não classificado")
    if width>=761:
+    for desktop in (761,1024):
+     pg.set_viewport_size({"width":desktop,"height":844})
+     assert pg.locator(".u-barra-busca").evaluate("""el=>{const b=el.querySelector('#u-classificar-lote'),s=el.querySelector('.busca'),f=el.querySelector('#u-abrir-filtros'),r=b.getBoundingClientRect(),a=s.getBoundingClientRect(),g=f.getBoundingClientRect(),w=el.getBoundingClientRect(),range=document.createRange();range.selectNodeContents(b);const t=range.getBoundingClientRect();const cy=z=>(z.top+z.bottom)/2;return Math.abs(cy(r)-cy(a))<=1 && Math.abs(cy(r)-cy(g))<=1 && Math.abs(cy(r)-cy(t))<=2 && Math.abs(r.height-a.height)<=1 && r.right<=w.right+1 && a.right<=g.left+1 && g.right<=r.left+1}""")
+    pg.set_viewport_size({"width":width,"height":844})
     pg.locator("#u-classificar-lote").click()
     expect(pg.locator("#u-classificacao-lote")).to_be_visible()
     pg.get_by_label("Grupo de Z Pessoa 00").select_option("H")

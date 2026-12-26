@@ -638,7 +638,10 @@ dialog button.modal-fechar-x:focus-visible svg{stroke-width:3.25}
 .u-class-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem;align-items:end}
 .u-class-grid select {min-width:0;width:100%}
 #u-classificar-lote{display:none}
-@media(min-width:761px){#u-classificar-lote:not([hidden]){display:inline-flex}}
+@media(min-width:761px){
+  .u-barra-busca {grid-template-columns:minmax(0,1fr) auto auto}
+  #u-classificar-lote:not([hidden]){display:inline-flex;align-items:center;justify-content:center;align-self:stretch;white-space:nowrap;text-align:center;line-height:1.25}
+}
 #u-classificacao-lote{width:min(95vw,760px);max-height:92dvh;overflow:hidden;padding:0}
 #u-classificacao-lote .u-lote-corpo{display:grid;gap:.5rem;max-height:90dvh;padding:1rem;grid-template-rows:auto auto minmax(0,1fr) auto auto}
 #u-classificacao-lote .u-lote-lista{overflow:auto;overscroll-behavior:contain;max-height:64dvh}
@@ -1969,8 +1972,9 @@ html.anotar-ios-app #anotar-estrutura > nav {
           <button class="funil solo" id="u-abrir-filtros" type="button" aria-label="Filtros de usuários" title="Filtros" aria-haspopup="dialog" aria-controls="u-modal-filtros">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 5h18l-7 8v5l-4 2v-7z"/></svg>
           </button>
+          <button type="button" class="ghost" id="u-classificar-lote" hidden>Classificar pendentes</button>
         </div>
-        <div class="nc-listas-titulo"><p class="resumo" id="u-resumo" aria-live="polite"></p><button type="button" class="ghost" id="u-classificar-lote" hidden>Classificar pendentes</button></div>
+        <p class="resumo" id="u-resumo" aria-live="polite"></p>
         <table class="tabela-u sem-cong">
           <thead><tr><th scope="col">Nome</th><th scope="col" class="col-cong">Congregação</th><th scope="col">Perfil</th><th scope="col">Vínculo</th><th scope="col">Situação</th><th scope="col">Ações</th></tr></thead>
           <tbody id="usuarios-lista"></tbody>
@@ -5490,7 +5494,7 @@ window.AnotarMaps=(()=>{
 <script src="/nao-em-casa.js?v=30"></script>
 <script src="/mural.js?v=19"></script>
 <script src="/figurinhas.js?v=14"></script>
-<script src="/designacao-piloto.js?v=9"></script>
+<script src="/designacao-piloto.js?v=10"></script>
 <script src="/agenda.js?v=campanha-retornos-21"></script>
 <script src="/instalar-anotar.js?v=1"></script>
 <script src="/registros-v2.js?v=33"></script>
@@ -5513,7 +5517,7 @@ window.AnotarMaps=(()=>{
     document.getElementById("app-iniciando").hidden=true;
     document.querySelector("nav").hidden=false;
     // Não recarrega automaticamente: pode haver uma anotação em andamento.
-    const local=149, painel=document.getElementById("app-atualizacao"), botao=document.getElementById("app-atualizar");
+    const local=150, painel=document.getElementById("app-atualizacao"), botao=document.getElementById("app-atualizar");
     let verificada=0, nova=0, conferindo=false;
     async function conferir(){
       if(convite||redefinicao||document.hidden||!navigator.onLine||conferindo||Date.now()-verificada<5000)return;

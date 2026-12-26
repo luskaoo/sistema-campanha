@@ -117,6 +117,9 @@ def retirar(c,cid,s,tipo,uid,observacao="",autor=None):
     s["presentes"].remove(uid)
     if atividade:
         registro={"id":uid,"quando":time.time(),"observacao":observacao,"autor":autor or uid,"ids":atividade["ids"],"quadras":atividade.get("quadras",[])}
+        if tipo=="designacao":
+            registro["recebidos"]=[int(k) for k,r in s["recebidas"].items() if r["ids"]==atividade["ids"] and r.get("quadras")==atividade.get("quadras")]
+
         s["saidas_registradas"]=(s.get("saidas_registradas",[])+[registro])[-300:]
     for key,d in list(s["recebidas"].items()):
         if uid in d["ids"]:
@@ -134,6 +137,60 @@ def registrar_retorno(s,uid):
         if r["id"]==uid and not r.get("retornou"):
             r["retornou"]=time.time()
             break
+
+def retomar_designacao(s,uid,ps,mapas,aplicar=False):
+    """Restore only an already authorized assignment when still available.
+    Never create a new pair or exceed the current block capacity.
+    Existing links remain revoked and must be reissued by the leader.
+    """
+    if not ativa(s) or uid not in s["presentes"] or str(uid) in s["recebidas"]:return False
+    registros=s.get("saidas_registradas",[])
+    r=next((v for v in reversed(registros) if v["id"]==uid),None);legado=False
+    if not r:
+        # v148 recorded the withdrawal only as an aviso. Restore only if a
+        # surviving partner's exact delivered assignment confirms it.
+        aviso=next((v for v in reversed(s.get("avisos",[])) if v["id"]==uid),None)
+        candidatos={chave_grupo(v["ids"]):v for v in s["recebidas"].values() if v.get("revisar") and uid in v["ids"] and v.get("quadras")}
+        if not aviso or len(candidatos)!=1:return False
+        anterior=next(iter(candidatos.values()))
+        r={"id":uid,"quando":aviso["quando"],"retornou":time.time(),"observacao":"","autor":uid,"ids":anterior["ids"],"quadras":anterior["quadras"]}
+        legado=True
+    if not r.get("retornou") or r.get("restaurada") or not r.get("quadras"):return False
+    ids=r["ids"];qs=r["quadras"];grupo={"ids":ids,"quadras":qs}
+    if not all(i in s["presentes"] and i in ps for i in ids):return False
+    if "recebidos" in r and uid not in r["recebidos"]:return False
+    if any(v["id"] in ids and v["id"]!=uid and v["quando"]>r["quando"] for v in registros):return False
+    grupos_ativos={chave_grupo(gp["ids"]):gp for gp in s["grupos"]}
+    for gp in s["recebidas"].values():
+        if not gp.get("revisar") and all(i in s["presentes"] for i in gp["ids"]):
+            grupos_ativos.setdefault(chave_grupo(gp["ids"]),gp)
+    if any(set(gp["ids"])&set(ids) for gp in grupos_ativos.values()):return False
+    try:validar_grupos([grupo],ids,ps)
+    except ValueError:return False
+    for i in ids:
+        if i==uid:continue
+        outro=s["recebidas"].get(str(i))
+        if outro:
+            if not outro.get("revisar") or outro["ids"]!=ids or outro.get("quadras")!=qs:return False
+        elif "recebidos" not in r or i in r["recebidos"]:return False
+    quantidades={}
+    for k in qs:
+        try:n,q=map(int,k.split(":"))
+        except (ValueError,AttributeError):return False
+        cfg=s["config"].get(str(n),{});maxq=mapas.get(n)
+        if not maxq or q not in cfg.get("quadras",[]) or q>maxq:return False
+        if sum(k in gp["quadras"] for gp in grupos_ativos.values())>=cfg.get("limite",0):return False
+        quantidades[str(n)]=maxq
+    if aplicar:
+        s["grupos"].append(grupo)
+        # Restore only the returning publisher and existing recipients of
+        # that exact original assignment. No new dispatch to other people.
+        for i in ids:
+            if i==uid or str(i) in s["recebidas"]:
+                s["recebidas"][str(i)]={**grupo,"revisar":False,"quantidades":quantidades}
+        r["restaurada"]=time.time()
+        if legado:s.setdefault("saidas_registradas",[]).append(r)
+    return True
 
 def estado_link(c,cid,s,info,digest,ps,mapas):
     if not ativa(s) or s["id"]!=info.get("sid") or info.get("expira",0)<=time.time():return None
@@ -188,6 +245,8 @@ def registrar(app, db, exige, corpo, inserir_usuario, auditar, titulo_limpo, cha
             registros=s.get("saidas_registradas",[])
             trabalhando=trabalhos(c,g.cong,s,tipo)
             out["em_trabalho"]=uid in trabalhando
+            if tipo=="designacao" and uid in s["presentes"] and not recebida and (any(r["id"]==uid and r.get("retornou") and not r.get("restaurada") for r in registros) or any(r["id"]==uid for r in s.get("avisos",[]))):
+                out["pode_retomar"]=retomar_designacao(s,uid,ps,mapa(c,g.cong))
             out["saida_registrada"]=next(({k:r[k] for k in ("quando","observacao")} for r in reversed(registros) if r["id"]==uid and not r.get("retornou")),None) if uid not in s["presentes"] else None
             out["aguardando_revisao"]=bool(uid in s["presentes"] and not recebida and any(uid in r["ids"] and r["id"]!=uid for r in registros))
         if modo:
@@ -255,7 +314,7 @@ def registrar(app, db, exige, corpo, inserir_usuario, auditar, titulo_limpo, cha
         if tipo not in TIPOS:return err("Saída não encontrada.",404)
         j=corpo();acao=j.get("acao");uid=g.eu["id"];cid=g.cong
         gestor=g.eu["tipo"] in GESTORES
-        if acao!="presenca" and not gestor:return err("Somente a liderança gerencia as saídas.",403)
+        if acao not in ("presenca","retomar") and not gestor:return err("Somente a liderança gerencia as saídas.",403)
         try:
             with closing(db()) as c,c:
                 c.execute("BEGIN IMMEDIATE")
@@ -314,7 +373,11 @@ def registrar(app, db, exige, corpo, inserir_usuario, auditar, titulo_limpo, cha
                             retirar(c,cid,d[outro],outro,alvo,obs,uid)
                             s["presentes"].append(alvo)
                             registrar_retorno(s,alvo)
+                            if tipo=="designacao":retomar_designacao(s,alvo,ps,mapa(c,cid),aplicar=True)
                         elif not pres:retirar(c,cid,s,tipo,alvo,obs,uid)
+                    elif acao=="retomar" and tipo=="designacao":
+                        if j.get("usuario",uid)!=uid:return err("So podes retomar tua propria designacao.",403)
+                        if not retomar_designacao(s,uid,ps,mapa(c,cid),aplicar=True):return err("Aguarda uma nova designacao do dirigente.",409)
                     elif acao=="prazo":
                         h=j.get("horas")
                         if type(h) is not int or h not in PRAZOS:raise ValueError("Confira a validade.")

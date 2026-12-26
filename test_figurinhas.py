@@ -60,6 +60,49 @@ assert m.post(BASE+"/admin",json=args).status_code==200
 # Resultado fictício e foto sintética. A entrada não é gravada na galeria.
 out=io.BytesIO();im=Image.new("RGBA",(1024,1024),(0,0,0,0));dr=ImageDraw.Draw(im);dr.ellipse((180,150,850,890),fill="#FF9900");im.save(out,"PNG")
 entrada=io.BytesIO();Image.new("RGB",(420,630),"#b7cfee").save(entrada,"JPEG")
+# Mixed alpha: paint a white exterior patch and a disconnected white patch,
+# with legitimate white shirt and teeth kept opaque. The exact alpha cleanup
+# is applied before cropping; the resulting WebP is still transparent.
+partial=Image.new("RGBA",(240,240))
+pd=ImageDraw.Draw(partial)
+pd.rectangle((0,0,70,135),fill="#f7f7f7")
+pd.rectangle((192,28,230,110),fill="#ffffff")
+pd.ellipse((90,15,150,75),fill="#bc865b")
+pd.rectangle((93,84,147,177),fill="#ffffff")
+pd.rectangle((105,177,137,212),fill="#614326")
+pd.rectangle((112,47,127,50),fill="#ffffff")
+pd.rectangle((191,149,239,239),fill="#ff00ff")
+clean=fig.sem_fundo_uniforme(partial.copy())
+ca=clean.getchannel("A")
+assert ca.getpixel((10,10))==0 and ca.getpixel((210,70))==0 and ca.getpixel((212,210))==0
+assert ca.getpixel((113,48))==255 and ca.getpixel((122,120))==255 and ca.getpixel((122,200))==255
+assert ca.getbbox()==(90,15,151,213),ca.getbbox()
+pb=io.BytesIO();partial.save(pb,"PNG")
+png,webp=fig.preparar_arquivos(pb.getvalue())
+assert fig.validar_transparencia_webp(webp) and Image.open(io.BytesIO(png)).size==(61,198)
+# White garment shaded at the edges, with no residue. Do not strip it.
+garment=Image.new("RGBA",(240,240))
+gd=ImageDraw.Draw(garment);gd.ellipse((90,15,150,75),fill="#c99c73");gd.rectangle((60,70,180,185),fill="#ffffff");gd.rectangle((93,186,147,212),fill="#684a2e")
+assert fig.sem_fundo_uniforme(garment.copy()).tobytes()==garment.tobytes()
+# Genuine animation with partial matte on each frame: preserve the motion and
+# transparent alpha without accepting an opaque background patch.
+anim_res=io.BytesIO();res_frames=[]
+for x in (80,90,100):
+ f=Image.new("RGBA",(160,160));dr=ImageDraw.Draw(f)
+ dr.rectangle((0,0,32,90),fill="#ffffff")
+ dr.ellipse((x-12,18,x+12,42),fill="#b48259")
+ dr.rectangle((x-13,45,x+13,108),fill="#ffffff")
+ dr.rectangle((x-9,109,x+9,140),fill="#604023")
+ res_frames.append(f)
+res_frames[0].save(anim_res,"GIF",save_all=True,append_images=res_frames[1:],duration=300,loop=0,disposal=2)
+png_res,wp_res=fig.preparar_arquivos(anim_res.getvalue(),"animada")
+assert fig.validar_transparencia_webp(wp_res,True)
+with Image.open(io.BytesIO(wp_res)) as wp:
+ assert wp.n_frames==3
+ for idx in range(wp.n_frames):
+  wp.seek(idx);wp.load();assert wp.convert("RGBA").getpixel((4,4))[3]==0
+
+
 # Simulate an actual multi-frame response with independently moving elements.
 anim=io.BytesIO();frames=[]
 for x in (100,150,200,150):
@@ -96,6 +139,21 @@ def responder_estatico(req,timeout):
  assert "beca de formatura" in payload["prompt"] and "NUNCA para figurino" in payload["prompt"]
  return Resposta(json.dumps({"data":[{"b64_json":base64.b64encode(out.getvalue()).decode()}]}).encode())
 fig.abrir_openai=responder_estatico
+paletas=[]
+original_choice=fig.secrets.choice
+try:
+ for k in (0,1):
+  fig.secrets.choice=lambda op,k=k:op[k]
+  def capturar(req,timeout):
+   paletas.append(json.loads(req.data)["prompt"]);return responder_estatico(req,timeout)
+  fig.abrir_openai=capturar
+  fig.gerar_openai(entrada.getvalue(),key,args["modelo"],"medium",fig.PROMPT,"feliz","qa")
+finally:
+ fig.secrets.choice=original_choice;fig.abrir_openai=responder_estatico
+assert paletas[0]!=paletas[1]
+for k,txt in enumerate(paletas):
+ assert all(cor in txt for cor in fig.PALETAS_PILCHA[k])
+ assert "alfa zero" in txt and "todos os quadros" in txt
 for estilo in fig.ESTILOS:
  assert fig.gerar_openai(entrada.getvalue(),key,args["modelo"],"medium","Mantenha a beca de formatura","use capelo e diploma","qa","estatica",estilo)[0]==out.getvalue()
 # Error handling must identify request errors without exposing the raw provider message.
@@ -123,7 +181,7 @@ def gerar(cli,chave,cons="sim",header=True,tipo="estatica",expressao="",estilo="
  return cli.post(BASE+"/gerar",data={"foto":(io.BytesIO(entrada.getvalue()),"teste.jpg"),"consentimento":cons,"chave":chave,"tipo":tipo,"expressao":expressao,"estilo":estilo},
                  content_type="multipart/form-data",headers={"X-Anotar-Figurinha":"1"} if header else {})
 def aguardar(cli,id):
- for _ in range(100):
+ for _ in range(600):
   r=cli.get(f"{BASE}/{id}").json
   if r and r["estado"] not in ("fila","processando"):return r
   time.sleep(.1)

@@ -227,7 +227,7 @@ function msg(t){if($("des-msg"))$("des-msg").textContent=t||"";}
 async function atualizar(j=null){
  const s=S;if(!s)return false;
  if(s.ocupado)return false;s.ocupado=true;
- try{const d=await api("designacao",j?{...j,id:s.d?.id,rev:s.d?.rev}:null);if(S!==s)return false;s.d=d;if(j?.acao!=="enviar"&&j?.acao!=="prazo"){s.config=JSON.parse(JSON.stringify(d.turno?.config||{}));s.grupos=JSON.parse(JSON.stringify(d.turno?.grupos||[]));}render();if(j)msg("Atualizado.");return true;}
+ try{let d=await api("designacao",j?{...j,id:s.d?.id,rev:s.d?.rev}:null);if(S!==s)return false;if(!j&&d.pode_retomar&&!d.recebida){try{d=await api("designacao",{acao:"retomar",id:d.id,rev:d.rev})}catch{}if(S!==s)return false} s.d=d;if(j?.acao!=="enviar"&&j?.acao!=="prazo"){s.config=JSON.parse(JSON.stringify(d.turno?.config||{}));s.grupos=JSON.parse(JSON.stringify(d.turno?.grupos||[]));}render();if(j)msg("Atualizado.");return true;}
  catch(e){if(S===s){msg(e.message);if(e.status===409){try{s.d=await api("designacao");s.config=JSON.parse(JSON.stringify(s.d.turno?.config||{}));s.grupos=JSON.parse(JSON.stringify(s.d.turno?.grupos||[]));render();}catch{}}}return false;}
  finally{s.ocupado=false;}
 }
