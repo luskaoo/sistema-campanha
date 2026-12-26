@@ -2547,6 +2547,60 @@ def rascunho_mapa_dinamico(cid):
         return None
 
 
+def estado_limite_territorio(cid, t, salvo=None):
+    """Valida apenas a geometria e imagem exatas conferidas pelo Master."""
+    n=t["numero"]
+    hash_atual=None
+    try:
+        with open(os.path.join(pasta_mapas(cid),f"{n}.img"),"rb") as f:
+            imagem=f.read(MAPA_MAX+1)
+        if len(imagem)<=MAPA_MAX and tipo_mapa(imagem):
+            hash_atual=hashlib.sha256(imagem).hexdigest()
+    except OSError:
+        pass
+    revisao=hashlib.sha256(json.dumps([cid,n,t["geometria"],hash_atual],sort_keys=True,separators=(",",":")).encode()).hexdigest() if hash_atual else None
+    confirmado=bool(revisao and salvo and salvo.get("revisao")==revisao and salvo.get("confirmado") is True)
+    revisar=not confirmado and (bool(t.get("revisar")) or hash_atual is None or hash_atual!=t.get("hash_cartao") or bool(salvo))
+    return {**t,"revisar":revisar,"limite_confirmado":confirmado,"revisao_limite":revisao}
+
+
+def limites_territorios(cid,d,c=None):
+    if c is None:
+        with closing(db()) as c:
+            return limites_territorios(cid,d,c)
+    prefixo=f"territorio_limite:{cid}:"
+    salvos={}
+    for r in c.execute("SELECT chave,valor FROM marcos WHERE chave LIKE ?",(prefixo+"%",)):
+        try:
+            v=json.loads(r["valor"])
+            if isinstance(v,dict):salvos[r["chave"]]=v
+        except (ValueError,TypeError):pass
+    return [estado_limite_territorio(cid,t,salvos.get(prefixo+str(t["numero"]))) for t in d["territorios"]]
+
+
+@app.put("/api/territorios/<int:cid>/<int:numero>/limites")
+@exige("master")
+def confirmar_limites_territorio(cid,numero):
+    if cid!=g.cong or not 1<=numero<=999:
+        return mapa_privado(jsonify(erro="Território não encontrado nesta congregação.")),404
+    j=corpo()
+    if type(j.get("confirmado")) is not bool or type(j.get("anterior")) is not bool or not isinstance(j.get("revisao"),str) or not re.fullmatch(r"[0-9a-f]{64}",j["revisao"]):
+        return mapa_privado(jsonify(erro="Abra o mapa e confira os limites.")),400
+    with closing(db()) as c,c:
+        c.execute("BEGIN IMMEDIATE")
+        d=rascunho_mapa_dinamico(cid)
+        t=next((t for t in limites_territorios(cid,d,c) if t["numero"]==numero),None) if d else None
+        if not t or not t["revisao_limite"] or os.path.isfile(os.path.join(pasta_mapas(cid),f"{numero}.inativo")):
+            return mapa_privado(jsonify(erro="Mapa original ou território ativo indisponível.")),404
+        if j["revisao"]!=t["revisao_limite"] or j["anterior"]!=t["limite_confirmado"]:
+            return mapa_privado(jsonify(erro="Os limites mudaram. Reabra o mapa e confira novamente.")),409
+        if j["confirmado"]!=t["limite_confirmado"]:
+            valor={"revisao":t["revisao_limite"],"confirmado":j["confirmado"],"autor":g.eu["id"],"quando":time.time()}
+            c.execute("INSERT INTO marcos(chave,valor) VALUES (?,?) ON CONFLICT(chave) DO UPDATE SET valor=excluded.valor",(f"territorio_limite:{cid}:{numero}",json.dumps(valor)))
+            auditar(c,"territorio_limites",f"Território {numero}: "+("limites confirmados" if j["confirmado"] else "revisão reaberta"),cong=cid)
+    return mapa_privado(jsonify(ok=True,congregacao=cid,numero=numero,revisar=not j["confirmado"],limite_confirmado=j["confirmado"],revisao_limite=t["revisao_limite"]))
+
+
 @app.get("/api/territorios/dinamico")
 @exige(*PAPEIS_MAPA, "publicador")
 def mapa_dinamico_previa():
@@ -2567,7 +2621,9 @@ def mapa_dinamico_previa():
     except sqlite3.Error:
         return mapa_privado(jsonify(erro="Malha de ruas indisponível.")),503
     inativos = {t["numero"] for t in d["territorios"] if os.path.isfile(os.path.join(pasta_mapas(g.cong), f"{t['numero']}.inativo"))}
-    visiveis = [t for t in d["territorios"] if g.eu["tipo"]=="master" or t["numero"] not in inativos]
+    visiveis = [t for t in limites_territorios(g.cong,d) if g.eu["tipo"]=="master" or t["numero"] not in inativos]
+    if g.eu["tipo"]!="master":
+        visiveis=[{k:v for k,v in t.items() if k!="revisao_limite"} for t in visiveis]
     visiveis=[{**t,"rota":None if t["numero"] in inativos else rota_territorio(t,ruas)} for t in visiveis]
     return mapa_privado(jsonify(congregacao=g.cong,bbox=d["bbox"],territorios=visiveis,
         conflitos=d["conflitos_sem_atribuicao"],contorno=d["contorno_indicativo"],ruas=ruas))
@@ -2628,7 +2684,7 @@ def listar_mapas():
     previa=rascunho_mapa_dinamico(g.cong)
     if previa:
         resposta["dinamico"]=True
-        resposta["previa_territorios"]=[{"numero":t["numero"],"revisar":t["revisar"]} for t in previa["territorios"] if g.eu["tipo"]=="master" or t["numero"] not in inativos]
+        resposta["previa_territorios"]=[{"numero":t["numero"],"revisar":t["revisar"]} for t in limites_territorios(g.cong,previa) if g.eu["tipo"]=="master" or t["numero"] not in inativos]
     return mapa_privado(jsonify(**resposta))
 
 
@@ -3090,7 +3146,7 @@ def sugestao_territorio_endereco(cid, rua, numero):
         mapas=[]
         inativos=set()
         pasta=pasta_mapas(cid)
-        for t in d["territorios"]:
+        for t in limites_territorios(cid,d):
             n=t["numero"]
             if type(n) is not int or not 1<=n<=30:
                 return vazio
@@ -3103,7 +3159,7 @@ def sugestao_territorio_endereco(cid, rua, numero):
             if os.path.isfile(path):
                 with open(path,"rb") as f:
                     dados=f.read(MAPA_MAX+1)
-                valido=len(dados)<=MAPA_MAX and hashlib.sha256(dados).hexdigest()==t.get("hash_cartao")
+                valido=len(dados)<=MAPA_MAX and (hashlib.sha256(dados).hexdigest()==t.get("hash_cartao") or (t.get("limite_confirmado") and estado_limite_territorio(cid,t,{"revisao":t["revisao_limite"],"confirmado":True})["limite_confirmado"]))
             mapas.append({**t,"confiavel":valido and not t["revisar"],"margem_m":20 if t["revisar"] or not valido else 12})
         if not str(numero or "").strip():
             # Pontos da rua fornecem apenas possíveis territórios, pois a mesma

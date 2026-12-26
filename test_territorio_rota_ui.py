@@ -51,6 +51,14 @@ try:
    assert pg.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
    pg.locator('#geo-fechar').click();pg.locator('#mapas-lista [data-numero="7"]').click();expect(pg.locator('#geo-rota')).to_be_visible();assert pg.locator('#geo-rota').get_attribute('href')==href
    pg.screenshot(path=f'.qa-venv/geo-individual-{w}.png')
+   limites=pg.locator('#geo-limites');expect(limites).to_be_visible();expect(limites).to_have_text('Confirmar limites')
+   limites.click();expect(pg.locator('#excluir')).to_be_visible();pg.locator('#excluir-ok').click()
+   expect(limites).to_have_text('Reabrir revisão dos limites');expect(tile).not_to_have_attribute('data-revisar','1')
+   expect(pg.locator('#geo-poligonos [data-territorio="7"]')).to_have_attribute('data-revisar','0')
+   assert pg.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
+   limites.click();pg.locator('#excluir-ok').click();expect(limites).to_have_text('Confirmar limites')
+   expect(tile).to_have_attribute('data-revisar','1');expect(pg.locator('#geo-poligonos [data-territorio="7"]')).to_have_attribute('data-revisar','1')
+
    cfg=pg.locator("#geo-quadras-config")
    cfg.get_by_role("button",name="Editar quantidade de quadras").click()
    cfg.get_by_label("Quantidade de quadras",exact=True).fill("5")

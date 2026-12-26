@@ -1182,7 +1182,9 @@ nav {
 @media(max-width:360px){#geo-rota span,#geo-rota-escolher span,#mapa-rota span{font-size:.72rem}#geo-rota,#geo-rota-escolher,#mapa-rota{padding:0 .1rem;gap:.15rem}.geo-topo h3{font-size:1rem}}
 #geo-svg #geo-ruas{pointer-events:none}
 #geo-original{width:100%;min-height:44px;margin:0;border:1px solid var(--line);border-radius:.55rem;background:#fff;color:var(--ink);font-weight:600}
-#geo-original[hidden],#geo-endereco-acoes[hidden]{display:none}
+#geo-original[hidden],#geo-limites[hidden],#geo-endereco-acoes[hidden]{display:none}
+#geo-limites{width:100%;min-height:44px;margin:0;font-weight:700;border-radius:.55rem;flex-shrink:0}
+#geo-limites[data-confirmado="1"]{background:#fff;color:#756957;border:1px solid var(--line)}
 #geo-endereco-acoes{display:grid;gap:.3rem}
 #geo-endereco-info{font-size:.83rem;margin:0;line-height:1.25;overflow-wrap:anywhere}
 .geo-endereco-botoes{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:.35rem}
@@ -2302,6 +2304,7 @@ html.anotar-ios-app #anotar-estrutura > nav {
     </div>
   </div>
   <button type="button" id="geo-original" hidden>Ver cartão original</button>
+  <button type="button" id="geo-limites" class="send" hidden>Confirmar limites</button>
 </dialog>
 <dialog id="fig-exportar" class="mural-dialogo" aria-labelledby="fig-exportar-titulo"><div class="mural-dialogo-cab"><h3 id="fig-exportar-titulo">Receber figurinha no WhatsApp</h3><button type="button" id="fig-exportar-x" class="modal-fechar-x" aria-label="Fechar"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><p id="fig-exportar-texto" class="resumo"></p><div id="fig-exportar-opcoes" class="fig-exportar-opcoes"></div><p id="fig-exportar-status" class="resumo" aria-live="polite"></p></dialog>
 <dialog id="mural-excluir" class="mural-dialogo" aria-labelledby="mural-excluir-t">
@@ -4366,6 +4369,7 @@ async function carregarMapas() {
   let dados=null,view=null,total=null,pedido,vez=0,selecionado="",movido=false,alvo="",adj=new Map(),timerRotulos=0;
   let enderecoModo=null,pontosEndereco=[],pontoGps=null,precisaoGps=0,confirmacaoAtual=null;
   const acoesEndereco=$("#geo-endereco-acoes"),infoEndereco=$("#geo-endereco-info"),btnConfirmar=$("#geo-confirmar-territorio"),btnFoco=$("#geo-foco-endereco"),btnGPS=$("#geo-gps-endereco");
+  const btnLimites=$("#geo-limites");
   const confirmaLider=()=>["master","dirigente"].includes(eu?.tipo);
   const pontoValido=p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite);
   const rotaUrl=t=>{
@@ -4486,7 +4490,7 @@ async function carregarMapas() {
     const t=dados.territorios.find(q=>String(q.numero)===String(n));
     if(!t){escolhido("");setView(total.slice());return;}
     setView(box(t.bbox,22));
-    status.textContent="Território "+t.numero+" · "+(t.revisar?"Limite precisa de revisão.":"Precisão preliminar. Confira antes de aprovar.");
+    status.textContent="Território "+t.numero+" · "+(t.revisar?"Limite precisa de revisão.":t.limite_confirmado?"Limites confirmados pelo Master.":"Precisão preliminar. Confira antes de aprovar.");
   }
   function escolhido(n){
     selecionado=String(n||"");select.value=selecionado;atualizarRota();
@@ -4494,6 +4498,10 @@ async function carregarMapas() {
     svg.dataset.individual=selecionado?"1":"0";
     $("#geo-titulo").textContent=selecionado?"Território "+selecionado.padStart(2,"0"):"Territórios · Mapa geral";
     $("#geo-original").hidden=!!enderecoModo||!mapasOriginais.has(selecionado);
+    const t=dados?.territorios.find(q=>String(q.numero)===selecionado);
+    btnLimites.hidden=!!enderecoModo||eu?.tipo!=="master"||!t?.revisao_limite||!mapasOriginais.has(selecionado)||territorioInativo(selecionado)||!(t.revisar||t.limite_confirmado);
+    btnLimites.disabled=false;btnLimites.dataset.confirmado=t?.limite_confirmado?"1":"0";
+    btnLimites.textContent=t?.limite_confirmado?"Reabrir revisão dos limites":"Confirmar limites";
     for(const p of poligonos.querySelectorAll("[data-territorio]"))p.dataset.selecionado=String(p.dataset.territorio===selecionado?1:0);
   }
   function render(d,numero=""){
@@ -4520,7 +4528,7 @@ async function carregarMapas() {
     const cid=mapasCid(),n=++vez;pedido?.abort();pedido=new AbortController();
     enderecoModo=endereco;pontosEndereco=[];pontoGps=null;precisaoGps=0;confirmacaoAtual=null;
     window.anotarQuadrasConfig?.abrir("geo-quadras-config",eu,mapasCid(),null);
-    dados=null;view=null;selecionado=String(numero||"");atualizarRota();ruasg.replaceChildren();poligonos.replaceChildren();rotulos.replaceChildren();
+    btnLimites.hidden=true;dados=null;view=null;selecionado=String(numero||"");atualizarRota();ruasg.replaceChildren();poligonos.replaceChildren();rotulos.replaceChildren();
     acoesEndereco.hidden=!enderecoModo;btnConfirmar.disabled=true;btnFoco.disabled=true;btnGPS.disabled=true;
     btnConfirmar.textContent="Selecione um território";infoEndereco.textContent=endereco?endereco.rua+", "+endereco.numero:"";
     $("#geo-titulo").textContent=selecionado?"Território "+selecionado.padStart(2,"0"):"Territórios · Mapa geral";
@@ -4575,6 +4583,23 @@ async function carregarMapas() {
       ref.usar(terr,true);fecharGeo();return;
     }
     ref.usar(terr,false);fecharGeo();
+  };
+  btnLimites.onclick=async()=>{
+    const t=dados?.territorios.find(q=>String(q.numero)===selecionado),cid=mapasCid(),n=vez;
+    if(btnLimites.hidden||btnLimites.disabled||!t||eu?.tipo!=="master"||enderecoModo)return;
+    const confirmar=!t.limite_confirmado;
+    if(!(await confirmarAnotar(confirmar?"Confirmar limites do território "+t.numero+"?":"Reabrir revisão do território "+t.numero+"?",confirmar?"Confirma somente se comparaste com o cartão original e o contorno está correto. Isso não altera o mapa, as quadras nem os registros anteriores.":"O território voltará a ficar pontilhado e a exigir revisão.",confirmar?"Confirmar limites":"Reabrir revisão")))return;
+    if(n!==vez||!dlg.open||cid!==mapasCid()||String(t.numero)!==selecionado)return;
+    btnLimites.disabled=true;status.textContent="Salvando revisão...";
+    try{
+      const r=await fetch("/api/territorios/"+cid+"/"+t.numero+"/limites",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({confirmado:confirmar,anterior:!!t.limite_confirmado,revisao:t.revisao_limite})});
+      const d=await r.json();if(!r.ok)throw Error(d.erro||"Não foi possível salvar.");
+      if(cid===mapasCid()&&!$("#territorios").hidden)await carregarMapas();
+      if(n!==vez||!dlg.open||cid!==mapasCid())return;
+      Object.assign(t,d);const p=poligonos.querySelector('[data-territorio="'+t.numero+'"]');if(p)p.dataset.revisar=t.revisar?"1":"0";
+      if(String(t.numero)!==selecionado)return;
+      escolhido(t.numero);status.textContent=confirmar?"Território "+t.numero+" · Limites confirmados pelo Master.":"Território "+t.numero+" · Limite precisa de revisão.";
+    }catch(e){if(n===vez&&dlg.open&&String(t.numero)===selecionado){status.textContent=e.message||"Não foi possível salvar.";btnLimites.disabled=false;}}
   };
   $("#mapas-geral").addEventListener("click",()=>abrirMapaDinamico());
   $("#geo-original").onclick=()=>{const card=mapasOriginais.get(selecionado);if(card&&card.cid===mapasCid()){fecharGeo();abrirMapa(card.cid,card.numero,card.inativo);}};
@@ -5534,7 +5559,7 @@ window.AnotarMaps=(()=>{
     document.getElementById("app-iniciando").hidden=true;
     document.querySelector("nav").hidden=false;
     // Não recarrega automaticamente: pode haver uma anotação em andamento.
-    const local=156, painel=document.getElementById("app-atualizacao"), botao=document.getElementById("app-atualizar");
+    const local=157, painel=document.getElementById("app-atualizacao"), botao=document.getElementById("app-atualizar");
     let verificada=0, nova=0, conferindo=false;
     async function conferir(){
       if(convite||redefinicao||document.hidden||!navigator.onLine||conferindo||Date.now()-verificada<5000)return;

@@ -1904,6 +1904,37 @@ with app.closing(app.db()) as c:
 rasc["territorios"][0]["revisar"]=True
 with open(arq_geo,"w",encoding="utf8") as f:app.json.dump(rasc,f)
 assert pt.post("/api/territorios/sugerir",json={"rua":"Rua Teste Geográfico","numero":"42"}).get_json()["territorio"] is None
+# Revisão dos limites: Master exclusivamente; confirmação ligada ao cartão e geometria.
+assert mt.post("/api/congregacao/selecionar",json={"id":1}).status_code==200
+limites="/api/territorios/1/7/limites"
+t=mt.get("/api/territorios/dinamico").get_json()["territorios"][0]
+assert t["revisar"] and not t["limite_confirmado"] and t["revisao_limite"]
+rev={"confirmado":True,"anterior":False,"revisao":t["revisao_limite"]}
+assert "revisao_limite" not in pt.get("/api/territorios/dinamico").get_json()["territorios"][0]
+for cli in (pt,at,dt,bt):assert cli.put(limites,json=rev).status_code==403
+assert anon_mapa.put(limites,json=rev).status_code==401
+assert mt.put("/api/territorios/2/7/limites",json=rev).status_code==404
+assert mt.put(limites,json={**rev,"revisao":"0"*64}).status_code==409
+assert mt.put(limites,json=rev).get_json()["limite_confirmado"] is True
+assert mt.put(limites,json=rev).status_code==409
+assert pt.get("/api/territorios").get_json()["previa_territorios"]==[{"numero":7,"revisar":False}]
+assert pt.post("/api/territorios/sugerir",json={"rua":"Rua Teste Geográfico","numero":"42"}).get_json()["territorio"]==7
+with app.closing(app.db()) as c:
+    assert c.execute("SELECT territorio FROM visitas WHERE id=?",(a2,)).fetchone()[0]=="9"
+    assert c.execute("SELECT COUNT(*) FROM auditoria WHERE acao='territorio_limites'").fetchone()[0]==1
+assert app.rascunho_mapa_dinamico(1)["territorios"][0]["revisar"] is True
+# Alterar imagem ou geometria invalida a revisão anterior, sem modificar o cartão ou o mapa.
+card=Path(app.pasta_mapas(1))/"7.img"; original=card.read_bytes()
+from PIL import Image
+buf=app.BytesIO();Image.new("RGB",(90,60),"blue").save(buf,format="PNG");card.write_bytes(buf.getvalue())
+assert pt.get("/api/territorios").get_json()["previa_territorios"][0]["revisar"]
+assert pt.post("/api/territorios/sugerir",json={"rua":"Rua Teste Geográfico","numero":"42"}).get_json()["territorio"] is None
+assert mt.put(limites,json={**rev,"confirmado":False,"anterior":True}).status_code==409
+card.write_bytes(original)
+assert mt.put(limites,json={**rev,"confirmado":False,"anterior":True}).get_json()["revisar"] is True
+assert pt.get("/api/territorios").get_json()["previa_territorios"][0]["revisar"]
+assert pt.post("/api/territorios/sugerir",json={"rua":"Rua Teste Geográfico","numero":"42"}).get_json()["territorio"] is None
+assert mt.post("/api/congregacao/selecionar",json={"id":beta_mapa}).status_code==200
 # Confirmar endereço: autoridade explícita, isolamento e prioridade sobre limites provisórios.
 confirma="/api/territorios/confirmar-endereco"
 pedido={"rua":"Rua Teste Geográfico","numero":"42","territorio":"7","anterior":None}
