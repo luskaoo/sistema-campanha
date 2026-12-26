@@ -1196,6 +1196,40 @@ nav {
 .geo-legenda{display:flex;flex-wrap:wrap;gap:.25rem .6rem;font-size:.75rem;color:var(--muted)}
 .geo-legenda span{display:inline-flex;gap:.3rem;align-items:center}
 .geo-legenda i{width:.8rem;height:.8rem;border-radius:.2rem;display:inline-block}
+/* Mapas: controles compactos, 44 px para toque e prioridade para a imagem. */
+#geo-dialogo .geo-topo{align-items:center;gap:.25rem}
+#geo-dialogo .geo-topo>div:first-child{min-width:0;flex:1}
+#geo-dialogo #geo-status{margin:.15rem 0 0;font-size:.76rem;min-height:0;overflow-wrap:anywhere}
+#geo-dialogo .geo-controles{grid-template-columns:minmax(0,1fr) 44px 44px 44px;gap:.15rem}
+#geo-dialogo .geo-controles button,#geo-original,#geo-rota,#geo-rota-escolher{display:grid;place-items:center;min-width:44px;width:44px;height:44px;min-height:44px;padding:0;background:none;border:0;box-shadow:none;color:var(--ink)}
+#geo-original[hidden],#geo-rota[hidden],#geo-rota-escolher[hidden]{display:none!important}
+#geo-dialogo .geo-rodape{display:flex;gap:.4rem;align-items:center;justify-content:flex-end;flex-shrink:0}
+#geo-dialogo .geo-rodape:not(:has(button:not([hidden]))){display:none}
+#geo-dialogo #geo-limites{width:auto;flex:1;min-width:0;padding:.4rem .65rem;line-height:1.15}
+#geo-dialogo #geo-quadras-config{margin:0;padding:0 .35rem;border:0;background:transparent;flex-shrink:0}
+#geo-dialogo #geo-quadras-config .des-config-linha strong{font-size:.88rem}
+#geo-dialogo #geo-quadras-config .des-config-editar{min-width:44px;min-height:44px;padding:0}
+#geo-dialogo .geo-legenda{gap:.15rem .45rem;font-size:.7rem;line-height:1.15}
+#mapa-dialogo .mapa-barra{padding:.25rem .45rem;gap:.25rem;min-height:48px}
+#mapa-dialogo .mapa-barra h3{min-width:0;line-height:1.1;font-size:1rem}
+#mapa-dialogo .mapa-topo-acoes{gap:0}
+#mapa-dialogo #mapa-gerencia{padding:0;gap:0;background:none;flex-wrap:nowrap}
+#mapa-dialogo #mapa-gerencia-status:not(:empty){padding:.25rem .6rem;font-size:.8rem;color:#ffe1b8}
+#mapa-dialogo #mapa-gerencia-status:empty{display:none}
+#mapa-dialogo .mapa-topo-acoes :is(button,a),#mapa-dialogo .mapa-gestos button,#mapa-dialogo #mapa-compartilhar,#mapa-dialogo #mapa-baixar{display:inline-grid;place-items:center;width:44px;min-width:44px;height:44px;min-height:44px;padding:0;background:transparent;border:0;box-shadow:none;color:#f8fafc}
+#mapa-dialogo #mapa-troca-cartao[hidden]{display:none}
+#mapa-dialogo #mapa-rota{color:#bceaff}
+#mapa-dialogo #mapa-compartilhar:not(:disabled){background:transparent;color:#8ce0ac;border:0}
+#mapa-dialogo .mapa-acoes{gap:.2rem;padding:.2rem .45rem max(.2rem,env(safe-area-inset-bottom))}
+#mapa-dialogo .mapa-gestos{gap:0}
+#mapa-dialogo #mapa-quadras-config{background:#172131;color:#f8fafc;margin:0;padding:0 .45rem;border:0;border-radius:0}
+#mapa-dialogo #mapa-quadras-config .des-config-linha strong{font-size:.86rem}
+#mapa-dialogo #mapa-quadras-config small{color:#cbd5e1}
+#mapa-dialogo #mapa-quadras-config .des-config-editar{border:0;background:transparent;box-shadow:none;padding:0}
+#mapa-dialogo #mapa-quadras-config input{background:#fff;color:var(--ink)}
+#mapa-dialogo #mapa-quadras-config .des-config-form button{border:1px solid #52647b}
+@media(max-width:600px){#mapa-dialogo{width:100vw;height:98dvh;max-width:100vw;border-radius:.55rem}#geo-dialogo{gap:.2rem}#geo-dialogo .geo-topo h3{font-size:1rem}#geo-dialogo #geo-status{font-size:.72rem}#geo-dialogo .geo-legenda{font-size:.67rem}}
+
 .geo-ok{background:transparent;border:2px solid #41554b}.geo-rever{background:transparent;border:2px dashed #41554b}.geo-conflito{background:#ed3850;border:1px solid #751022}
 .v2-territorio-auto{display:flex;align-items:center;flex-wrap:wrap;gap:.35rem;margin:.45rem 0;color:var(--muted);font-size:.85rem}
 .v2-territorio-auto[hidden],.v2-territorio-auto select[hidden]{display:none!important}
@@ -2264,13 +2298,12 @@ html.anotar-ios-app #anotar-estrutura > nav {
 
 <dialog id="mapa-dialogo" aria-labelledby="mapa-titulo">
   <div class="mapa-modal">
-    <div><div class="mapa-barra"><h3 id="mapa-titulo">Mapa</h3><div class="mapa-topo-acoes"><a id="mapa-rota" target="_blank" rel="noopener noreferrer" aria-label="Abrir rota no Google Maps" title="Abrir rota no Google Maps" hidden><svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M20 10c0 5-8 10-8 10S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.6"/></svg><span>Google Maps</span></a><form method="dialog"><button type="submit" autofocus>Fechar</button></form></div></div>
-    <div id="mapa-gerencia" hidden>
-      <button type="button" id="mapa-situacao"></button>
-      <button type="button" id="mapa-troca-cartao" hidden>Trocar imagem</button>
+    <div><div class="mapa-barra"><h3 id="mapa-titulo">Mapa</h3><div class="mapa-topo-acoes"><a id="mapa-rota" target="_blank" rel="noopener noreferrer" aria-label="Abrir rota no Google Maps" title="Abrir rota no Google Maps" hidden><svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M20 10c0 5-8 10-8 10S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.6"/></svg></a><div id="mapa-gerencia" hidden>
+      <button type="button" id="mapa-situacao" aria-label="Inativar território" title="Inativar território"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v9M6 5.8a8 8 0 1 0 12 0"/></svg></button>
+      <button type="button" id="mapa-troca-cartao" hidden aria-label="Trocar imagem" title="Trocar imagem"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m3 17 5-5 4 4 3-3 6 6"/></svg></button>
       <input type="file" id="mapa-nova-imagem" accept="image/png,image/jpeg,image/webp" hidden>
-      <span id="mapa-gerencia-status" role="status"></span>
     </div>
+    <form method="dialog"><button type="submit" autofocus class="modal-fechar-x" aria-label="Fechar" title="Fechar"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></form></div></div><div id="mapa-gerencia-status" role="status"></div>
     <div id="mapa-quadras-config" class="des-config-quadras" hidden></div></div>
     <div id="mapa-tela" role="group" aria-label="Mapa interativo. Use dois dedos para ampliar ou girar.">
       <p id="mapa-status" role="status"></p>
@@ -2278,23 +2311,22 @@ html.anotar-ios-app #anotar-estrutura > nav {
     </div>
     <div class="mapa-acoes">
       <div class="mapa-gestos" role="group" aria-label="Ajustar imagem">
-        <button type="button" id="mapa-menos" aria-label="Diminuir mapa" title="Diminuir" disabled>−</button>
-        <button type="button" id="mapa-mais" aria-label="Ampliar mapa" title="Ampliar" disabled>+</button>
-        <button type="button" id="mapa-girar" aria-label="Girar mapa 90 graus" title="Girar 90 graus" disabled>↻</button>
-        <button type="button" id="mapa-ajustar" disabled>Ajustar</button>
+        <button type="button" id="mapa-menos" disabled aria-label="Diminuir mapa" title="Diminuir mapa"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/></svg></button>
+        <button type="button" id="mapa-mais" disabled aria-label="Ampliar mapa" title="Ampliar mapa"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg></button>
+        <button type="button" id="mapa-girar" disabled aria-label="Girar mapa 90 graus" title="Girar mapa 90 graus"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11a9 9 0 1 1 3 7M3 4v7h7"/></svg></button>
+        <button type="button" id="mapa-ajustar" disabled aria-label="Ajustar imagem à tela" title="Ajustar imagem à tela"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H3v5M16 3h5v5M3 16v5h5M21 16v5h-5"/></svg></button>
       </div>
-      <button type="button" id="mapa-compartilhar" disabled>Compartilhar no WhatsApp</button>
-      <p id="mapa-compartilhar-dica" role="status" hidden><button type="button" id="mapa-baixar">Salvar imagem</button> e anexar pelo <a href="https://web.whatsapp.com/" target="_blank" rel="noopener noreferrer">WhatsApp Web</a>.</p>
+      <button type="button" id="mapa-compartilhar" disabled aria-label="Compartilhar no WhatsApp" title="Compartilhar no WhatsApp"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 11.7a8.7 8.7 0 0 1-12.7 7.7L3 21l1.6-4.7a8.7 8.7 0 1 1 15.9-4.6Z"/><path d="M8.3 7.1c-.8.2-1.1 1.2-.8 2.5.6 2.7 3.8 5.8 6.4 6.1 1.2.1 2.2-.5 2.5-1.4l-2.6-1.4-1 1c-1.5-.6-2.6-1.7-3.1-3.1l.9-1-1.4-2.7Z"/></svg></button>
+      <p id="mapa-compartilhar-dica" role="status" hidden><button type="button" id="mapa-baixar" aria-label="Salvar imagem" title="Salvar imagem"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg></button> e anexar pelo <a href="https://web.whatsapp.com/" target="_blank" rel="noopener noreferrer">WhatsApp Web</a>.</p>
     </div>
   </div>
 </dialog>
 <dialog id="geo-dialogo" aria-labelledby="geo-titulo">
-  <div class="geo-topo"><div><h3 id="geo-titulo">Territórios · Mapa geral</h3><p class="geo-revisao">Mapa de consulta. Limites ainda em revisão.</p></div><div class="geo-topo-acoes"><a id="geo-rota" hidden target="_blank" rel="noopener noreferrer" aria-label="Abrir rota no Google Maps" title="Abrir rota no Google Maps"><svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M20 10c0 5-8 10-8 10S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.6"/></svg><span>Google Maps</span></a><button type="button" id="geo-rota-escolher" aria-label="Escolher território para rota no Google Maps" title="Escolher território para rota no Google Maps" hidden><svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M20 10c0 5-8 10-8 10S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.6"/></svg><span>Google Maps</span></button><button type="button" id="geo-fechar" class="modal-fechar-x" aria-label="Fechar"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div></div>
-  <div class="geo-controles"><select id="geo-territorio" aria-label="Selecionar território"><option value="">Todos os territórios</option></select><button type="button" id="geo-menos" aria-label="Diminuir mapa">−</button><button type="button" id="geo-mais" aria-label="Ampliar mapa">+</button><button type="button" id="geo-geral" aria-label="Voltar ao mapa geral">Geral</button></div>
+  <div class="geo-topo"><div><h3 id="geo-titulo">Territórios · Mapa geral</h3><p id="geo-status" role="status"></p></div><div class="geo-topo-acoes"><a id="geo-rota" hidden target="_blank" rel="noopener noreferrer" aria-label="Abrir rota no Google Maps" title="Abrir rota no Google Maps"><svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M20 10c0 5-8 10-8 10S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.6"/></svg></a><button type="button" id="geo-rota-escolher" aria-label="Escolher território para rota no Google Maps" title="Escolher território para rota no Google Maps" hidden><svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M20 10c0 5-8 10-8 10S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.6"/></svg></button><button type="button" id="geo-fechar" class="modal-fechar-x" aria-label="Fechar"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div></div>
+  <div class="geo-controles"><select id="geo-territorio" aria-label="Selecionar território"><option value="">Todos os territórios</option></select><button type="button" id="geo-menos" aria-label="Diminuir mapa" title="Diminuir mapa"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/></svg></button><button type="button" id="geo-mais" aria-label="Ampliar mapa" title="Ampliar mapa"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg></button><button type="button" id="geo-geral" aria-label="Voltar ao mapa geral" title="Voltar ao mapa geral"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3V6zm6-3v15m6-12v15"/></svg></button></div>
   <div id="geo-quadras-config" class="des-config-quadras" hidden></div>
-  <p id="geo-status" role="status"></p>
   <svg id="geo-svg" role="group" aria-label="Mapa dinâmico. Arraste ou amplie com dois dedos." preserveAspectRatio="xMidYMid meet"><g id="geo-poligonos"></g><g id="geo-ruas"></g><g id="geo-rotulos"></g></svg>
-  <div class="geo-legenda"><span><i class="geo-ok"></i>Precisão preliminar</span><span><i class="geo-rever"></i>Limite a revisar (tracejado)</span><span><i class="geo-conflito"></i>Sem atribuição</span></div>
+  <div class="geo-legenda"><span><i class="geo-ok"></i>Preliminar</span><span><i class="geo-rever"></i>Limite a revisar</span><span><i class="geo-conflito"></i>Sem atribuição</span></div>
   <div id="geo-endereco-acoes" hidden>
     <p id="geo-endereco-info" role="status"></p>
     <div class="geo-endereco-botoes">
@@ -2303,8 +2335,10 @@ html.anotar-ios-app #anotar-estrutura > nav {
       <button type="button" id="geo-confirmar-territorio" class="send" disabled>Selecione um território</button>
     </div>
   </div>
-  <button type="button" id="geo-original" hidden>Ver cartão original</button>
+  <div class="geo-rodape">
+  <button type="button" id="geo-original" hidden aria-label="Ver cartão original" title="Ver cartão original"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m3 17 5-5 4 4 3-3 6 6"/></svg></button>
   <button type="button" id="geo-limites" class="send" hidden>Confirmar limites</button>
+  </div>
 </dialog>
 <dialog id="fig-exportar" class="mural-dialogo" aria-labelledby="fig-exportar-titulo"><div class="mural-dialogo-cab"><h3 id="fig-exportar-titulo">Receber figurinha no WhatsApp</h3><button type="button" id="fig-exportar-x" class="modal-fechar-x" aria-label="Fechar"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><p id="fig-exportar-texto" class="resumo"></p><div id="fig-exportar-opcoes" class="fig-exportar-opcoes"></div><p id="fig-exportar-status" class="resumo" aria-live="polite"></p></dialog>
 <dialog id="mural-excluir" class="mural-dialogo" aria-labelledby="mural-excluir-t">
@@ -4490,7 +4524,7 @@ async function carregarMapas() {
     const t=dados.territorios.find(q=>String(q.numero)===String(n));
     if(!t){escolhido("");setView(total.slice());return;}
     setView(box(t.bbox,22));
-    status.textContent="Território "+t.numero+" · "+(t.revisar?"Limite precisa de revisão.":t.limite_confirmado?"Limites confirmados pelo Master.":"Precisão preliminar. Confira antes de aprovar.");
+    status.textContent=(t.revisar?"Limite precisa de revisão.":t.limite_confirmado?"Limites confirmados pelo Master.":"Precisão preliminar. Confira antes de aprovar.");
   }
   function escolhido(n){
     selecionado=String(n||"");select.value=selecionado;atualizarRota();
@@ -4598,7 +4632,7 @@ async function carregarMapas() {
       if(n!==vez||!dlg.open||cid!==mapasCid())return;
       Object.assign(t,d);const p=poligonos.querySelector('[data-territorio="'+t.numero+'"]');if(p)p.dataset.revisar=t.revisar?"1":"0";
       if(String(t.numero)!==selecionado)return;
-      escolhido(t.numero);status.textContent=confirmar?"Território "+t.numero+" · Limites confirmados pelo Master.":"Território "+t.numero+" · Limite precisa de revisão.";
+      escolhido(t.numero);status.textContent=confirmar?"Limites confirmados pelo Master.":"Limite precisa de revisão.";
     }catch(e){if(n===vez&&dlg.open&&String(t.numero)===selecionado){status.textContent=e.message||"Não foi possível salvar.";btnLimites.disabled=false;}}
   };
   $("#mapas-geral").addEventListener("click",()=>abrirMapaDinamico());
@@ -4659,7 +4693,7 @@ const mapaGerencia = $("#mapa-gerencia"), mapaSituacao = $("#mapa-situacao"), ma
 const mapaNovaImagem = $("#mapa-nova-imagem"), mapaGerenciaStatus = $("#mapa-gerencia-status");
 function mapaGerir(cartao) {
   mapaGerencia.hidden = eu?.tipo !== "master";
-  mapaSituacao.textContent = cartao.inativo ? "Reativar" : "Inativar";
+  mapaSituacao.setAttribute("aria-label",cartao.inativo?"Reativar território":"Inativar território");mapaSituacao.title=mapaSituacao.getAttribute("aria-label");
   mapaTroca.hidden = !cartao.inativo;
 }
 async function mapaAlterar(cartao, operacao) {
@@ -4789,14 +4823,6 @@ async function abrirMapa(cid, numero, inativo = false) {
   mapaControles.forEach(x => x.disabled = true);
   $("#mapa-titulo").textContent = "Território " + numero + (inativo ? " · Inativo" : "");
   mapaImagem.alt = "Mapa do território " + numero; mapaStatus.textContent = "Abrindo imagem…";
-  const fechar = mapaDialogo.querySelector(".mapa-barra button");
-  if(telaComModalX()){
-    const x=botaoFecharModal(mapaDialogo);
-    fechar.classList.add("modal-fechar-x");fechar.setAttribute("aria-label","Fechar");
-    fechar.replaceChildren(...x.childNodes);
-  }else{
-    fechar.classList.remove("modal-fechar-x");fechar.removeAttribute("aria-label");fechar.textContent="Fechar";
-  }
   mapaDialogo.showModal();
   window.anotarQuadrasConfig?.abrir("mapa-quadras-config",eu,cid,numero);
   if(!inativo){
@@ -5559,7 +5585,7 @@ window.AnotarMaps=(()=>{
     document.getElementById("app-iniciando").hidden=true;
     document.querySelector("nav").hidden=false;
     // Não recarrega automaticamente: pode haver uma anotação em andamento.
-    const local=157, painel=document.getElementById("app-atualizacao"), botao=document.getElementById("app-atualizar");
+    const local=158, painel=document.getElementById("app-atualizacao"), botao=document.getElementById("app-atualizar");
     let verificada=0, nova=0, conferindo=false;
     async function conferir(){
       if(convite||redefinicao||document.hidden||!navigator.onLine||conferindo||Date.now()-verificada<5000)return;

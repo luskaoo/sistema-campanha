@@ -55,6 +55,11 @@ try:
    limites.click();expect(pg.locator('#excluir')).to_be_visible();pg.locator('#excluir-ok').click()
    expect(limites).to_have_text('Reabrir revisão dos limites');expect(tile).not_to_have_attribute('data-revisar','1')
    expect(pg.locator('#geo-poligonos [data-territorio="7"]')).to_have_attribute('data-revisar','0')
+   for selector in ('#geo-rota','#geo-fechar','#geo-menos','#geo-mais','#geo-geral','#geo-original'):
+    control=pg.locator(selector);expect(control).to_be_visible();assert control.locator('svg').count()==1 and control.get_attribute('aria-label')
+    assert control.evaluate('el=>{const r=el.getBoundingClientRect();return r.width>=43 && r.height>=43 && r.left>=0 && r.right<=innerWidth+1}')
+   assert pg.locator('#geo-svg').evaluate('el=>el.getBoundingClientRect().height>innerHeight*.5')
+
    assert pg.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
    limites.click();pg.locator('#excluir-ok').click();expect(limites).to_have_text('Confirmar limites')
    expect(tile).to_have_attribute('data-revisar','1');expect(pg.locator('#geo-poligonos [data-territorio="7"]')).to_have_attribute('data-revisar','1')
@@ -78,6 +83,12 @@ try:
    cfg.get_by_role("button",name="Salvar",exact=True).click()
    expect(tile.locator(".mapa-detalhe")).to_have_text("15 dias | 4Q")
    assert mapa_visivel()
+   for selector in ('#mapa-menos','#mapa-mais','#mapa-girar','#mapa-ajustar','#mapa-compartilhar','#mapa-situacao','#mapa-rota','.mapa-barra form button'):
+    control=pg.locator(selector);expect(control).to_be_visible();assert control.locator('svg').count()==1 and control.get_attribute('aria-label')
+    assert control.evaluate('el=>{const r=el.getBoundingClientRect();return r.width>=43 && r.height>=43 && r.left>=0 && r.right<=innerWidth+1}')
+   transform=img.evaluate('el=>el.style.transform');pg.locator('#mapa-mais').click();assert img.evaluate('el=>el.style.transform')!=transform
+   pg.locator('#mapa-girar').click();assert 'rotate(1.570' in img.evaluate('el=>el.style.transform')
+   pg.locator('#mapa-ajustar').click();assert mapa_visivel()
    pg.screenshot(path=f'.qa-venv/geo-original-{w}.png')
    assert c.request.get(url+"/api/territorios/1/7/quadras").json()["quantidade"]==4
    assert not errors,errors;c.close()
