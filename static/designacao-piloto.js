@@ -138,7 +138,7 @@ function render(){
  const sel=S.pessoas.filter(p=>p.selecionado),lista=S.pessoas.filter(p=>p.nome.toLowerCase().includes(S.filtro.toLowerCase()));
  el.innerHTML='<div class="des-card"><div class="des-heading"><h3>1. Quem está presente?</h3><span class="des-badge">'+sel.length+' selecionados</span></div><input type="search" id="des-busca" placeholder="Buscar nome" value="'+esc(S.filtro)+'"><div class="des-pessoas">'+lista.map(p=>'<div class="des-person-wrap"><label class="des-row"><input data-presente="'+p.id+'" type="checkbox" '+(p.selecionado?"checked":"")+'><span><b>'+esc(p.nome)+'</b><small>'+esc(p.vinculo)+' · '+(p.grupo==="H"?"Homem":p.grupo==="M"?"Mulher":"Confirmar grupo")+" · "+esc(p.faixa)+(p.pendente?" · Convite pendente (simulado)":"")+'</small></span></label><button type="button" class="des-icon" data-pessoa-editar="'+p.id+'" aria-label="Editar classificação de '+esc(p.nome)+'">'+pencil+'</button></div>'+(S.editarPessoa===p.id?'<div class="des-inset"><label>Grupo<select id="des-class-grupo"><option value="H" '+(p.grupo==="H"?"selected":"")+'>Homem</option><option value="M" '+(p.grupo==="M"?"selected":"")+'>Mulher</option></select></label><label>Faixa etária<select id="des-class-faixa">'+faixas.map(f=>'<option '+(f===p.faixa?"selected":"")+'>'+f+'</option>').join("")+'</select></label><button type="button" class="ghost" id="des-class-ok">Aplicar somente nesta simulação</button></div>':'')).join("")+'</div><button type="button" class="ghost" id="des-add">+ Novo participante (teste)</button>'+(S.novo?'<div class="des-inset"><label>Nome fictício<input id="des-novo-nome" maxlength="60" placeholder="Nome"></label><label>Vínculo<select id="des-vinculo"><option>Voluntário</option><option>Convidado</option></select></label><label>Grupo para dupla<select id="des-grupo"><option value="">Selecionar</option><option value="H">Homem</option><option value="M">Mulher</option></select></label><label>Faixa etária<select id="des-faixa">'+faixas.map(f=>'<option>'+f+'</option>').join("")+'</select></label><button type="button" class="ghost" id="des-add-confirmar">Incluir na simulação</button></div>':'')+'<button type="button" class="send" id="des-sortear">Sugerir duplas</button></div>'+
  '<div class="des-card"><h3>2. Prévia das duplas</h3><p class="des-note">Sorteio prioriza combinações que não se repetem no histórico fictício. '+(S.grupos.length?"Repetições no histórico: "+repeticoes(S.grupos)+".":"")+'</p>'+(S.grupos.length?S.grupos.map((g,i)=>'<div class="des-pair"><div class="des-heading"><div><small>'+(g.ids.length===3?"Trio ":"Dupla ")+(i+1)+'</small><b>'+esc(nomes(g))+'</b></div><button type="button" class="des-icon" data-editar="'+i+'" aria-label="Editar dupla '+(i+1)+'">'+pencil+'</button></div>'+(S.edicao===i?'<div class="des-inset"><label>Trocar participante<select id="des-antigo">'+g.ids.map(id=>'<option value="'+id+'">'+esc(nome(id))+'</option>').join("")+'</select></label><label>Com participante de outra dupla<select id="des-novo">'+S.grupos.filter((_,j)=>i!==j).flatMap(x=>x.ids).filter(id=>S.pessoas.find(p=>p.id===id)?.grupo===S.pessoas.find(p=>p.id===g.ids[0])?.grupo).map(id=>'<option value="'+id+'">'+esc(nome(id))+'</option>').join("")+'</select></label><button class="ghost" type="button" id="des-trocar">Trocar</button></div>':'')+'</div>').join(""):'<p class="des-note">Seleciona os presentes e gera uma sugestão.</p>')+'</div>'+
- '<div class="des-card"><h3>3. Território e quadras</h3><label>Território<select id="des-territorio"><option value="">Selecionar território</option>'+S.territorios.map(n=>'<option value="'+n+'" '+(n===S.territorio?"selected":"")+'>'+String(n).padStart(2,"0")+'</option>').join("")+'</select></label><label>Duplas por quadra<input type="number" min="1" max="20" id="des-limite" value="'+S.limite+'" inputmode="numeric"></label>'+(S.territorio?'<label>Quantidade de quadras (conferir)<input type="number" min="1" max="40" id="des-quantidade" value="'+(S.quantidade||"")+'" inputmode="numeric"></label><div class="des-q">'+todasQuadras().map(q=>'<label><input type="checkbox" data-quadra="'+q+'" '+(S.quadras.includes(q)?"checked":"")+'> Q'+q+'</label>').join("")+'</div>'+mapaBloco([]):'<p class="des-note">Seleciona um território real da congregação.</p>')+'<button type="button" class="ghost" id="des-distribuir">Sortear quadras / gerar nova prévia</button></div>'+
+ '<div class="des-card"><h3>3. Território e quadras</h3><label>Território<select id="des-territorio"><option value="">Selecionar território</option>'+S.territorios.map(n=>'<option value="'+n+'" '+(n===S.territorio?"selected":"")+'>'+String(n).padStart(2,"0")+'</option>').join("")+'</select></label><label>Duplas por quadra<input type="number" min="1" max="20" id="des-limite" value="'+S.limite+'" inputmode="numeric"></label>'+(S.territorio?'<p class="des-note">'+(S.quantidade?S.quantidade+" quadra(s) cadastrada(s) em Territórios.":"Quantidade não cadastrada. Configura em Territórios antes de distribuir.")+'</p>'+(!S.quantidade?'<button type="button" class="ghost" id="des-configurar">Configurar em Territórios</button>':'')+'<div class="des-q">'+todasQuadras().map(q=>'<label><input type="checkbox" data-quadra="'+q+'" '+(S.quadras.includes(q)?"checked":"")+'> Q'+q+'</label>').join("")+'</div>'+mapaBloco([]):'<p class="des-note">Seleciona um território real da congregação.</p>')+'<button type="button" class="ghost" id="des-distribuir">Sortear quadras / gerar nova prévia</button></div>'+
  '<div class="des-card"><h3>4. Conferir e enviar (simulação)</h3>'+(S.grupos.some(g=>g.quadras.length)?S.grupos.map((g,i)=>'<div class="des-pair"><strong>'+esc(nomes(g))+'</strong><div class="des-q">'+S.quadras.map(q=>'<label><input type="checkbox" data-atribuicao="'+i+':'+q+'" '+(g.quadras.includes(q)?"checked":"")+'> Q'+q+'</label>').join("")+'</div><div class="des-envios">'+g.ids.map(id=>'<button type="button" class="des-individual" data-envio="'+id+'">'+(S.enviado&&S.enviados.includes(id)?"✓ Simulado: ":"Enviar a ")+esc(nome(id))+'</button>').join("")+'</div></div>').join("")+'<p class="des-note">Podes marcar mais de uma quadra para cada dupla. Limite: '+S.limite+' duplas por quadra.</p>':'<p class="des-note">Gera a distribuição para conferir e ajustar.</p>')+'<button type="button" class="send" id="des-enviar">Simular envio para todos</button><button type="button" class="ghost" id="des-reset">Reiniciar simulação</button></div>';
 }
 function refazerQuadras(){if(!S.grupos.length||!S.territorio)return;try{S.grupos=distribuir(S.grupos,S.quadras,S.limite);S.enviado=null;msg("Prévia atualizada.");}catch(e){S.grupos.forEach(g=>g.quadras=[]);msg(e.message);}}
@@ -162,9 +162,10 @@ function clicar(e){
  case "des-add-confirmar":{const n=$("des-novo-nome").value.trim(),grupo=$("des-grupo").value;if(!n||!grupo)throw Error("Informe o nome fictício e o grupo.");if(S.pessoas.some(p=>p.nome.toLowerCase()===n.toLowerCase()))throw Error("Já existe um participante com esse nome.");S.pessoas.push({id:Math.max(...S.pessoas.map(p=>p.id))+1,nome:n,grupo,faixa:$("des-faixa").value,vinculo:$("des-vinculo").value,selecionado:true,pendente:true});S.novo=false;invalidar();break;}
  case "des-sortear":S.grupos=duplas(S.pessoas);S.enviado=null;S.edicao=null;msg("Prévia de duplas gerada. Repetições no histórico fictício: "+repeticoes(S.grupos)+".");break;
  case "des-trocar":if(!trocar(S.grupos,S.pessoas,S.edicao,Number($("des-antigo").value),Number($("des-novo").value)))throw Error("A troca precisa preservar o mesmo grupo e a regra de acompanhamento de crianças e adolescentes.");S.edicao=null;S.enviado=null;break;
- case "des-distribuir":if(!S.grupos.length||!S.territorio)throw Error("Primeiro sugira as duplas e selecione o território.");refazerQuadras();break;
+ case "des-configurar":if(typeof ir==="function")ir("territorios",true);return;
+ case "des-distribuir":if(!S.quantidade)throw Error("Configura a quantidade em Territórios antes de distribuir.");if(!S.grupos.length||!S.territorio)throw Error("Primeiro sugira as duplas e selecione o território.");refazerQuadras();break;
  case "des-enviar":{simularEnvio(S.grupos.flatMap(g=>g.ids));if(!S.enviados.includes(S.pessoa))S.pessoa=S.enviados[0];S.aba="minha";break;}
- case "des-reset":{const {territorios,cid,mapa}=S;S={...novo(),territorios,cid,mapa};msg("Simulação reiniciada.");break;}
+ case "des-reset":{const {territorios,cid,mapa,quantidades}=S;S={...novo(),territorios,cid,mapa,quantidades};msg("Simulação reiniciada.");break;}
  default:return;
  }
  render();
@@ -174,8 +175,8 @@ function mudar(e){
  if(!S)return;const t=e.target;
  if(t.dataset.presente){S.pessoas.find(p=>p.id===Number(t.dataset.presente)).selecionado=t.checked;invalidar();}
  else if(t.id==="des-pessoa"){S.pessoa=Number(t.value);}
- else if(t.id==="des-territorio"){S.territorio=Number(t.value)||null;S.limite=S.limites[S.territorio]||2;S.quantidade=S.quantidades[S.territorio]??quadrasGeograficas(territorioAtual(),S.cid).length;S.quadras=todasQuadras();S.grupos.forEach(g=>g.quadras=[]);S.enviado=null;}
- else if(t.id==="des-quantidade"){const n=Number(t.value);if(!Number.isInteger(n)||n<1||n>40){msg("Escolha de 1 a 40 quadras.");t.value=S.quantidade||"";return;}S.quantidade=n;S.quantidades[S.territorio]=n;S.quadras=todasQuadras();S.enviado=null;refazerQuadras();}
+ else if(t.id==="des-territorio"){S.territorio=Number(t.value)||null;S.limite=S.limites[S.territorio]||2;S.quantidade=S.quantidades[S.territorio]??0;S.quadras=todasQuadras();S.grupos.forEach(g=>g.quadras=[]);S.enviado=null;}
+
  else if(t.id==="des-limite"){const n=Number(t.value);if(!Number.isInteger(n)||n<1||n>20){msg("Escolha entre 1 e 20.");t.value=S.limite;return;}S.limite=n;S.limites[S.territorio]=n;refazerQuadras();}
  else if(t.dataset.quadra){const q=Number(t.dataset.quadra);S.quadras=t.checked?[...S.quadras,q].sort((a,b)=>a-b):S.quadras.filter(x=>x!==q);refazerQuadras();}
  else if(t.dataset.atribuicao){const [i,q]=t.dataset.atribuicao.split(":").map(Number),g=S.grupos[i];const novo=t.checked?[...g.quadras,q].sort((a,b)=>a-b):g.quadras.filter(x=>x!==q);if(t.checked&&S.grupos.filter(g=>g.quadras.includes(q)).length>=S.limite){t.checked=false;msg("A quadra "+q+" já atingiu o limite.");return;}g.quadras=novo;S.enviado=null;}
@@ -187,9 +188,45 @@ async function abrir(eu){
  if(!instalado){instalado=true;const raiz=$("designacao");raiz.addEventListener("click",clicar);raiz.addEventListener("change",mudar);raiz.addEventListener("input",e=>{if(S&&e.target.id==="des-busca"){S.filtro=e.target.value;const p=e.target.selectionStart;render();$("des-busca").focus();$("des-busca").setSelectionRange(p,p);}});}
  if(S)return;
  S=novo();const vez=++geracao;render();msg("Carregando territórios da congregação…");
- try{const r=await fetch("/api/territorios",{cache:"no-store"});if(!r.ok)throw Error();const d=await r.json();if(vez!==geracao||!S)return;S.cid=d.congregacao;S.territorios=d.numeros.filter(n=>!d.inativos.includes(n));if(d.dinamico){const m=await fetch("/api/territorios/dinamico",{cache:"no-store"});if(m.ok){const mapa=await m.json();if(vez!==geracao||!S)return;S.mapa=mapa;}}if(vez!==geracao||!S)return;msg(S.territorios.length?"Pronto para simular.":"Não há territórios ativos nesta congregação.");render();}
+ try{const r=await fetch("/api/territorios",{cache:"no-store"});if(!r.ok)throw Error();const d=await r.json();if(vez!==geracao||!S)return;S.cid=d.congregacao;S.quantidades=d.quadras||{};S.territorios=d.numeros.filter(n=>!d.inativos.includes(n));if(d.dinamico){const m=await fetch("/api/territorios/dinamico",{cache:"no-store"});if(m.ok){const mapa=await m.json();if(vez!==geracao||!S)return;S.mapa=mapa;}}if(vez!==geracao||!S)return;msg(S.territorios.length?"Pronto para simular.":"Não há territórios ativos nesta congregação.");render();}
  catch{if(vez===geracao&&S)msg("Não foi possível carregar os mapas reais.");}
 }
 function fechar(){if(S){S=null;geracao++;if($("des-conteudo"))$("des-conteudo").replaceChildren();msg("");}}
+// A configuração definitiva do mapa é separada da simulação, somente Master no piloto.
+function abrirConfigQuadras(id,conta,cid,numero){
+ const raiz=$(id);if(!raiz)return;
+ const token=(raiz._quadrasToken||0)+1;raiz._quadrasToken=token;
+ raiz.replaceChildren();raiz.hidden=true;
+ if(conta?.tipo!=="master"||!Number.isInteger(Number(cid))||Number(cid)<1||!Number.isInteger(Number(numero))||Number(numero)<1)return;
+ const url="/api/territorios/"+Number(cid)+"/"+Number(numero)+"/quadras";
+ const atual=()=>raiz._quadrasToken===token&&raiz.closest("dialog")?.open;
+ raiz.hidden=false;raiz.textContent="Carregando quadras…";
+ let dados,editando=false,ocupado=false;
+ function render(aviso=""){
+  if(!atual()||!dados)return;
+  const q=dados.quantidade,s=dados.sugerida;
+  raiz.innerHTML='<div class="des-config-linha"><strong>'+(q===null?"Quadras não configuradas":q+(q===1?" quadra cadastrada":" quadras cadastradas"))+'</strong><button type="button" class="des-config-editar" aria-label="Editar quantidade de quadras" title="Editar quantidade de quadras">'+pencil+'</button></div>'+
+   (q===null&&s!==null?'<small>Sugestão pelo mapa: '+s+'. Confere antes de salvar.</small>':"")+
+   (editando?'<div class="des-config-form"><label>Quantidade de quadras<input type="number" min="1" max="40" inputmode="numeric" value="'+(q??s??"")+'" aria-label="Quantidade de quadras"></label><button type="button" class="ghost des-config-salvar">Salvar</button></div>':"")+
+   '<small role="status" class="des-config-aviso">'+esc(aviso)+'</small>';
+  raiz.querySelector(".des-config-editar").onclick=()=>{if(!ocupado){editando=!editando;render();}};
+  const salvar=raiz.querySelector(".des-config-salvar");
+  if(salvar)salvar.onclick=async()=>{
+   if(ocupado||!atual())return;
+   const n=Number(raiz.querySelector("input").value);
+   if(!Number.isInteger(n)||n<1||n>40){render("Informe de 1 a 40 quadras.");return;}
+   ocupado=true;salvar.disabled=true;
+   try{
+    const r=await fetch(url,{method:"PUT",cache:"no-store",headers:{"Content-Type":"application/json"},body:JSON.stringify({quantidade:n,anterior:dados.quantidade})});
+    const d=await r.json();if(!atual())return;
+    if(!r.ok)throw Error(d.erro||"Não foi possível salvar.");
+    dados=d;editando=false;render("Quantidade salva. Será usada na Designação.");
+   }catch(e){if(atual())render(e.message||"Não foi possível salvar.");}
+   finally{ocupado=false;}
+  };
+ }
+ fetch(url,{cache:"no-store"}).then(async r=>{const d=await r.json();if(!r.ok)throw Error(d.erro||"Quadras indisponíveis.");return d;}).then(d=>{if(!atual())return;dados=d;render();}).catch(()=>{if(atual())raiz.textContent="Não foi possível carregar a configuração de quadras.";});
+}
+window.anotarQuadrasConfig={abrir:abrirConfigQuadras};
 window.designacaoPilotoAbrir=abrir;window.designacaoPilotoFechar=fechar;
 })();

@@ -1325,7 +1325,7 @@ html.anotar-ios-app #anotar-estrutura > nav {
   backdrop-filter: none; -webkit-backdrop-filter: none;
 }
 </style>
-<link rel="stylesheet" href="/designacao-piloto.css?v=1">
+<link rel="stylesheet" href="/designacao-piloto.css?v=2">
 </head>
 <body>
 <div id="anotar-estrutura">
@@ -2244,6 +2244,7 @@ html.anotar-ios-app #anotar-estrutura > nav {
       <input type="file" id="mapa-nova-imagem" accept="image/png,image/jpeg,image/webp" hidden>
       <span id="mapa-gerencia-status" role="status"></span>
     </div></div>
+    <div id="mapa-quadras-config" class="des-config-quadras" hidden></div>
     <div id="mapa-tela" role="group" aria-label="Mapa interativo. Use dois dedos para ampliar ou girar.">
       <p id="mapa-status" role="status"></p>
       <img id="mapa-imagem" alt="" draggable="false" hidden>
@@ -2263,6 +2264,7 @@ html.anotar-ios-app #anotar-estrutura > nav {
 <dialog id="geo-dialogo" aria-labelledby="geo-titulo">
   <div class="geo-topo"><div><h3 id="geo-titulo">Territórios · Mapa geral</h3><p class="geo-revisao">Mapa de consulta. Limites ainda em revisão.</p></div><div class="geo-topo-acoes"><a id="geo-rota" hidden target="_blank" rel="noopener noreferrer" aria-label="Abrir rota no Google Maps" title="Abrir rota no Google Maps"><svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M20 10c0 5-8 10-8 10S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.6"/></svg><span>Google Maps</span></a><button type="button" id="geo-rota-escolher" aria-label="Escolher território para rota no Google Maps" title="Escolher território para rota no Google Maps" hidden><svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M20 10c0 5-8 10-8 10S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.6"/></svg><span>Google Maps</span></button><button type="button" id="geo-fechar" class="modal-fechar-x" aria-label="Fechar"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div></div>
   <div class="geo-controles"><select id="geo-territorio" aria-label="Selecionar território"><option value="">Todos os territórios</option></select><button type="button" id="geo-menos" aria-label="Diminuir mapa">−</button><button type="button" id="geo-mais" aria-label="Ampliar mapa">+</button><button type="button" id="geo-geral" aria-label="Voltar ao mapa geral">Geral</button></div>
+  <div id="geo-quadras-config" class="des-config-quadras" hidden></div>
   <p id="geo-status" role="status"></p>
   <svg id="geo-svg" role="group" aria-label="Mapa dinâmico. Arraste ou amplie com dois dedos." preserveAspectRatio="xMidYMid meet"><g id="geo-poligonos"></g><g id="geo-ruas"></g><g id="geo-rotulos"></g></svg>
   <div class="geo-legenda"><span><i class="geo-ok"></i>Precisão preliminar</span><span><i class="geo-rever"></i>Limite a revisar (tracejado)</span><span><i class="geo-conflito"></i>Sem atribuição</span></div>
@@ -4449,6 +4451,7 @@ async function carregarMapas() {
   }
   function escolhido(n){
     selecionado=String(n||"");select.value=selecionado;atualizarRota();
+    window.anotarQuadrasConfig?.abrir("geo-quadras-config",eu,mapasCid(),!enderecoModo&&mapasOriginais.has(selecionado)?Number(selecionado):null);
     svg.dataset.individual=selecionado?"1":"0";
     $("#geo-titulo").textContent=selecionado?"Território "+selecionado.padStart(2,"0"):"Territórios · Mapa geral";
     $("#geo-original").hidden=!!enderecoModo||!mapasOriginais.has(selecionado);
@@ -4477,6 +4480,7 @@ async function carregarMapas() {
     if(!mapasCid())return;
     const cid=mapasCid(),n=++vez;pedido?.abort();pedido=new AbortController();
     enderecoModo=endereco;pontosEndereco=[];pontoGps=null;precisaoGps=0;confirmacaoAtual=null;
+    window.anotarQuadrasConfig?.abrir("geo-quadras-config",eu,mapasCid(),null);
     dados=null;view=null;selecionado=String(numero||"");atualizarRota();ruasg.replaceChildren();poligonos.replaceChildren();rotulos.replaceChildren();
     acoesEndereco.hidden=!enderecoModo;btnConfirmar.disabled=true;btnFoco.disabled=true;btnGPS.disabled=true;
     btnConfirmar.textContent="Selecione um território";infoEndereco.textContent=endereco?endereco.rua+", "+endereco.numero:"";
@@ -4703,6 +4707,7 @@ if ("ResizeObserver" in window) new ResizeObserver(mapaDesenhar).observe(mapaTel
 else window.addEventListener("resize",mapaDesenhar);
 
 function fecharMapa() {
+  window.anotarQuadrasConfig?.abrir("mapa-quadras-config",eu,null,null);
   mapaRota.hidden=true;mapaRota.removeAttribute("href");
   mapaCartao = null;
   mapaPedido?.abort(); mapaPedido = null; mapaPontos.clear();
@@ -4729,6 +4734,7 @@ async function abrirMapa(cid, numero, inativo = false) {
     fechar.classList.remove("modal-fechar-x");fechar.removeAttribute("aria-label");fechar.textContent="Fechar";
   }
   mapaDialogo.showModal();
+  window.anotarQuadrasConfig?.abrir("mapa-quadras-config",eu,cid,numero);
   if(!inativo){
     fetch("/api/territorios/dinamico",{signal:pedido.signal,cache:"no-store"}).then(r=>r.ok?r.json():null).then(d=>{
       if(pedido!==mapaPedido||!mapaDialogo.open||cid!==mapasCid()||d?.congregacao!==cid)return;
@@ -5414,7 +5420,7 @@ window.AnotarMaps=(()=>{
 <script src="/nao-em-casa.js?v=28"></script>
 <script src="/mural.js?v=19"></script>
 <script src="/figurinhas.js?v=13"></script>
-<script src="/designacao-piloto.js?v=2"></script>
+<script src="/designacao-piloto.js?v=3"></script>
 <script src="/agenda.js?v=campanha-retornos-21"></script>
 <script src="/instalar-anotar.js?v=1"></script>
 <script src="/registros-v2.js?v=33"></script>
@@ -5437,7 +5443,7 @@ window.AnotarMaps=(()=>{
     document.getElementById("app-iniciando").hidden=true;
     document.querySelector("nav").hidden=false;
     // Não recarrega automaticamente: pode haver uma anotação em andamento.
-    const local=141, painel=document.getElementById("app-atualizacao"), botao=document.getElementById("app-atualizar");
+    const local=142, painel=document.getElementById("app-atualizacao"), botao=document.getElementById("app-atualizar");
     let verificada=0, nova=0, conferindo=false;
     async function conferir(){
       if(convite||redefinicao||document.hidden||!navigator.onLine||conferindo||Date.now()-verificada<5000)return;

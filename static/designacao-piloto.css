@@ -36,4 +36,15 @@
 #designacao .des-person-wrap .des-row{flex:1;border:0}
 
 #designacao .des-envios{display:flex;flex-wrap:wrap;gap:5px}
-#designacao .des-individual{border:0;background:#f8f1e7;color:#7b420b;border-radius:8px;padding:9px 10px;font-size:.8rem;cursor:pointer}
+#designacao .des-individual{border:0;background:#f8f1e7;color:#7b420b;border-radius:8px;padding:9px 10px;font-size:.8rem;cursor:pointer}/* Quantidade cadastrada no próprio cartão do território */
+.des-config-quadras{margin:5px 0 8px;padding:10px 12px;border:1px solid #d9cdbc;border-radius:12px;background:#fff}
+.des-config-quadras[hidden]{display:none}
+.des-config-linha{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.des-config-linha strong{font-size:.96rem}
+.des-config-editar{border:0;background:none;box-shadow:none;color:#756957;display:inline-grid;place-items:center;padding:7px;min-width:38px;min-height:38px;cursor:pointer}
+.des-config-editar svg{height:21px;width:21px}
+.des-config-form{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end;margin:6px 0}
+.des-config-form label{font-size:.85rem}
+.des-config-form input{width:100%;min-height:44px;box-sizing:border-box;margin-top:4px}
+.des-config-form button{min-height:44px}
+.des-config-quadras small{display:block;font-size:.8rem;color:#6a6054;line-height:1.35}

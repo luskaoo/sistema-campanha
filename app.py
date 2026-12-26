@@ -2604,6 +2604,9 @@ def listar_mapas():
     numeros = sorted(int(x[:-4]) for x in entradas if re.fullmatch(r"[1-9][0-9]{0,2}\.img", x))
     inativos = [n for n in numeros if f"{n}.inativo" in entradas]
     resposta=dict(congregacao=g.cong,numeros=numeros,inativos=inativos)
+    if g.eu["tipo"] == "master":
+        with closing(db()) as c:
+            resposta["quadras"] = {str(n): q for n in numeros if (q := quantidade_quadras_salva(c, g.cong, n)) is not None}
     if request.args.get("atividade")=="1":
         with closing(db()) as c:
             resposta["atividade"]=atividade_painel_territorios(c,set(numeros))
@@ -2612,6 +2615,63 @@ def listar_mapas():
         resposta["dinamico"]=True
         resposta["previa_territorios"]=[{"numero":t["numero"],"revisar":t["revisar"]} for t in previa["territorios"] if g.eu["tipo"]=="master" or t["numero"] not in inativos]
     return mapa_privado(jsonify(**resposta))
+
+
+def quantidade_quadras_salva(c, cid, numero):
+    chave = f"territorio_quadras:{cid}:{numero}"
+    r = c.execute("SELECT valor FROM marcos WHERE chave=?", (chave,)).fetchone()
+    if r and isinstance(r["valor"], str) and re.fullmatch(r"[1-9][0-9]?", r["valor"]):
+        n = int(r["valor"])
+        return n if 1 <= n <= 40 else None
+    return None
+
+
+def quantidade_quadras_sugerida(cid, numero):
+    previa = rascunho_mapa_dinamico(cid)
+    if not previa:
+        return None
+    t = next((t for t in previa["territorios"] if t["numero"] == numero), None)
+    if not t:
+        return None
+    geom = t.get("geometria", {})
+    if geom.get("type") == "Polygon":
+        return 1
+    if geom.get("type") == "MultiPolygon":
+        n = len(geom.get("coordinates", []))
+        # Sarandi 09: uma via atravessa o polígono oeste; quatro quadras no piloto.
+        bbox = t.get("bbox", [])
+        if cid == 1 and numero == 9 and n == 3 and len(bbox) == 4 and 286900 < bbox[0] < 286930 and 287140 < bbox[2] < 287170:
+            return 4
+        return n if 1 <= n <= 40 else None
+    return None
+
+
+@app.route("/api/territorios/<int:cid>/<int:numero>/quadras", methods=["GET", "PUT"])
+@exige("master")
+def configurar_quadras(cid, numero):
+    """Piloto: quantidade confirmada por mapa; exclusivamente Master.
+    Metadado não é designação, presença ou registro de visita."""
+    if cid != g.cong or not 1 <= numero <= 999 or not os.path.isfile(os.path.join(pasta_mapas(cid), f"{numero}.img")):
+        return mapa_privado(jsonify(erro="Território não encontrado nesta congregação.")), 404
+    sugestao = quantidade_quadras_sugerida(cid, numero)
+    if request.method == "GET":
+        with closing(db()) as c:
+            n = quantidade_quadras_salva(c, cid, numero)
+        return mapa_privado(jsonify(congregacao=cid, numero=numero, quantidade=n, sugerida=sugestao))
+    j = corpo()
+    n, anterior = j.get("quantidade"), j.get("anterior")
+    if type(n) is not int or not 1 <= n <= 40 or "anterior" not in j or (anterior is not None and (type(anterior) is not int or not 1 <= anterior <= 40)):
+        return mapa_privado(jsonify(erro="Informe uma quantidade inteira entre 1 e 40.")), 400
+    with closing(db()) as c, c:
+        c.execute("BEGIN IMMEDIATE")
+        atual = quantidade_quadras_salva(c, cid, numero)
+        if atual != anterior:
+            return mapa_privado(jsonify(erro="A quantidade mudou. Reabra o mapa antes de alterar.", quantidade=atual)), 409
+        if atual != n:
+            c.execute("INSERT INTO marcos(chave,valor) VALUES (?,?) ON CONFLICT(chave) DO UPDATE SET valor=excluded.valor",
+                      (f"territorio_quadras:{cid}:{numero}", str(n)))
+            auditar(c, "territorio_quadras", f"Território {numero}: {atual if atual is not None else 'não configurado'} para {n} quadras.", cong=cid)
+    return mapa_privado(jsonify(congregacao=cid, numero=numero, quantidade=n, sugerida=sugestao))
 
 
 @app.post("/api/territorios/<int:cid>/<int:numero>/situacao")
