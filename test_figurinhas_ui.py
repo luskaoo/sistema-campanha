@@ -31,9 +31,9 @@ try:
    pg.locator("#tab-mais").click();pg.locator(f"#mais-abas [data-p={p}]").click()
   # Uma versao em memoria avisa ao retomar, sem apagar ou recarregar uma anotacao.
   vctx=b.new_context(viewport={"width":390,"height":844},is_mobile=True,has_touch=True,service_workers="block")
-  vctx.route("**/offline.js?verificar=1",lambda route:route.fulfill(status=200,content_type="application/javascript",body='const NOME = "anotar-publico-v138";'))
+  vctx.route("**/offline.js?verificar=1",lambda route:route.fulfill(status=200,content_type="application/javascript",body='const NOME = "anotar-publico-v139";'))
   assert vctx.request.post(base+"/api/entrar",data={"nome":"Master Fig UI","senha":"1234"}).ok
-  vp=vctx.new_page();vp.goto(base+"/?v=137#/admin")
+  vp=vctx.new_page();vp.goto(base+"/?v=138#/admin")
   expect(vp.locator("#app-atualizacao")).to_be_visible()
   assert "?v=" not in vp.url
   vp.wait_for_selector("#tab-mais",state="visible");ir(vp,"admin");url_atual=vp.url
@@ -82,13 +82,19 @@ try:
   # Mock exclusivo da interface: posição atualizada após reabrir a tela sem novo POST.
   qc,qp,qe=abrir("Publicador Fig A",390)
   pos=[3]
-  qc.route("**/api/figurinhas/config",lambda route:route.fulfill(json={"ativo":True,"configurado":True,"restantes":5,"master":False,"rascunho":{"id":999,"estado":"processando","em_fila":True,"posicao_fila":pos[0],"tipo":"animada","erro":""}}))
+  qc.route("**/api/figurinhas/config",lambda route:route.fulfill(json={"ativo":True,"configurado":True,"restantes":5,"master":False,"rascunho":{"id":999,"estado":"processando","em_fila":pos[0]>0,"posicao_fila":pos[0],"tipo":"animada","erro":""}}))
   ir(qp,"figurinhas")
   expect(qp.locator("#fig-resultado-status")).to_contain_text("Posição: 3")
+  expect(qp.locator("#fig-resultado-progresso")).to_be_visible()
+  expect(qp.locator("#fig-resultado-progresso")).to_have_attribute("data-etapa","fila")
+  assert qp.locator("#fig-resultado-progresso").get_attribute("aria-valuenow") is None
   expect(qp.locator("#fig-salvar")).not_to_be_visible()
   expect(qp.locator("#fig-cancelar")).to_be_visible()
   pos[0]=1
   qp.reload();expect(qp.locator("#fig-resultado-status")).to_contain_text("Posição: 1",timeout=15000)
+  pos[0]=0
+  expect(qp.locator("#fig-resultado-progresso")).to_have_attribute("data-etapa","gerando",timeout=10000)
+  assert qp.locator("#fig-resultado-progresso").get_attribute("aria-valuenow") is None
   assert not qe,qe
   qc.close()
   c,pg,errs=abrir("Publicador Fig A",390);ir(pg,"figurinhas");expect(pg.locator("#fig-form")).to_be_visible()
@@ -102,6 +108,7 @@ try:
   pg.screenshot(path=".qa-venv/fig-upload-390.png")
   pg.locator("#fig-gerar").click()
   expect(pg.locator("#fig-salvar")).to_be_visible(timeout=45000)
+  expect(pg.locator("#fig-resultado-progresso")).to_have_attribute("aria-valuenow","100")
   pg.wait_for_function("document.querySelector('#fig-resultado-img').naturalWidth>0")
   src=pg.locator("#fig-resultado-img").get_attribute("src")
   assert pg.locator(".fig-galeria .fig-item").count()==0
@@ -124,32 +131,22 @@ try:
   pg.screenshot(path=".qa-venv/fig-previa-390.png")
   pg.locator("#fig-salvar").click()
   expect(pg.locator(".fig-item")).to_have_count(1)
-  assert pg.get_by_role("button",name="Compartilhar no WhatsApp").is_visible()
-  assert pg.locator(".fig-item .fig-acoes button").count()==4
+  assert pg.get_by_role("button",name="Enviar pelo WhatsApp").is_visible()
+  assert pg.locator(".fig-item .fig-acoes button").count()==2
+  assert not pg.locator(".fig-acao-baixar,.fig-acao-mural").count()
   assert len(set(round(e["y"],1) for e in pg.locator(".fig-item .fig-acoes button").evaluate_all("xs=>xs.map(x=>x.getBoundingClientRect().toJSON())")))==1
-  pg.get_by_role("button",name="Compartilhar no WhatsApp").click();expect(pg.locator("#fig-exportar")).to_be_visible()
-  expect(pg.locator('#fig-exportar-opcoes a[href*="formato=webp"]')).to_have_attribute("href",__import__('re').compile(r"formato=webp&baixar=1"))
-  expect(pg.locator('#fig-exportar-opcoes a[href*="formato=gif"]')).to_contain_text("fundo branco")
-  expect(pg.locator('#fig-exportar-opcoes a[href*="formato=mp4"]')).to_be_visible()
+  c.route("**/api/figurinhas/whatsapp/perfil",lambda route:route.fulfill(json={"disponivel":True,"telefone":"5551999999999","bloqueado":True}))
+  pg.get_by_role("button",name="Enviar pelo WhatsApp").click();expect(pg.locator("#fig-exportar")).to_be_visible()
+  expect(pg.locator("#fig-whatsapp-numero")).to_have_value("+5551999999999")
+  assert pg.locator("#fig-exportar-opcoes a[download],#fig-exportar-opcoes a[href*=formato]").count()==0
+  expect(pg.get_by_role("button",name="Receber figurinha",exact=True)).to_be_visible()
   pg.locator("#fig-exportar-x").click()
-  pg.get_by_role("button",name="Publicar no Mural").click();expect(pg.locator("#excluir")).to_be_visible()
-  pg.locator("#excluir-ok").click();expect(pg.locator("#fig-galeria-status")).to_contain_text("enviada para o Mural")
-  for _ in range(100):
-   posts=c.request.get(base+"/api/mural").json()["posts"]
-   if posts and posts[0]["estado"] not in ("fila","processando"):break
-   time.sleep(.1)
-  assert posts[0]["estado"]=="pronto" and posts[0]["tipo"]=="figurinha"
-  midia=c.request.get(base+posts[0]["midia"]);assert midia.ok and midia.headers["content-type"].startswith("image/webp")
-  im=Image.open(io.BytesIO(midia.body()));assert im.n_frames>1 and im.convert("RGBA").getpixel((0,0))[3]==0
-  from mural_midia import _ffmpeg
-  if _ffmpeg():
-   copia=c.request.get(base+posts[0]["midia"]+"?compartilhar=1");assert copia.ok and copia.headers["content-type"].startswith("video/mp4") and copia.body()[4:8]==b"ftyp"
   pg.locator(".fig-item").scroll_into_view_if_needed();pg.screenshot(path=".qa-venv/fig-acoes-galeria-390.png")
 
   assert not pg.evaluate("sessionStorage.getItem('anotar-figurinha-rascunho-v1')")
   pg.locator("#fig-foto").set_input_files({"name":"foto.jpg","mimeType":"image/jpeg","buffer":foto.getvalue()})
   pg.locator("#fig-consentimento").check();pg.locator("#fig-gerar").click();expect(pg.locator("#fig-salvar")).to_be_visible(timeout=45000)
-  pg.locator("#fig-cancelar").click();expect(pg.locator("#fig-resultado")).not_to_be_visible()
+  pg.locator("#fig-cancelar").click();expect(pg.locator("#fig-resultado")).not_to_be_visible();expect(pg.locator("#fig-resultado-progresso")).not_to_be_visible()
   expect(pg.locator(".fig-item")).to_have_count(1)
   assert not pg.evaluate("sessionStorage.getItem('anotar-figurinha-rascunho-v1')")
   assert not errs,errs

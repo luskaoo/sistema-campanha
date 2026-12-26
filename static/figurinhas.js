@@ -77,10 +77,18 @@ function atualizarBotao(){
  $("fig-expressao").disabled=foto.disabled;$("fig-estilo").disabled=foto.disabled;for(const b of estilos)b.disabled=foto.disabled;
  document.querySelectorAll('[name="fig-tipo"]').forEach(e=>e.disabled=foto.disabled);
 }
+function progresso(id,etapa,rotulo){
+ const bar=$(id);bar.hidden=!etapa;
+ bar.dataset.etapa=etapa||"";bar.setAttribute("aria-valuetext",rotulo||"");
+ if(etapa==="pronto")bar.setAttribute("aria-valuenow","100");else bar.removeAttribute("aria-valuenow");
+}
 function mostrarRascunho(r){
  clearTimeout(rascunhoTimer);rascunho=r||null;
  const box=$("fig-resultado"),im=$("fig-resultado-img");
  box.hidden=!rascunho;im.hidden=!r||r.estado!=="pronto";
+ if(r?.estado==="pronto")progresso("fig-resultado-progresso","pronto","Figurinha pronta");
+ else if(aguardandoGeracao(r))progresso("fig-resultado-progresso",r.em_fila?"fila":"gerando",r.em_fila?"Posição na fila: "+(r.posicao_fila||1):"Gerando figurinha");
+ else progresso("fig-resultado-progresso",null);
  if(!r){im.removeAttribute("src");texto("fig-resultado-status","");atualizarBotao();return;}
  $("fig-salvar").hidden=r.estado!=="pronto";
  $("fig-novamente").hidden=aguardandoGeracao(r);
@@ -124,30 +132,18 @@ async function carregarConfig(vez){
   recuperarFoto(r.rascunho);mostrarRascunho(r.rascunho);
  }catch(e){if(ativo&&vez===geracao){form.hidden=true;texto("fig-disponibilidade",e.message);}}
 }
-function linkImagem(id,fmt="webp",baixar=false){return BASE+"/"+Number(id)+"/imagem?formato="+fmt+(baixar?"&baixar=1":"");}
+function linkImagem(id){return BASE+"/"+Number(id)+"/imagem";}
 const iconesGaleria={
- baixar:'<path d="M12 3v12m-5-5 5 5 5-5M4 16v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/>',
  whats:'<path d="M20.5 11.8a8.6 8.6 0 0 1-8.7 8.6 8.8 8.8 0 0 1-4.1-1L3 21l1.6-4.4A8.6 8.6 0 1 1 20.5 11.8Z"/><path d="M8.3 7.8c.4-.3.7-.2 1 .1l1.2 1.9c.3.4.1.6-.3 1l-.4.4c.8 1.6 1.7 2.5 3.3 3.2l.5-.5c.3-.3.6-.4.9-.2l1.8 1.1c.4.3.3.5.2.9-.2 1-.9 1.5-2 1.4-3.8-.4-7.5-4-7.8-7.4-.1-.9.3-1.5.9-1.9Z"/>',
- mural:'<path d="M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Z"/><path d="M3 16l5-5 4 4 3-3 6 6M18 2v6m-3-3h6"/><circle cx="8" cy="8" r="1"/>',
  transferir:'<path d="M4 7h14m-4-4 4 4-4 4M20 17H6m4-4-4 4 4 4"/>',
  excluir:'<path d="M3 6h18M8 6V3h8v3m3 0-1 15H6L5 6m3 4v7m4-7v7m4-7v7"/>'
 };
 function botao(t,fn,cls="ghost"){const b=node("button",t,cls);b.type="button";b.addEventListener("click",fn);return b;}
 function acaoGaleria(nome,rotulo,fn){const b=botao("",fn,"fig-icone fig-acao-"+nome);b.title=rotulo;b.setAttribute("aria-label",rotulo);b.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+iconesGaleria[nome]+'</svg>';return b;}
 const exportDlg=$("fig-exportar"), exportOpcoes=$("fig-exportar-opcoes");
-let exportVez=0,exportAbort=null,waPoll=null;
+let exportVez=0,waPoll=null;
 $("fig-exportar-x").onclick=()=>exportDlg.close();
-exportDlg.addEventListener("close",()=>{exportVez++;exportAbort?.abort();exportAbort=null;clearTimeout(waPoll);exportOpcoes.replaceChildren();});
-function baixarLink(r,fmt,label){const a=node("a",label,"ghost");a.href=linkImagem(r.id,fmt,true);a.download="figurinha-porto-alegre-"+r.id+"."+fmt;return a;}
-function prepararCompartilhar(r,fmt,rotulo,vez){
- const b=botao("Preparando "+rotulo.toLowerCase()+"...",()=>{},"ghost");b.disabled=true;exportOpcoes.prepend(b);
- const ctrl=exportAbort;
- fetch(linkImagem(r.id,fmt),{credentials:"same-origin",cache:"no-store",signal:ctrl.signal}).then(async resp=>{if(!resp.ok)throw Error();const blob=await resp.blob();return new File([blob],"figurinha-porto-alegre-"+r.id+"."+fmt,{type:fmt==="mp4"?"video/mp4":fmt==="jpg"?"image/jpeg":"image/gif"});}).then(file=>{
-  if(!exportDlg.open||vez!==exportVez)return;
-  if(!navigator.share||!navigator.canShare?.({files:[file]})){b.remove();return;}
-  b.textContent=rotulo;b.disabled=false;b.onclick=()=>{navigator.share({files:[file]}).catch(e=>{if(e.name!=="AbortError")texto("fig-exportar-status","Não consegui compartilhar. Usa o download e anexa no WhatsApp.");});};
- }).catch(()=>{if(vez===exportVez)b.remove();});
-}
+exportDlg.addEventListener("close",()=>{exportVez++;clearTimeout(waPoll);exportOpcoes.replaceChildren();});
 function consultarPedido(h,vez){
  clearTimeout(waPoll);
  if(vez!==exportVez||!exportDlg.open)return;
@@ -187,38 +183,17 @@ function receberOficial(item,p,vez){
   }catch(e){if(vez===exportVez)texto("fig-exportar-status",e.message);submit.disabled=false;}
  });
 }
-async function prepararOficial(r,vez){
+async function abrirEnvioWhatsApp(r){
+ if(exportDlg.open||!r.meu)return;
+ const vez=++exportVez;
+ texto("fig-exportar-titulo","Quer receber tua figurinha do Anotar?");
+ texto("fig-exportar-texto","A FGC Online envia a figurinha original ao WhatsApp do teu próprio cadastro.");
+ texto("fig-exportar-status","Preparando solicitação.");exportOpcoes.replaceChildren();exportDlg.showModal();
  try{
-  const p=await api("/whatsapp/perfil");
-  if(vez!==exportVez||!exportDlg.open||!p.disponivel||!r.meu)return;
-  const b=botao("Receber figurinha no WhatsApp",()=>receberOficial(r.id,p,vez),"send");
-  exportOpcoes.prepend(b);
- }catch{}
-}
-function abrirExportacao(r,whatsapp=false){
- if(exportDlg.open)return;
- const animada=r.tipo==="animada";const vez=++exportVez;exportAbort?.abort();exportAbort=new AbortController();
- texto("fig-exportar-titulo",whatsapp?"Compartilhar no WhatsApp":"Baixar figurinha");
- texto("fig-exportar-texto",whatsapp?(animada?"Compartilha a animação como GIF ou vídeo de fundo branco. Para adicionar como figurinha de verdade, importa o WebP original em um app compatível.":"Compartilha como imagem de fundo branco. Para adicionar como figurinha nativa, importa o WebP original em um app compatível."):"Escolhe o formato para baixar.");
- texto("fig-exportar-status","");exportOpcoes.replaceChildren();
- if(animada){exportOpcoes.append(baixarLink(r,"gif","Baixar GIF animado (fundo branco)"),baixarLink(r,"mp4","Baixar vídeo (fundo branco)"));}
- exportOpcoes.append(baixarLink(r,"webp",whatsapp?"Baixar figurinha original (WebP)":"Figurinha original para WhatsApp"));
- if(!animada)exportOpcoes.append(baixarLink(r,"jpg","Baixar imagem (fundo branco)"),baixarLink(r,"png","Imagem PNG sem fundo"));
- exportDlg.showModal();
- if(whatsapp)prepararOficial(r,vez);
- if(whatsapp&&navigator.share){if(animada){prepararCompartilhar(r,"gif","Compartilhar GIF",vez);prepararCompartilhar(r,"mp4","Compartilhar vídeo",vez);}else prepararCompartilhar(r,"jpg","Compartilhar imagem",vez);}
-}
-async function publicarMural(r,botao){
- if(!ativo||!conta||!r.meu||botao.disabled)return;
- botao.disabled=true;const vez=geracao,uid=conta.id,cid=conta.congregacao?.id;
- const atual=()=>ativo&&vez===geracao&&conta?.id===uid&&conta?.congregacao?.id===cid;
- try{
-  const sim=await (window.confirmarAnotar?window.confirmarAnotar("Publicar no Mural?","A figurinha ficará visível aos participantes da tua congregação. Confirma que tens autorização das pessoas retratadas para publicar.","Publicar"):Promise.resolve(confirm("Publicar no Mural da congregação?")));
-  if(!sim||!atual())return;
-  const foto=await fetch(linkImagem(r.id),{credentials:"same-origin",cache:"no-store"});if(!foto.ok)throw Error("Figurinha indisponível.");const blob=await foto.blob();if(!atual())return;
-  const resp=await fetch("/api/mural",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"image/webp","X-Mural-Tipo":"figurinha"},body:blob});
-  const j=await resp.json().catch(()=>({}));if(!resp.ok)throw Error(j.erro||"Não consegui publicar a figurinha.");if(atual())texto("fig-galeria-status","Figurinha enviada para o Mural. Aguarda a preparação.");
- }catch(e){if(atual())texto("fig-galeria-status",e.message);}finally{botao.disabled=false;}
+  const p=await api("/whatsapp/perfil");if(vez!==exportVez||!exportDlg.open)return;
+  if(!p.disponivel){texto("fig-exportar-status","O envio pelo WhatsApp ainda não está liberado para tua conta.");return;}
+  texto("fig-exportar-status","");receberOficial(r.id,p,vez);
+ }catch(e){if(vez===exportVez&&exportDlg.open)texto("fig-exportar-status",e.message);}
 }
 async function transferirFigurinha(r){
  if(!ativo||conta?.tipo!=="master"||exportDlg.open)return;
@@ -247,8 +222,7 @@ function cartao(r){
  if(r.estado==="pronto"){
   const im=node("img");im.src=linkImagem(r.id);im.alt="Figurinha";im.loading="lazy";c.append(im);
   if(r.autor)c.append(node("p",r.autor));
-  a.append(acaoGaleria("baixar","Baixar figurinha",()=>abrirExportacao(r)),acaoGaleria("whats","Compartilhar no WhatsApp",()=>abrirExportacao(r,true)));
-  if(r.meu){const mural=acaoGaleria("mural","Publicar no Mural",()=>publicarMural(r,mural));a.append(mural);}
+  if(r.meu)a.append(acaoGaleria("whats","Enviar pelo WhatsApp",()=>abrirEnvioWhatsApp(r)));
   if(conta?.tipo==="master"&&r.salvo&&r.proprietario)a.append(acaoGaleria("transferir","Transferir figurinha",()=>transferirFigurinha(r)));
  }else{c.append(node("p",aguardandoGeracao(r)?(r.em_fila?"Na fila · posição "+(r.posicao_fila||1):"Criando tua figurinha."):r.erro||"Geração não concluída."));if(r.autor)c.append(node("p",r.autor));}
  if(!aguardandoGeracao(r)){
@@ -286,7 +260,7 @@ window.figurinhasAbrir=eu=>{
  carregarConfig(geracao);carregarGaleria();
 };
 window.figurinhasFechar=()=>{
- if(!ativo)return;if(exportDlg.open)exportDlg.close();ativo=false;conta=null;config=null;geracao++;pedido++;clearTimeout(timer);clearTimeout(rascunhoTimer);mostrarRascunho(null);
+ if(!ativo)return;progresso("fig-enviando-progresso",null);if(exportDlg.open)exportDlg.close();ativo=false;conta=null;config=null;geracao++;pedido++;clearTimeout(timer);clearTimeout(rascunhoTimer);mostrarRascunho(null);
  limparFoto();form.reset();selecionarEstilo("3d");form.hidden=true;galeria.replaceChildren();texto("fig-gerar-status","");
 };
 async function prepararFoto(file){
@@ -312,19 +286,19 @@ form.addEventListener("submit",async e=>{
  const f=fotoAtual;if(!f||!consent.checked)return texto("fig-gerar-status","Escolhe uma foto e confirma a autorização.");
  const tipo=form.querySelector("[name=fig-tipo]:checked")?.value||"estatica",expressao=$("fig-expressao").value.trim(),estilo=$("fig-estilo").value;
  if(f.size>12*1024*1024)return texto("fig-gerar-status","A foto pode ter no máximo 12 MB.");
- enviando=true;atualizarBotao();const vez=geracao;texto("fig-gerar-status","Preparando foto…");
+ enviando=true;atualizarBotao();const vez=geracao;texto("fig-gerar-status","Preparando foto…");progresso("fig-enviando-progresso","preparando","Preparando foto");
  try{
   const arquivo=arquivoPronto||await prepararFoto(f);
   let dados=null;try{dados=await dadosFoto(arquivo);}catch{}
   if(!ativo||vez!==geracao)return;
   const body=new FormData();body.append("foto",arquivo);body.append("consentimento","sim");body.append("chave",chave());body.append("tipo",tipo);body.append("expressao",expressao);body.append("estilo",estilo);
-  const r=await api("/gerar",{method:"POST",headers:{"X-Anotar-Figurinha":"1"},body});
+  progresso("fig-enviando-progresso","enviando","Enviando foto");const r=await api("/gerar",{method:"POST",headers:{"X-Anotar-Figurinha":"1"},body});
   if(!ativo||vez!==geracao)return;
   arquivoPronto=arquivo;vinculoFoto=r.id;guardarFoto(r.id,dados,tipo,expressao,estilo);
-  mostrarRascunho({id:r.id,estado:r.estado,tipo:tipo,em_fila:r.em_fila,posicao_fila:r.posicao_fila});texto("fig-gerar-status","Pedido recebido. Acompanha o andamento abaixo.");
+  progresso("fig-enviando-progresso",null);mostrarRascunho({id:r.id,estado:r.estado,tipo:tipo,em_fila:r.em_fila,posicao_fila:r.posicao_fila});texto("fig-gerar-status","Pedido recebido. Acompanha o andamento abaixo.");
   await carregarConfig(vez);
  }catch(err){if(ativo&&vez===geracao)texto("fig-gerar-status",err.message);}
- finally{enviando=false;if(ativo)atualizarBotao();}
+ finally{enviando=false;progresso("fig-enviando-progresso",null);if(ativo)atualizarBotao();}
 });
 const admin=$("fig-admin");
 const waAdmin=$("wa-admin");let waAdminVez=0,waBusy=false;
@@ -363,7 +337,7 @@ $("wa-admin-teste").addEventListener("click",async()=>{
 $("wa-teste-envio").addEventListener("click",async()=>{
  if(exportDlg.open||adminConta?.tipo!=="master")return;
  try{const p=await api("/whatsapp/perfil");if(!p.disponivel||adminConta?.tipo!=="master")return;
- const vez=++exportVez;exportAbort=new AbortController();texto("fig-exportar-status","");exportDlg.showModal();receberOficial(0,p,vez);}
+ const vez=++exportVez;texto("fig-exportar-status","");exportDlg.showModal();receberOficial(0,p,vez);}
  catch(e){texto("wa-admin-status",e.message);}
 });
 

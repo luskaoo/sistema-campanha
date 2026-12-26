@@ -762,25 +762,15 @@ def registrar(app, exige, db_path):
     @app.get(BASE+"/<int:ident>/imagem")
     @exige()
     def figurinhas_imagem(ident):
-        formato=request.args.get("formato","webp")
-        if formato not in ("webp","png","gif","mp4","jpg"):return erro("Formato inválido.")
         pasta=base()
         with closing(conectar(pasta)) as c:
             r=achar(c,ident)
             if not r or r["estado"]!="pronto":return erro("Figurinha não encontrada.",404)
-            if formato in ("gif","mp4") and (r["tipo"]!="animada" or not r["salvo"]):return erro("Exportação disponível somente para figurinhas animadas salvas.",400)
-            if formato=="jpg" and (r["tipo"]=="animada" or not r["salvo"]):return erro("Formato disponível somente para figurinhas estáticas salvas.",400)
-            p=arquivo(pasta,ident,"webp" if formato in ("gif","mp4","jpg") else formato)
-            try:conteudo=p.read_bytes()
+            if request.args.get("formato","webp")!="webp" or request.args.get("baixar"):
+                return erro("Recebe tua figurinha original pelo WhatsApp.",400)
+            try:conteudo=arquivo(pasta,ident,"webp").read_bytes()
             except FileNotFoundError:return erro("Figurinha não encontrada.",404)
-        if formato in ("gif","mp4"):
-            try:conteudo=exportar_animacao(conteudo,formato)
-            except ValueError as e:return erro(str(e),422)
-        if formato=="jpg":
-            try:conteudo=exportar_imagem_branca(conteudo)
-            except ValueError as e:return erro(str(e),422)
-        mime="video/mp4" if formato=="mp4" else "image/jpeg" if formato=="jpg" else "image/"+formato
-        return privado(send_file(io.BytesIO(conteudo),mimetype=mime,as_attachment=request.args.get("baixar")=="1",download_name="figurinha-porto-alegre-"+str(ident)+"."+formato,max_age=0,conditional=False))
+        return privado(send_file(io.BytesIO(conteudo),mimetype="image/webp",as_attachment=False,max_age=0,conditional=False))
     def elegivel_transferencia(r):
         return r and r["salvo"] and r["estado"]=="pronto" and not r["executando"]
     @app.get(BASE+"/<int:ident>/destinatarios")

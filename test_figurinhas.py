@@ -144,11 +144,9 @@ for cli in (b,c,d):
  assert cli.get(f"{BASE}/{i}/imagem").status_code==404
  assert cli.post(f"{BASE}/{i}/excluir",json={"confirmar":True}).status_code==404
 assert m.get(BASE+"?escopo=todas").json["itens"][0]["autor"].casefold()=="publicador a qa"
-for fmt in ("png","webp"):
- p=a.get(f"{BASE}/{i}/imagem?formato={fmt}")
- assert p.status_code==200 and p.headers["Cache-Control"].startswith("private")
- im=Image.open(io.BytesIO(p.data));assert "A" in im.mode and im.getchannel("A").getextrema()[0]==0
- if fmt=="webp":assert im.size==(512,512) and len(p.data)<=102400
+p=a.get(f"{BASE}/{i}/imagem")
+assert p.status_code==200 and p.headers["Cache-Control"].startswith("private")
+im=Image.open(io.BytesIO(p.data));assert "A" in im.mode and im.getchannel("A").getextrema()[0]==0 and im.size==(512,512) and len(p.data)<=102400
 r=gerar(b,"teste-usuario-b-0000000000",tipo="animada",expressao="pulando",estilo="caricatura");assert r.status_code==202
 j=r.json["id"];assert aguardar(b,j)["estado"]=="pronto"
 im=Image.open(io.BytesIO(b.get(f"{BASE}/{j}/imagem").data));assert im.n_frames>1 and im.size==(512,512)
@@ -158,26 +156,14 @@ for k in range(im.n_frames):
  duracoes_webp.append(im.info["duration"])
 assert duracoes_webp==[250]*im.n_frames,duracoes_webp
 assert b.post(f"{BASE}/{j}/salvar",json={}).status_code==200
-# Exports never make another generation or expose a different user's media.
+# Only inline WebP preview remains; alternate download and export routes are unavailable.
 assert a.get(f"{BASE}/{j}/imagem?formato=gif").status_code==404
 assert c.get(f"{BASE}/{i}/imagem?formato=jpg").status_code==404
-jpg=a.get(f"{BASE}/{i}/imagem?formato=jpg");assert jpg.status_code==200 and jpg.mimetype=="image/jpeg"
-with Image.open(io.BytesIO(jpg.data)) as outjpg:assert outjpg.mode=="RGB" and outjpg.getpixel((0,0))==(255,255,255)
-assert b.get(f"{BASE}/{j}/imagem?formato=jpg").status_code==400
-assert b.get(f"{BASE}/{j}/imagem?formato=gif&baixar=1").mimetype=="image/gif"
-gif=b.get(f"{BASE}/{j}/imagem?formato=gif");assert gif.status_code==200
-with Image.open(io.BytesIO(gif.data)) as outgif:
- assert outgif.n_frames>1 and outgif.size==(512,512)
- frames=[]
- for k in range(outgif.n_frames):
-  outgif.seek(k);rgba=outgif.convert("RGBA");assert rgba.getchannel("A").getextrema()==(255,255) and rgba.getpixel((0,0))==(255,255,255,255)
-  frames.append(rgba.tobytes())
- assert len(set(frames))>1
-gif.close()
-from mural_midia import _ffmpeg
-if _ffmpeg():
- video=b.get(f"{BASE}/{j}/imagem?formato=mp4&baixar=1");assert video.status_code==200 and video.mimetype=="video/mp4" and video.data[4:8]==b"ftyp";video.close()
-assert a.get(f"{BASE}/{i}/imagem?formato=mp4").status_code==400
+for cli,ident in ((a,i),(b,j)):
+ for fmt in ("png","jpg","gif","mp4"):
+  assert cli.get(f"{BASE}/{ident}/imagem?formato={fmt}").status_code==400
+ assert cli.get(f"{BASE}/{ident}/imagem?formato=webp&baixar=1").status_code==400
+ assert cli.get(f"{BASE}/{ident}/imagem").mimetype=="image/webp"
 assert len(chamadas)==2
 
 assert {x["id"] for x in m.get(BASE+"?escopo=todas").json["itens"]}=={i,j}

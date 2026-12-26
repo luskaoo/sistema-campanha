@@ -1205,6 +1205,12 @@ nav {
 #figurinhas .fig-tipos input:checked+span{background:#fff1d9;border-color:#b76a20;color:#794009;}
 #figurinhas .fig-tipos input:focus-visible+span{outline:2px solid #a95512;}
 .fig-resultado{border-top:1px solid var(--line);margin-top:1rem;padding-top:.8rem;}
+ .fig-progresso{height:10px;overflow:hidden;border-radius:999px;background:#f1e7d7;margin:.65rem 0 1rem;}
+ .fig-progresso[hidden]{display:none!important;}
+ .fig-progresso>span{display:block;height:100%;width:36%;border-radius:999px;background:#fb8a15;animation:fig-progresso-aguarda 1.5s ease-in-out infinite;}
+ .fig-progresso[data-etapa="pronto"]>span{width:100%;background:#248044;animation:none;}
+ @keyframes fig-progresso-aguarda{from{transform:translateX(-100%)}to{transform:translateX(280%)}}
+ @media(prefers-reduced-motion:reduce){.fig-progresso>span{animation:none;transform:translateX(90%)}.fig-progresso[data-etapa="pronto"]>span{transform:none}}
 .fig-resultado img{display:block;width:min(100%,360px);margin:.65rem auto;aspect-ratio:1;object-fit:contain;border-radius:12px;background:#f6f2eb;}
 .fig-resultado-acoes{display:grid;gap:.5rem;margin:.7rem 0;}
 .fig-resultado-acoes .send{margin:0;min-height:44px;}
@@ -1808,10 +1814,12 @@ html.anotar-ios-app #anotar-estrutura > nav {
           <button class="send" type="submit" id="fig-gerar">Gerar figurinha</button>
           <button class="ghost" id="fig-limpar" type="button" hidden>Cancelar seleção</button>
           <p class="resumo" id="fig-gerar-status" aria-live="polite"></p>
+          <div id="fig-enviando-progresso" class="fig-progresso" role="progressbar" aria-label="Preparando foto" hidden><span></span></div>
         </form>
         <div id="fig-resultado" hidden class="fig-resultado">
           <h3>Prévia da figurinha</h3>
           <p class="resumo" id="fig-resultado-status" aria-live="polite"></p>
+          <div id="fig-resultado-progresso" class="fig-progresso" role="progressbar" aria-label="Geração da figurinha" hidden><span></span></div>
           <img id="fig-resultado-img" alt="Prévia da figurinha gerada" hidden>
           <div id="fig-resultado-acoes" class="fig-resultado-acoes">
             <button class="send" id="fig-salvar" type="button" hidden>Salvar na galeria</button>
@@ -2250,7 +2258,7 @@ html.anotar-ios-app #anotar-estrutura > nav {
   </div>
   <button type="button" id="geo-original" hidden>Ver cartão original</button>
 </dialog>
-<dialog id="fig-exportar" class="mural-dialogo" aria-labelledby="fig-exportar-titulo"><div class="mural-dialogo-cab"><h3 id="fig-exportar-titulo">Baixar figurinha</h3><button type="button" id="fig-exportar-x" class="modal-fechar-x" aria-label="Fechar"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><p id="fig-exportar-texto" class="resumo"></p><div id="fig-exportar-opcoes" class="fig-exportar-opcoes"></div><p id="fig-exportar-status" class="resumo" aria-live="polite"></p></dialog>
+<dialog id="fig-exportar" class="mural-dialogo" aria-labelledby="fig-exportar-titulo"><div class="mural-dialogo-cab"><h3 id="fig-exportar-titulo">Receber figurinha no WhatsApp</h3><button type="button" id="fig-exportar-x" class="modal-fechar-x" aria-label="Fechar"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><p id="fig-exportar-texto" class="resumo"></p><div id="fig-exportar-opcoes" class="fig-exportar-opcoes"></div><p id="fig-exportar-status" class="resumo" aria-live="polite"></p></dialog>
 <dialog id="mural-excluir" class="mural-dialogo" aria-labelledby="mural-excluir-t">
   <div class="mural-dialogo-corpo">
     <div class="mural-linha-titulo"><h3 id="mural-excluir-t">Excluir publicação</h3><button class="mural-icone" type="button" data-mural-fechar aria-label="Fechar confirmação" autofocus>×</button></div>
@@ -5386,7 +5394,7 @@ window.AnotarMaps=(()=>{
 </script>
 <script src="/nao-em-casa.js?v=28"></script>
 <script src="/mural.js?v=18"></script>
-<script src="/figurinhas.js?v=12"></script>
+<script src="/figurinhas.js?v=13"></script>
 <script src="/agenda.js?v=campanha-retornos-21"></script>
 <script src="/instalar-anotar.js?v=1"></script>
 <script src="/registros-v2.js?v=33"></script>
@@ -5409,7 +5417,7 @@ window.AnotarMaps=(()=>{
     document.getElementById("app-iniciando").hidden=true;
     document.querySelector("nav").hidden=false;
     // Não recarrega automaticamente: pode haver uma anotação em andamento.
-    const local=136, painel=document.getElementById("app-atualizacao"), botao=document.getElementById("app-atualizar");
+    const local=138, painel=document.getElementById("app-atualizacao"), botao=document.getElementById("app-atualizar");
     let verificada=0, nova=0, conferindo=false;
     async function conferir(){
       if(convite||redefinicao||document.hidden||!navigator.onLine||conferindo||Date.now()-verificada<5000)return;
