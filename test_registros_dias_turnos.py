@@ -127,6 +127,15 @@ def run():
 
                     manha.get_by_role("button",name="Mostrar mais deste turno").click()
                     expect(manha.locator("article")).to_have_count(66)
+                    if nome=="Master Turnos QA":
+                        alvo=manha.locator(".v2-card-registro").filter(has=page.get_by_text("Rua Ficticia Turnos, 8",exact=True)).first
+                        alvo.evaluate("e=>e.scrollIntoView({block:'center'})")
+                        top=alvo.evaluate("e=>e.getBoundingClientRect().top")
+                        alvo.get_by_role("button",name="Editar endereço").click()
+                        dlg=page.locator("#ficha");dlg.locator(".v2-editor-terr-abrir").click();dlg.locator('#v2-ed-territorios button').filter(has_text=__import__('re').compile('^6$')).click()
+                        dlg.get_by_role("button",name="Salvar endereço",exact=True).click()
+                        expect(dlg).not_to_be_visible();expect(alvo).to_contain_text("Terr. 6");expect(manha.locator("article")).to_have_count(66)
+                        page.wait_for_timeout(250);assert abs(alvo.evaluate("e=>e.getBoundingClientRect().top")-top)<8
                     assert page.locator("#lista").evaluate("d=>d.scrollWidth<=d.clientWidth+1")
                     page.get_by_role("button",name="Ontem",exact=True).click()
                     expect(grupos).to_have_count(1)

@@ -91,6 +91,21 @@ try:
    pg.locator('#mapa-ajustar').click();assert mapa_visivel()
    pg.screenshot(path=f'.qa-venv/geo-original-{w}.png')
    assert c.request.get(url+"/api/territorios/1/7/quadras").json()["quantidade"]==4
+   pg.locator('.mapa-barra form button').click();expect(pg.locator('#mapa-dialogo')).not_to_be_visible();expect(pg.locator('#geo-dialogo')).to_be_visible();expect(pg.locator('#geo-territorio')).to_have_value('7')
+   pg.locator('#geo-original').click();expect(pg.locator('#mapa-dialogo')).to_be_visible();pg.keyboard.press('Escape');expect(pg.locator('#mapa-dialogo')).not_to_be_visible();expect(pg.locator('#geo-dialogo')).to_be_visible()
+   expect(pg.locator('#geo-ruas')).to_have_attribute('mask','url(#geo-ruas-exteriores)')
+   expect(pg.locator('#geo-defs mask path')).to_have_count(2)
+   expect(pg.locator('.geo-contorno-geral')).not_to_be_visible()
+   pg.locator('#geo-editar-quadras').click();ed=pg.locator('#geo-editor-quadras');expect(ed).to_be_visible();expect(ed.locator('[data-editor-quadra]')).to_have_count(1)
+   ed.get_by_role('button',name='Dividir',exact=True).click();ed.locator('[data-editor-quadra="1"]').click()
+   for xxx in (x-15,x+15):
+    pos=ed.locator('#geo-editor-svg').evaluate('(el,p)=>{const a=new DOMPoint(p[0],-p[1]).matrixTransform(el.getScreenCTM());const r=el.getBoundingClientRect();return {x:a.x-r.left,y:a.y-r.top}}',[xxx,y]);ed.locator('#geo-editor-svg').click(position=pos)
+   expect(ed.locator('[data-editor-quadra]')).to_have_count(2);assert c.request.get(url+"/api/territorios/1/7/quadras").json()["quantidade"]==4
+   ed.get_by_role('button',name='Salvar quadras',exact=True).click();pg.locator('#excluir-ok').click();expect(ed).not_to_be_visible();expect(tile.locator('.mapa-detalhe')).to_have_text('15 dias | 2Q')
+   pg.locator('#geo-editar-quadras').click();expect(ed.locator('[data-editor-quadra]')).to_have_count(2)
+   ed.get_by_role('button',name='Unir',exact=True).click();ed.locator('[data-editor-quadra="1"]').click();ed.locator('[data-editor-quadra="2"]').click();ed.get_by_role('button',name='Unir',exact=True).click();expect(ed.locator('[data-editor-quadra]')).to_have_count(1)
+   ed.get_by_role('button',name='Salvar quadras',exact=True).click();pg.locator('#excluir-ok').click();expect(ed).not_to_be_visible();expect(tile.locator('.mapa-detalhe')).to_have_text('15 dias | 1Q')
+   assert c.request.put(url+"/api/territorios/1/7/quadras",data={"quantidade":4,"anterior":1}).ok
    assert not errors,errors;c.close()
   b.close()
 finally:server.shutdown()

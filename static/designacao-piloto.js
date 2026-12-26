@@ -85,7 +85,7 @@ function quadrasGeograficas(t,cid){
   const cortes=[-1,1].map(lado=>oeste.map(r=>recortarAnel(r,a,b,lado)).filter(r=>r.length>=4));
   if(cortes.every(p=>p.length))return [...cortes,...polys.filter(p=>p!==oeste)];
  }
- return polys;
+ return polys.filter(poly=>{const r=poly[0],o=r[0];return Math.abs(r.slice(0,-1).reduce((a,p,i)=>a+(p[0]-o[0])*(r[i+1][1]-o[1])-(r[i+1][0]-o[0])*(p[1]-o[1]),0))/2>=1;});
 }
 function centroQuadra(poly){
  const r=poly[0],xs=r.map(p=>p[0]),ys=r.map(p=>p[1]),x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys);
@@ -204,15 +204,18 @@ function rotaTerritorio(n){
  const r=S.mapa?.territorios?.find(x=>Number(x.numero)===Number(n))?.rota;
  return Array.isArray(r)&&r.length===2&&r.every(Number.isFinite)?'<a class="saida-icone nc-rota-gestao" target="_blank" rel="noopener noreferrer" href="https://www.google.com/maps/dir/?api=1&amp;destination='+r.join("%2C")+'" aria-label="Google Maps: território '+Number(n)+'" title="Google Maps">'+pin+'</a>':"";
 }
+let seqMascaraMapa=0;
 function mapaBloco(n,qs,q){
  const t=S.mapa?.territorios?.find(x=>Number(x.numero)===n),link=rotaTerritorio(n);
  let corpo=S.publico?'<img class="des-mapa-foto" alt="Cartão do território" data-mapa-publico="'+n+'">':'<img class="des-mapa-foto" alt="Cartão do território" src="/api/territorios/'+Number(S.cid)+'/'+n+'">';
  if(t?.bbox?.length===4&&t.geometria){
-  const [x0,y0,x1,y1]=t.bbox,w=x1-x0,h=y1-y0,pad=Math.max(w,h)*.08,tam=Math.max(w,h)*.042,polys=quadrasGeograficas(t,S.cid),ok=polys.length===q;
-  const areas=polys.map((poly,i)=>'<path d="'+pathGeo(poly)+'" fill="'+(ok&&qs.includes(i+1)?"#ff8a00":"#e2e4e5")+'" fill-opacity=".75" stroke="#8b8985" stroke-width="'+tam/13+'" fill-rule="evenodd"/>').join("");
-  const rotulos=ok?polys.map((poly,i)=>{const p=centroQuadra(poly);return '<g><circle cx="'+p[0]+'" cy="'+(-p[1])+'" r="'+tam+'" fill="'+(qs.includes(i+1)?"#ff8a00":"#f9f9f9")+'" stroke="#8b8985" stroke-width="'+tam/13+'"/><text x="'+p[0]+'" y="'+(-p[1]+tam*.31)+'" font-size="'+tam*.9+'" text-anchor="middle">'+(i+1)+'</text></g>'}).join(""):"";
+  const [x0,y0,x1,y1]=t.bbox,w=x1-x0,h=y1-y0,pad=Math.max(w,h)*.08,tam=Math.max(w,h)*.042,polys=t.quadras_geo?.map(g=>g.type==="Polygon"?[g.coordinates]:g.coordinates)||quadrasGeograficas(t,S.cid).map(poly=>[poly]),ok=polys.length===q;
+  const areas=polys.map((poly,i)=>'<path class="des-quadra-area" data-quadra="'+(i+1)+'" d="'+poly.map(pathGeo).join(" ")+'" fill="'+(ok&&qs.includes(i+1)?"#ff8a00":"#e2e4e5")+'" fill-opacity=".75" stroke="#8b8985" stroke-width="'+tam/13+'" fill-rule="evenodd"/>').join("");
+  const rotulos=ok?polys.map((poly,i)=>{const maior=poly.reduce((a,b)=>b[0].length>a[0].length?b:a),p=centroQuadra(maior);return '<g><circle cx="'+p[0]+'" cy="'+(-p[1])+'" r="'+tam+'" fill="'+(qs.includes(i+1)?"#ff8a00":"#f9f9f9")+'" stroke="#8b8985" stroke-width="'+tam/13+'"/><text x="'+p[0]+'" y="'+(-p[1]+tam*.31)+'" font-size="'+tam*.9+'" text-anchor="middle">'+(i+1)+'</text></g>'}).join(""):"";
   const ruas=Object.values(S.mapa.ruas||{}).flat().filter(l=>Math.max(l[0],l[2])>=x0-pad&&Math.min(l[0],l[2])<=x1+pad&&Math.max(l[1],l[3])>=y0-pad&&Math.min(l[1],l[3])<=y1+pad);
-  corpo='<svg class="des-mapa-svg" role="img" aria-label="Mapa com limites sugeridos" viewBox="'+[x0-pad,-y1-pad,w+2*pad,h+2*pad].join(" ")+'"><rect x="'+(x0-pad)+'" y="'+(-y1-pad)+'" width="'+(w+2*pad)+'" height="'+(h+2*pad)+'" fill="#f5f2e9"/>'+areas+ruas.map(l=>'<line x1="'+l[0]+'" y1="'+(-l[1])+'" x2="'+l[2]+'" y2="'+(-l[3])+'" stroke="#b9bab3" stroke-width="'+tam/7+'"/>').join("")+rotulos+'</svg><p class="nc-nota">'+(ok?"Limites sugeridos; confere no mapa original.":"Falta demarcar as quadras; rota abre o território.")+'</p>';
+  const mid="des-ruas-exteriores-"+(++seqMascaraMapa),mask='<defs><mask id="'+mid+'" maskUnits="userSpaceOnUse" maskContentUnits="userSpaceOnUse" x="'+(x0-pad)+'" y="'+(-y1-pad)+'" width="'+(w+2*pad)+'" height="'+(h+2*pad)+'"><rect x="'+(x0-pad)+'" y="'+(-y1-pad)+'" width="'+(w+2*pad)+'" height="'+(h+2*pad)+'" fill="white"/>'+polys.map(poly=>'<path d="'+poly.map(pathGeo).join(" ")+'" fill="black" fill-rule="evenodd"/>').join("")+'</mask></defs>';
+  const nota=ok?"Limites sugeridos; confere no mapa original.":Number.isInteger(q)&&q>0?""+q+" quadras cadastradas, "+polys.length+" áreas delimitadas no mapa. Confere no cartão original; rota abre o território.":"Falta cadastrar e demarcar as quadras; rota abre o território.";
+  corpo='<svg class="des-mapa-svg" role="img" aria-label="Mapa com limites sugeridos" viewBox="'+[x0-pad,-y1-pad,w+2*pad,h+2*pad].join(" ")+'">'+mask+'<rect x="'+(x0-pad)+'" y="'+(-y1-pad)+'" width="'+(w+2*pad)+'" height="'+(h+2*pad)+'" fill="#f5f2e9"/>'+areas+'<g class="des-ruas-exteriores" mask="url(#'+mid+')">'+ruas.map(l=>'<line x1="'+l[0]+'" y1="'+(-l[1])+'" x2="'+l[2]+'" y2="'+(-l[3])+'" stroke="#b9bab3" stroke-width="'+tam/7+'"/>').join("")+'</g>'+rotulos+'</svg><p class="nc-nota">'+nota+'</p>';
  }
  if(S.publico&&t?.geometria)corpo+='<details><summary>Ver cartão original</summary><img class="des-mapa-foto" alt="Cartão do território" data-mapa-publico="'+n+'"></details>';
  return '<div class="des-map-head"><strong>Território '+String(n).padStart(2,"0")+'</strong>'+link+'</div>'+corpo;

@@ -48,7 +48,7 @@
   autoSel.id="v2-territorio-endereco";autoSel.setAttribute("aria-label","Território deste endereço");
   autoSel.append(new Option("A confirmar",""),...TERRITORIOS.map(n=>new Option("Território "+n,n)));
   const autoDisponivel=()=>{territorioInativo("");return situacaoTerr.chave===chaveSituacaoTerr()&&situacaoTerr.automatico===true;};
-  let chaveAuto="",vezAuto=0,timerAuto,autoManual=false;
+  let chaveAuto="",vezAuto=0,timerAuto,autoManual=false,gpsCasa=null;
   const chaveEnderecoAuto=()=>JSON.stringify([contexto(),ruaFixa,numInput.value.trim()]);
   function msgAuto(texto,encontrado=false){autoMsg.textContent=texto;autoMsg.dataset.encontrado=encontrado?"1":"0";}
   function aplicarAuto(r,chave,vez){
@@ -61,7 +61,9 @@
     }
     const t=String(r.territorio||"");
     if(TERRITORIOS.includes(t)&&!territorioInativo(t)){
-      autoSel.value=t;msgAuto("Território "+t+(r.confirmado?" · confirmado":" · sugerido"),true);
+      autoSel.value=t;if(r.fonte==="GPS")autoManual=true;msgAuto("Território "+t+(r.confirmado?" · confirmado":r.fonte==="GPS"?" · identificado pelo GPS":" · sugerido"),true);
+    }else if(r.motivo==="gps_limite"||r.motivo==="gps_conflito"||r.motivo==="gps_rua_diferente"){
+      msgAuto("Localização incerta. Confira o território no mapa.");
     }else if(r.candidatos?.length){
       msgAuto("A confirmar · possível T"+r.candidatos.join(", T"));
     }else if(r.motivo==="gps_impreciso"){
@@ -72,7 +74,7 @@
   }
   function sincronizarAuto(){
     autoArea.hidden=territorio!=="auto"||!ruaFixa||modoVolta;
-    mapaAuto.hidden=autoArea.hidden||!numInput.value.trim();
+    mapaAuto.hidden=autoArea.hidden||!numInput.value.trim();gpsAuto.hidden=mapaAuto.hidden||!navigator.geolocation||!navigator.onLine||emNome();
     for(const opt of autoSel.options)if(opt.value)opt.disabled=territorioInativo(opt.value);
     if(autoSel.value&&territorioInativo(autoSel.value))autoSel.value="";
     if(autoArea.hidden){++vezAuto;clearTimeout(timerAuto);chaveAuto="";autoSel.value="";return;}
@@ -83,7 +85,8 @@
     msgAuto(numInput.value.trim()?"Buscando o território...":"Consultando territórios da rua...");
     const rua=ruaFixa,numero=numInput.value.trim();
     timerAuto=setTimeout(async()=>{
-      const r=await chamar("POST","/api/territorios/sugerir",{rua,numero}).catch(()=>({ok:false}));
+      const gps=numero&&!emNome()&&gpsCasa?.ref===contexto()&&gpsCasa.rua===rua&&Date.now()-gpsCasa.quando<60000?gpsCasa.coords:null;
+      const r=await chamar("POST","/api/territorios/sugerir",{rua,numero,...(gps?{gps,gps_visita:true}:{})}).catch(()=>({ok:false}));
       aplicarAuto(r,chave,vez);
     },350);
   }
@@ -96,14 +99,24 @@
     ++vezAuto;clearTimeout(timerAuto);autoSel.value=n;autoManual=!confirmado;autoSel.hidden=true;
     msgAuto("Território "+n+(confirmado?" · confirmado":" · corrigido"),true);
   },txt=>msgAuto(txt));
+  const gpsAuto=botao("","v2-icone-livre",()=>{
+    if(!navigator.geolocation||!numInput.value.trim()||emNome()||territorio!=="auto")return;
+    const chave=chaveEnderecoAuto(),vez=++vezAuto,ref=contexto(),rua=ruaFixa,numero=numInput.value.trim();clearTimeout(timerAuto);gpsAuto.disabled=true;msgAuto("Identificando território pelo GPS...");
+    navigator.geolocation.getCurrentPosition(async({coords})=>{
+      gpsAuto.disabled=false;if(vez!==vezAuto||chave!==chaveEnderecoAuto()||ref!==contexto()||raiz.hidden)return;
+      const gps={latitude:coords.latitude,longitude:coords.longitude,precisao:coords.accuracy};gpsCasa={ref,rua,quando:Date.now(),coords:gps};
+      const r=await chamar("POST","/api/territorios/sugerir",{rua,numero,gps,gps_visita:true}).catch(()=>({ok:false}));aplicarAuto(r,chave,vez);
+    },()=>{gpsAuto.disabled=false;if(vez===vezAuto)msgAuto("Não consegui identificar pelo GPS. Confira no mapa.");},{enableHighAccuracy:true,timeout:10000,maximumAge:0});
+  });
+  gpsAuto.classList.add("v2-mapa-territorio");gpsAuto.setAttribute("aria-label","Identificar território pela localização atual");gpsAuto.title="Usar GPS no local da visita";gpsAuto.innerHTML='<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M20 10c0 5-8 10-8 10S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.6"/></svg>';gpsAuto.hidden=true;
   mapaAuto.hidden=true;
-  autoArea.append(autoMsg,mapaAuto,lapisAuto,autoSel);autoArea.hidden=true;
+  autoArea.append(autoMsg,gpsAuto,mapaAuto,lapisAuto,autoSel);autoArea.hidden=true;
 
   const confirmarRua=botao("Confirmar rua","v2-primario",()=>{
     const r=ruaInput.value.trim();
     if(!territorio||!r){status.textContent="Escolha o território e informe a rua.";ruaInput.focus();return;}
     if(!confereRascunho())return;
-    ruaFixa=r; origemPin=false; limparSugestoesRegistro(); opcoesRua.replaceChildren(); salvarFluxo(); pintar(); window.focarCampoAnotar(numInput);
+    ruaFixa=r; origemPin=false;gpsCasa=null; limparSugestoesRegistro(); opcoesRua.replaceChildren(); salvarFluxo(); pintar(); window.focarCampoAnotar(numInput);
   });
   let k="", estadoLido="", fluxoLido="", itens=[], modoVolta=false, volta=1, feito=new Set(), ocupado=false, falhaFluxo=false;
   let envioVez=0;
@@ -434,7 +447,7 @@
     }else if(!confirmarEstado([...itens,v],{numero:"",feito:voltaCasa?[...feito,voltaCasa]:[...feito]}))return false;
     if(voltaCasa)feito.add(voltaCasa);
     status.textContent=rotulos[v.resultado]+" · "+v.numero+" guardado no celular.";
-    if(!ajustar){numInput.value="";numInput.disabled=false;avisoContato.hidden=true;}
+    if(!ajustar){gpsCasa=null;numInput.value="";numInput.disabled=false;avisoContato.hidden=true;}
     pintar(); if(!ajustar && !$("#ficha").open)window.focarCampoAnotar(numInput);
     return true;
   }
@@ -555,7 +568,7 @@
   }
   function limparEnderecoRegistro(){
     ++gpsVez;++consultaVez;clearTimeout(tempoAviso);
-    ruaFixa="";origemPin=false;ruaInput.readOnly=false;ruaInput.value="";numInput.value="";
+    ruaFixa="";origemPin=false;gpsCasa=null;ruaInput.readOnly=false;ruaInput.value="";numInput.value="";
     avisoContato.hidden=true;opcoesRua.replaceChildren();limparSugestoesRegistro();
   }
   const btnNova=botao("Nova rua","ghost",()=>{
@@ -631,7 +644,7 @@
       status.textContent="Confere qual é a rua.";
       opcoesRua.replaceChildren(...r.ruas.map(n=>botao(n,"v2-botao v2-found",()=>{
         if(!valido()||!confereRascunho())return;
-        ruaInput.value=ruaFixa=n;origemPin=true;limparSugestoesRegistro();salvarFluxo();
+        ruaInput.value=ruaFixa=n;origemPin=true;if(!emNome())gpsCasa={ref:c,rua:n,quando:Date.now(),coords:{latitude:coords.latitude,longitude:coords.longitude,precisao:coords.accuracy}};limparSugestoesRegistro();salvarFluxo();
         status.textContent="";pintar();window.focarCampoAnotar(numInput);
       })));
       pintar();
@@ -646,7 +659,7 @@
     if(ocupado||!confereRascunho())return;
     // Não descarta os números já registrados nem o número ainda digitado.
     ++gpsVez;++consultaVez;clearTimeout(tempoAviso);
-    ruaFixa="";origemPin=false;ruaInput.readOnly=false;opcoesRua.replaceChildren();
+    ruaFixa="";origemPin=false;gpsCasa=null;ruaInput.readOnly=false;opcoesRua.replaceChildren();
     avisoContato.hidden=true;limparSugestoesRegistro();salvarFluxo();pintar();
     window.focarCampoAnotar(ruaInput);
   },"v2-icone-livre v2-corrigir-rua");
@@ -845,7 +858,19 @@
     inp.addEventListener("keydown",ev=>{if(ev.key==="Escape"&&!lista.hidden){ev.stopPropagation();ev.preventDefault();limpar();}});
     return limpar;
   }
-  api.editarTentativa=(t, enderecoCard=false)=>{
+  async function sugerirCorrecaoTurno(t,terr){
+    if(!["master","dirigente"].includes(eu?.tipo)||!t.id||!terr)return;
+    const url="/api/visitas/"+t.id+"/territorio-turno",r=await chamar("GET",url);
+    if(!r.ok||!r.disponivel||!r.quantidade||String(r.territorio)!==String(terr))return;
+    const dia=String(r.data).split("-").reverse().join("/"),turno=r.turno==="manha"?"manhã":"tarde";
+    const texto="Em "+dia+", no turno da "+turno+", há "+r.quantidade+" registro(s) sem território deste publicador. "+(r.conflitos?r.conflitos+" registro(s) com outra referência ficarão para conferir. ":"")+"Os endereços identificáveis serão guardados para próximas visitas.";
+    if(!await confirmarAnotar(r.nome+" trabalhou no território "+terr+"?",texto,"Confirmar turno"))return;
+    const x=await chamar("PUT",url,{revisao:r.revisao,confirmar:true});if(!x.ok){aviso(x.erro||"Não foi possível corrigir o turno.");return;}
+    aviso(x.corrigidos+" registros corrigidos; "+x.memorias+" endereços guardados.");
+  }
+  api.editarTentativa=(t, enderecoCard=false,card=null)=>{
+    const posicao=capturarRegistroEditado(card);
+    const atualizarSemPular=()=>atualizarRegistroEditado(posicao);
     const tituloEdicao=enderecoCard?"Editar endereço":"Editar tentativa";
     const dlg=$("#ficha"), c=$("#ficha-corpo");
     const topo=el("div","v2-editar-topo"), titulo=el("h3","",tituloEdicao);titulo.id="ficha-t";
@@ -888,7 +913,7 @@
       if(!enderecoCard&&r.status===409&&r.recarregar){msg.textContent=r.erro;salvar.disabled=true;recarregar();return;}
       if(!enderecoCard&&r.status===409){confirmar=true;msg.textContent=r.erro;salvar.textContent="Confirmar correção";return;}
       if(!r.ok){msg.textContent=r.rede?"Sem conexão. Tenta de novo quando voltar.":r.erro;return;}
-      reseta();aviso(enderecoCard?"Endereço corrigido.":"Tentativa corrigida.");recarregar();
+      reseta();aviso(enderecoCard?"Endereço corrigido.":"Tentativa corrigida.");if(enderecoCard&&novoTerritorio!==null)await sugerirCorrecaoTurno(t,novoTerritorio);atualizarSemPular();
     });
     const resetConfirm=()=>{confirmar=false;msg.textContent="";salvar.textContent=textoSalvar;};
     conteudo.addEventListener("input",resetConfirm);conteudo.addEventListener("change",resetConfirm);
@@ -956,7 +981,7 @@
           const r=await chamar("PUT","/api/visitas/"+t.id+"/territorio",{territorio:seletor.value,anterior:t.territorio||""});
           enviando=false;aplicar.disabled=salvar.disabled=fechar.disabled=false;
           if(!r.ok){msgTerr.textContent=r.erro||"Não foi possível corrigir.";return;}
-          reseta();aviso("Território corrigido.");recarregar();
+          reseta();aviso(r.confirmado?"Território corrigido e guardado para a próxima visita.":"Território corrigido.");await sugerirCorrecaoTurno(t,seletor.value);atualizarSemPular();
         });
         const verMapa=botaoMapaTerr(()=>t.endereco,()=>t.numero,(n,confirmado)=>{
           seletor.value=n;msgTerr.textContent=confirmado?"Confirmação guardada. Salve para corrigir esta tentativa.":"Território selecionado. Salve para corrigir.";
@@ -977,7 +1002,7 @@
         const r=await chamar("PUT","/api/visitas/"+t.id+"/publicador",{publicador:pessoa.value,anterior:t.credito,cong:eu.congregacao.id});
         enviando=false;aplicar.disabled=salvar.disabled=fechar.disabled=false;
         if(!r.ok){atualizar.textContent=r.rede?"Sem conexão. Tente novamente.":r.erro;return;}
-        reseta();aviso("Publicador corrigido.");recarregar();
+        reseta();aviso("Publicador corrigido.");atualizarSemPular();
       });
       parte.append(el("p","v2-compact","Atual: "+atual),campo("Quem fez a visita?",pessoa),atualizar,aplicar);
       const credito=secao("Corrigir publicador",parte);
@@ -1097,6 +1122,7 @@
   }
   api.cartao=(v,meus)=>{
     const c=el("article","v2-bloco v2-card-registro"),cab=el("div","v2-card-head"),icons=el("div","v2-grupo-icones");
+    c.dataset.registroChave=String(v.chave||v.id);
     const fs=meus?vinculos(v):[];
     const f=fs.find(x=>x.aceito_dia)||fs.find(ativas)||fs[0];
     const extraAcoes=[];
@@ -1104,7 +1130,7 @@
     if(f&&(f.dono||eu.tipo==="master")&&f.estado!=="nao_visitar")extraAcoes.push(["Arquivar acompanhamento","arquivar",()=>confirmarLixeiraAgenda(f),true]);
     if(v.pode_excluir&&!v.nao_visitar)extraAcoes.push(["Excluir card","lixeira",()=>excluirCard(v),true]);
     if(!v.nao_visitar&&v.resultado!=="nao_visitar"&&v.endereco&&v.numero&&window.AnotarMaps)icons.append(window.AnotarMaps.link(v.endereco,v.numero,/sarandi/i.test(eu?.congregacao?.nome||"")?window.AnotarMaps.cidadeSarandi:""));
-    if(v.pode_editar_endereco)icons.append(iconeLivre("lapis","Editar endereço",()=>api.editarTentativa(v,true)));
+    if(v.pode_editar_endereco)icons.append(iconeLivre("lapis","Editar endereço",()=>api.editarTentativa(v,true,c)));
     if(f?.dono&&(ativas(f)||f.aceito_dia))icons.append(iconeLivre("pessoa","Acompanhar",()=>acompanharFicha(f)));
     if(extraAcoes.length)icons.append(menuVisual(extraAcoes));
     cab.append(el("strong","",v.endereco+", "+v.numero),icons);
@@ -1145,7 +1171,7 @@
       const li=el("li"), row=el("div","v2-evento");
       row.append(dataCard(t.data,t.hora,t.territorio),seloRegistro(...seloDaTentativa(t)));
       const acoesTentativa=el("div","v2-grupo-icones");
-      if(t.pode_corrigir)acoesTentativa.append(iconeLivre("lapis","Editar tentativa",()=>api.editarTentativa(t)));
+      if(t.pode_corrigir)acoesTentativa.append(iconeLivre("lapis","Editar tentativa",()=>api.editarTentativa(t,false,c)));
       if(t.pode_excluir&&!v.nao_visitar)acoesTentativa.append(iconeLivre("lixeira","Excluir esta tentativa",()=>excluirTentativa(t)));
       if(acoesTentativa.childElementCount)row.append(acoesTentativa);
       li.append(row);

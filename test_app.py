@@ -1876,6 +1876,13 @@ with app.closing(app.sqlite3.connect(Path(app.DB).parent/"enderecos-poa-territor
     nome=normalizar_rua("Rua Teste Geográfico")
     c.execute("INSERT INTO pontos_endereco VALUES (?,?,?,?,?,?)",(nome,rua_curta(nome),42,"",gps_lat,gps_lon))
 assert pt.post("/api/territorios/sugerir",json={"rua":"Rua Teste Geográfico","numero":"42"}).get_json()["territorio"]==7
+# GPS only when requested at the visit, same nearby street, precise and inside territory.
+gps_local={"rua":"Rua Meio da Quadra","numero":"9999","gps":{"latitude":gps_lat,"longitude":gps_lon,"precisao":5},"gps_visita":True}
+rg=pt.post("/api/territorios/sugerir",json=gps_local).get_json();assert rg["territorio"]==7 and rg["fonte"]=="GPS",rg
+assert pt.post("/api/territorios/sugerir",json={**gps_local,"gps_visita":False}).get_json()["territorio"] is None
+assert pt.post("/api/territorios/sugerir",json={**gps_local,"rua":"Rua Sem Referência"}).get_json()["territorio"] is None
+assert pt.post("/api/territorios/sugerir",json={**gps_local,"gps":{**gps_local["gps"],"precisao":40}}).get_json()["territorio"] is None
+
 assert bt.post("/api/territorios/sugerir",json={"rua":"Rua Teste Geográfico","numero":"42"}).get_json()["territorio"] is None
 # A rua sem número oferece candidatos, mas nunca atribui uma casa.
 previa_rua=pt.post("/api/territorios/sugerir",json={"rua":"Rua Teste Geográfico","numero":""}).get_json()
@@ -1934,6 +1941,24 @@ card.write_bytes(original)
 assert mt.put(limites,json={**rev,"confirmado":False,"anterior":True}).get_json()["revisar"] is True
 assert pt.get("/api/territorios").get_json()["previa_territorios"][0]["revisar"]
 assert pt.post("/api/territorios/sugerir",json={"rua":"Rua Teste Geográfico","numero":"42"}).get_json()["territorio"] is None
+# Editor geográfico: prévia sem gravar, divisão e união com área preservada.
+editor="/api/territorios/1/7/quadras-geograficas"
+e=mt.get(editor).get_json();assert e["quantidade"]==1,e
+for cli in (pt,at,dt,bt):assert cli.get(editor).status_code==403
+assert anon_mapa.get(editor).status_code==401
+op={"acao":"dividir","quadra":1,"pontos":[[x-15,y],[x+15,y]]};req={"revisao":e["revisao"],"operacoes":[op]}
+pv=mt.post(editor,json=req).get_json();assert pv["quantidade"]==2,pv
+assert mt.get(editor).get_json()["quantidade"]==1
+assert mt.put(editor,json=req).status_code==400
+assert mt.put(editor,json={**req,"revisao":"incorreta","confirmar":True}).status_code==409
+assert mt.put(editor,json={**req,"confirmar":True}).get_json()["quantidade"]==2
+assert mt.get("/api/territorios/1/7/quadras").get_json()["quantidade"]==2
+assert len(pt.get("/api/territorios/dinamico").get_json()["territorios"][0]["quadras_geo"])==2
+assert mt.put(editor,json={**req,"confirmar":True}).status_code==409
+novo=mt.get(editor).get_json();unir={"revisao":novo["revisao"],"operacoes":[{"acao":"unir","quadras":[1,2]}],"confirmar":True}
+assert mt.post(editor,json=unir).get_json()["quantidade"]==1
+assert mt.put(editor,json=unir).get_json()["quantidade"]==1
+assert mt.get(editor).get_json()["quantidade"]==1
 assert mt.post("/api/congregacao/selecionar",json={"id":beta_mapa}).status_code==200
 # Confirmar endereço: autoridade explícita, isolamento e prioridade sobre limites provisórios.
 confirma="/api/territorios/confirmar-endereco"

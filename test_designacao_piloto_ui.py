@@ -258,7 +258,7 @@ try:
    expect(mine.locator(".saida-mapa-geral a.nc-rota-gestao")).to_have_attribute("href","https://www.google.com/maps/dir/?api=1&destination=-30%2C-51")
    mine.locator('[data-ampliar-territorio="1"]').click()
    expect(mine.locator(".saida-mapa-geral")).to_contain_text("Quadras designadas: 1")
-   expect(mine.locator('.saida-mapa-geral .des-mapa-svg path').first).to_have_attribute("fill","#ff8a00")
+   expect(mine.locator('.saida-mapa-geral .des-mapa-svg .des-quadra-area').first).to_have_attribute("fill","#ff8a00")
    mine.locator(".saida-mapa-geral .modal-fechar-x").click()
 
    mine.locator("#des-presenca").click()

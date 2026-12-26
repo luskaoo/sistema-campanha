@@ -1977,6 +1977,70 @@ def corrigir_territorio_visita(vid):
     return jsonify(ok=True,confirmado=confirmado)
 
 
+def autor_territorio_turno(c,r):
+    if r["usuario_id"]:return ("conta",r["usuario_id"])
+    if r["publicador_id"]:
+        p=c.execute("SELECT usuario_id FROM publicadores WHERE id=? AND congregacao_id=?",(r["publicador_id"],g.cong)).fetchone()
+        return ("conta",p["usuario_id"]) if p and p["usuario_id"] else ("papel",r["publicador_id"])
+    return None
+
+
+def previa_territorio_turno(c,vid):
+    ref=c.execute(f"SELECT {COLUNAS},retorno_campanha FROM vivas WHERE id=?",(vid,)).fetchone()
+    if not ref or not ref["hora"] or ref["retorno_campanha"] or ref["retorno_opcao"] or not territorio_confirmavel(g.cong,ref["territorio"]):return None
+    autor=autor_territorio_turno(c,ref)
+    if not autor:return None
+    turno="manha" if ref["hora"]<"12:00" else "tarde";terr=ref["territorio"]
+    rows=[r for r in c.execute(f"SELECT {COLUNAS},retorno_campanha FROM vivas WHERE data=? AND hora<>'' AND (hora<'12:00')=? ORDER BY id",(ref["data"],int(turno=="manha"))) if autor_territorio_turno(c,r)==autor and not r["retorno_campanha"] and not r["retorno_opcao"]]
+    d=rascunho_mapa_dinamico(g.cong);mapa=next(t for t in d["territorios"] if str(t["numero"])==terr)
+    pendentes=[r for r in rows if not r["territorio"]];keys={chave_confirmacao_territorio(g.cong,r["endereco"],r["numero"]) for r in pendentes};keys.discard(None)
+    hist={}
+    if keys:
+        for r in c.execute("SELECT endereco,numero,territorio FROM vivas WHERE territorio<>''"):
+            key=chave_confirmacao_territorio(g.cong,r["endereco"],r["numero"])
+            if key in keys:hist.setdefault(key,set()).add(r["territorio"])
+    aptos=[];conflitos=[];ja=sum(r["territorio"]==terr for r in rows);cache={};memorias=set()
+    for r in rows:
+        if r["territorio"]:
+            if r["territorio"]!=terr:conflitos.append(r)
+            continue
+        key=chave_confirmacao_territorio(g.cong,r["endereco"],r["numero"]);k=key or (r["endereco"],r["numero"])
+        if k not in cache:
+            m=ler_confirmacao_territorio(c,g.cong,r["endereco"],r["numero"],d)
+            try:pts=pontos_territorio_por_endereco(r["endereco"],r["numero"])
+            except (OSError,ValueError,TypeError,sqlite3.Error):pts=[]
+            cache[k]=bool((m and m["territorio"]!=terr) or (hist.get(key,set())-{terr}) or (pts and not all(ponto_mapa(x,y,mapa["geometria"])[0] for x,y in pts)))
+        if cache[k]:conflitos.append(r)
+        else:
+            aptos.append(r)
+            if key:memorias.add(key)
+    # Vincula a confirmação aos registros e endereços exatos exibidos na prévia.
+    assinatura=lambda r:[r["id"],r["territorio"],r["endereco"],r["numero"],r["data"],r["hora"]]
+    rev=hashlib.sha256(json.dumps([g.cong,vid,autor,terr,turno,[assinatura(r) for r in aptos],[assinatura(r) for r in conflitos],ja],ensure_ascii=False).encode()).hexdigest()
+    return {"nome":ref["nome"],"data":ref["data"],"turno":turno,"territorio":terr,"quantidade":len(aptos),"conflitos":len(conflitos),"ja":ja,"memorias":len(memorias),"revisao":rev},aptos
+
+
+@app.route("/api/visitas/<int:vid>/territorio-turno",methods=["GET","PUT"])
+@exige("master","dirigente")
+def corrigir_territorio_turno(vid):
+    with closing(db()) as c,c:
+        if request.method=="PUT":c.execute("BEGIN IMMEDIATE")
+        p=previa_territorio_turno(c,vid)
+        if not p:return mapa_privado(jsonify(disponivel=False))
+        info,aptos=p
+        if request.method=="GET":return mapa_privado(jsonify(ok=True,disponivel=True,**info))
+        j=corpo()
+        if j.get("confirmar") is not True or j.get("revisao")!=info["revisao"]:return mapa_privado(jsonify(erro="Os registros mudaram. Confira novamente a prévia.")),409
+        terr=info["territorio"];memorias=set()
+        for r in aptos:
+            c.execute("UPDATE visitas SET territorio=? WHERE id=? AND congregacao_id=? AND territorio=''",(terr,r["id"],g.cong))
+            c.execute("UPDATE nc_casas SET territorio=? WHERE origem=? AND lista IN (SELECT id FROM nc_listas WHERE cong=?)",(int(terr),r["id"],g.cong))
+            c.execute("INSERT INTO correcoes(visita_id,quando,autor,texto) VALUES (?,?,?,?)",(r["id"],time.time(),g.eu["nome"],f"Território: A confirmar → {terr} (turno confirmado)"))
+            if gravar_confirmacao_territorio(c,g.cong,r["endereco"],r["numero"],terr):memorias.add(chave_confirmacao_territorio(g.cong,r["endereco"],r["numero"]))
+        if aptos:auditar(c,"territorio_turno",f"{info['nome']}: {info['data']} {info['turno']}; {len(aptos)} registros corrigidos para T{terr}.",cong=g.cong)
+    return mapa_privado(jsonify(ok=True,corrigidos=len(aptos),memorias=len(memorias),conflitos=info["conflitos"]))
+
+
 @app.put("/api/visitas/<int:vid>/publicador")
 @exige("master")
 def corrigir_publicador_visita(vid):
@@ -2575,7 +2639,21 @@ def limites_territorios(cid,d,c=None):
             v=json.loads(r["valor"])
             if isinstance(v,dict):salvos[r["chave"]]=v
         except (ValueError,TypeError):pass
-    return [estado_limite_territorio(cid,t,salvos.get(prefixo+str(t["numero"]))) for t in d["territorios"]]
+    prefixo_geo=f"territorio_quadras_geo:{cid}:"
+    edicoes={}
+    for r in c.execute("SELECT chave,valor FROM marcos WHERE chave LIKE ?",(prefixo_geo+"%",)):
+        try:
+            v=json.loads(r["valor"])
+            if isinstance(v,dict):edicoes[r["chave"]]=v
+        except (ValueError,TypeError):pass
+    resultado=[]
+    for t in d["territorios"]:
+        atual=estado_limite_territorio(cid,t,salvos.get(prefixo+str(t["numero"])))
+        edit=edicoes.get(prefixo_geo+str(t["numero"]))
+        if edit and atual["revisao_limite"] and edit.get("base")==atual["revisao_limite"] and isinstance(edit.get("areas"),list):
+            atual["quadras_geo"]=edit["areas"]
+        resultado.append(atual)
+    return resultado
 
 
 @app.put("/api/territorios/<int:cid>/<int:numero>/limites")
@@ -2599,6 +2677,40 @@ def confirmar_limites_territorio(cid,numero):
             c.execute("INSERT INTO marcos(chave,valor) VALUES (?,?) ON CONFLICT(chave) DO UPDATE SET valor=excluded.valor",(f"territorio_limite:{cid}:{numero}",json.dumps(valor)))
             auditar(c,"territorio_limites",f"Território {numero}: "+("limites confirmados" if j["confirmado"] else "revisão reaberta"),cong=cid)
     return mapa_privado(jsonify(ok=True,congregacao=cid,numero=numero,revisar=not j["confirmado"],limite_confirmado=j["confirmado"],revisao_limite=t["revisao_limite"]))
+
+
+@app.route("/api/territorios/<int:cid>/<int:numero>/quadras-geograficas",methods=["GET","POST","PUT"])
+@exige("master")
+def editar_quadras_geograficas(cid,numero):
+    if cid!=g.cong or not 1<=numero<=999:
+        return mapa_privado(jsonify(erro="Território não encontrado nesta congregação.")),404
+    from territorio_quadras import editar
+    from designacao import estado,ativa
+    with closing(db()) as c,c:
+        if request.method=="PUT":c.execute("BEGIN IMMEDIATE")
+        d=rascunho_mapa_dinamico(cid)
+        t=next((t for t in limites_territorios(cid,d,c) if t["numero"]==numero),None) if d else None
+        if not t or not t["revisao_limite"] or os.path.isfile(os.path.join(pasta_mapas(cid),f"{numero}.inativo")):
+            return mapa_privado(jsonify(erro="Mapa original ou território ativo indisponível.")),404
+        turn=estado(c,cid).get("designacao")
+        ocupado=bool(ativa(turn) and (str(numero) in turn.get("config",{}) or any(str(k).split(":")[0]==str(numero) for gp in turn.get("grupos",[]) for k in gp.get("quadras",[]))))
+        q=quantidade_quadras_salva(c,cid,numero);salvas=t.get("quadras_geo")
+        rev=hashlib.sha256(json.dumps([t["revisao_limite"],salvas,q],sort_keys=True,separators=(",",":")).encode()).hexdigest()
+        j=corpo() if request.method!="GET" else {}
+        if request.method!="GET" and j.get("revisao")!=rev:
+            return mapa_privado(jsonify(erro="As quadras mudaram. Reabra o editor.")),409
+        if request.method=="PUT" and ocupado:
+            return mapa_privado(jsonify(erro="Há uma designação ativa neste território. Encerre-a antes de alterar as quadras.")),409
+        ops=[] if request.method=="GET" else j.get("operacoes")
+        try:areas=editar(t,cid,salvas,ops)
+        except (ValueError,TypeError,KeyError) as e:return mapa_privado(jsonify(erro=str(e) if isinstance(e,ValueError) else "Confira a edição.")),400
+        if request.method=="PUT":
+            if j.get("confirmar") is not True:return mapa_privado(jsonify(erro="Confirme a prévia antes de salvar.")),400
+            valor={"base":t["revisao_limite"],"areas":areas,"autor":g.eu["id"],"quando":time.time()}
+            c.execute("INSERT INTO marcos(chave,valor) VALUES (?,?) ON CONFLICT(chave) DO UPDATE SET valor=excluded.valor",(f"territorio_quadras_geo:{cid}:{numero}",json.dumps(valor,separators=(",",":"))))
+            c.execute("INSERT INTO marcos(chave,valor) VALUES (?,?) ON CONFLICT(chave) DO UPDATE SET valor=excluded.valor",(f"territorio_quadras:{cid}:{numero}",str(len(areas))))
+            auditar(c,"territorio_quadras_geo",f"Território {numero}: {q if q is not None else 'não configurado'} para {len(areas)} quadras delimitadas.",cong=cid)
+        return mapa_privado(jsonify(ok=True,numero=numero,congregacao=cid,quantidade=len(areas),cadastrada=q,revisao=rev,areas=areas,ocupado=ocupado))
 
 
 @app.get("/api/territorios/dinamico")
@@ -2701,20 +2813,16 @@ def quantidade_quadras_sugerida(cid, numero):
     previa = rascunho_mapa_dinamico(cid)
     if not previa:
         return None
-    t = next((t for t in previa["territorios"] if t["numero"] == numero), None)
+    t = next((t for t in limites_territorios(cid,previa) if t["numero"] == numero), None)
+    if t and t.get("quadras_geo"):return len(t["quadras_geo"])
     if not t:
         return None
-    geom = t.get("geometria", {})
-    if geom.get("type") == "Polygon":
-        return 1
-    if geom.get("type") == "MultiPolygon":
-        n = len(geom.get("coordinates", []))
-        # Sarandi 09: uma via atravessa o polígono oeste; quatro quadras no piloto.
-        bbox = t.get("bbox", [])
-        if cid == 1 and numero == 9 and n == 3 and len(bbox) == 4 and 286900 < bbox[0] < 286930 and 287140 < bbox[2] < 287170:
-            return 4
-        return n if 1 <= n <= 40 else None
-    return None
+    try:
+        from territorio_quadras import areas_base
+        n=len(areas_base(t,cid))
+        return n if 1<=n<=40 else None
+    except (ValueError,TypeError,KeyError):
+        return None
 
 
 @app.route("/api/territorios/<int:cid>/<int:numero>/quadras", methods=["GET", "PUT"])
@@ -3177,6 +3285,33 @@ def sugestao_territorio_endereco(cid, rua, numero):
         return vazio
 
 
+def sugestao_territorio_gps_visita(cid,rua,numero,ponto,precisao,anterior):
+    """GPS temporário solicitado no local; nunca persiste coordenadas ou memoriza a inferência."""
+    from pathlib import Path
+    from nao_em_casa import normalizar_rua
+    from math import hypot
+    if not rua.strip() or not numero.strip() or precisao>25 or anterior.get("territorio"):
+        return anterior
+    try:
+        d=rascunho_mapa_dinamico(cid)
+        if not d:return anterior
+        candidatos=limites_territorios(cid,d)
+        inativos={t["numero"] for t in candidatos if os.path.isfile(os.path.join(pasta_mapas(cid),f"{t['numero']}.inativo"))}
+        mapas=[{**t,"confiavel":not t["revisar"],"margem_m":20 if t["revisar"] else 12} for t in candidatos]
+        r=sugerir_territorio_geo(mapas,[ponto],inativos,precisao)
+        if not r["territorio"]:
+            return {**anterior,"candidatos":sorted(set(anterior.get("candidatos",[])+r["candidatos"])),"motivo":"gps_limite"}
+        n=r["territorio"]
+        # Não contradiz dados precisos de outro endereço/território.
+        if anterior.get("candidatos") and n not in anterior["candidatos"]:return {**anterior,"motivo":"gps_conflito"}
+        if anterior.get("pontos") and any(hypot(p[0]-ponto[0],p[1]-ponto[1])>max(35,precisao+20) for p in anterior["pontos"]):return {**anterior,"motivo":"gps_conflito"}
+        with closing(sqlite3.connect(Path(base_ruas_poa()).as_uri()+"?mode=ro&immutable=1",uri=True)) as c:
+            ruas=ruas_proximas(c,*ponto,precisao)
+        if normalizar_rua(rua) not in {normalizar_rua(n) for n in ruas}:return {**anterior,"motivo":"gps_rua_diferente"}
+        return {**anterior,"territorio":n,"candidatos":[n],"fonte":"GPS","motivo":"gps_visita","provisorio":True}
+    except (OSError,ValueError,TypeError,KeyError,sqlite3.Error):return anterior
+
+
 @app.post("/api/territorios/sugerir")
 @exige()
 def sugerir_territorio():
@@ -3192,6 +3327,8 @@ def sugerir_territorio():
         if all(type(v) in (int,float) and isfinite(v) for v in (lat,lon,precisao)) and -30.30<=lat<=-29.95 and -51.31<=lon<=-50.98 and 0<=precisao<=70:
             r["ponto_gps"]=projetar_poa(lat,lon)
             r["precisao_gps"]=precisao
+            if j.get("gps_visita") is True:
+                r=sugestao_territorio_gps_visita(g.cong,rua,numero,r["ponto_gps"],precisao,r)
         else:r["gps_impreciso"]=True
     return mapa_privado(jsonify(r))
 
@@ -4790,7 +4927,7 @@ def mapa_designacao_publica(cid,numeros):
     from pathlib import Path
     d=rascunho_mapa_dinamico(cid)
     if not d:return None
-    ts=[t for t in d["territorios"] if t["numero"] in numeros and not os.path.isfile(os.path.join(pasta_mapas(cid),f"{t['numero']}.inativo"))]
+    ts=[t for t in limites_territorios(cid,d) if t["numero"] in numeros and not os.path.isfile(os.path.join(pasta_mapas(cid),f"{t['numero']}.inativo"))]
     if not ts:return None
     ruas={}
     try:
@@ -4800,7 +4937,7 @@ def mapa_designacao_publica(cid,numeros):
                 for nome,ax,ay,bx,by in c.execute("SELECT r.nome,p.ax,p.ay,p.bx,p.by FROM trechos t JOIN pontos p ON p.id=t.id JOIN ruas r ON r.id=p.rua WHERE t.xmin<=? AND t.xmax>=? AND t.ymin<=? AND t.ymax>=? LIMIT 2001",(x1,x0,y1,y0)):
                     ruas.setdefault(nome,[]).append([round(ax,1),round(ay,1),round(bx,1),round(by,1)])
     except (sqlite3.Error,OSError):pass
-    return {"territorios":[{"numero":t["numero"],"geometria":t["geometria"],"bbox":t["bbox"],"rota":rota_territorio(t,ruas)} for t in ts],"ruas":ruas}
+    return {"territorios":[{"numero":t["numero"],"geometria":t["geometria"],"bbox":t["bbox"],"rota":rota_territorio(t,ruas),**({"quadras_geo":t["quadras_geo"]} if "quadras_geo" in t else {})} for t in ts],"ruas":ruas}
 
 from designacao import registrar as registrar_saidas, autoriza_nc
 registrar_saidas(app,db,exige,corpo,inserir_usuario,auditar,titulo_limpo,chave_nome,pasta_mapas,quantidade_quadras_salva,tipo_mapa,MAPA_MAX,mapa_designacao_publica)
