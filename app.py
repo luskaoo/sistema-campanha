@@ -704,6 +704,16 @@ def usuario_para_link(c, uid):
     return alvo if alvo and pode_emitir_link(g.eu, alvo) else None
 
 
+def classificacao_saida_usuario(valor):
+    try:
+        dados=json.loads(valor or "{}")
+        grupo=dados.get("grupo","");faixa=dados.get("faixa","")
+    except (ValueError,TypeError,AttributeError):
+        grupo=faixa=""
+    grupo=grupo if grupo in ("H","M") else ""
+    faixa=faixa if faixa in ("Adulto","Jovem adulto","Adolescente","Criança") else ""
+    return {"grupo":grupo,"faixa":faixa,"completa":bool(grupo and faixa)}
+
 @app.get("/api/usuarios")
 @exige(*LINKS_USUARIOS)
 def usuarios():
@@ -715,8 +725,10 @@ def usuarios():
                 {**{k: r[k] for k in ("id", "nome", "tipo", "vinculo", "convite_ate")},
                  **{k: r[k] for k in CAMPOS_CONVIDADO},
                  **({k:r[k] for k in ("telefone","telefone_revisar")} if r["vinculo"] == "fora" else {}),
-                 "situacao": "inativo" if not r["ativo"] else "pendente" if not r["senha"] else "ativo"}
+                 "situacao": "inativo" if not r["ativo"] else "pendente" if not r["senha"] else "ativo",
+                 "classificacao":classificacao_saida_usuario(r["classificacao_saida"])}
                 for r in c.execute("""SELECT u.id,u.nome,u.tipo,u.vinculo,u.ativo,u.senha,u.privilegio,u.chegada,u.saida,u.telefone,u.telefone_revisar,
+                       (SELECT valor FROM marcos WHERE chave='saida_classificacao:'||u.id) AS classificacao_saida,
                        (SELECT MAX(v.expira) FROM convites v WHERE v.usuario_id=u.id AND v.usado=0 AND v.expira>?) AS convite_ate
                        FROM usuarios u WHERE u.tipo='publicador' AND u.congregacao_id=? ORDER BY u.chave_nome""",
                        (agora, g.eu["congregacao_id"]))
@@ -743,9 +755,10 @@ def usuarios():
             {**{k: r[k] for k in ("id", "nome", "telefone", "tipo", "vinculo", "congregacao_origem", "telefone_revisar", *CAMPOS_CONVIDADO)},
              "situacao": "inativo" if not r["ativo"] else "pendente" if not r["senha"] else "ativo", "convite_ate": convites.get(r["id"]),
              "cadastrado_por": criadores.get(r["id"]), "convite_registrado_por": ultimos_convites.get(r["id"]) if r["id"] not in criadores else None,
+             "classificacao":classificacao_saida_usuario(r["classificacao_saida"]),
              "sessao_ativa": r["id"] in ativas, "ultimo_login": ultimo.get(r["id"]), "tem_whatsapp": bool(not r["telefone_revisar"] and whatsapp(r["telefone"])),
              "congregacao": {"id": r["congregacao_id"], "nome": congs.get(r["congregacao_id"], "")} if r["tipo"] != "master" and r["congregacao_id"] else None}
-            for r in c.execute(f"SELECT * FROM usuarios WHERE {onde} ORDER BY chave_nome", args)
+            for r in c.execute(f"SELECT u.*, (SELECT valor FROM marcos WHERE chave='saida_classificacao:'||u.id) AS classificacao_saida FROM usuarios u WHERE {onde} ORDER BY chave_nome", args)
         ])
 
 
@@ -4716,8 +4729,25 @@ def corrigir_tentativa_nc(c, lista, casa, retorno, novo, agora):
     return True
 
 
+def mapa_designacao_publica(cid,numeros):
+    # Only geometry of assigned territories and public street segments nearby.
+    from pathlib import Path
+    d=rascunho_mapa_dinamico(cid)
+    if not d:return None
+    ts=[t for t in d["territorios"] if t["numero"] in numeros and not os.path.isfile(os.path.join(pasta_mapas(cid),f"{t['numero']}.inativo"))]
+    if not ts:return None
+    ruas={}
+    try:
+        with closing(sqlite3.connect(Path(base_ruas_poa()).as_uri()+"?mode=ro&immutable=1",uri=True)) as c:
+            for t in ts:
+                x0,y0,x1,y1=t["bbox"]
+                for nome,ax,ay,bx,by in c.execute("SELECT r.nome,p.ax,p.ay,p.bx,p.by FROM trechos t JOIN pontos p ON p.id=t.id JOIN ruas r ON r.id=p.rua WHERE t.xmin<=? AND t.xmax>=? AND t.ymin<=? AND t.ymax>=? LIMIT 2001",(x1,x0,y1,y0)):
+                    ruas.setdefault(nome,[]).append([round(ax,1),round(ay,1),round(bx,1),round(by,1)])
+    except (sqlite3.Error,OSError):pass
+    return {"territorios":[{"numero":t["numero"],"geometria":t["geometria"],"bbox":t["bbox"],"rota":rota_territorio(t,ruas)} for t in ts],"ruas":ruas}
+
 from designacao import registrar as registrar_saidas, autoriza_nc
-registrar_saidas(app,db,exige,corpo,inserir_usuario,auditar,titulo_limpo,chave_nome,pasta_mapas,quantidade_quadras_salva)
+registrar_saidas(app,db,exige,corpo,inserir_usuario,auditar,titulo_limpo,chave_nome,pasta_mapas,quantidade_quadras_salva,tipo_mapa,MAPA_MAX,mapa_designacao_publica)
 registrar_nc(app,db,exige,corpo,resumo,casas_nao_em_casa,registrar_tentativa_nc,corrigir_tentativa_nc,base_ruas_poa,projetar_poa,coordenadas_navegacao)
 
 registrar_treino(app, db, exige, corpo, buscar_ruas_por_gps, sugerir_ruas_rapido)

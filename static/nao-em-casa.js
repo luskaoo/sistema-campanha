@@ -288,7 +288,7 @@ function filaTela(container,usuario,chavePublica=null,digest="",demo=null){
         await api("/minhas/"+l.id,{casa:a.id,tentativa,resultado,quando:Date.now(),contato:nome.value.trim(),contato_tel:tel.value.trim(),
           consentiu:cons.checked,proximo_dia:dia.value,proximo_hora:hora.value,obs:obs.value.trim()});
         a.resultado=resultado;a.estado="enviado";a.tentativas=tentativa;render();d.close();s.textContent="Resultado salvo.";await carregar();
-      }catch(e){msg.textContent=e.message;}
+      }catch(e){msg.textContent=[404,409,410].includes(e.status)?e.message+" Os dados continuam neste formulário; não foram enviados. Fala com o dirigente antes de fechar.":e.message;}
       finally{confirmar.disabled=false;}
     },"nc-primario");
     const d=modal(rotulosNC[resultado],box,[confirmar]);
@@ -492,6 +492,7 @@ function painel(container){
     },"nc-primario saida-largo"));
     const area=E("div");turnoDuplas.append(E("h3","Prévia das duplas"),area);
     window.AnotarSaidas.previaDuplas(area,turno,turno.turno.grupos||[],uiTurno,(gs,erro)=>gs?acaoTurno({acao:"previa",grupos:gs}):status.textContent=erro,"nc");
+    const saidas=E("div");saidas.innerHTML=window.AnotarSaidas.registroSaida(turno);turnoDuplas.append(saidas);
     turnoDuplas.append(B("Encerrar saída",()=>confirmar("Encerrar saída?","As listas vinculadas à saída serão encerradas; registros e retornos serão preservados.","Encerrar",async()=>{await acaoTurno({acao:"encerrar"});await carregar()}),"saida-largo"));
     gerar.disabled=!turno.turno.grupos?.length;
   }
@@ -907,10 +908,10 @@ if(root){
             const d=await window.AnotarSaidas.api("nc");
             if(!pres.isConnected)return;
             const b=B(d.presente?"Retirar minha presença":"Estou presente",async()=>{
-              b.disabled=true;try{await window.AnotarSaidas.api("nc",{acao:"presenca",id:d.id,presente:!d.presente});await mostrar();if(atual)await atual(true)}catch(e){pres.append(E("p",e.message,"nc-nota"));b.disabled=false}
+              b.disabled=true;try{const ok=await window.AnotarSaidas.presencaComConfirmacao("nc",d,null,!d.presente,async j=>{await window.AnotarSaidas.api("nc",{...j,id:d.id});return true});if(ok){await mostrar();if(atual)await atual(true)}else b.disabled=false}catch(e){pres.append(E("p",e.message,"nc-nota"));b.disabled=false}
             },d.presente?"ghost saida-largo":"nc-primario saida-largo");
             pres.replaceChildren(E("h3","Presença em Não em Casa"),E("p",d.ativa?(d.presente?"Presença confirmada":"Marca tua presença para o dirigente"):"Nenhuma saída de duplas ativa.","nc-nota"));
-            if(d.ativa){pres.append(b);if(d.recebida)pres.append(E("p",d.recebida.nomes.join(" | "),"nc-nota"))}
+            if(d.ativa){pres.append(b);if(d.recebida)pres.append(E("p",d.recebida.nomes.join(" | "),"nc-nota"));const recibo=E("div");recibo.innerHTML=window.AnotarSaidas.reciboSaida(d);pres.append(recibo)}
           }catch(e){if(pres.isConnected)pres.replaceChildren(E("p",e.message,"nc-nota"))}
         };mostrar();
         const ronda=setInterval(()=>{if(!pres.isConnected||document.getElementById("nao-em-casa").hidden){clearInterval(ronda);return;}mostrar()},12000);

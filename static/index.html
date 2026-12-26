@@ -632,6 +632,21 @@ dialog button.modal-fechar-x:focus-visible svg{stroke-width:3.25}
 .filtros-u select[hidden] { display: none; }
 .u-nome { font-weight: 700; }
 .u-nome small { font-weight: 500; color: var(--muted); }
+.u-nome .u-classificacao {display:block;width:fit-content;max-width:100%;font:600 .78rem/1.3 var(--font,system-ui);border-radius:.5rem;padding:.2rem .45rem;margin-top:.3rem;overflow-wrap:anywhere;background:#fff0dc;color:#854500}
+.u-nome .u-classificacao.ok {background:#e4f2e7;color:#246334}
+.u-nome button.u-classificacao{border:0;box-shadow:none;min-height:32px;cursor:pointer;text-align:left}
+.u-class-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem;align-items:end}
+.u-class-grid select {min-width:0;width:100%}
+#u-classificar-lote{display:none}
+@media(min-width:761px){#u-classificar-lote:not([hidden]){display:inline-flex}}
+#u-classificacao-lote{width:min(95vw,760px);max-height:92dvh;overflow:hidden;padding:0}
+#u-classificacao-lote .u-lote-corpo{display:grid;gap:.5rem;max-height:90dvh;padding:1rem;grid-template-rows:auto auto minmax(0,1fr) auto auto}
+#u-classificacao-lote .u-lote-lista{overflow:auto;overscroll-behavior:contain;max-height:64dvh}
+#u-classificacao-lote .u-lote-linha{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,.8fr) minmax(0,1fr);align-items:center;gap:.5rem;border-bottom:1px solid var(--line);padding:.45rem 0}
+#u-classificacao-lote .u-lote-linha strong{overflow-wrap:anywhere}
+#u-classificacao-lote .u-lote-linha select{width:100%;min-width:0}
+#u-classificacao-lote .u-lote-corpo>button{width:100%}
+
 .u-nome .u-autoria { display: block; margin-top: .25rem; font: 500 .8rem/1.3 var(--font, system-ui); overflow-wrap: anywhere; }
 .u-perfil { display: flex; align-items: center; gap: .45rem; }
 .u-perfil .av { width: 1.5rem; height: 1.5rem; }
@@ -1325,7 +1340,7 @@ html.anotar-ios-app #anotar-estrutura > nav {
   backdrop-filter: none; -webkit-backdrop-filter: none;
 }
 </style>
-<link rel="stylesheet" href="/designacao-piloto.css?v=5">
+<link rel="stylesheet" href="/designacao-piloto.css?v=6">
 </head>
 <body>
 <div id="anotar-estrutura">
@@ -1955,7 +1970,7 @@ html.anotar-ios-app #anotar-estrutura > nav {
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 5h18l-7 8v5l-4 2v-7z"/></svg>
           </button>
         </div>
-        <p class="resumo" id="u-resumo" aria-live="polite"></p>
+        <div class="nc-listas-titulo"><p class="resumo" id="u-resumo" aria-live="polite"></p><button type="button" class="ghost" id="u-classificar-lote" hidden>Classificar pendentes</button></div>
         <table class="tabela-u sem-cong">
           <thead><tr><th scope="col">Nome</th><th scope="col" class="col-cong">Congregação</th><th scope="col">Perfil</th><th scope="col">Vínculo</th><th scope="col">Situação</th><th scope="col">Ações</th></tr></thead>
           <tbody id="usuarios-lista"></tbody>
@@ -2165,6 +2180,7 @@ html.anotar-ios-app #anotar-estrutura > nav {
       <label>Perfil <select id="fu-tipo"></select></label>
       <label>Vínculo <select id="fu-vinculo"></select></label>
       <label>Situação <select id="fu-situacao"></select></label>
+      <label>Classificação <select id="fu-classificacao"><option value="">Todas</option><option value="completa">Classificados</option><option value="pendente">Não classificados</option></select></label>
     </div>
     <div class="u-modal-acoes">
       <button class="ghost" id="u-limpar-filtros" type="button">Limpar</button>
@@ -4997,7 +5013,7 @@ function noPeriodoUsuarios(u, periodo) {
     (u.vinculo !== "fora" || (u.chegada && u.saida && u.chegada <= periodo.fim && u.saida >= periodo.inicio));
 }
 const modalFiltrosU = $("#u-modal-filtros"), abrirFiltrosU = $("#u-abrir-filtros");
-const idsFiltrosU = ["#fu-privilegio", "#fu-tipo", "#fu-vinculo", "#fu-situacao"];
+const idsFiltrosU = ["#fu-privilegio", "#fu-tipo", "#fu-vinculo", "#fu-situacao", "#fu-classificacao"];
 let filtrosAntesU=null;
 abrirFiltrosU.addEventListener("click", () => {
   if (modalFiltrosU.open) return;
@@ -5045,9 +5061,11 @@ function desenharUsuarios() {
   abrirFiltrosU.classList.toggle("ativo", !!n);
   abrirFiltrosU.setAttribute("aria-label", nomeFiltro);
   abrirFiltrosU.title = nomeFiltro;
-  const [ft, fv, fs] = ["#fu-tipo", "#fu-vinculo", "#fu-situacao"].map((x) => $(x).value);
-  const itens = pessoas.filter((u) => noPeriodoUsuarios(u, periodo) && (!$("#fu-privilegio").value || u.privilegio === $("#fu-privilegio").value) && norm(u.nome).includes(q) && (!ft || u.tipo === ft) && (!fv || (u.vinculo || "nao_informado") === fv) && (!fs || u.situacao === fs));
+  const [ft, fv, fs, fc] = ["#fu-tipo", "#fu-vinculo", "#fu-situacao", "#fu-classificacao"].map((x) => $(x).value);
+  const itens = pessoas.filter((u) => noPeriodoUsuarios(u, periodo) && (!$("#fu-privilegio").value || u.privilegio === $("#fu-privilegio").value) && norm(u.nome).includes(q) && (!ft || u.tipo === ft) && (!fv || (u.vinculo || "nao_informado") === fv) && (!fs || u.situacao === fs) && (!fc || (fc==="completa")===Boolean(u.classificacao?.completa)));
   $("#u-resumo").textContent = itens.length === pessoas.length ? `${pessoas.length} usuários` : `${itens.length} de ${pessoas.length} usuários`;
+  const pendentes=pessoas.filter(u=>u.situacao!=="inativo"&&!u.classificacao?.completa).length;
+  const lote=$("#u-classificar-lote");lote.hidden=!["master","admin","dirigente"].includes(eu?.tipo);lote.disabled=!pendentes;lote.textContent="Classificar pendentes ("+pendentes+")";
   if (!itens.length) { const tr = el("tr"), td = el("td", "", "Nenhum usuário encontrado."); td.colSpan = 6; tr.append(td); return lista.replaceChildren(tr); }
   lista.replaceChildren(...disponibilidade.ordenar(itens,periodo?.inicio || disponibilidade.hoje()).map(linhaUsuario));
 }
@@ -5056,6 +5074,8 @@ function linhaUsuario(u) {
   const tr = el("tr"), proprio = u.id === eu.id, gestor = ["master", "admin"].includes(eu.tipo);
   const td = (rotulo, cls, ...filhos) => { const x = el("td", cls); if (rotulo) x.dataset.r = rotulo; x.append(...filhos); return x; };
   const perfil = el("span", "u-perfil"); perfil.append(icone(u.tipo), PERFIS[u.tipo]);
+  const cl=u.classificacao||{}, classificado=el(u.situacao==="inativo"?"small":"button","u-classificacao"+(cl.completa?" ok":""),cl.completa?(cl.grupo==="H"?"Homem":"Mulher")+" · "+cl.faixa:"Não classificado");
+  if(classificado.tagName==="BUTTON"){classificado.type="button";classificado.title="Classificar "+u.nome;classificado.setAttribute("aria-label","Classificar "+u.nome+": "+classificado.textContent);classificado.onclick=()=>editarClassificacao(u);}
   const sit = td("Situação", "u-sit", el("span", "pill " + ({ ativo: "sim", pendente: "nao", inativo: "inativo" })[u.situacao], SITUACOES[u.situacao]));
   const conviteInfo = u.situacao === "pendente" ? (u.convite_ate ? `Convite vale até ${new Date(u.convite_ate * 1000).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}` : "Sem convite válido: gere um novo") : "";
   if (u.sessao_ativa) { const sa = el("span", "pill sim", "Sessão ativa"); sa.title = "Há ao menos um aparelho com acesso válido. Não quer dizer que a pessoa está usando agora."; sit.append(sa); }
@@ -5070,7 +5090,7 @@ function linhaUsuario(u) {
     acoes.append(botaoIcone("liga", u.situacao === "inativo" ? `Reativar ${u.nome}` : `Inativar ${u.nome}`, () => alternarAtivo(u)));
     acoes.append(botaoIcone("lixo", `Excluir ${u.nome}`, () => excluirUsuario(u), "perigo"));
   }
-  tr.append(td("", "u-nome", u.nome, ...(proprio ? [el("small", "", " (você)")] : []), ...(gestor ? [el("small", "u-autoria", autoriaCadastro(u))] : []), ...(u.privilegio || u.vinculo === "fora" ? [el("small","u-autoria",[disponibilidade.privilegios[u.privilegio],disponibilidade.periodo(u)].filter(Boolean).join(" · "))] : [])), td("Congregação", "col-cong", u.congregacao ? u.congregacao.nome : "Todas (global)"), td("Perfil", "u-tipo", perfil), td("Vínculo", "u-vinculo", rotuloVinculo(u.vinculo, u.congregacao?.nome), ...(u.vinculo === "fora" && u.congregacao_origem ? [el("small", "u-autoria", "Origem: " + u.congregacao_origem)] : [])), sit, td("", "u-rodape", ...(gestor || conviteInfo ? [login] : []), acoes));
+  tr.append(td("", "u-nome", u.nome, ...(proprio ? [el("small", "", " (você)")] : []), ...(gestor ? [el("small", "u-autoria", autoriaCadastro(u))] : []), classificado, ...(u.privilegio || u.vinculo === "fora" ? [el("small","u-autoria",[disponibilidade.privilegios[u.privilegio],disponibilidade.periodo(u)].filter(Boolean).join(" · "))] : [])), td("Congregação", "col-cong", u.congregacao ? u.congregacao.nome : "Todas (global)"), td("Perfil", "u-tipo", perfil), td("Vínculo", "u-vinculo", rotuloVinculo(u.vinculo, u.congregacao?.nome), ...(u.vinculo === "fora" && u.congregacao_origem ? [el("small", "u-autoria", "Origem: " + u.congregacao_origem)] : [])), sit, td("", "u-rodape", ...(gestor || conviteInfo ? [login] : []), acoes));
   return tr;
 }
 let pedidoUsuarios = 0;
@@ -5088,7 +5108,7 @@ async function carregarUsuarios() {
   } catch { if (atual()) $("#u-resumo").textContent = "Não consegui carregar os usuários."; }
 }
 const dh = (t) => new Date(t * 1000).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
-["#u-busca", "#fu-tipo", "#fu-vinculo", "#fu-situacao"].forEach((x) => $(x).addEventListener(x === "#u-busca" ? "input" : "change", desenharUsuarios));
+["#u-busca", "#fu-tipo", "#fu-vinculo", "#fu-situacao", "#fu-classificacao"].forEach((x) => $(x).addEventListener(x === "#u-busca" ? "input" : "change", desenharUsuarios));
 const depoisDe = (res, txt) => { if (res.ok) { aviso(txt); carregarUsuarios(); return true; } return false; };
 
 function topoModalUsuario(titulo){
@@ -5113,6 +5133,52 @@ function editarDisponibilidade(u) {
   }));
   $("#ficha").showModal();
 }
+function seletoresClassificacao(u,prefix){
+  const grupo=escolha(prefix+"-grupo",[["","Grupo"],["H","Homem"],["M","Mulher"]]);
+  const faixa=escolha(prefix+"-faixa",[["","Faixa etária"],...["Adulto","Jovem adulto","Adolescente","Criança"].map(f=>[f,f])]);
+  grupo.value=u.classificacao?.grupo||"";faixa.value=u.classificacao?.faixa||"";
+  return {grupo,faixa,dados:()=>({usuario:u.id,grupo:grupo.value,faixa:faixa.value})};
+}
+function camposClassificacao(u,fechar=false){
+  const area=el("div","nc-card"),msg=el("p","nc-nota"),grid=el("div","u-class-grid"),{grupo,faixa,dados}=seletoresClassificacao(u,"u-saida");
+  msg.setAttribute("role","status");
+  grid.append(campo("Grupo",grupo),campo("Faixa etária",faixa));
+  area.append(el("h4","","Classificação para duplas"),grid,botao("Salvar classificação","ghost",async b=>{
+    if(!grupo.value||!faixa.value){msg.textContent="Confere grupo e faixa etária.";return}
+    b.disabled=true;try{await window.AnotarSaidas.api("designacao",{acao:"classificar",...dados()});u.classificacao={grupo:grupo.value,faixa:faixa.value,completa:true};desenharUsuarios();msg.textContent="Classificação salva.";if(fechar)fecharAnimado($("#ficha"))}catch(e){msg.textContent=e.message}finally{b.disabled=false}
+  }),msg);
+  return area;
+}
+function editarClassificacao(u){
+  const dlg=$("#ficha"),c=$("#ficha-corpo"),t=el("h3","","Classificar "+u.nome);t.id="ficha-t";c.oninput=null;
+  c.replaceChildren(topoModalUsuario(t),camposClassificacao(u,true));dlg.showModal();
+}
+$("#u-classificar-lote").onclick=()=>{
+  const pendentes=pessoas.filter(u=>u.situacao!=="inativo"&&!u.classificacao?.completa);
+  if(!pendentes.length)return;
+  const dlg=el("dialog","nc-modal");dlg.id="u-classificacao-lote";dlg.setAttribute("aria-label","Classificar pendentes");
+  const corpo=el("div","u-lote-corpo"),titulo=el("h3","","Classificar pendentes"),fechar=botaoFecharModal(dlg),topo=topoModalX(titulo,fechar),lista=el("div","u-lote-lista"),cont=el("p","nc-nota"),msg=el("p","nc-status");
+  msg.setAttribute("role","status");
+  const linhas=pendentes.map(u=>{
+    const row=el("div","u-lote-linha"),{grupo,faixa,dados}=seletoresClassificacao(u,"lote-"+u.id);
+    grupo.setAttribute("aria-label","Grupo de "+u.nome);faixa.setAttribute("aria-label","Faixa etária de "+u.nome);
+    row.append(el("strong","",u.nome),grupo,faixa);lista.append(row);
+    return {u,grupo,faixa,dados};
+  });
+  const salvar=botao("Salvar classificações","send",async b=>{
+    const prontos=linhas.filter(x=>x.grupo.value&&x.faixa.value);
+    if(!prontos.length)return;
+    b.disabled=true;
+    try{await window.AnotarSaidas.api("designacao",{acao:"classificar_lote",classificacoes:prontos.map(x=>x.dados())});
+      for(const x of prontos)x.u.classificacao={grupo:x.grupo.value,faixa:x.faixa.value,completa:true};
+      dlg.close();desenharUsuarios();aviso(prontos.length+" classificações salvas.");
+    }catch(e){msg.textContent=e.message;atualizarContagem()}
+  });
+  function atualizarContagem(){const n=linhas.filter(x=>x.grupo.value&&x.faixa.value).length;cont.textContent=n+" de "+linhas.length+" prontos para salvar. Os demais ficam pendentes.";salvar.disabled=!n}
+  for(const x of linhas){x.grupo.onchange=atualizarContagem;x.faixa.onchange=atualizarContagem}
+  corpo.append(topo,cont,lista,msg,salvar);dlg.append(corpo);document.body.append(dlg);
+  dlg.addEventListener("close",()=>dlg.remove(),{once:true});atualizarContagem();dlg.showModal();
+};
 function editarUsuario(u) {
   const c = $("#ficha-corpo"), t = el("h3", "", `Editar ${u.nome}`), nome = el("input"), msg = el("p", "msg");
   t.id = "ficha-t"; c.oninput = null; nome.id = "eu-nome"; nome.maxLength = 80; nome.value = u.nome; msg.setAttribute("role", "alert");
@@ -5127,21 +5193,9 @@ function editarUsuario(u) {
   vinc.addEventListener("change", verOrigem); verOrigem();
   const extras = camposCampanha(u);
   const enviar = (corpo) => chamar("PUT", `/api/usuarios/${u.id}`, corpo);
-  const classSaida=el("div","nc-card"),classMsg=el("p","nc-nota");
-  classSaida.append(el("h4","","Classificação para duplas"),classMsg);
-  if(window.AnotarSaidas)window.AnotarSaidas.api("designacao").then(d=>{
-    if(!classSaida.isConnected||!$("#ficha").open)return;
-    const p=d.pessoas?.find(p=>p.id===u.id);if(!p){classMsg.textContent="Seleciona a congregação do participante antes de classificar.";return;}
-    const grupo=escolha("u-saida-grupo",[["","Não informado"],["H","Homem"],["M","Mulher"]]);
-    const faixa=escolha("u-saida-faixa",[["","Não informada"],...["Adulto","Jovem adulto","Adolescente","Criança"].map(f=>[f,f])]);
-    grupo.value=p.grupo||"";faixa.value=p.faixa||"";
-    classSaida.append(campo("Grupo",grupo),campo("Faixa etária",faixa),botao("Salvar classificação","ghost",async b=>{
-      if(!grupo.value||!faixa.value){classMsg.textContent="Confere grupo e faixa etária.";return}
-      b.disabled=true;try{await window.AnotarSaidas.api("designacao",{acao:"classificar",usuario:u.id,grupo:grupo.value,faixa:faixa.value});classMsg.textContent="Classificação salva."}catch(e){classMsg.textContent=e.message}finally{b.disabled=false}
-    }));
-  }).catch(e=>{classMsg.textContent=e.message;});
+  const classSaida=camposClassificacao(u);
 
-  c.replaceChildren(topoModalUsuario(t), el("p", "data", autoriaCadastro(u)), campo("Nome", nome), campo("Perfil", tipo), ...(tipo.disabled ? [el("p", "data", "Você não pode mudar o seu próprio perfil.")] : []), campo("Vínculo", vinc), origemCampo, campo("WhatsApp (opcional)", tel), ...(u.telefone_revisar ? [el("p","data","Confira o número com DDD e 9 dígitos antes de usar o WhatsApp.")] : []), ...extras.campos, classSaida, msg,
+  c.replaceChildren(topoModalUsuario(t), el("p", "data", autoriaCadastro(u)), campo("Nome", nome), classSaida, campo("Perfil", tipo), ...(tipo.disabled ? [el("p", "data", "Você não pode mudar o seu próprio perfil.")] : []), campo("Vínculo", vinc), origemCampo, campo("WhatsApp (opcional)", tel), ...(u.telefone_revisar ? [el("p","data","Confira o número com DDD e 9 dígitos antes de usar o WhatsApp.")] : []), ...extras.campos, msg,
     botao("Salvar", "send", async (b) => {
       const corpo = { nome: nome.value.trim(), tipo: tipo.value, vinculo: vinc.value, telefone: tel.value.trim(), ...extras.valores() };
       if (eu.tipo === "master" && vinc.value === "fora") corpo.congregacao_origem = origem.value.trim();
@@ -5433,10 +5487,10 @@ window.AnotarMaps=(()=>{
   return {url,link,proxima,escolher,cidadeSarandi};
 })();
 </script>
-<script src="/nao-em-casa.js?v=29"></script>
+<script src="/nao-em-casa.js?v=30"></script>
 <script src="/mural.js?v=19"></script>
 <script src="/figurinhas.js?v=14"></script>
-<script src="/designacao-piloto.js?v=8"></script>
+<script src="/designacao-piloto.js?v=9"></script>
 <script src="/agenda.js?v=campanha-retornos-21"></script>
 <script src="/instalar-anotar.js?v=1"></script>
 <script src="/registros-v2.js?v=33"></script>
@@ -5459,7 +5513,7 @@ window.AnotarMaps=(()=>{
     document.getElementById("app-iniciando").hidden=true;
     document.querySelector("nav").hidden=false;
     // Não recarrega automaticamente: pode haver uma anotação em andamento.
-    const local=148, painel=document.getElementById("app-atualizacao"), botao=document.getElementById("app-atualizar");
+    const local=149, painel=document.getElementById("app-atualizacao"), botao=document.getElementById("app-atualizar");
     let verificada=0, nova=0, conferindo=false;
     async function conferir(){
       if(convite||redefinicao||document.hidden||!navigator.onLine||conferindo||Date.now()-verificada<5000)return;

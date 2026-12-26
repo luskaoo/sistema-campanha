@@ -36,6 +36,19 @@ post(leader,"iniciar")
 for uid in [aid,bid,cid,did]:
     post(leader,"classificar",usuario=uid,grupo="H",faixa="Adulto")
 post(leader,"classificar",usuario=eid,grupo="H",faixa="Adulto",status=400)
+us=leader.get("/api/usuarios").json
+assert next(u for u in us if u["id"]==aid)["classificacao"]=={"grupo":"H","faixa":"Adulto","completa":True}
+assert not any(u["id"]==eid for u in us)
+assert not next(u for u in m.get("/api/usuarios?escopo=atual").json if u["id"]==master)["classificacao"]["completa"]
+assert a.get("/api/usuarios").status_code==403
+# Bulk saves atomically and refuses unknown/cross-congregation IDs.
+f,fid=login("Pendente Lote A");h,hid=login("Pendente Lote B")
+post(leader,"classificar_lote",classificacoes=[{"usuario":fid,"grupo":"H","faixa":"Adulto"},{"usuario":eid,"grupo":"M","faixa":"Adulto"}],status=400)
+assert not next(u for u in leader.get("/api/usuarios").json if u["id"]==fid)["classificacao"]["completa"]
+post(leader,"classificar_lote",classificacoes=[{"usuario":lid,"grupo":"H","faixa":"Adulto"}],status=403)
+post(leader,"classificar_lote",classificacoes=[{"usuario":fid,"grupo":"H","faixa":"Adulto"},{"usuario":hid,"grupo":"M","faixa":"Adulto"}])
+assert next(u for u in leader.get("/api/usuarios").json if u["id"]==fid)["classificacao"]["completa"]
+post(leader,"classificar_lote",classificacoes=[{"usuario":fid,"grupo":"M","faixa":"Adulto"}],status=409)
 # Um adulto pode receber uma designação individual, mas um menor jamais.
 post(leader,"classificar",usuario=aid,grupo="H",faixa="Adolescente")
 post(a,"presenca",presente=True)
@@ -67,10 +80,37 @@ assert get(leader)["turno"]["grupos"][1]["excessos"]==["1:1"]
 post(leader,"enviar",usuarios=[aid,bid,cid,did])
 assert get(a)["recebida"]["nomes"]==["André Real Teste","Bruno Real Teste"]
 assert get(c)["recebida"]["quadras"]==["1:1"] and get(e)["recebida"] is None
+# Only a valid group link can expose its assignment, without authentication.
+def link(ids):
+    st=get(leader)
+    r=leader.post("/api/saidas/designacao/link",json={"id":st["id"],"rev":st["rev"],"usuarios":ids})
+    assert r.status_code==200,r.json
+    return r.json["link"].split("#")[1]
+ext=app.app.test_client();url="/api/saidas/designacao/externo"
+tok=link([aid,bid]);tok2=link([cid,did])
+v=ext.post(url,json={"token":tok});assert v.status_code==200 and v.json["nomes"]==["André Real Teste","Bruno Real Teste"] and v.json["quadras"]==["1:1"] and "pessoas" not in v.json
+assert ext.post(url,json={"token":tok,"acao":"mapa","numero":1}).mimetype=="image/png"
+assert ext.post(url,json={"token":tok,"acao":"mapa","numero":2}).status_code==404
+assert ext.post(url,json={"token":"x"*43}).status_code==404
+post(a,"presenca",presente=False,status=409)
+assert get(a)["presente"] and get(b)["recebida"]["ids"]==[aid,bid]
+post(a,"presenca",presente=False,confirmar_saida=True,observacao="Rua ficticia, numero 100")
+assert not get(a)["presente"] and get(a)["saida_registrada"]["observacao"]=="Rua ficticia, numero 100"
+assert get(b)["recebida"]["revisar"] and get(b)["recebida"]["quadras"]==["1:1"]
+assert get(c)["recebida"]["quadras"]==["1:1"] and len(get(leader)["turno"]["grupos"])==1
+assert ext.post(url,json={"token":tok}).status_code==404
+assert ext.post(url,json={"token":tok2}).status_code==200
+post(a,"presenca",presente=True)
+assert get(a)["presente"] and get(a)["recebida"] is None
+assert get(leader)["turno"]["saidas_registradas"][-1]["retornou"]
+# Reconfirm the pair and exercise transfer to NC after dispatch.
+post(leader,"previa",grupos=[{"ids":[aid,bid],"quadras":["1:1"]},{"ids":[cid,did],"quadras":["1:1"]}],config={"1":{"limite":2,"quadras":[1]}})
+post(leader,"enviar",usuarios=[aid,bid,cid,did])
 post(leader,"iniciar","nc")
-post(a,"presenca","nc",presente=True)
+post(a,"presenca","nc",presente=True,status=409)
+post(a,"presenca","nc",presente=True,confirmar_saida=True,observacao="Transferencia")
 assert not get(a)["presente"] and get(a,"nc")["presente"] and get(b)["recebida"]["revisar"]
-post(b,"presenca","nc",presente=True)
+post(b,"presenca","nc",presente=True,confirmar_saida=True,observacao="Transferencia dupla")
 assert not get(b)["presente"] and get(b,"nc")["presente"]
 post(leader,"previa","nc",grupos=[{"ids":[aid,bid]}])
 t=datetime.now(timezone(timedelta(hours=-3)))-timedelta(hours=1)
@@ -97,7 +137,10 @@ assert a.post(x+f"/minhas/{ident}",json=j).status_code==200
 with closing(app.db()) as db:
     assert db.execute("SELECT usuario_id FROM visitas ORDER BY id DESC LIMIT 1").fetchone()[0]==bid
     assert db.execute("SELECT COUNT(*) FROM visitas").fetchone()[0]==2
-post(a,"presenca",presente=True)
+post(a,"presenca",presente=True,status=409)
+post(a,"presenca",presente=True,confirmar_saida=True,observacao="Encerrado no numero 30")
+assert get(a,"nc")["saida_registrada"]["observacao"]=="Encerrado no numero 30"
+assert get(b,"nc")["aguardando_revisao"]
 assert not get(a,"nc")["presente"] and get(a)["presente"]
 assert a.get(x+"/minhas").json==b.get(x+"/minhas").json=={"listas":[]}
 post(leader,"encerrar")

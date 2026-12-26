@@ -2,12 +2,15 @@
 Não modifica visitas nem o esquema do banco. Os publicadores recebem apenas a própria designação.
 """
 import json
+import hashlib
+from pathlib import Path
+from io import BytesIO
 import time
 import secrets
 import sqlite3
 import re
 from contextlib import closing
-from flask import g, jsonify, request
+from flask import g, jsonify, request, send_file
 
 TIPOS=("designacao","nc")
 GESTORES=("master","admin","dirigente")
@@ -84,18 +87,62 @@ def encerrar_nc(c,cid,sid,uid=None):
         if uid is None or uid in x["ids"]:
             c.execute("UPDATE nc_listas SET fechada=COALESCE(fechada,?) WHERE id=? AND cong=?",(time.time(),lid,cid))
 
-def retirar(c,cid,s,tipo,uid):
+def trabalhos(c,cid,s,tipo):
+    if not ativa(s):return {}
+    presentes=set(s["presentes"]);out={}
+    if tipo=="designacao":
+        for key,r in s["recebidas"].items():
+            if not r.get("revisar"):
+                for uid in r["ids"]:
+                    if uid in presentes:out.setdefault(uid,r)
+            if int(key) in presentes:out[int(key)]=r
+        for gp in s["grupos"]:
+            if chave_grupo(gp["ids"]) in s.get("links",{}):
+                for uid in gp["ids"]:
+                    if uid in presentes:out.setdefault(uid,gp)
+    else:
+        ativos={r[0] for r in c.execute("SELECT id FROM nc_listas WHERE cong=? AND fechada IS NULL AND expira>?",(cid,time.time()))}
+        for lid,x in listar_vinculos_nc(c,cid,s["id"]):
+            if lid in ativos:
+                for uid in x["ids"]:
+                    if uid in presentes:out.setdefault(uid,{"ids":x["ids"],"lista":lid})
+    return out
+
+def trabalho(c,cid,s,tipo,uid):
+    return trabalhos(c,cid,s,tipo).get(uid)
+
+def retirar(c,cid,s,tipo,uid,observacao="",autor=None):
     if not ativa(s) or uid not in s["presentes"]:return
+    atividade=trabalho(c,cid,s,tipo,uid)
     s["presentes"].remove(uid)
+    if atividade:
+        registro={"id":uid,"quando":time.time(),"observacao":observacao,"autor":autor or uid,"ids":atividade["ids"],"quadras":atividade.get("quadras",[])}
+        s["saidas_registradas"]=(s.get("saidas_registradas",[])+[registro])[-300:]
     for key,d in list(s["recebidas"].items()):
         if uid in d["ids"]:
             if int(key)==uid:del s["recebidas"][key]
             else:d["revisar"]=True
     if tipo=="nc":
         encerrar_nc(c,cid,s["id"],uid)
-    s["grupos"]=[]
+    s["grupos"]=[gp for gp in s["grupos"] if uid not in gp["ids"]]
+    s["links"]={k:v for k,v in s.get("links",{}).items() if str(uid) not in k.split(":")}
     s["avisos"].append({"id":uid,"quando":time.time()})
     s["avisos"]=s["avisos"][-50:]
+
+def registrar_retorno(s,uid):
+    for r in reversed(s.get("saidas_registradas",[])):
+        if r["id"]==uid and not r.get("retornou"):
+            r["retornou"]=time.time()
+            break
+
+def estado_link(c,cid,s,info,digest,ps,mapas):
+    if not ativa(s) or s["id"]!=info.get("sid") or info.get("expira",0)<=time.time():return None
+    ids=info.get("ids",[])
+    gp=next((x for x in s["grupos"] if x["ids"]==ids and x["quadras"]==info.get("quadras")),None)
+    if not gp or not gp["quadras"] or not all(i in ps and i in s["presentes"] for i in ids):return None
+    if s.get("links",{}).get(chave_grupo(ids))!=digest:return None
+    if any(int(k.split(":")[0]) not in mapas or not mapas[int(k.split(":")[0])] or int(k.split(":")[1])>mapas[int(k.split(":")[0])] for k in gp["quadras"]):return None
+    return gp
 
 def historico_add(d,grupos):
     d["historico"]=(d["historico"]+[list(grupo["ids"]) for grupo in grupos])[-300:]
@@ -115,7 +162,7 @@ def verificar_nc(c,cid,j,ids):
         if ativos:raise ValueError("Já há listas ativas desta saída. Encerre ou reorganize antes de gerar novas.")
     return d,s,grupos,ps
 
-def registrar(app, db, exige, corpo, inserir_usuario, auditar, titulo_limpo, chave_nome, pasta_mapas, quadras_salvas):
+def registrar(app, db, exige, corpo, inserir_usuario, auditar, titulo_limpo, chave_nome, pasta_mapas, quadras_salvas, tipo_mapa, mapa_max, mapa_publico):
     def resp(x,status=200):
         r=jsonify(x);r.status_code=status;r.headers["Cache-Control"]="private, no-store";return r
     def err(t,status=400):return resp({"erro":t},status)
@@ -137,14 +184,70 @@ def registrar(app, db, exige, corpo, inserir_usuario, auditar, titulo_limpo, cha
             recebida={**recebida,"nomes":recebida.get("nomes") or [ps[i]["nome"] for i in recebida["ids"] if i in ps]}
         out={"rev":d["rev"],"ativa":a,"gerencia":modo,"presente":bool(a and uid in s["presentes"]),
              "expira":s["expira"] if a else None,"recebida":recebida,"id":s["id"] if a else None}
+        if a:
+            registros=s.get("saidas_registradas",[])
+            trabalhando=trabalhos(c,g.cong,s,tipo)
+            out["em_trabalho"]=uid in trabalhando
+            out["saida_registrada"]=next(({k:r[k] for k in ("quando","observacao")} for r in reversed(registros) if r["id"]==uid and not r.get("retornou")),None) if uid not in s["presentes"] else None
+            out["aguardando_revisao"]=bool(uid in s["presentes"] and not recebida and any(uid in r["ids"] and r["id"]!=uid for r in registros))
         if modo:
             out.update(pessoas=list(ps.values()),territorios=mapa(c,g.cong),historico=d["historico"],turno=s if a else None)
+            out["em_trabalho_ids"]=list(trabalhando) if a else []
         return out
     @app.get("/api/saidas/<tipo>")
     @exige()
     def consultar(tipo):
         if tipo not in TIPOS:return err("Saída não encontrada.",404)
         with closing(db()) as c:return resp(vista(c,estado(c,g.cong),tipo))
+
+    @app.post("/api/saidas/designacao/link")
+    @exige(*GESTORES)
+    def link_designacao():
+        j=corpo();cid=g.cong
+        with closing(db()) as c,c:
+            c.execute("BEGIN IMMEDIATE")
+            d=estado(c,cid);s=d["designacao"];ps=membros(c,cid,d)
+            if not ativa(s) or j.get("id")!=s["id"] or j.get("rev")!=d["rev"]:return err("Atualize a designação antes de compartilhar.",409)
+            ids=j.get("usuarios")
+            if not isinstance(ids,list) or not ids or any(type(i) is not int for i in ids):return err("Confira a dupla.")
+            gp=next((x for x in s["grupos"] if x["ids"]==ids),None)
+            if not gp or not gp["quadras"]:return err("Designa as quadras antes de compartilhar.")
+            token=secrets.token_urlsafe(32);digest=hashlib.sha256(token.encode()).hexdigest()
+            info={"cid":cid,"sid":s["id"],"ids":gp["ids"],"quadras":gp["quadras"],"expira":s["expira"]}
+            chave=chave_grupo(ids);s.setdefault("links",{})[chave]=digest
+            if estado_link(c,cid,s,info,digest,ps,mapa(c,cid)) is None:
+                c.rollback();return err("Designação indisponível.",409)
+            salvar(c,"saida_des_link:"+digest,info)
+            gravar_estado(c,cid,d)
+            return resp({"link":"/designacao-publica.html#"+token,"rev":d["rev"],"expira":s["expira"],"digest":digest})
+
+    @app.post("/api/saidas/designacao/externo")
+    def designacao_externa():
+        j=corpo();token=j.get("token")
+        invalido="Este link venceu, foi substituído ou não está mais disponível. Peça um novo ao dirigente."
+        if not isinstance(token,str) or not re.fullmatch(r"[A-Za-z0-9_-]{43}",token):return err(invalido,404)
+        digest=hashlib.sha256(token.encode()).hexdigest()
+        with closing(db()) as c:
+            info=ler(c,"saida_des_link:"+digest,None)
+            if not info:return err(invalido,404)
+            cid=info["cid"]
+            if not c.execute("SELECT 1 FROM congregacoes WHERE id=? AND NOT EXISTS(SELECT 1 FROM congregacoes_inativas WHERE congregacao_id=?)",(cid,cid)).fetchone():return err(invalido,404)
+            d=estado(c,cid);s=d["designacao"];ps=membros(c,cid,d);mapas=mapa(c,cid)
+            gp=estado_link(c,cid,s,info,digest,ps,mapas)
+            if not gp:return err(invalido,404)
+            nums={int(k.split(":")[0]) for k in gp["quadras"]}
+            if j.get("acao")=="mapa":
+                n=j.get("numero")
+                if type(n) is not int or n not in nums:return err(invalido,404)
+                try:
+                    with open(Path(pasta_mapas(cid))/f"{n}.img","rb") as f: dados=f.read(mapa_max+1)
+                except OSError:return err("Mapa indisponível.",404)
+                mime=tipo_mapa(dados) if len(dados)<=mapa_max else None
+                if not mime:return err("Mapa indisponível.",404)
+                r=send_file(BytesIO(dados),mimetype=mime,conditional=False,etag=False)
+                r.headers["Cache-Control"]="private, no-store";r.headers["X-Content-Type-Options"]="nosniff";return r
+            if j.get("acao") not in (None,"consultar"):return err("Ação inválida.")
+            return resp({"nomes":[ps[i]["nome"] for i in gp["ids"]],"quadras":gp["quadras"],"expira":min(s["expira"],info["expira"]),"congregacao":cid,"quantidades":{str(n):mapas[n] for n in nums},"mapa":mapa_publico(cid,nums)})
 
     @app.post("/api/saidas/<tipo>")
     @exige()
@@ -162,18 +265,30 @@ def registrar(app, db, exige, corpo, inserir_usuario, auditar, titulo_limpo, cha
                     if type(h) is not int or h not in PRAZOS:raise ValueError("Confira a validade.")
                     if ativa(s):return err("Já existe uma saída ativa.",409)
                     d[tipo]=s=nova(h,uid)
-                elif acao=="classificar":
-                    alvo=j.get("usuario");grupo=j.get("grupo");faixa=j.get("faixa")
-                    if type(alvo) is not int or alvo not in ps or grupo not in ("H","M") or faixa not in FAIXAS:raise ValueError("Confira o participante e a classificação.")
-                    if any(ativa(d[t]) and any(alvo in r["ids"] for r in d[t]["recebidas"].values()) for t in TIPOS):
-                        return err("Este participante já recebeu uma designação ativa. Encerre antes de editar a classificação.",409)
-                    nc=d["nc"]
-                    if ativa(nc) and any(alvo in x["ids"] and c.execute("SELECT 1 FROM nc_listas WHERE id=? AND fechada IS NULL AND expira>?",(lid,time.time())).fetchone() for lid,x in listar_vinculos_nc(c,cid,nc["id"])):
-                        return err("Este participante tem lista de Não em Casa ativa. Encerre antes de editar a classificação.",409)
-                    salvar(c,"saida_classificacao:"+str(alvo),{"grupo":grupo,"faixa":faixa})
-                    for t in TIPOS:
-                        if ativa(d[t]):d[t]["grupos"]=[]
-                    auditar(c,"classificacao_saida","Classificação de participante #"+str(alvo),cong=cid)
+                elif acao in ("classificar","classificar_lote"):
+                    registros=j.get("classificacoes") if acao=="classificar_lote" else [j]
+                    if not isinstance(registros,list) or not 1<=len(registros)<=300:raise ValueError("Selecione as classificações a salvar.")
+                    vistos=set();em_trabalho=set().union(*(trabalhos(c,cid,d[t],t) for t in TIPOS))
+                    for item in registros:
+                        if not isinstance(item,dict):raise ValueError("Confira a classificação.")
+                        alvo=item.get("usuario");grupo=item.get("grupo");faixa=item.get("faixa")
+                        if type(alvo) is not int or alvo not in ps or alvo in vistos or grupo not in ("H","M") or faixa not in FAIXAS:raise ValueError("Confira o participante e a classificação.")
+                        vistos.add(alvo)
+                        if acao=="classificar_lote":
+                            papel=g.eu["tipo"];perfil=ps[alvo]["tipo"]
+                            if (perfil=="master" and alvo!=uid) or (papel=="dirigente" and perfil!="publicador") or (papel=="admin" and perfil not in ("publicador","dirigente") and alvo!=uid):
+                                return err("Participante fora da lista de usuários.",403)
+                        if acao=="classificar_lote" and ps[alvo]["grupo"] in ("H","M") and ps[alvo]["faixa"] in FAIXAS and (ps[alvo]["grupo"],ps[alvo]["faixa"])!=(grupo,faixa):
+                            return err("Uma classificação mudou. Atualize a lista antes de salvar.",409)
+                        if alvo in em_trabalho:
+                            return err("Este participante já recebeu uma designação ativa. Encerre antes de editar a classificação.",409)
+                    # Validate the whole batch before making any writes.
+                    for item in registros:
+                        alvo=item["usuario"];grupo=item["grupo"];faixa=item["faixa"]
+                        salvar(c,"saida_classificacao:"+str(alvo),{"grupo":grupo,"faixa":faixa})
+                        for t in TIPOS:
+                            if ativa(d[t]):d[t]["grupos"]=[gp for gp in d[t]["grupos"] if alvo not in gp["ids"]]
+                        auditar(c,"classificacao_saida","Classificação de participante #"+str(alvo),cong=cid)
                 elif acao=="novo":
                     nome=" ".join(str(j.get("nome") or "").split());v=j.get("vinculo")
                     if not 2<=len(nome)<=80 or v not in ("sarandi","fora"):raise ValueError("Informe nome e vínculo.")
@@ -186,11 +301,20 @@ def registrar(app, db, exige, corpo, inserir_usuario, auditar, titulo_limpo, cha
                         alvo=j.get("usuario",uid);pres=j.get("presente")
                         if type(alvo) is not int or alvo not in ps or type(pres) is not bool:raise ValueError("Confira o participante.")
                         if alvo!=uid and not gestor:return err("Só podes alterar tua presença.",403)
+                        outro="nc" if tipo=="designacao" else "designacao"
+                        fonte=d[outro] if pres else s
+                        fonte_tipo=outro if pres else tipo
+                        movendo=(pres and alvo not in s["presentes"]) or (not pres and alvo in s["presentes"])
+                        obs=j.get("observacao","")
+                        if not isinstance(obs,str) or len(obs)>500:raise ValueError("A observação deve ter até 500 caracteres.")
+                        obs=obs.strip()
+                        if movendo and trabalho(c,cid,fonte,fonte_tipo,alvo) and j.get("confirmar_saida") is not True:
+                            return err("Confirma a retirada de presença e informa onde paraste.",409)
                         if pres and alvo not in s["presentes"]:
-                            outro="nc" if tipo=="designacao" else "designacao"
-                            retirar(c,cid,d[outro],outro,alvo)
-                            s["presentes"].append(alvo);s["grupos"]=[]
-                        elif not pres:retirar(c,cid,s,tipo,alvo)
+                            retirar(c,cid,d[outro],outro,alvo,obs,uid)
+                            s["presentes"].append(alvo)
+                            registrar_retorno(s,alvo)
+                        elif not pres:retirar(c,cid,s,tipo,alvo,obs,uid)
                     elif acao=="prazo":
                         h=j.get("horas")
                         if type(h) is not int or h not in PRAZOS:raise ValueError("Confira a validade.")
@@ -263,6 +387,11 @@ def registrar(app, db, exige, corpo, inserir_usuario, auditar, titulo_limpo, cha
                         s["grupos"]=[x for x in s["grupos"] if set(x["ids"])!=set(ids)]
                         s["presentes"]=[i for i in s["presentes"] if i not in ids]
                     else:raise ValueError("Ação inválida.")
+                if s and tipo=="designacao":
+                    for chave,digest in list(s.get("links",{}).items()):
+                        info=ler(c,"saida_des_link:"+digest,{})
+                        if estado_link(c,cid,s,info,digest,ps,mapa(c,cid)) is None:
+                            s["links"].pop(chave,None)
                 gravar_estado(c,cid,d)
                 return resp(vista(c,d,tipo))
         except ValueError as e:return err(str(e))
