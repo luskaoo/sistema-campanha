@@ -44,6 +44,17 @@ def run():
             assert expect(cli.get(API),200)["posts"] == []
             expect(cli.post(API+"/1/moderacao",json={"oculto":True}),403)
             expect(cli.get(API+"/1/midia"),404)
+        cfg_url=API+"/admin/limites"
+        cfg=expect(master.get(cfg_url),200)
+        assert (cfg["limite_master"],cfg["limite_usuario"])==(50,12)
+        for idx,cli in enumerate(visitantes):
+            expect(cli.get(cfg_url),401 if idx==0 else 403)
+            expect(cli.post(cfg_url,json={"limite_master":0,"limite_usuario":0}),401 if idx==0 else 403)
+        for valor in (-1,False,1.5,"12",10001):
+            expect(master.post(cfg_url,json={"limite_master":valor,"limite_usuario":12}),400)
+        assert expect(master.get(cfg_url),200)["limite_master"]==50
+        assert expect(master.post(cfg_url,json={"limite_master":60,"limite_usuario":12}),200)["limite_master"]==60
+        assert expect(master.get(cfg_url),200)["limite_master"]==60
         with closing(app.db()) as c,c:
             outra=c.execute("INSERT INTO congregacoes(nome,chave_nome,criado) VALUES (?,?,0)",("Outra Mural","outra mural")).lastrowid
 
@@ -204,6 +215,31 @@ def run():
             assert r.status_code==200 and r.mimetype=="image/jpeg"
             with Image.open(BytesIO(r.data)) as im:assert im.mode=="RGB" and im.getpixel((0,0))==(255,255,255)
             r.close()
+        with patch.object(mural,"somente_leitura",return_value=False),patch("app.muitos_envios",return_value=False):
+            cfg=expect(master.post(cfg_url,json={"limite_master":1,"limite_usuario":1}),200)
+            assert cfg["usadas_master"]>=1
+            expect(envio(master,raw),429)
+            with closing(app.db()) as c,c:
+                uid=c.execute("SELECT id FROM usuarios WHERE nome=?",("Publicador Mural",)).fetchone()[0]
+                c.execute("INSERT INTO mural_posts(congregacao_id,usuario_id,criado,tipo,arquivo,estado) VALUES (1,?,?,?,?,?)",(uid,time.time(),"foto","post-teste-limite","falhou"))
+            expect(envio(visitantes[3],raw),429)
+            expect(master.post(cfg_url,json={"limite_master":0,"limite_usuario":1}),200)
+            assert expect(master.get(cfg_url),200)["limite_master"]==0
+            expect(envio(visitantes[3],raw),429)
+            novo=expect(envio(master,raw),201)
+            for _ in range(160):
+                item=expect(master.get(API),200)["posts"][0]
+                if item["estado"]!="processando":break
+                time.sleep(.05)
+            assert item["id"]==novo["id"] and item["estado"]=="pronto"
+            expect(master.post(cfg_url,json={"limite_master":0,"limite_usuario":0}),200)
+            assert expect(master.get(cfg_url),200)["limite_usuario"]==0
+            novo=expect(envio(visitantes[3],raw),201)
+            for _ in range(160):
+                item=expect(visitantes[3].get(API),200)["posts"][0]
+                if item["estado"]!="processando":break
+                time.sleep(.05)
+            assert item["id"]==novo["id"] and item["estado"]=="pronto"
         with patch.object(mural,"somente_leitura",return_value=True):
             assert expect(master.get(API),200)["somente_leitura"]
             expect(envio(master,raw),409)

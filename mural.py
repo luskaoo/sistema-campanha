@@ -23,7 +23,14 @@ RESTANTE_MINIMO = 256 * 1024**2
 PROCESSANDO_MAX = 180
 MAX_FOTOS = 5
 MAX_ENVIO_ALBUM = 20 * 1024**2
+LIMITE_MASTER_PADRAO = 50
+LIMITE_USUARIO_PADRAO = 12
+LIMITE_POSTAGENS_MAX = 10000
 DDL = (
+    """CREATE TABLE IF NOT EXISTS mural_config (
+       id INTEGER PRIMARY KEY CHECK(id=1),
+       limite_master INTEGER NOT NULL CHECK(limite_master BETWEEN 0 AND 10000),
+       limite_usuario INTEGER NOT NULL CHECK(limite_usuario BETWEEN 0 AND 10000))""",
     """CREATE TABLE IF NOT EXISTS mural_posts (
        id INTEGER PRIMARY KEY AUTOINCREMENT, congregacao_id INTEGER NOT NULL,
        usuario_id INTEGER NOT NULL, criado REAL NOT NULL, tipo TEXT NOT NULL,
@@ -189,6 +196,43 @@ def registrar(app, db, exige, corpo, chave_nome, db_path, auditar, muitos_envios
             return erro("Aguarde um pouco e tente de novo.", 429)
         return None
 
+    def limites(c):
+        r = c.execute("SELECT limite_master,limite_usuario FROM mural_config WHERE id=1").fetchone()
+        return dict(r) if r else {"limite_master":LIMITE_MASTER_PADRAO,"limite_usuario":LIMITE_USUARIO_PADRAO}
+
+    def postagens_24h(c, uid):
+        return c.execute("SELECT COUNT(*) FROM mural_posts WHERE usuario_id=? AND criado>?",
+                         (uid, time.time()-86400)).fetchone()[0]
+
+    def admin_limites(c):
+        return {**limites(c), "usadas_master":postagens_24h(c,g.eu["id"]),
+                "espaco_usado":c.execute("SELECT COALESCE(SUM(bytes),0) FROM mural_posts WHERE estado='pronto'").fetchone()[0],
+                "espaco_total":COTA}
+
+    @app.get(BASE+"/admin/limites")
+    @exige("master")
+    def mural_admin_limites():
+        with closing(db()) as c:
+            return jsonify(admin_limites(c))
+
+    @app.post(BASE+"/admin/limites")
+    @exige("master")
+    def mural_admin_salvar_limites():
+        if not request.is_json:
+            return erro("Pedido inválido.",400)
+        j=corpo()
+        m,u=j.get("limite_master"),j.get("limite_usuario")
+        if any(type(v) is not int or not 0<=v<=LIMITE_POSTAGENS_MAX for v in (m,u)):
+            return erro("Informa limites inteiros de 0 a 10000.",400)
+        with closing(db()) as c,c:
+            c.execute("BEGIN IMMEDIATE")
+            antes=limites(c)
+            c.execute("""INSERT INTO mural_config(id,limite_master,limite_usuario) VALUES(1,?,?)
+                      ON CONFLICT(id) DO UPDATE SET limite_master=excluded.limite_master,limite_usuario=excluded.limite_usuario""",(m,u))
+            if (m,u)!=(antes["limite_master"],antes["limite_usuario"]):
+                auditar(c,"mural_configurar_limites",f"Limites em 24h: Master {antes['limite_master']} -> {m}; demais {antes['limite_usuario']} -> {u}.")
+            return jsonify(admin_limites(c))
+
     @app.get(BASE)
     @exige()
     def mural_listar():
@@ -275,8 +319,10 @@ def registrar(app, db, exige, corpo, chave_nome, db_path, auditar, muitos_envios
             expire(c)
             if c.execute("SELECT 1 FROM mural_posts WHERE estado='processando'").fetchone():
                 return erro("Outra mídia está sendo preparada. Aguarde e tente de novo.", 409)
-            if c.execute("SELECT COUNT(*) FROM mural_posts WHERE usuario_id=? AND criado>?", (g.eu["id"], time.time()-86400)).fetchone()[0] >= 12:
-                return erro("O limite de 12 envios por dia foi atingido.", 429)
+            cfg=limites(c)
+            limite=cfg["limite_master" if g.eu["tipo"]=="master" else "limite_usuario"]
+            if limite and postagens_24h(c,g.eu["id"]) >= limite:
+                return erro(f"O limite de {limite} publicações nas últimas 24 horas foi atingido.",429)
             usados = c.execute("SELECT COALESCE(SUM(bytes),0) FROM mural_posts WHERE estado='pronto'").fetchone()[0]
             if usados >= COTA:
                 return erro("O limite de espaço do Mural foi atingido.", 409)

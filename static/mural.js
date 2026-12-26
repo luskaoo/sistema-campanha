@@ -454,6 +454,31 @@
     publicar.setAttribute("aria-label","Publicar");publicar.title="Publicar";
     publicar.replaceChildren(icone("publicar"));
   }
+  const adminMural=$m("mural-admin"),adminForm=$m("mural-admin-form"),adminMaster=$m("mural-limite-master"),adminUsuario=$m("mural-limite-usuario"),adminSalvar=$m("mural-admin-salvar"),adminStatus=$m("mural-admin-status"),adminUso=$m("mural-admin-uso");
+  let adminVez=0,adminAtivo=false,adminPronto=false;
+  function adminTravar(travar){adminMaster.disabled=adminUsuario.disabled=adminSalvar.disabled=travar;}
+  function adminExibir(d){
+    adminMaster.value=d.limite_master;adminUsuario.value=d.limite_usuario;
+    const mb=n=>(Number(n)/1048576).toLocaleString("pt-BR",{maximumFractionDigits:1});
+    adminUso.textContent="Tuas publicações nas últimas 24h: "+d.usadas_master+" · Espaço do Mural: "+mb(d.espaco_usado)+" / "+mb(d.espaco_total)+" MB.";
+  }
+  window.muralAdminAbrir=async eu=>{
+    if(eu?.tipo!=="master")return window.muralAdminFechar();
+    const vez=++adminVez;adminAtivo=true;adminPronto=false;adminMural.hidden=false;
+    adminUso.textContent="";adminStatus.textContent="Carregando limites.";adminTravar(true);
+    try{const d=await api("GET",BASE+"/admin/limites");if(!adminAtivo||vez!==adminVez)return;adminExibir(d);adminStatus.textContent="";adminPronto=true;adminTravar(false);}
+    catch(e){if(adminAtivo&&vez===adminVez)adminStatus.textContent=e.message;}
+  };
+  window.muralAdminFechar=()=>{adminVez++;adminAtivo=adminPronto=false;adminMural.hidden=true;adminMural.open=false;adminTravar(true);};
+  adminForm.addEventListener("submit",async e=>{
+    e.preventDefault();if(!adminAtivo||!adminPronto||adminSalvar.disabled)return;
+    const vez=adminVez;adminTravar(true);adminStatus.textContent="Salvando limites.";
+    try{
+      const d=await api("POST",BASE+"/admin/limites",{limite_master:Number(adminMaster.value),limite_usuario:Number(adminUsuario.value)});
+      if(!adminAtivo||vez!==adminVez)return;adminExibir(d);adminStatus.textContent="Limites salvos.";
+    }catch(e){if(adminAtivo&&vez===adminVez)adminStatus.textContent=e.message;}
+    finally{if(adminAtivo&&vez===adminVez)adminTravar(false);}
+  });
   window.muralAbrir = (eu) => {
     congregacao=eu?.congregacao?.nome;podeModerar=eu?.tipo==="master";
     sessao(true);moderacao=false;topo();

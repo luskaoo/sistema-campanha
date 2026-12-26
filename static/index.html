@@ -1740,6 +1740,16 @@ html.anotar-ios-app #anotar-estrutura > nav {
         <p class="resumo">Envia uma figurinha animada de teste ao teu próprio WhatsApp, sem gerar com IA.</p>
         <button class="ghost" type="button" id="wa-teste-envio">Testar figurinha</button>
       </details>
+      <details class="secao admin-secao" id="mural-admin" hidden><summary class="admin-secao-topo"><svg class="admin-icone" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="m4 17 5-5 4 4 3-3 5 5"/><circle cx="9" cy="8" r="1.5"/></svg><span>Mural e limites de publicação</span><svg class="admin-seta" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
+        <p class="resumo">Limites de publicações por usuário nas últimas 24 horas, incluindo fotos, vídeos e figurinhas. Usa 0 para sem limite de quantidade.</p>
+        <form id="mural-admin-form">
+          <div class="field"><label for="mural-limite-master">Master</label><input id="mural-limite-master" type="number" min="0" max="10000" step="1" inputmode="numeric" required disabled></div>
+          <div class="field"><label for="mural-limite-usuario">Demais usuários (por pessoa)</label><input id="mural-limite-usuario" type="number" min="0" max="10000" step="1" inputmode="numeric" required disabled></div>
+          <p class="resumo" id="mural-admin-uso"></p>
+          <button class="send" type="submit" id="mural-admin-salvar" disabled>Salvar limites</button>
+          <p id="mural-admin-status" class="resumo" aria-live="polite"></p>
+        </form>
+      </details>
       <details class="secao admin-secao" id="tut-admin" hidden><summary class="admin-secao-topo"><svg class="admin-icone" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="m10 8 6 4-6 4z"/></svg><span>Tutorial</span><svg class="admin-seta" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
         <p id="tut-admin-estado" class="resumo" aria-live="polite">Carregando…</p>
         <button class="ghost" id="tut-admin-alternar" type="button" disabled>Ativar tutorial</button>
@@ -2494,7 +2504,7 @@ function ir(p, empilhar = false) {
   if (p === "treinamento") window.abrirTreinamento?.();
   if (p === "mural") window.muralAbrir?.(eu); else window.muralFechar?.();
   if (p === "figurinhas") window.figurinhasAbrir?.(eu); else window.figurinhasFechar?.();
-  if (p === "admin" && eu?.tipo==="master") window.figurinhasAdminAbrir?.(eu); else window.figurinhasAdminFechar?.();
+  if (p === "admin" && eu?.tipo==="master") {window.figurinhasAdminAbrir?.(eu);window.muralAdminAbrir?.(eu);} else {window.figurinhasAdminFechar?.();window.muralAdminFechar?.();}
   if (p === "nao-em-casa") window.ncAbrir?.(eu);
   if (p === "registrar") verSinais("#sinais-form", fim.value, 0);
   if (p === "agenda") carregarAgenda();
@@ -5393,7 +5403,7 @@ window.AnotarMaps=(()=>{
 })();
 </script>
 <script src="/nao-em-casa.js?v=28"></script>
-<script src="/mural.js?v=18"></script>
+<script src="/mural.js?v=19"></script>
 <script src="/figurinhas.js?v=13"></script>
 <script src="/agenda.js?v=campanha-retornos-21"></script>
 <script src="/instalar-anotar.js?v=1"></script>
@@ -5417,7 +5427,7 @@ window.AnotarMaps=(()=>{
     document.getElementById("app-iniciando").hidden=true;
     document.querySelector("nav").hidden=false;
     // Não recarrega automaticamente: pode haver uma anotação em andamento.
-    const local=138, painel=document.getElementById("app-atualizacao"), botao=document.getElementById("app-atualizar");
+    const local=139, painel=document.getElementById("app-atualizacao"), botao=document.getElementById("app-atualizar");
     let verificada=0, nova=0, conferindo=false;
     async function conferir(){
       if(convite||redefinicao||document.hidden||!navigator.onLine||conferindo||Date.now()-verificada<5000)return;
