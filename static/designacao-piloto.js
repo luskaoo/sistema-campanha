@@ -63,38 +63,68 @@ function trocar(grupos,pessoas,gidx,oldId,newId){
  if(!primeiro||!segundo||primeiro.grupo!==segundo.grupo||outro<0||outro===gidx||!grupos[gidx]?.ids.includes(oldId))return false;
  const a=grupos[gidx].ids.map(id=>id===oldId?newId:id),b=grupos[outro].ids.map(id=>id===newId?oldId:id);if(!grupoSeguro(a,pessoas)||!grupoSeguro(b,pessoas))return false;grupos[gidx].ids=a;grupos[outro].ids=b;return true;
 }
-if(typeof module!=="undefined"&&module.exports){module.exports={pessoasIniciais,duplas,distribuir,validar,trocar,repeticoes};return;}
+// A geometria existente representa as regioes dos cartoes, ainda sujeitas a revisao.
+function recortarAnel(anel,a,b,lado){
+ const sinal=p=>lado*((b[0]-a[0])*(p[1]-a[1])-(b[1]-a[1])*(p[0]-a[0]));
+ const pontos=anel.slice(0,-1),out=[];
+ for(let i=0;i<pontos.length;i++){
+  const p=pontos[i],q=pontos[(i+1)%pontos.length],sp=sinal(p),sq=sinal(q);
+  if(sp>=0)out.push(p);
+  if((sp>=0)!==(sq>=0)){const f=sp/(sp-sq);out.push([p[0]+(q[0]-p[0])*f,p[1]+(q[1]-p[1])*f]);}
+ }
+ return out.length>=3?[...out,out[0]]:[];
+}
+function quadrasGeograficas(t,cid){
+ const g=t?.geometria;if(!g)return [];
+ const polys=g.type==="Polygon"?[g.coordinates]:g.type==="MultiPolygon"?g.coordinates:[];
+ // Territorio 09 de Sarandi: quatro quadras confirmadas no piloto.
+ // Avenida Setecentos Quatro atravessa a regiao oeste. Recorte indicativo
+ // pela linha entre os extremos da via, sem modificar o mapa cadastrado.
+ if(Number(cid)===1&&Number(t.numero)===9&&polys.length===3&&t.bbox?.[0]>286900&&t.bbox?.[0]<286930&&t.bbox?.[2]>287140&&t.bbox?.[2]<287170){
+  const oeste=polys.reduce((a,b)=>Math.min(...a[0].map(p=>p[0]))<Math.min(...b[0].map(p=>p[0]))?a:b);
+  const a=[286912.5,1680973.8],b=[287013.6,1680947.4];
+  const cortes=[-1,1].map(lado=>oeste.map(r=>recortarAnel(r,a,b,lado)).filter(r=>r.length>=4));
+  if(cortes.every(p=>p.length))return [...cortes,...polys.filter(p=>p!==oeste)];
+ }
+ return polys;
+}
+function centroQuadra(poly){
+ const r=poly[0],xs=r.map(p=>p[0]),ys=r.map(p=>p[1]),x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys);
+ const mid=[(x0+x1)/2,(y0+y1)/2],pontos=[];
+ for(let i=1;i<12;i++)for(let j=1;j<12;j++){const p=[x0+(x1-x0)*i/12,y0+(y1-y0)*j/12];if(porPonto(r,p)&&!poly.slice(1).some(r=>porPonto(r,p)))pontos.push(p);}
+ const d=p=>(p[0]-mid[0])**2+(p[1]-mid[1])**2;return pontos.sort((a,b)=>d(a)-d(b))[0]||mid;
+}
+if(typeof module!=="undefined"&&module.exports){module.exports={pessoasIniciais,duplas,distribuir,validar,trocar,repeticoes,quadrasGeograficas};return;}
 const $=id=>document.getElementById(id);
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const pencil='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m14 5 5 5M4 20l4-1 12-12-4-4L4 15z"/></svg>';
 const pin='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M20 10c0 6-8 11-8 11S4 16 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.6"/></svg>';
-const qs=[1,2,3,4,5,6];
+
 let S=null,geracao=0;
-function novo(){return {pessoas:pessoasIniciais(),grupos:[],territorios:[],territorio:null,cid:null,mapa:null,limites:{},limite:2,quadras:[1,2,3,4,5,6],enviado:null,enviados:[],aba:"gerenciar",pessoa:1,edicao:null,filtro:"",novo:false,editarPessoa:null};}
+function novo(){return {pessoas:pessoasIniciais(),grupos:[],territorios:[],territorio:null,cid:null,mapa:null,limites:{},quantidades:{},quantidade:0,limite:2,quadras:[],enviado:null,enviados:[],aba:"gerenciar",pessoa:1,edicao:null,filtro:"",novo:false,editarPessoa:null};}
 const nome=id=>S.pessoas.find(p=>p.id===id)?.nome||"";
 const nomes=g=>g.ids.map(nome).join(" e ");
 const msg=t=>{if($("des-msg"))$("des-msg").textContent=t||"";};
 function invalidar(){S.grupos=[];S.enviado=null;S.edicao=null;}
 function porPonto(r,p){let inside=false;for(let i=0,j=r.length-1;i<r.length;j=i++){const [x,y]=r[i],[a,b]=r[j];if((y>p[1])!==(b>p[1])&&p[0]<(a-x)*(p[1]-y)/(b-y)+x)inside=!inside;}return inside;}
 function pathGeo(g){const polys=g.type==="Polygon"?[g.coordinates]:g.coordinates;return polys.map(poly=>poly.map(r=>r.map((p,i)=>(i?"L":"M")+Number(p[0])+" "+(-Number(p[1]))).join(" ")+" Z").join(" ")).join(" ");}
+function territorioAtual(){return S.mapa?.territorios?.find(t=>Number(t.numero)===S.territorio);}
+function todasQuadras(){return Array.from({length:S.quantidade||0},(_,i)=>i+1);}
 function mapaHTML(destaques=[]){
- const t=S.mapa?.territorios?.find(t=>Number(t.numero)===S.territorio);
- const pos=[...qs].map((q,i)=>({q,x:17+(i%3)*33,y:30+Math.floor(i/3)*40}));
+ const t=territorioAtual(),regioes=quadrasGeograficas(t,S.cid);
  if(t&&Array.isArray(t.bbox)&&t.geometria){
-  const [x0,y0,x1,y1]=t.bbox, w=x1-x0,h=y1-y0,pad=Math.max(w,h)*.08;
-  const polys=t.geometria.type==="Polygon"?[t.geometria.coordinates]:t.geometria.coordinates;
-  const pontos=[];
-  for(let yy=1;yy<=12;yy++)for(let xx=1;xx<=12;xx++){const p=[x0+w*xx/13,y0+h*yy/13];if(polys.some(poly=>porPonto(poly[0],p)&&!poly.slice(1).some(r=>porPonto(r,p))))pontos.push(p);}
-  const centros=qs.map((q,i)=>pontos[Math.min(pontos.length-1,Math.floor((i+.5)*pontos.length/6))]).filter(Boolean);
-  const d=pathGeo(t.geometria),ruas=Object.values(S.mapa.ruas||{}).flat().filter(l=>Math.max(l[0],l[2])>=x0-pad&&Math.min(l[0],l[2])<=x1+pad&&Math.max(l[1],l[3])>=y0-pad&&Math.min(l[1],l[3])<=y1+pad);
-  const r=Math.max(w,h)*.045;
-  return '<svg class="des-mapa-svg" role="img" aria-label="Mapa real do território com quadras ilustrativas" viewBox="'+[x0-pad,-y1-pad,w+2*pad,h+2*pad].join(" ")+'"><rect x="'+(x0-pad)+'" y="'+(-y1-pad)+'" width="'+(w+2*pad)+'" height="'+(h+2*pad)+'" fill="#f5f2e9"/><path d="'+d+'" fill="#f4d9ab" fill-opacity=".36" stroke="#b76f15" stroke-width="'+r/15+'" fill-rule="evenodd"/>'+ruas.map(l=>'<line x1="'+l[0]+'" y1="'+(-l[1])+'" x2="'+l[2]+'" y2="'+(-l[3])+'" stroke="#b9bab3" stroke-width="'+r/7+'" />').join("")+centros.map((p,i)=>'<g><circle cx="'+p[0]+'" cy="'+(-p[1])+'" r="'+r+'" fill="'+(destaques.includes(i+1)?"#ff8a00":"#fff")+'" stroke="#a35c12" stroke-width="'+r/13+'"/><text x="'+p[0]+'" y="'+(-p[1]+r*.31)+'" font-size="'+r*.9+'" font-weight="700" text-anchor="middle" fill="#442700">'+(i+1)+'</text></g>').join("")+'</svg>';
+  const [x0,y0,x1,y1]=t.bbox,w=x1-x0,h=y1-y0,pad=Math.max(w,h)*.08;
+  const ruas=Object.values(S.mapa.ruas||{}).flat().filter(l=>Math.max(l[0],l[2])>=x0-pad&&Math.min(l[0],l[2])<=x1+pad&&Math.max(l[1],l[3])>=y0-pad&&Math.min(l[1],l[3])<=y1+pad);
+  const r=Math.max(w,h)*.042,coincide=regioes.length===S.quantidade;
+  const areas=regioes.map((poly,i)=>'<path data-regiao="'+(i+1)+'" d="'+pathGeo({type:"Polygon",coordinates:poly})+'" fill="'+(coincide&&destaques.includes(i+1)?"#ff8a00":"#f4d9ab")+'" fill-opacity="'+(coincide&&destaques.includes(i+1)?".65":".34")+'" stroke="#b76f15" stroke-width="'+r/13+'" fill-rule="evenodd"/>').join("");
+  const rotulos=coincide?regioes.map((poly,i)=>{const p=centroQuadra(poly);return '<g><circle cx="'+p[0]+'" cy="'+(-p[1])+'" r="'+r+'" fill="'+(destaques.includes(i+1)?"#ff8a00":"#fff")+'" stroke="#a35c12" stroke-width="'+r/13+'"/><text x="'+p[0]+'" y="'+(-p[1]+r*.31)+'" font-size="'+r*.9+'" font-weight="700" text-anchor="middle" fill="#442700">'+(i+1)+'</text></g>';}).join(""):"";
+  return '<svg class="des-mapa-svg" role="img" aria-label="Mapa real com limites sugeridos das quadras" viewBox="'+[x0-pad,-y1-pad,w+2*pad,h+2*pad].join(" ")+'"><rect x="'+(x0-pad)+'" y="'+(-y1-pad)+'" width="'+(w+2*pad)+'" height="'+(h+2*pad)+'" fill="#f5f2e9"/>'+areas+ruas.map(l=>'<line x1="'+l[0]+'" y1="'+(-l[1])+'" x2="'+l[2]+'" y2="'+(-l[3])+'" stroke="#b9bab3" stroke-width="'+r/7+'" />').join("")+rotulos+'</svg>';
  }
  if(!S.territorio)return "";
- return '<div class="des-mapa-foto"><img alt="Cartão real do território" src="/api/territorios/'+Number(S.cid)+'/'+Number(S.territorio)+'">'+pos.map(p=>'<span style="left:'+p.x+'%;top:'+p.y+'%" class="'+(destaques.includes(p.q)?"on":"")+'">'+p.q+'</span>').join("")+'</div>';
+ return '<div class="des-mapa-foto"><img alt="Cartão real do território" src="/api/territorios/'+Number(S.cid)+'/'+Number(S.territorio)+'"></div>';
 }
 function rota(){const t=S.mapa?.territorios?.find(t=>Number(t.numero)===S.territorio);const r=t?.rota;return Array.isArray(r)&&r.length===2&&r.every(Number.isFinite)?'<a class="des-icon" target="_blank" rel="noopener noreferrer" href="https://www.google.com/maps/dir/?api=1&amp;destination='+r.join("%2C")+'" aria-label="Abrir rota ao território no Google Maps" title="Google Maps: rota ao território">'+pin+'</a>':"";}
-function mapaBloco(q){return '<div class="des-map-head"><strong>Território '+String(S.territorio??"—").padStart(2,"0")+'</strong>'+rota()+'</div>'+mapaHTML(q)+'<p class="des-note">Mapa real. Os pontos de quadra são ilustrativos; a rota abre o território, não uma quadra fictícia.</p>';}
+function mapaBloco(q){const conferido=quadrasGeograficas(territorioAtual(),S.cid).length===S.quantidade&&S.quantidade>0;return '<div class="des-map-head"><strong>Território '+String(S.territorio??"—").padStart(2,"0")+'</strong>'+rota()+'</div>'+mapaHTML(q)+'<p class="des-note">' +(conferido?'Mapa real. Limites sugeridos a conferir; a rota abre o território.':'Quantidade manual: falta demarcar as quadras no mapa. A rota abre o território.')+ '</p>';}
 function render(){
  if(!S||!$("des-conteudo")||$("designacao").hidden)return;
  $("des-gerenciar").classList.toggle("on",S.aba==="gerenciar");$("des-minha").classList.toggle("on",S.aba==="minha");
@@ -108,7 +138,7 @@ function render(){
  const sel=S.pessoas.filter(p=>p.selecionado),lista=S.pessoas.filter(p=>p.nome.toLowerCase().includes(S.filtro.toLowerCase()));
  el.innerHTML='<div class="des-card"><div class="des-heading"><h3>1. Quem está presente?</h3><span class="des-badge">'+sel.length+' selecionados</span></div><input type="search" id="des-busca" placeholder="Buscar nome" value="'+esc(S.filtro)+'"><div class="des-pessoas">'+lista.map(p=>'<div class="des-person-wrap"><label class="des-row"><input data-presente="'+p.id+'" type="checkbox" '+(p.selecionado?"checked":"")+'><span><b>'+esc(p.nome)+'</b><small>'+esc(p.vinculo)+' · '+(p.grupo==="H"?"Homem":p.grupo==="M"?"Mulher":"Confirmar grupo")+" · "+esc(p.faixa)+(p.pendente?" · Convite pendente (simulado)":"")+'</small></span></label><button type="button" class="des-icon" data-pessoa-editar="'+p.id+'" aria-label="Editar classificação de '+esc(p.nome)+'">'+pencil+'</button></div>'+(S.editarPessoa===p.id?'<div class="des-inset"><label>Grupo<select id="des-class-grupo"><option value="H" '+(p.grupo==="H"?"selected":"")+'>Homem</option><option value="M" '+(p.grupo==="M"?"selected":"")+'>Mulher</option></select></label><label>Faixa etária<select id="des-class-faixa">'+faixas.map(f=>'<option '+(f===p.faixa?"selected":"")+'>'+f+'</option>').join("")+'</select></label><button type="button" class="ghost" id="des-class-ok">Aplicar somente nesta simulação</button></div>':'')).join("")+'</div><button type="button" class="ghost" id="des-add">+ Novo participante (teste)</button>'+(S.novo?'<div class="des-inset"><label>Nome fictício<input id="des-novo-nome" maxlength="60" placeholder="Nome"></label><label>Vínculo<select id="des-vinculo"><option>Voluntário</option><option>Convidado</option></select></label><label>Grupo para dupla<select id="des-grupo"><option value="">Selecionar</option><option value="H">Homem</option><option value="M">Mulher</option></select></label><label>Faixa etária<select id="des-faixa">'+faixas.map(f=>'<option>'+f+'</option>').join("")+'</select></label><button type="button" class="ghost" id="des-add-confirmar">Incluir na simulação</button></div>':'')+'<button type="button" class="send" id="des-sortear">Sugerir duplas</button></div>'+
  '<div class="des-card"><h3>2. Prévia das duplas</h3><p class="des-note">Sorteio prioriza combinações que não se repetem no histórico fictício. '+(S.grupos.length?"Repetições no histórico: "+repeticoes(S.grupos)+".":"")+'</p>'+(S.grupos.length?S.grupos.map((g,i)=>'<div class="des-pair"><div class="des-heading"><div><small>'+(g.ids.length===3?"Trio ":"Dupla ")+(i+1)+'</small><b>'+esc(nomes(g))+'</b></div><button type="button" class="des-icon" data-editar="'+i+'" aria-label="Editar dupla '+(i+1)+'">'+pencil+'</button></div>'+(S.edicao===i?'<div class="des-inset"><label>Trocar participante<select id="des-antigo">'+g.ids.map(id=>'<option value="'+id+'">'+esc(nome(id))+'</option>').join("")+'</select></label><label>Com participante de outra dupla<select id="des-novo">'+S.grupos.filter((_,j)=>i!==j).flatMap(x=>x.ids).filter(id=>S.pessoas.find(p=>p.id===id)?.grupo===S.pessoas.find(p=>p.id===g.ids[0])?.grupo).map(id=>'<option value="'+id+'">'+esc(nome(id))+'</option>').join("")+'</select></label><button class="ghost" type="button" id="des-trocar">Trocar</button></div>':'')+'</div>').join(""):'<p class="des-note">Seleciona os presentes e gera uma sugestão.</p>')+'</div>'+
- '<div class="des-card"><h3>3. Território e quadras</h3><label>Território<select id="des-territorio"><option value="">Selecionar território</option>'+S.territorios.map(n=>'<option value="'+n+'" '+(n===S.territorio?"selected":"")+'>'+String(n).padStart(2,"0")+'</option>').join("")+'</select></label><label>Duplas por quadra<input type="number" min="1" max="20" id="des-limite" value="'+S.limite+'" inputmode="numeric"></label>'+(S.territorio?'<div class="des-q">'+qs.map(q=>'<label><input type="checkbox" data-quadra="'+q+'" '+(S.quadras.includes(q)?"checked":"")+'> Q'+q+'</label>').join("")+'</div>'+mapaBloco([]):'<p class="des-note">Seleciona um território real da congregação.</p>')+'<button type="button" class="ghost" id="des-distribuir">Sortear quadras / gerar nova prévia</button></div>'+
+ '<div class="des-card"><h3>3. Território e quadras</h3><label>Território<select id="des-territorio"><option value="">Selecionar território</option>'+S.territorios.map(n=>'<option value="'+n+'" '+(n===S.territorio?"selected":"")+'>'+String(n).padStart(2,"0")+'</option>').join("")+'</select></label><label>Duplas por quadra<input type="number" min="1" max="20" id="des-limite" value="'+S.limite+'" inputmode="numeric"></label>'+(S.territorio?'<label>Quantidade de quadras (conferir)<input type="number" min="1" max="40" id="des-quantidade" value="'+(S.quantidade||"")+'" inputmode="numeric"></label><div class="des-q">'+todasQuadras().map(q=>'<label><input type="checkbox" data-quadra="'+q+'" '+(S.quadras.includes(q)?"checked":"")+'> Q'+q+'</label>').join("")+'</div>'+mapaBloco([]):'<p class="des-note">Seleciona um território real da congregação.</p>')+'<button type="button" class="ghost" id="des-distribuir">Sortear quadras / gerar nova prévia</button></div>'+
  '<div class="des-card"><h3>4. Conferir e enviar (simulação)</h3>'+(S.grupos.some(g=>g.quadras.length)?S.grupos.map((g,i)=>'<div class="des-pair"><strong>'+esc(nomes(g))+'</strong><div class="des-q">'+S.quadras.map(q=>'<label><input type="checkbox" data-atribuicao="'+i+':'+q+'" '+(g.quadras.includes(q)?"checked":"")+'> Q'+q+'</label>').join("")+'</div><div class="des-envios">'+g.ids.map(id=>'<button type="button" class="des-individual" data-envio="'+id+'">'+(S.enviado&&S.enviados.includes(id)?"✓ Simulado: ":"Enviar a ")+esc(nome(id))+'</button>').join("")+'</div></div>').join("")+'<p class="des-note">Podes marcar mais de uma quadra para cada dupla. Limite: '+S.limite+' duplas por quadra.</p>':'<p class="des-note">Gera a distribuição para conferir e ajustar.</p>')+'<button type="button" class="send" id="des-enviar">Simular envio para todos</button><button type="button" class="ghost" id="des-reset">Reiniciar simulação</button></div>';
 }
 function refazerQuadras(){if(!S.grupos.length||!S.territorio)return;try{S.grupos=distribuir(S.grupos,S.quadras,S.limite);S.enviado=null;msg("Prévia atualizada.");}catch(e){S.grupos.forEach(g=>g.quadras=[]);msg(e.message);}}
@@ -144,7 +174,8 @@ function mudar(e){
  if(!S)return;const t=e.target;
  if(t.dataset.presente){S.pessoas.find(p=>p.id===Number(t.dataset.presente)).selecionado=t.checked;invalidar();}
  else if(t.id==="des-pessoa"){S.pessoa=Number(t.value);}
- else if(t.id==="des-territorio"){S.territorio=Number(t.value)||null;S.limite=S.limites[S.territorio]||2;S.quadras=[...qs];S.grupos.forEach(g=>g.quadras=[]);S.enviado=null;}
+ else if(t.id==="des-territorio"){S.territorio=Number(t.value)||null;S.limite=S.limites[S.territorio]||2;S.quantidade=S.quantidades[S.territorio]??quadrasGeograficas(territorioAtual(),S.cid).length;S.quadras=todasQuadras();S.grupos.forEach(g=>g.quadras=[]);S.enviado=null;}
+ else if(t.id==="des-quantidade"){const n=Number(t.value);if(!Number.isInteger(n)||n<1||n>40){msg("Escolha de 1 a 40 quadras.");t.value=S.quantidade||"";return;}S.quantidade=n;S.quantidades[S.territorio]=n;S.quadras=todasQuadras();S.enviado=null;refazerQuadras();}
  else if(t.id==="des-limite"){const n=Number(t.value);if(!Number.isInteger(n)||n<1||n>20){msg("Escolha entre 1 e 20.");t.value=S.limite;return;}S.limite=n;S.limites[S.territorio]=n;refazerQuadras();}
  else if(t.dataset.quadra){const q=Number(t.dataset.quadra);S.quadras=t.checked?[...S.quadras,q].sort((a,b)=>a-b):S.quadras.filter(x=>x!==q);refazerQuadras();}
  else if(t.dataset.atribuicao){const [i,q]=t.dataset.atribuicao.split(":").map(Number),g=S.grupos[i];const novo=t.checked?[...g.quadras,q].sort((a,b)=>a-b):g.quadras.filter(x=>x!==q);if(t.checked&&S.grupos.filter(g=>g.quadras.includes(q)).length>=S.limite){t.checked=false;msg("A quadra "+q+" já atingiu o limite.");return;}g.quadras=novo;S.enviado=null;}

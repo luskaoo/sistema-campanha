@@ -10,7 +10,7 @@ app.salvar_usuario("Publicador Designacao Demo","","1234","publicador",1)
 server=make_server("127.0.0.1",0,app.app,threaded=True)
 threading.Thread(target=server.serve_forever,daemon=True).start()
 base=f"http://127.0.0.1:{server.server_port}"
-geo={"territorios":[{"numero":1,"bbox":[10,10,90,90],"geometria":{"type":"Polygon","coordinates":[[[10,10],[90,10],[90,90],[10,90],[10,10]]]},"rota":[-29.99,-51.10]}],"ruas":{"Demo":[[0,30,100,30],[30,0,30,100]]}}
+geo={"territorios":[{"numero":1,"bbox":[10,10,90,90],"geometria":{"type":"MultiPolygon","coordinates":[[[[10,10],[40,10],[40,40],[10,40],[10,10]]],[[[50,10],[90,10],[90,40],[50,40],[50,10]]],[[[10,50],[40,50],[40,90],[10,90],[10,50]]],[[[50,50],[90,50],[90,90],[50,90],[50,50]]]]},"rota":[-29.99,-51.10]}],"ruas":{"Demo":[[0,30,100,30],[30,0,30,100]]}}
 try:
  with sync_playwright() as p:
   b=p.chromium.launch(channel="msedge",headless=True)
@@ -32,7 +32,17 @@ try:
    pg.locator("#des-gerenciar").click()
    pg.locator("#des-sortear").click()
    expect(pg.locator("#des-conteudo")).to_contain_text("Trio")
+   pg.locator("#des-territorio").select_option("2")
+   expect(pg.locator("#des-quantidade")).to_have_value("")
+   assert pg.locator("[data-quadra]").count()==0
    pg.locator("#des-territorio").select_option("1")
+   expect(pg.locator("#des-quantidade")).to_have_value("4")
+   assert pg.locator("[data-quadra]").count()==4
+   assert pg.locator("[data-regiao]").count()==4
+   pg.locator("#des-quantidade").fill("3");pg.locator("#des-quantidade").dispatch_event("change")
+   assert pg.locator("[data-quadra]").count()==3
+   pg.locator("#des-quantidade").fill("4");pg.locator("#des-quantidade").dispatch_event("change")
+   assert pg.locator("[data-quadra]").count()==4
    expect(pg.locator(".des-mapa-svg")).to_be_visible()
    expect(pg.locator(".des-map-head a")).to_have_attribute("href","https://www.google.com/maps/dir/?api=1&destination=-29.99%2C-51.1")
    pg.locator("#des-distribuir").click()
