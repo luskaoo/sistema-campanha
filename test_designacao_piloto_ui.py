@@ -99,6 +99,10 @@ try:
      expect(pg.locator("#des-pares article")).to_have_count(1)
      expect(pg.locator("#des-pares article")).to_contain_text("Individual")
    expect(pg.locator("#des-presenca-lista")).to_contain_text("4 presentes")
+   expect(pg.locator("#des-sortear-aviso")).to_contain_text("3 presente(s) sem dupla")
+   pg.locator("#des-enviar").click()
+   expect(pg.locator("#des-envio-aviso")).to_contain_text("3 presente(s) sem dupla")
+   assert not ctx.request.get(base+"/api/saidas/designacao").json()["turno"]["recebidas"]
    pg.locator("#des-territorio").click()
    dlg=pg.locator("dialog[open].nc-territorio-modal")
    dlg.locator('[data-des-selecionar="1"]').click()
@@ -147,6 +151,9 @@ try:
 
    pg.locator("#des-distribuir").click()
    expect(pg.locator("#des-conteudo")).to_contain_text("Sem quadras: 1")
+   pg.locator("#des-enviar").click()
+   expect(pg.locator("#des-envio-aviso")).to_contain_text("1 dupla(s) sem quadra")
+   assert not ctx.request.get(base+"/api/saidas/designacao").json()["turno"]["recebidas"]
    active=pg.locator("#des-conteudo .des-active-card").filter(has=pg.locator(".des-atribuicao"))
    expect(active).to_have_count(1)
    expect(active.locator(".nc-contagem-lista")).to_have_text("1 quadra")
@@ -185,6 +192,7 @@ try:
    pg.locator("#des-enviar").click()
    pg.get_by_role("button",name="Enviar",exact=True).click()
    expect(pg.locator("#des-msg")).to_have_text("Atualizado.")
+   expect(pg.locator("#des-envio-aviso")).to_contain_text("4 de 4 participantes receberam")
    ctx2=b.new_context(viewport={"width":width,"height":844},service_workers="block")
    login(ctx2,"André Teste")
    ctx2.route("**/api/territorios",lambda r:r.fulfill(json={"congregacao":1,"numeros":[1,2],"inativos":[],"dinamico":True}))
