@@ -12,7 +12,7 @@ x,y=app.projetar_poa(-30.0276,-51.2287)
 folder=Path(app.pasta_mapas(1));folder.mkdir(parents=True,exist_ok=True)
 for n in (7,8):Image.new('RGB',(20,20),'white').save(folder/f'{n}.img',format='PNG')
 def quad(cx):return {"type":"Polygon","coordinates":[[[cx-20,y-20],[cx+20,y-20],[cx+20,y+20],[cx-20,y+20],[cx-20,y-20]]]}
-territorios=[{"numero":n,"geometria":quad(cx),"bbox":[cx-20,y-20,cx+20,y+20],"rotulo":[cx,y],"revisar":False} for n,cx in [(7,x),(8,x+100)]]
+territorios=[{"numero":n,"geometria":quad(cx),"bbox":[cx-20,y-20,cx+20,y+20],"rotulo":[cx,y],"revisar":n==7} for n,cx in [(7,x),(8,x+100)]]
 rasc={"versao":1,"congregacao":1,"status":"rascunho_nao_homologado","bbox":[x-50,y-60,x+150,y+60],"territorios":territorios,"conflitos_sem_atribuicao":{"type":"GeometryCollection","geometries":[]},"contorno_indicativo":quad(x)}
 (folder/'rascunho-dinamico.json').write_text(json.dumps(rasc),encoding='utf-8')
 with sqlite3.connect(app.base_ruas_poa()) as c:
@@ -23,8 +23,20 @@ try:
  with sync_playwright() as p:
   b=p.chromium.launch(channel='msedge',headless=True)
   for w in (320,390,1024):
-   c=b.new_context(viewport={'width':w,'height':844},is_mobile=w<600,has_touch=w<600,service_workers='block');assert c.request.post(url+'/api/entrar',data={'nome':'Publicador Geo UI','senha':'1234'}).ok
-   pg=c.new_page();errors=[];pg.on('pageerror',lambda e:errors.append(str(e)));pg.goto(url);pg.locator('#tab-mais').click();pg.locator('#mais-abas [data-p=territorios]').click();pg.locator('#mapas-geral').click();expect(pg.locator('#geo-dialogo')).to_be_visible();expect(pg.locator('[data-geo-rota]')).to_have_count(2)
+   c=b.new_context(viewport={'width':w,'height':844},is_mobile=w<600,has_touch=w<600,service_workers='block');assert c.request.post(url+'/api/entrar',data={'nome':'Master Geo UI','senha':'1234'}).ok
+   if c.request.get(url+"/api/territorios/1/7/quadras").json()["quantidade"] is None:assert c.request.put(url+"/api/territorios/1/7/quadras",data={"quantidade":4,"anterior":None}).ok
+   pg=c.new_page();errors=[];pg.on('pageerror',lambda e:errors.append(str(e)))
+   def atividade(route):
+    r=route.fetch();dados=r.json();dados["atividade"]={"7":15,"8":None};route.fulfill(response=r,json=dados)
+   c.route("**/api/territorios?atividade=1",atividade)
+   pg.goto(url);pg.locator('#tab-mais').click();pg.locator('#mais-abas [data-p=territorios]').click()
+   tile=pg.locator('#mapas-lista [data-numero="7"]')
+   expect(tile.locator(".mapa-detalhe")).to_have_text("15 dias | 4Q")
+   expect(tile).to_have_attribute("data-revisar","1")
+   expect(pg.locator('#mapas-lista [data-numero="8"] .mapa-detalhe')).to_have_text("Sem registro | —Q")
+   assert tile.evaluate("el=>{const r=el.getBoundingClientRect(),c=getComputedStyle(el),f=el.querySelector('.mapa-detalhe').getBoundingClientRect();return Math.abs(r.width-r.height)<2 && parseFloat(c.borderTopLeftRadius)>4 && parseFloat(c.borderTopLeftRadius)<r.width/2 && f.bottom<=r.bottom && el.scrollWidth<=el.clientWidth+1 && c.outlineStyle==='dashed'}")
+   assert pg.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
+   pg.locator('#mapas-geral').click();expect(pg.locator('#geo-dialogo')).to_be_visible();expect(pg.locator('[data-geo-rota]')).to_have_count(2)
    a=pg.locator('[data-geo-rota="7"]');href=a.get_attribute('href');q=parse_qs(urlparse(href).query);assert urlparse(href).netloc=='www.google.com' and q['travelmode']==['walking'] and q['destination']==['-30.0276,-51.2287'] and 'origin' not in q
    # A real tap must trigger the anchor rather than the polygon drag/select handler. Block the external navigation in QA.
    pg.evaluate("document.addEventListener('click',e=>{const a=e.target.closest('[data-geo-rota]');if(a){e.preventDefault();window.lastRota=a.getAttribute('href')}})")

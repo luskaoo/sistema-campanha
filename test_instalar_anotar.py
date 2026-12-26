@@ -122,15 +122,60 @@ def run():
         expect(dlg.locator("#inst-ok")).to_have_text("Entendi")
         ctx.close()
 
-        # App instalado, desktop e navegador interno não são interrompidos.
-        for ua, instalado in [(IOS,True),(ANDROID,True),(DESKTOP,False),(IOS+" Instagram",False)]:
+        # App instalado sem GPS pendente e desktop não são interrompidos.
+        for ua, instalado in [(IOS,True),(ANDROID,True),(DESKTOP,False)]:
             ctx, page, dlg = abrir(ua, instalado)
             page.evaluate("anotarInstalacao.atualizar(true)")
             page.wait_for_timeout(850)
             expect(dlg).not_to_be_visible()
             ctx.close()
+        # Embedded browsers now show safe specific guidance, rather than showing nothing.
+        ctx,page,dlg=abrir(IOS+" Instagram")
+        page.evaluate("anotarInstalacao.atualizar(true)")
+        expect(dlg).to_be_visible()
+        expect(dlg.locator("#inst-txt")).to_contain_text("Safari")
+        dlg.locator("#inst-ok").click()
+        expect(dlg).not_to_be_visible()
+        ctx.close()
+        # Installation and GPS appear independently; no native geo request without a click.
+        for ua,instalado in [(IOS,False),(ANDROID,True),(ANDROID+" WhatsApp",False)]:
+            ctx,page,dlg=abrir(ua,instalado)
+            page.evaluate("""() => {
+                window.geoChamadas=0;
+                Object.defineProperty(navigator,'permissions',{value:{query:()=>Promise.resolve({state:'prompt'})},configurable:true});
+                Object.defineProperty(navigator,'geolocation',{value:{getCurrentPosition:(ok)=>{window.geoChamadas++;ok({coords:{latitude:12,longitude:34}})}},configurable:true});
+                anotarInstalacao.atualizar(true,true);
+            }""")
+            expect(dlg).to_be_visible()
+            expect(dlg.locator("#inst-gps")).to_have_text("Permitir localização")
+            assert page.evaluate("window.geoChamadas")==0
+            if instalado:expect(dlg.locator("#inst-app")).not_to_be_visible()
+            else:expect(dlg.locator("#inst-app")).to_be_visible()
+            before=page.evaluate("Object.keys(localStorage)")
+            dlg.locator("#inst-gps").click()
+            assert page.evaluate("window.geoChamadas")==1 and page.evaluate("Object.keys(localStorage)")==before
+            if not instalado:
+                expect(dlg.locator("#inst-localizacao")).not_to_be_visible()
+                dlg.locator("#inst-ok").click()
+            expect(dlg).not_to_be_visible()
+            ctx.close()
+        # An already granted permission suppresses the GPS request when installed.
+        ctx,page,dlg=abrir(IOS,True)
+        page.evaluate("""Object.defineProperty(navigator,'permissions',{value:{query:()=>Promise.resolve({state:'granted'})},configurable:true}); anotarInstalacao.atualizar(true,true)""")
+        page.wait_for_timeout(900);expect(dlg).not_to_be_visible();ctx.close()
+        # Denial stays actionable, without repeated automatic requests.
+        ctx,page,dlg=abrir(ANDROID,True)
+        page.evaluate("""window.geoChamadas=0;Object.defineProperty(navigator,'permissions',{value:{query:()=>Promise.resolve({state:'denied'})},configurable:true});Object.defineProperty(navigator,'geolocation',{value:{getCurrentPosition:(ok,erro)=>{geoChamadas++;erro({code:1})}},configurable:true});anotarInstalacao.atualizar(true,true)""")
+        expect(dlg).to_be_visible();expect(dlg.locator("#inst-loc-txt")).to_contain_text("bloqueada")
+        assert page.evaluate("geoChamadas")==0
+        dlg.locator("#inst-gps").click();expect(dlg.locator("#inst-loc-txt")).to_contain_text("bloqueada")
+        assert page.evaluate("geoChamadas")==1
+        dlg.locator("#inst-fechar").click();expect(dlg).not_to_be_visible()
+        page.evaluate("anotarInstalacao.atualizar(true,true)");page.wait_for_timeout(900);expect(dlg).not_to_be_visible()
+        ctx.close()
         browser.close()
     print("ANOTAR_INSTALAR_IOS_ANDROID_STANDALONE_PROXIMA_ENTRADA_OK")
+    print("ANOTAR_LOCALIZACAO_PRIMEIRO_ACESSO_SEM_GRAVACAO_OK")
 
 def run_integracao():
     import os

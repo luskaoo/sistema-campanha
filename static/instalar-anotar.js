@@ -1,51 +1,59 @@
-// Lembrete de instalação: uma vez por entrada autenticada, sem bloqueio diário.
+// Orientação de instalação e localização após autenticação, sem forçar permissões.
 (() => {
   "use strict";
   const dlg = document.getElementById("instalar");
   if (!dlg) return;
-  const texto = document.getElementById("inst-txt");
-  const principal = document.getElementById("inst-ok");
-  const titulo = document.getElementById("inst-t");
-  const anterior = document.getElementById("inst-fechar");
-  const ua = navigator.userAgent || "";
-  const ios = /iphone|ipad|ipod/i.test(ua) ||
-    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-  const android = /android/i.test(ua);
-  // Evita ensinar um menu que não existe em navegadores incorporados a outros apps.
-  const incorporado = /FBAN|FBAV|Instagram|WhatsApp|\bwv\b/i.test(ua);
-  const movel = (ios || android) && !incorporado;
-  let evento = null, logado = false, mostrado = false, instaladoNestaEntrada = false;
-  let timer = null;
-  const standalone = matchMedia("(display-mode: standalone)");
-  const instalado = () => instaladoNestaEntrada || standalone.matches ||
-    navigator.standalone === true || matchMedia("(display-mode: fullscreen)").matches ||
-    matchMedia("(display-mode: minimal-ui)").matches;
-  const fechar = () => { if (dlg.open) fecharAnimado(dlg); };
-  // Reaproveita o X e a animação padronizados do sistema.
-  const x = botaoFecharModal(dlg, fechar);
-  x.id = "inst-fechar";
-  anterior.remove();
-  const topo = topoModalX(titulo, x);
-  dlg.querySelector(".conf-corpo").prepend(topo);
-
-  function pintar() {
-    if (ios) {
-      texto.textContent = "No Safari, toque em Compartilhar e depois em “Adicionar à Tela de Início”. Confirme em Adicionar.";
-      principal.textContent = "Entendi";
-    } else if (evento) {
-      texto.textContent = "Tenha o Anotar no celular, a um toque de distância.";
-      principal.textContent = "Adicionar à tela inicial";
-    } else {
-      texto.textContent = "Abra o menu do navegador e escolha “Instalar app” ou “Adicionar à tela inicial”.";
-      principal.textContent = "Entendi";
+  const $=id=>document.getElementById(id);
+  const texto=$("inst-txt"),principal=$("inst-ok"),titulo=$("inst-t"),anterior=$("inst-fechar"),
+    app=$("inst-app"),loc=$("inst-localizacao"),locTexto=$("inst-loc-txt"),gps=$("inst-gps");
+  const ua=navigator.userAgent||"";
+  const ios=/iphone|ipad|ipod/i.test(ua)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
+  const android=/android/i.test(ua);
+  const incorporado=/FBAN|FBAV|Instagram|WhatsApp|Telegram|Snapchat|\bwv\b/i.test(ua);
+  const movel=ios||android||navigator.userAgentData?.mobile===true;
+  let evento=null,logado=false,mostrado=false,instaladoNestaEntrada=false,instalacaoVista=false;
+  let timer=null,geoAtivo=false,geoEstado="desconhecido",geoPedido=false,geoEpoch=0,permissao=null;
+  const standalone=matchMedia("(display-mode: standalone)");
+  const instalado=()=>instaladoNestaEntrada||standalone.matches||navigator.standalone===true||
+    matchMedia("(display-mode: fullscreen)").matches||matchMedia("(display-mode: minimal-ui)").matches;
+  const precisaApp=()=>movel&&!instalado()&&!instalacaoVista;
+  const precisaGeo=()=>movel&&geoAtivo&&geoEstado!=="granted";
+  const fechar=()=>{if(dlg.open)fecharAnimado(dlg);};
+  const x=botaoFecharModal(dlg,fechar);x.id="inst-fechar";anterior.remove();
+  dlg.querySelector(".conf-corpo").prepend(topoModalX(titulo,x));
+  const navegador=()=>ios?"Safari":"Chrome ou outro navegador externo";
+  function pintar(){
+    app.hidden=!precisaApp();loc.hidden=!precisaGeo();
+    titulo.textContent=precisaApp()&&precisaGeo()?"Prepare o Anotar":precisaApp()?"Adicione à tela inicial":"Permitir localização";
+    if(incorporado){
+      texto.textContent="Estás no navegador de outro aplicativo. Abre o link no "+navegador()+" pelo menu do aplicativo e adiciona o Anotar à tela inicial.";
+      principal.textContent="Entendi";
+    }else if(ios){
+      texto.textContent="No Safari, toca no menu da página ou em Compartilhar, depois em “Adicionar à Tela de Início”. Confirma em Adicionar.";
+      principal.textContent="Entendi";
+    }else if(evento){
+      texto.textContent="Tenha o Anotar no celular, a um toque de distância.";
+      principal.textContent="Adicionar à tela inicial";
+    }else{
+      texto.textContent="Abra o menu do navegador e escolha “Instalar app” ou “Adicionar à tela inicial”.";
+      principal.textContent="Entendi";
     }
-    principal.hidden = false;
+    if(!navigator.geolocation||!window.isSecureContext){
+      locTexto.textContent="Este navegador não oferece acesso à localização. Abre no "+navegador()+" e permite a localização para usar o pin. Ainda podes digitar a rua.";
+      gps.hidden=true;
+    }else{
+      gps.hidden=false;gps.disabled=geoPedido;
+      gps.textContent=geoPedido?"Verificando…":geoEstado==="denied"||geoEstado==="erro"?"Tentar novamente":"Permitir localização";
+      locTexto.textContent=geoEstado==="denied"?"A localização está bloqueada. Nas permissões do site ou nos ajustes do navegador, permite a localização e tenta novamente. Podes também digitar a rua."
+        :geoEstado==="erro"?"Não foi possível obter a localização. Confere se o GPS está ativado e tenta novamente."
+        :"Permite a localização para identificar a rua ao tocar no pin. Este teste de permissão não envia nem guarda tua localização.";
+    }
+    if(!precisaApp()&&!precisaGeo())fechar();
   }
-
-  function bloqueado() {
-    const foco = document.activeElement;
-    return [...document.querySelectorAll("dialog[open]")].some(d => d !== dlg) ||
-      (foco?.matches?.("input, textarea, [contenteditable=true]") && foco.getClientRects().length > 0);
+  function bloqueado(){
+    const foco=document.activeElement;
+    return [...document.querySelectorAll("dialog[open]")].some(d=>d!==dlg)||
+      (foco?.matches?.("input, textarea, [contenteditable=true]")&&foco.getClientRects().length>0);
   }
 
   // Safari pode não compartilhar o armazenamento local com o app adicionado à
@@ -87,94 +95,68 @@
     }
   }
 
-  function tentar() {
-    clearTimeout(timer);
-    timer = null;
-    if (!movel || !logado || mostrado || instalado() || !navigator.onLine ||
-        document.visibilityState !== "visible" || bloqueado()) return;
-    if (trabalhoLocalPendente()) {
-      // Adia para a próxima entrada, mesmo que a fila seja concluída nesta tela.
-      mostrado = true;
-      return;
-    }
+  function tentar(){
+    clearTimeout(timer);timer=null;
+    if(!movel||!logado||mostrado||(!precisaApp()&&!precisaGeo())||!navigator.onLine||document.visibilityState!=="visible")return;
+    if(bloqueado()){agendar(900);return;}
+    if(trabalhoLocalPendente()){mostrado=true;return;}
     pintar();
-    if (!dlg.open) {
-      dlg.showModal();
-      mostrado = true;
-    }
+    if(!dlg.open&&(precisaApp()||precisaGeo())){dlg.showModal();mostrado=true;}
   }
-
-  function agendar(delay = 600) {
-    clearTimeout(timer);
-    timer = null;
-    if (movel && logado && !mostrado && !instalado()) {
-      timer = setTimeout(tentar, delay);
-    }
+  function agendar(delay=600){
+    clearTimeout(timer);timer=null;
+    if(movel&&logado&&!mostrado&&(precisaApp()||precisaGeo())&&document.visibilityState==="visible")timer=setTimeout(tentar,delay);
   }
-
-  window.anotarInstalacao = {
-    atualizar(autenticado) {
-      const nova = !!autenticado;
-      if (!nova) {
-        logado = false;
-        mostrado = false;
-        clearTimeout(timer);
-        timer = null;
-        fechar();
-      } else {
-        // Uma mudança de aba interna, atualização ou carregamento de dados não é nova entrada.
-        const primeira = !logado;
-        logado = true;
-        if (primeira || !mostrado) agendar();
-      }
+  function checarPermissao(){
+    const epoch=++geoEpoch;
+    if(!geoAtivo||!navigator.permissions?.query)return;
+    let consulta;try{consulta=navigator.permissions.query({name:"geolocation"});}catch{return;}
+    Promise.resolve(consulta).then(p=>{
+      if(!logado||geoEpoch!==epoch)return;
+      permissao=p;geoEstado=p.state;
+      p.onchange=()=>{if(logado&&geoEpoch===epoch){geoEstado=p.state;if(dlg.open)pintar();else agendar();}};
+      if(dlg.open)pintar();else agendar();
+    }).catch(()=>{});
+  }
+  window.anotarInstalacao={
+    atualizar(autenticado,localizar=false){
+      const nova=!!autenticado,querGeo=localizar===true;
+      if(!nova){logado=false;mostrado=false;instalacaoVista=false;geoAtivo=false;geoEpoch++;geoEstado="desconhecido";geoPedido=false;
+        if(permissao)permissao.onchange=null;permissao=null;clearTimeout(timer);timer=null;fechar();return;}
+      const primeira=!logado,alterou=querGeo!==geoAtivo;
+      logado=true;geoAtivo=querGeo;
+      if(primeira||alterou){geoEstado="desconhecido";checarPermissao();}
+      if(primeira||!mostrado)agendar();
     }
   };
-
-  if (movel && !ios) {
-    window.addEventListener("beforeinstallprompt", e => {
-      e.preventDefault();
-      if (instalado()) return;
-      evento = e;
-      if (dlg.open) pintar();
-      else agendar();
-    });
-  }
-  window.addEventListener("appinstalled", () => {
-    instaladoNestaEntrada = true;
-    evento = null;
-    clearTimeout(timer);
-    fechar();
+  if(movel&&!ios&&!incorporado)window.addEventListener("beforeinstallprompt",e=>{
+    e.preventDefault();if(instalado())return;evento=e;if(dlg.open)pintar();else agendar();
   });
-  standalone.addEventListener?.("change", () => {
-    if (instalado()) fechar();
-    else agendar();
-  });
-  window.addEventListener("storage", () => {
-    if (dlg.open && trabalhoLocalPendente()) fechar();
-  });
-  window.addEventListener("online", () => agendar());
-  document.addEventListener("visibilitychange", () => agendar());
-  // close não borbulha, mas chega à fase de captura. Aguarda o modal atual fechar.
-  document.addEventListener("close", () => agendar(), true);
-  document.addEventListener("focusout", () => agendar(), true);
-  window.addEventListener("pageshow", e => {
-    if (e.persisted) {
-      mostrado = dlg.open;
-      agendar();
+  window.addEventListener("appinstalled",()=>{instaladoNestaEntrada=true;evento=null;if(dlg.open)pintar();else agendar();});
+  standalone.addEventListener?.("change",()=>{if(dlg.open)pintar();else agendar();});
+  window.addEventListener("storage",()=>{if(dlg.open&&trabalhoLocalPendente())fechar();});
+  window.addEventListener("online",()=>agendar());
+  document.addEventListener("visibilitychange",()=>agendar());
+  document.addEventListener("close",()=>agendar(),true);
+  document.addEventListener("focusout",()=>agendar(),true);
+  window.addEventListener("pageshow",e=>{if(e.persisted){mostrado=dlg.open;checarPermissao();agendar();}});
+  dlg.addEventListener("cancel",e=>{e.preventDefault();fechar();});
+  dlg.addEventListener("click",e=>{if(e.target===dlg)fechar();});
+  principal.addEventListener("click",()=>{
+    if(trabalhoLocalPendente()){fechar();return;}
+    if(!ios&&!incorporado&&evento){
+      const e=evento;evento=null;
+      // The only call to prompt() happens within a user gesture.
+      try{Promise.resolve(e.prompt()).catch(()=>{});}catch{}
     }
+    instalacaoVista=true;pintar();
   });
-  dlg.addEventListener("cancel", e => { e.preventDefault(); fechar(); });
-  dlg.addEventListener("click", e => { if (e.target === dlg) fechar(); });
-  principal.addEventListener("click", () => {
-    // Outra aba pode ter recebido novas anotações após a abertura deste convite.
-    if (trabalhoLocalPendente()) { fechar(); return; }
-    if (!ios && evento) {
-      const e = evento;
-      evento = null;
-      // prompt() precisa permanecer no gesto explícito do usuário.
-      try { Promise.resolve(e.prompt()).catch(() => {}); }
-      catch { /* navegador indisponível; o lembrete retorna numa próxima entrada */ }
-    }
-    fechar();
+  gps.addEventListener("click",()=>{
+    if(!logado||!geoAtivo||geoPedido||!navigator.geolocation||!window.isSecureContext)return;
+    const epoch=geoEpoch;geoPedido=true;pintar();
+    const terminar=estado=>{if(!logado||epoch!==geoEpoch)return;geoPedido=false;geoEstado=estado;if(dlg.open)pintar();};
+    // Deliberate gesture only: the coordinates are discarded, with no API call or persistence.
+    try{navigator.geolocation.getCurrentPosition(()=>terminar("granted"),e=>terminar(e.code===1?"denied":"erro"),{enableHighAccuracy:false,timeout:10000,maximumAge:0});}
+    catch{terminar("erro");}
   });
 })();

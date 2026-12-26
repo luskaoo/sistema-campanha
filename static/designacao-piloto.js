@@ -387,7 +387,7 @@ function simularAcao(s,j){
  if(!j)return simVista(s);
  const d=s.simData,t=d.turno,uid=j.usuario??s.simUid,agora=Date.now()/1000;
  if(j.acao==="iniciar"){d.turno={id:"teste-"+agora,horas:j.horas,expira:agora+j.horas*3600,presentes:[],grupos:[],config:{},recebidas:{},saidas_registradas:[]};}
- else if(j.acao==="novo"){const nome=String(j.nome||"").trim();if(!nome)throw Error("Informe o nome.");d.pessoas.push({id:Math.max(...d.pessoas.map(p=>p.id))+1,nome,tipo:"publicador",vinculo:j.vinculo,grupo:"",faixa:"",entra:false});}
+ else if(j.acao==="novo"){const nome=String(j.nome||"").trim();if(!nome)throw Error("Informe o nome.");d.pessoas.push({id:Math.min(0,...d.pessoas.map(p=>p.id))-1,nome,tipo:"publicador",vinculo:j.vinculo,grupo:"",faixa:"",entra:false});}
  else if(j.acao==="classificar"){const p=d.pessoas.find(p=>p.id===uid);if(!p||!["H","M"].includes(j.grupo)||!faixas.includes(j.faixa))throw Error("Confere a classificação.");p.grupo=j.grupo;p.faixa=j.faixa;t.grupos=t.grupos.filter(g=>!g.ids.includes(uid));}
  else if(!t||t.encerrada)throw Error("Inicia a saída de teste.");
  else if(j.acao==="presenca"){
@@ -416,9 +416,16 @@ function simularAcao(s,j){
  d.rev++;return simVista(s);
 }
 function novoTeste(s,territorios){
- const agora=Date.now()/1000,ps=Array.from({length:40},(_,i)=>({id:i+1,nome:"Participante teste "+String(i+1).padStart(2,"0"),grupo:i%2===0?"H":"M",faixa:i===30?"Adolescente":i===33?"Criança":i%7===0?"Jovem adulto":"Adulto",tipo:"publicador",vinculo:"sarandi",entra:true}));
- s.simData={rev:0,territorios:structuredClone(territorios),pessoas:ps,historico:[],turno:{id:"teste-"+agora,horas:4,expira:agora+14400,presentes:ps.slice(0,34).map(p=>p.id),grupos:[],config:{},recebidas:{},saidas_registradas:[]}};
- s.config={};s.grupos=[];s.territorio="";s.ui={};s.simUid=1;s.aba="gestao";s.d=simVista(s);s.quantidades=structuredClone(territorios);
+ const agora=Date.now()/1000,ps=structuredClone(s.basePessoas);
+ const classificados=ps.filter(p=>["H","M"].includes(p.grupo)&&faixas.includes(p.faixa));
+ let iniciais=classificados.slice(0,34);
+ // A default test selection must not strand minors without eligible adults.
+ for(const grupo of ["H","M"]){
+  const locais=iniciais.filter(p=>p.grupo===grupo),adultos=locais.filter(p=>!menor(p)).length,necessarios=locais.reduce((n,p)=>n+(p.faixa==="Criança"?2:p.faixa==="Adolescente"?1:0),0);
+  if(necessarios>adultos)iniciais=iniciais.filter(p=>p.grupo!==grupo||!menor(p));
+ }
+ s.simData={rev:0,territorios:structuredClone(territorios),pessoas:ps,historico:[],turno:{id:"teste-"+agora,horas:4,expira:agora+14400,presentes:iniciais.map(p=>p.id),grupos:[],config:{},recebidas:{},saidas_registradas:[]}};
+ s.config={};s.grupos=[];s.territorio="";s.ui={};s.simUid=iniciais[0]?.id??ps[0]?.id;s.aba="gestao";s.d=simVista(s);s.quantidades=structuredClone(territorios);
 }
 function ligarAbas(s){
  $("des-minha").onclick=()=>{if(S===s){s.aba="minha";if(s.simulacao)s.d=simVista(s);render()}};
@@ -429,7 +436,7 @@ async function iniciarSimulacao(s){
  try{
   const r=await fetch("/api/saidas/designacao/simulacao",{cache:"no-store"});if(!r.ok)throw Error("Teste exclusivo do Master.");
   const d=await r.json();if(S!==s||Number(d.congregacao)!==Number(s.cid))return;
-  clearInterval(timer);const teste=S={simulacao:true,tipo:"master",cid:s.cid,eu:s.eu,mapa:s.mapa,baseSim:structuredClone(d.territorios),limite:2};novoTeste(teste,teste.baseSim);ligarAbas(teste);msg("");render();
+  clearInterval(timer);const teste=S={simulacao:true,tipo:"master",cid:s.cid,eu:s.eu,mapa:s.mapa,baseSim:structuredClone(d.territorios),basePessoas:structuredClone(d.pessoas),limite:2};novoTeste(teste,teste.baseSim);ligarAbas(teste);msg("");render();
   if(!teste.mapa){const m=await fetch("/api/territorios/dinamico",{cache:"no-store"});if(m.ok&&S===teste){teste.mapa=await m.json();render();}}
  }catch(e){msg(e.message);}
 }
@@ -437,7 +444,7 @@ function renderSimToolbar(s){
  const box=$("des-simulacao");if(!box)return;
  box.hidden=s.tipo!=="master";if(box.hidden){box.replaceChildren();return;}
  if(!s.simulacao){box.innerHTML=btn("des-testar","Ambiente de teste (Master)");$("des-testar").onclick=()=>iniciarSimulacao(s);return;}
- box.innerHTML='<div class="nc-card" style="background:#fff0dc"><strong>SIMULAÇÃO · somente Master</strong><p class="nc-nota">Mapas reais, participantes fictícios. Nada será salvo ou enviado. Ao sair, o teste é descartado.</p>'+btn("des-reiniciar-teste","Reiniciar teste")+btn("des-sair-teste","Voltar à Designação real")+(s.aba==="minha"?'<label>Visualizar participante teste<select id="des-sim-usuario">'+s.d.pessoas.map(p=>op(p.id,p.nome,s.simUid)).join("")+'</select></label>':"")+'</div>';
+ box.innerHTML='<div class="nc-card" style="background:#fff0dc"><strong>SIMULAÇÃO · somente Master</strong><p class="nc-nota">Nomes, classificações e mapas reais em uma cópia temporária. Presenças, alterações e envios são apenas testes. Ao sair, tudo é descartado.</p>'+btn("des-reiniciar-teste","Reiniciar teste")+btn("des-sair-teste","Voltar à Designação real")+(s.aba==="minha"?'<label>Visualizar como participante<select id="des-sim-usuario">'+s.d.pessoas.map(p=>op(p.id,p.nome,s.simUid)).join("")+'</select></label>':"")+'</div>';
  $("des-reiniciar-teste").onclick=async()=>{if(await confirmarAnotar("Reiniciar teste?","Somente os dados fictícios deste teste serão descartados.","Reiniciar")&&S===s){novoTeste(s,s.baseSim);msg("");render();}};
  $("des-sair-teste").onclick=()=>abrir(s.eu,true);if($("des-sim-usuario"))$("des-sim-usuario").onchange=e=>{s.simUid=Number(e.target.value);s.d=simVista(s);render();};
 }

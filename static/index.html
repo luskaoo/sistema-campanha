@@ -192,7 +192,8 @@ input[aria-invalid="true"] + span { border-color: #b3261e; }
   border: 1.5px solid var(--line); box-shadow: var(--sombra-s); transition: transform .25s var(--ease);
 }
 .ghost:active { transform: scale(.97); }
-.ghost[hidden], #inst-ok[hidden], #excluir-ok[hidden] { display: none; }
+.ghost[hidden], #instalar [hidden], #excluir-ok[hidden] { display: none!important; }
+#inst-localizacao{margin-top:.7rem;padding-top:.8rem;border-top:1px solid var(--line);display:grid;gap:.5rem} #inst-localizacao p{margin:0} #inst-localizacao button{width:100%}
 #conf, #instalar, #senha, #excluir, #ficha, #tutorial, #d-detalhe { margin: auto; inset: 0; border: 0; padding: 0; border-radius: 24px; width: min(92vw, 26rem); max-height: 90dvh; background: #fff; box-shadow: var(--sombra-m); }
 #conf::backdrop, #instalar::backdrop, #senha::backdrop, #excluir::backdrop, #ficha::backdrop, #tutorial::backdrop, #d-detalhe::backdrop { background: rgba(28, 26, 23, .55); }
 .tut { display: grid; gap: .8rem; padding: 1rem; }
@@ -838,20 +839,22 @@ nav {
 #gps-opcoes button { text-align:left; min-height:44px; white-space:normal; overflow-wrap:anywhere; }
 #gps-opcoes button, #endereco.rua-do-pin { background:var(--green-soft); border-color:#659d72; color:#176525; }
 
-.mapas-grade { display:grid; grid-template-columns:repeat(auto-fill,minmax(4.1rem,1fr)); gap:.55rem; }
-.mapas-grade button { aspect-ratio:1; min-height:44px; font-size:1.25rem; }
- .mapas-grade .mapa-calor{background:var(--cor-calor);border:1px solid var(--cor-calor);color:var(--texto-calor);font-weight:800;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.15rem;padding:.2rem;min-width:0;}
+.mapas-grade { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,5.1rem),1fr)); gap:.55rem; }
+.mapas-grade button { aspect-ratio:1; min-height:64px; min-width:0; border-radius:.85rem; display:grid; grid-template-rows:1fr auto; align-items:center; justify-items:center; gap:.14rem; padding:.48rem .25rem; font-size:1.35rem; }
+.mapas-grade .mapa-calor{background:var(--cor-calor);border:1px solid var(--cor-calor);color:var(--texto-calor);font-weight:800;}
+.mapas-grade .mapa-numero{align-self:center;font-size:1.35rem;line-height:1.05;font-weight:800}
+.mapas-grade .mapa-detalhe{font-size:.67rem;font-weight:650;line-height:1.12;text-align:center;white-space:normal;max-width:100%;overflow-wrap:anywhere;}
 .mapa-calor[data-calor="quente"],.mapas-legenda .quente{--cor-calor:#b3272d;--texto-calor:#fff}
 .mapa-calor[data-calor="morno"],.mapas-legenda .morno{--cor-calor:#f6c64b;--texto-calor:#402600}
 .mapa-calor[data-calor="frio"],.mapas-legenda .frio{--cor-calor:#17569e;--texto-calor:#fff}
 .mapa-calor[data-calor="desconhecido"]{--cor-calor:#f0eee9;--texto-calor:#5c5145}
-.mapas-grade .mapa-calor small{font-size:.65rem;font-weight:600;line-height:1.1;text-align:center;white-space:normal;max-width:75%;}
-.mapas-grade .mapa-calor[data-revisar="1"]{outline:2px dashed currentColor;outline-offset:-5px;}
+
+.mapas-grade .mapa-calor[data-revisar="1"]{outline:2px dashed currentColor;outline-offset:-4px;}
 .mapas-grade .mapa-calor:focus-visible{outline:3px solid #1b1b1b;outline-offset:2px;}
 .mapas-legenda{display:flex;flex-wrap:wrap;gap:.35rem .65rem;font-size:.72rem;margin:0 0 .75rem;align-items:center;}
 .mapas-legenda[hidden]{display:none;}
 .mapas-legenda span{display:inline-flex;align-items:center;gap:.3rem;}
-.mapas-legenda i{width:.85rem;height:.85rem;border-radius:50%;background:var(--cor-calor,#e5e7eb);border:1px solid #999;flex:none;}
+.mapas-legenda i{width:.85rem;height:.85rem;border-radius:4px;background:var(--cor-calor,#e5e7eb);border:1px solid #999;flex:none;}
 .mapas-legenda .rever{background:transparent;border:2px dashed #665e55;}
 .mapas-grade .mapa-inativo { background:#e5e7eb; color:#374151; border-color:#9ca3af; opacity:1; }
 .mapa-inativo small { display:block; font-size:.62rem; line-height:1.15; }
@@ -1990,7 +1993,7 @@ html.anotar-ios-app #anotar-estrutura > nav {
         <p id="mapas-status" aria-live="polite"></p>
         <button class="ghost" id="mapas-geral" type="button" hidden>Mapa geral</button>
         <div class="mapas-legenda" id="mapas-legenda" hidden aria-label="Tempo desde o último trabalho">
-          <span><i class="frio"></i>15+ dias ou sem registro</span><span><i class="morno"></i>8–14 dias</span><span><i class="quente"></i>0–7 dias</span><span><i></i>Inativo</span><span><i class="rever"></i>Limite a revisar</span>
+          <span><i class="frio"></i>15+ dias ou sem registro</span><span><i class="morno"></i>8–14 dias</span><span><i class="quente"></i>0–7 dias</span><span><i></i>Inativo</span><span><i class="rever"></i>Limite do mapa a confirmar</span><span>Q = quadras · —Q = não cadastradas</span>
         </div>
         <div id="mapas-lista" class="mapas-grade"></div>
       </div>
@@ -2386,11 +2389,12 @@ html.anotar-ios-app #anotar-estrutura > nav {
   <div class="conf-corpo">
     <img class="icone" src="/img/icone-192.png" alt="">
     <h3 id="inst-t">Adicione à tela inicial</h3>
-    <p id="inst-txt">Tenha o app da Campanha no celular, a um toque de distância.</p>
+    <div id="inst-app"><p id="inst-txt">Tenha o app da Campanha no celular, a um toque de distância.</p>
     <div class="conf-botoes">
       <button class="send" id="inst-ok" type="button">Adicionar à tela inicial</button>
       <button class="ghost" id="inst-fechar" type="button">Agora não</button>
-    </div>
+    </div></div>
+    <section id="inst-localizacao" hidden><h3>Localização para o pin</h3><p id="inst-loc-txt" role="status"></p><button class="send" id="inst-gps" type="button">Permitir localização</button></section>
   </div>
 </dialog>
 
@@ -3829,7 +3833,7 @@ function aplicarConta(pagina) {
   if (!$("#hora").value) $("#hora").value = agora(); // hora corrente por padrão; pode editar
   ir(pagina);
   atualizarVisibilidadeFig(pagina);
-  window.anotarInstalacao?.atualizar(!fora);
+  window.anotarInstalacao?.atualizar(!fora,eu?.localizar_rua===true);
   // A V2 só precisa dos acompanhamentos ao abrir Meus registros.
   if (!fora && navigator.onLine && !usarRegistroV2() && pagina !== "agenda") carregarAgenda();
 }
@@ -4314,21 +4318,19 @@ async function carregarMapas() {
     mapasOriginais=new Map(dados.numeros.map(n=>[String(n),{cid,numero:n,inativo:inativos.has(n)}]));
     for (const n of dados.numeros) {
       const b = document.createElement("button");
-      b.type = "button"; b.className = "ghost"; b.dataset.numero = n; b.textContent = String(n).padStart(2, "0");
-      const inativo = inativos.has(n);
+      b.type = "button"; b.className = "ghost"; b.dataset.numero = n;
+      const numero=document.createElement("span");numero.className="mapa-numero";numero.textContent=String(n).padStart(2,"0");b.append(numero);
+      const inativo = inativos.has(n),idade=dados.atividade?.[n],q=dados.quadras?.[n];
+      const tempo=idade===null?"Sem registro":!Number.isInteger(idade)?"Sem dados":idade===0?"Hoje":idade===1?"1 dia":idade+" dias";
+      const temQ=Number.isInteger(q)&&q>0;
+      const detalhe=document.createElement("small");detalhe.className="mapa-detalhe";detalhe.textContent=tempo+" | "+(temQ?q+"Q":"—Q");b.append(detalhe);
+      let descricao=(inativo?", inativo":"")+", "+tempo+", "+(temQ?q+(q===1?" quadra":" quadras"):"quadras não cadastradas");
       if (inativo) {
         b.classList.add("mapa-inativo");
-        const selo = document.createElement("small"); selo.textContent = "Inativo"; b.append(selo);
         b.disabled = eu?.tipo !== "master";
-      }
-      let descricao=inativo?", inativo":"";
-      if(!inativo){
+      }else{
         b.classList.add("mapa-calor");
-        const idade=dados.atividade?.[n];
         b.dataset.calor=idade===null?"frio":Number.isInteger(idade)&&idade>=0?(idade<=7?"quente":idade<=14?"morno":"frio"):"desconhecido";
-        const detalhe=document.createElement("small");
-        detalhe.textContent=idade===null?"Sem registro":!Number.isInteger(idade)?"Sem dados":idade===0?"Hoje":idade===1?"1 dia":idade+" dias";
-        b.append(detalhe);descricao=", "+detalhe.textContent;
         if(previa&&revisao.get(Number(n))){
           b.dataset.revisar="1";descricao+=", limite a revisar";
         }
@@ -5496,9 +5498,9 @@ window.AnotarMaps=(()=>{
 <script src="/nao-em-casa.js?v=30"></script>
 <script src="/mural.js?v=19"></script>
 <script src="/figurinhas.js?v=14"></script>
-<script src="/designacao-piloto.js?v=13"></script>
+<script src="/designacao-piloto.js?v=14"></script>
 <script src="/agenda.js?v=campanha-retornos-21"></script>
-<script src="/instalar-anotar.js?v=1"></script>
+<script src="/instalar-anotar.js?v=2"></script>
 <script src="/registros-v2.js?v=33"></script>
 <script>
 (() => {
@@ -5519,7 +5521,7 @@ window.AnotarMaps=(()=>{
     document.getElementById("app-iniciando").hidden=true;
     document.querySelector("nav").hidden=false;
     // Não recarrega automaticamente: pode haver uma anotação em andamento.
-    const local=153, painel=document.getElementById("app-atualizacao"), botao=document.getElementById("app-atualizar");
+    const local=154, painel=document.getElementById("app-atualizacao"), botao=document.getElementById("app-atualizar");
     let verificada=0, nova=0, conferindo=false;
     async function conferir(){
       if(convite||redefinicao||document.hidden||!navigator.onLine||conferindo||Date.now()-verificada<5000)return;

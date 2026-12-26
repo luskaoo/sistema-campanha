@@ -256,8 +256,12 @@ def registrar(app, db, exige, corpo, inserir_usuario, auditar, titulo_limpo, cha
     @app.get("/api/saidas/designacao/simulacao")
     @exige("master")
     def simulacao_designacao():
-        # Only real map metadata; the simulation itself lives in browser memory.
-        with closing(db()) as c:return resp({"territorios":mapa(c,g.cong),"congregacao":g.cong})
+        # Read-only name/classification snapshot, with synthetic negative IDs so
+        # even an erroneous mutation cannot address any real participant.
+        with closing(db()) as c:
+            pessoas=[{"id":-i,"nome":p["nome"],"tipo":p["tipo"],"vinculo":p["vinculo"],"grupo":p["grupo"],"faixa":p["faixa"],"entra":bool(p["entra"])}
+                     for i,p in enumerate(membros(c,g.cong,{}).values(),1)]
+            return resp({"territorios":mapa(c,g.cong),"congregacao":g.cong,"pessoas":pessoas})
 
     @app.get("/api/saidas/<tipo>")
     @exige()
