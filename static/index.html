@@ -4296,6 +4296,20 @@ function urlRotaTerritorio(p){
   if(!Array.isArray(p)||p.length!==2||!p.every(Number.isFinite)||p[0]<-90||p[0]>90||p[1]<-180||p[1]>180)return "";
   const u=new URL("https://www.google.com/maps/dir/");u.search=new URLSearchParams({api:"1",destination:p.join(","),travelmode:"walking",dir_action:"navigate"}).toString();return u.href;
 }
+function rodapeTerritorio(b,q){
+  const tempo=b.dataset.tempo||"Sem dados",temQ=Number.isInteger(q)&&q>0,n=b.dataset.numero;
+  b.querySelector(".mapa-detalhe").textContent=tempo+" | "+(temQ?q+"Q":"—Q");
+  const descricao=(b.classList.contains("mapa-inativo")?", inativo":"")+", "+tempo+", "+(temQ?q+(q===1?" quadra":" quadras"):"quadras não cadastradas")+(b.dataset.revisar==="1"?", limite a revisar":"");
+  b.setAttribute("aria-label",(b.disabled?"Território ":"Abrir território ")+n+descricao);
+  b.title="Território "+n+descricao;
+}
+window.addEventListener("anotar-quadras-alteradas",e=>{
+  const {cid,numero,quantidade}=e.detail||{};
+  if(Number(cid)!==Number(mapasCid())||!Number.isInteger(quantidade)||quantidade<1||quantidade>40)return;
+  const n=String(Number(numero)),b=$("#mapas-lista").querySelector('[data-numero="'+n+'"]');
+  if(b&&Number(mapasOriginais.get(n)?.cid)===Number(cid))rodapeTerritorio(b,quantidade);
+  else if(!$("#territorios").hidden)carregarMapas();
+});
 async function carregarMapas() {
   const versao = ++mapasVersao, cid = mapasCid();
   const lista = $("#mapas-lista"), status = $("#mapas-status");
@@ -4322,9 +4336,8 @@ async function carregarMapas() {
       const numero=document.createElement("span");numero.className="mapa-numero";numero.textContent=String(n).padStart(2,"0");b.append(numero);
       const inativo = inativos.has(n),idade=dados.atividade?.[n],q=dados.quadras?.[n];
       const tempo=idade===null?"Sem registro":!Number.isInteger(idade)?"Sem dados":idade===0?"Hoje":idade===1?"1 dia":idade+" dias";
-      const temQ=Number.isInteger(q)&&q>0;
-      const detalhe=document.createElement("small");detalhe.className="mapa-detalhe";detalhe.textContent=tempo+" | "+(temQ?q+"Q":"—Q");b.append(detalhe);
-      let descricao=(inativo?", inativo":"")+", "+tempo+", "+(temQ?q+(q===1?" quadra":" quadras"):"quadras não cadastradas");
+      b.dataset.tempo=tempo;
+      const detalhe=document.createElement("small");detalhe.className="mapa-detalhe";b.append(detalhe);
       if (inativo) {
         b.classList.add("mapa-inativo");
         b.disabled = eu?.tipo !== "master";
@@ -4332,11 +4345,10 @@ async function carregarMapas() {
         b.classList.add("mapa-calor");
         b.dataset.calor=idade===null?"frio":Number.isInteger(idade)&&idade>=0?(idade<=7?"quente":idade<=14?"morno":"frio"):"desconhecido";
         if(previa&&revisao.get(Number(n))){
-          b.dataset.revisar="1";descricao+=", limite a revisar";
+          b.dataset.revisar="1";
         }
       }
-      b.setAttribute("aria-label", (b.disabled ? "Território " : "Abrir território ") + n + descricao);
-      b.title="Território "+n+descricao;
+      rodapeTerritorio(b,q);
       if(previa&&revisao.has(Number(n))&&!inativo) b.addEventListener("click",()=>abrirMapaDinamico(n));
       else if (!b.disabled) b.addEventListener("click", () => abrirMapa(cid, n, inativo));
       lista.append(b);
@@ -5498,7 +5510,7 @@ window.AnotarMaps=(()=>{
 <script src="/nao-em-casa.js?v=30"></script>
 <script src="/mural.js?v=19"></script>
 <script src="/figurinhas.js?v=14"></script>
-<script src="/designacao-piloto.js?v=14"></script>
+<script src="/designacao-piloto.js?v=15"></script>
 <script src="/agenda.js?v=campanha-retornos-21"></script>
 <script src="/instalar-anotar.js?v=2"></script>
 <script src="/registros-v2.js?v=33"></script>
@@ -5521,7 +5533,7 @@ window.AnotarMaps=(()=>{
     document.getElementById("app-iniciando").hidden=true;
     document.querySelector("nav").hidden=false;
     // Não recarrega automaticamente: pode haver uma anotação em andamento.
-    const local=154, painel=document.getElementById("app-atualizacao"), botao=document.getElementById("app-atualizar");
+    const local=155, painel=document.getElementById("app-atualizacao"), botao=document.getElementById("app-atualizar");
     let verificada=0, nova=0, conferindo=false;
     async function conferir(){
       if(convite||redefinicao||document.hidden||!navigator.onLine||conferindo||Date.now()-verificada<5000)return;

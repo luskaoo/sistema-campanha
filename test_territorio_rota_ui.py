@@ -51,7 +51,21 @@ try:
    assert pg.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
    pg.locator('#geo-fechar').click();pg.locator('#mapas-lista [data-numero="7"]').click();expect(pg.locator('#geo-rota')).to_be_visible();assert pg.locator('#geo-rota').get_attribute('href')==href
    pg.screenshot(path=f'.qa-venv/geo-individual-{w}.png')
+   cfg=pg.locator("#geo-quadras-config")
+   cfg.get_by_role("button",name="Editar quantidade de quadras").click()
+   cfg.get_by_label("Quantidade de quadras",exact=True).fill("5")
+   cfg.get_by_role("button",name="Salvar",exact=True).click()
+   expect(tile.locator(".mapa-detalhe")).to_have_text("15 dias | 5Q")
+   expect(tile).to_have_attribute("aria-label",__import__("re").compile("5 quadras"))
+   expect(tile).to_have_attribute("data-revisar","1")
+   assert c.request.get(url+"/api/territorios/1/7/quadras").json()["quantidade"]==5
    pg.locator('#geo-original').click();expect(pg.locator('#mapa-dialogo')).to_be_visible();expect(pg.locator('#mapa-rota')).to_be_visible();assert pg.locator('#mapa-rota').get_attribute('href')==href
+   cfg=pg.locator("#mapa-quadras-config")
+   cfg.get_by_role("button",name="Editar quantidade de quadras").click()
+   cfg.get_by_label("Quantidade de quadras",exact=True).fill("4")
+   cfg.get_by_role("button",name="Salvar",exact=True).click()
+   expect(tile.locator(".mapa-detalhe")).to_have_text("15 dias | 4Q")
+   assert c.request.get(url+"/api/territorios/1/7/quadras").json()["quantidade"]==4
    assert not errors,errors;c.close()
   b.close()
 finally:server.shutdown()

@@ -484,8 +484,11 @@ function abrirConfigQuadras(id,conta,cid,numero,aoSalvar=null){
    ocupado=true;salvar.disabled=true;
    try{
     const r=await fetch(url,{method:"PUT",cache:"no-store",headers:{"Content-Type":"application/json"},body:JSON.stringify({quantidade:n,anterior:dados.quantidade})});
-    const d=await r.json();if(!atual())return;
+    const d=await r.json();
     if(!r.ok)throw Error(d.erro||"Não foi possível salvar.");
+    // Notify the visible territory mosaic only after the real server confirms.
+    window.dispatchEvent(new CustomEvent("anotar-quadras-alteradas",{detail:{cid:Number(cid),numero:Number(numero),quantidade:d.quantidade}}));
+    if(!atual())return;
     dados=d;editando=false;render("Quantidade salva. Será usada na Designação.");if(aoSalvar)aoSalvar(d.quantidade);
    }catch(e){if(atual())render(e.message||"Não foi possível salvar.");}
    finally{ocupado=false;}
