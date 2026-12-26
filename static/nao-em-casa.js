@@ -464,9 +464,45 @@ function painel(container){
   const configs=E("div","","nc-config");
   configs.append(campo("Limite",limite),campo("Território",territorio),campo("Validade",horas));
   const total=E("div","","nc-totais");
+  let turno=null,uiTurno={},turnoOcupado=false;
+  const turnoTopo=E("div"),turnoPresenca=E("div"),turnoDuplas=E("div");
+  async function acaoTurno(j=null){
+    if(turnoOcupado)return false;turnoOcupado=true;
+    try{const novo=await window.AnotarSaidas.api("nc",j?{...j,id:turno?.id,rev:turno?.rev}:null);
+      if(!j&&turno&&novo.rev===turno.rev&&novo.ativa===turno.ativa)return true;
+      if(!j&&(uiTurno.novo||uiTurno.editar)){status.textContent="A presença mudou. Atualiza quando terminares a edição.";return true;}
+      turno=novo;montarTurno();if(j)previa.replaceChildren();return true}
+    catch(e){status.textContent=e.message;if(e.status===409)try{turno=await window.AnotarSaidas.api("nc");montarTurno()}catch{}return false}
+    finally{turnoOcupado=false}
+  }
+  function montarTurno(){
+    if(!turno)return;
+    turnoTopo.replaceChildren();turnoPresenca.replaceChildren();turnoDuplas.replaceChildren();
+    presentes.hidden=turno.ativa;
+    // O fluxo individual anterior continua disponível quando não há saída de duplas.
+    if(!turno.ativa){
+      turnoTopo.append(B("Iniciar saída com duplas",()=>acaoTurno({acao:"iniciar",horas:Number(horas.value)}),"nc-primario saida-largo"));
+      gerar.disabled=false;return;
+    }
+    horas.value=String(turno.turno.horas);
+    turnoTopo.append(E("p","Saída ativa até "+window.AnotarSaidas.dataHora(turno.expira),"nc-nota"));
+    window.AnotarSaidas.montarPresenca(turnoPresenca,"nc",()=>turno,acaoTurno,uiTurno);
+    turnoDuplas.append(B("Sugerir duplas",async()=>{
+      try{await acaoTurno({acao:"previa",grupos:window.AnotarSaidas.sugerir(turno)})}catch(e){status.textContent=e.message}
+    },"nc-primario saida-largo"));
+    const area=E("div");turnoDuplas.append(E("h3","Prévia das duplas"),area);
+    window.AnotarSaidas.previaDuplas(area,turno,turno.turno.grupos||[],uiTurno,(gs,erro)=>gs?acaoTurno({acao:"previa",grupos:gs}):status.textContent=erro,"nc");
+    turnoDuplas.append(B("Encerrar saída",()=>confirmar("Encerrar saída?","As listas vinculadas à saída serão encerradas; registros e retornos serão preservados.","Encerrar",async()=>{await acaoTurno({acao:"encerrar"});await carregar()}),"saida-largo"));
+    gerar.disabled=!turno.turno.grupos?.length;
+  }
+  horas.addEventListener("change",()=>{if(turno?.ativa)acaoTurno({acao:"prazo",horas:Number(horas.value)})});
   const gerar=B("Gerar prévia",()=>acao(gerar,async()=>{
     const req={usuarios:[...presentes.querySelectorAll("input:checked")].map(x=>Number(x.value)),
       limite:Number(limite.value),territorio:territoriosSelecionados===null?null:[...territoriosSelecionados],horas:Number(horas.value)};
+    if(turno?.ativa){
+      if(!turno.turno.grupos?.length)throw Error("Sugere as duplas primeiro.");
+      req.usuarios=turno.turno.grupos.map(g=>g.ids[0]);req.saida_id=turno.id;req.saida_rev=turno.rev;
+    }
     const chave=chaveTerritorios();
     const d=await api("/gerar",req);if(chave===chaveTerritorios())mostrarPrevia(d,req);
   }),"nc-primario");
@@ -476,7 +512,7 @@ function painel(container){
     finally{atualiza.textContent="Atualizar";}
   }));
   const fs=E("div","","nc-acoes nc-painel-botoes");fs.append(gerar,atualiza);
-  form.append(E("h3","Listas do turno"),total,configs,presentes,fs);
+  form.append(E("h3","Listas do turno"),total,configs,turnoTopo,presentes,turnoPresenca,turnoDuplas,fs);
   container.replaceChildren(status,form,previa,listas);
   let estado={}, links=new Map(), detalhesAbertos=new Map();
   async function acao(b,fn){
@@ -533,7 +569,7 @@ function painel(container){
     const confirmar=B("Salvar listas",()=>acao(confirmar,async()=>{
       const dados=Object.fromEntries(d.listas.map(l=>[l.usuario,l.casas.map(a=>({local:a.local,origem:a.origem}))]));
       await api("/gerar",{...req,listas:dados});
-      previa.replaceChildren();await carregar();status.textContent="Listas salvas. Agora envia pelo Anotar, link ou QR Code.";
+      previa.replaceChildren();if(req.saida_id)await acaoTurno();await carregar();status.textContent="Listas salvas. Agora envia pelo Anotar, link ou QR Code.";
     }),"nc-primario");
     card.append(E("h3","Prévia das listas"),E("p","Endereços agrupados por rua, número e percurso estimado de até 500 m. Sem coordenadas, confira as faixas de numeração. Não completamos listas com casas distantes.","nc-nota"),totais,area,confirmar);
     previa.append(card);editar();
@@ -832,6 +868,7 @@ function painel(container){
     total.replaceChildren(metricaDetalhes("Não em casa · total","total"),metricaDetalhes("Disponíveis","disponiveis"));
     atualizarTerritorio();
     desenharPresentes();
+    if(window.AnotarSaidas)await acaoTurno();
     render();
   }
   return carregar;
@@ -863,6 +900,21 @@ if(root){
       }
       // Um carregamento anterior não deve redesenhar a vista depois de trocar de aba.
       const alvo=E("div");conteudo.replaceChildren(alvo);
+      if(pessoal&&window.AnotarSaidas&&navigator.onLine){
+        const pres=E("div","","nc-card");conteudo.prepend(pres);
+        const mostrar=async()=>{
+          try{
+            const d=await window.AnotarSaidas.api("nc");
+            if(!pres.isConnected)return;
+            const b=B(d.presente?"Retirar minha presença":"Estou presente",async()=>{
+              b.disabled=true;try{await window.AnotarSaidas.api("nc",{acao:"presenca",id:d.id,presente:!d.presente});await mostrar();if(atual)await atual(true)}catch(e){pres.append(E("p",e.message,"nc-nota"));b.disabled=false}
+            },d.presente?"ghost saida-largo":"nc-primario saida-largo");
+            pres.replaceChildren(E("h3","Presença em Não em Casa"),E("p",d.ativa?(d.presente?"Presença confirmada":"Marca tua presença para o dirigente"):"Nenhuma saída de duplas ativa.","nc-nota"));
+            if(d.ativa){pres.append(b);if(d.recebida)pres.append(E("p",d.recebida.nomes.join(" | "),"nc-nota"))}
+          }catch(e){if(pres.isConnected)pres.replaceChildren(E("p",e.message,"nc-nota"))}
+        };mostrar();
+        const ronda=setInterval(()=>{if(!pres.isConnected||document.getElementById("nao-em-casa").hidden){clearInterval(ronda);return;}mostrar()},12000);
+      }
       const carregar=pessoal?filaTela(alvo,usuario):painel(alvo);
       atual=carregar;
       carregar(true).catch(e=>{if(alvo.isConnected)erro(e)});

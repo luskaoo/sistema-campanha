@@ -4,6 +4,7 @@ import time
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from contextlib import closing
+from datetime import datetime, timezone, timedelta
 from threading import Thread
 from playwright.sync_api import sync_playwright, expect
 from werkzeug.serving import make_server
@@ -16,6 +17,7 @@ def run():
         base="/api/nao-em-casa"
         with closing(app.db()) as c,c:
             beta=c.execute("INSERT INTO congregacoes(nome,chave_nome,criado) VALUES ('Beta NC','beta nc',0)").lastrowid
+        anterior=datetime.now(timezone(timedelta(hours=-3)))-timedelta(hours=1)
         def conta(nome,perfil,cid=1):
             u=app.salvar_usuario(nome,"","senha123",perfil,cid)
             cl=app.app.test_client()
@@ -30,7 +32,7 @@ def run():
             pendente=app.inserir_usuario(c,"Convidado Pendente NC","","","publicador","",1)["id"]
             for ix,uid in enumerate([uid_lider,uid_pub,uid_admin,uid_lider,uid_pub,uid_admin,uid_pub,uid_pub],1):
                 c.execute("""INSERT INTO visitas(data,hora,nome,endereco,numero,resultado,falou,territorio,visita,usuario_id,congregacao_id)
-                    VALUES(?,'08:00','Fictício','Rua Teste',?,'nc',0,?,1,?,1)""",(app.hoje_pt(),str(100+ix),1 if ix<=4 else (2 if ix<=6 else 3),uid))
+                    VALUES(?,?,'Fictício','Rua Teste',?,'nc',0,?,1,?,1)""",(anterior.date().isoformat(),anterior.strftime("%H:%M"),str(100+ix),1 if ix<=4 else (2 if ix<=6 else 3),uid))
             estrangeira=c.execute("INSERT INTO nc_listas(cong,usuario,nome,criada,expira,limite) VALUES(?,?,?,?,?,?)",(beta,uid_fora,"Outra",time.time(),time.time()+7200,1)).lastrowid
         def enviar(cl,ids,conf=True):
             return cl.post(base+"/listas/enviar-anotar",json={"listas":ids,"confirmar":conf})
@@ -186,7 +188,7 @@ def run():
                 with closing(app.db()) as c,c:
                     for num in (901,902,903,904):
                         c.execute("""INSERT INTO visitas(data,hora,nome,endereco,numero,resultado,falou,territorio,visita,usuario_id,congregacao_id)
-                            VALUES(?,'08:00','Fictício','Rua Resultado',?,'nc',0,5,1,?,1)""",(app.hoje_pt(),str(num),uid_pub))
+                            VALUES(?,?,'Fictício','Rua Resultado',?,'nc',0,5,1,?,1)""",(anterior.date().isoformat(),anterior.strftime("%H:%M"),str(num),uid_pub))
                 req_resultados=dict(usuarios=[uid_pub],limite=4,territorio=5,horas=4)
                 pre=master.post(base+"/gerar",json=req_resultados).json["listas"]
                 dados={str(uid_pub):[{k:a[k] for k in ("local","origem")} for a in pre[0]["casas"]]}

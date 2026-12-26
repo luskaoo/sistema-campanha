@@ -1,0 +1,95 @@
+"""Testes reais de saídas, usando exclusivamente banco e usuários fictícios."""
+import os,tempfile,time
+from pathlib import Path
+from contextlib import closing
+from datetime import datetime,timezone,timedelta
+from PIL import Image
+tmp=tempfile.TemporaryDirectory()
+os.environ["DB_PATH"]=str(Path(tmp.name)/"saida.sqlite")
+import app
+def login(nome,tipo="publicador",cong=1):
+    u=app.salvar_usuario(nome,"","senha123",tipo,cong)
+    cli=app.app.test_client()
+    assert cli.post("/api/entrar",json={"nome":nome,"senha":"senha123"}).status_code==200
+    return cli,u["id"]
+m,master=login("Master Real Teste","master")
+leader,lid=login("Dirigente Real Teste","dirigente")
+a,aid=login("André Real Teste");b,bid=login("Bruno Real Teste")
+c,cid=login("Caio Real Teste");d,did=login("Daniel Real Teste")
+with closing(app.db()) as db,db:
+    beta=db.execute("INSERT INTO congregacoes(nome,chave_nome,criado) VALUES('Beta','beta',0)").lastrowid
+e,eid=login("Outra Congregação",cong=beta)
+other,otherid=login("Outra Liderança","dirigente",beta)
+p=Path(app.pasta_mapas(1));p.mkdir(parents=True,exist_ok=True);Image.new("RGB",(40,40),"white").save(p/"1.img",format="PNG")
+assert leader.put("/api/territorios/1/1/quadras",json={"quantidade":1,"anterior":None}).status_code==200
+assert other.put("/api/territorios/1/1/quadras",json={"quantidade":2,"anterior":1}).status_code==404
+def get(cli,tipo="designacao"):return cli.get("/api/saidas/"+tipo).json
+def post(cli,acao,tipo="designacao",status=200,**j):
+    st=get(cli,tipo);data={"acao":acao,"id":st["id"],"rev":st["rev"],**j}
+    r=cli.post("/api/saidas/"+tipo,json=data)
+    assert r.status_code==status,(acao,r.status_code,r.json)
+    return r.json
+assert app.app.test_client().get("/api/saidas/designacao").status_code==401
+assert not get(a)["ativa"] and "pessoas" not in get(a)
+post(a,"iniciar",status=403)
+post(leader,"iniciar")
+for uid in [aid,bid,cid,did]:
+    post(leader,"classificar",usuario=uid,grupo="H",faixa="Adulto")
+post(leader,"classificar",usuario=eid,grupo="H",faixa="Adulto",status=400)
+for cli in [a,b,c,d]:
+    post(cli,"presenca",presente=True)
+post(a,"presenca",usuario=bid,presente=False,status=403)
+assert get(a)["presente"] and "turno" not in get(a) and get(other)["ativa"] is False
+cfg={"1":{"limite":1,"quadras":[1]}}
+gs=[{"ids":[aid,bid],"quadras":["1:1"]},{"ids":[cid,did],"quadras":[]}]
+post(leader,"previa",grupos=gs,config=cfg)
+post(leader,"enviar",usuarios=[aid,bid],status=400)
+assert get(a)["recebida"] is None
+post(leader,"previa",grupos=[gs[0],{"ids":[cid,did],"quadras":["1:1"]}],config=cfg,status=400)
+post(leader,"ajustar_quadra",usuarios=[cid,did],quadra="1:1",marcar=True,status=409)
+post(leader,"ajustar_quadra",usuarios=[cid,did],quadra="1:1",marcar=True,exceder=True)
+assert get(leader)["turno"]["grupos"][1]["excessos"]==["1:1"]
+post(leader,"enviar",usuarios=[aid,bid,cid,did])
+assert get(a)["recebida"]["nomes"]==["André Real Teste","Bruno Real Teste"]
+assert get(c)["recebida"]["quadras"]==["1:1"] and get(e)["recebida"] is None
+post(leader,"iniciar","nc")
+post(a,"presenca","nc",presente=True)
+assert not get(a)["presente"] and get(a,"nc")["presente"] and get(b)["recebida"]["revisar"]
+post(b,"presenca","nc",presente=True)
+assert not get(b)["presente"] and get(b,"nc")["presente"]
+post(leader,"previa","nc",grupos=[{"ids":[aid,bid]}])
+t=datetime.now(timezone(timedelta(hours=-3)))-timedelta(hours=1)
+with closing(app.db()) as db,db:
+    db.execute("""INSERT INTO visitas(data,hora,nome,endereco,numero,resultado,falou,territorio,visita,usuario_id,congregacao_id)
+                 VALUES(?,?,?,?,?,'nc',0,1,1,?,1)""",(t.date().isoformat(),t.strftime("%H:%M"),"TESTE","Rua Fictícia","30",aid))
+x="/api/nao-em-casa"
+st=get(leader,"nc")
+req={"usuarios":[aid],"limite":2,"territorio":1,"horas":8,"saida_id":st["id"],"saida_rev":st["rev"]}
+r=leader.post(x+"/gerar",json=req);assert r.status_code==200,r.json
+lista=r.json["listas"][0];assert " | " in lista["nome"]
+r=leader.post(x+"/gerar",json={**req,"listas":{str(aid):[{"local":v["local"],"origem":v["origem"]} for v in lista["casas"]]}})
+assert r.status_code==201,r.json
+ident=r.json["listas"][0]
+assert a.get(x+"/minhas").json=={"listas":[]} and b.get(x+"/minhas").json=={"listas":[]}
+assert leader.post(x+f"/listas/{ident}",json={"acao":"anotar"}).status_code==200
+aa=a.get(x+"/minhas").json["listas"];bb=b.get(x+"/minhas").json["listas"]
+assert aa==bb and len(aa)==1 and aa[0]["id"]==ident and get(b,"nc")["recebida"]["nomes"]==["André Real Teste","Bruno Real Teste"]
+assert e.get(x+"/minhas").json=={"listas":[]} and c.get(x+"/minhas").json=={"listas":[]}
+j={"casa":aa[0]["casas"][0]["id"],"resultado":"nc","quando":int(time.time()*1000)}
+assert c.post(x+f"/minhas/{ident}",json=j).status_code==404
+r=b.post(x+f"/minhas/{ident}",json=j);assert r.status_code==201,r.json
+assert a.post(x+f"/minhas/{ident}",json=j).status_code==200
+with closing(app.db()) as db:
+    assert db.execute("SELECT usuario_id FROM visitas ORDER BY id DESC LIMIT 1").fetchone()[0]==bid
+    assert db.execute("SELECT COUNT(*) FROM visitas").fetchone()[0]==2
+post(a,"presenca",presente=True)
+assert not get(a,"nc")["presente"] and get(a)["presente"]
+assert a.get(x+"/minhas").json==b.get(x+"/minhas").json=={"listas":[]}
+post(leader,"encerrar")
+assert not get(a)["ativa"] and get(a)["recebida"] is None
+post(leader,"iniciar")
+assert get(leader)["turno"]["presentes"]==[]
+post(leader,"novo",nome="Convidado Pendente Teste",vinculo="fora")
+with closing(app.db()) as db:
+    assert db.execute("SELECT senha FROM usuarios WHERE nome='Convidado Pendente Teste'").fetchone()[0]==""
+print("SAIDAS_REAIS: escopo por congregação, presença exclusiva, excesso manual, duplas NC, autoria, duplicidade e encerramento OK")

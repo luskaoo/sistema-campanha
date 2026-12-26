@@ -1,6 +1,7 @@
 const assert=require("node:assert/strict"),m=require("./static/designacao-piloto.js");
+function pessoasIniciais(){return Array.from({length:20},(_,i)=>({id:i+1,nome:"Teste "+(i+1),grupo:[0,1,2,3,8,11,12,13,14,15].includes(i)?"H":"M",faixa:["Adulto","Adulto","Adolescente","Jovem adulto","Adulto","Criança","Adulto","Jovem adulto","Adolescente","Adulto"][i]||"Adulto",selecionado:false}));}
 for(let i=0;i<200;i++){
- const p=m.pessoasIniciais().map((p,i)=>({...p,selecionado:i<8||i===9})),g=m.duplas(p),d=m.distribuir(g,[1,2],2);
+ const p=pessoasIniciais().map((p,i)=>({...p,selecionado:i<8||i===9})),g=m.duplas(p),d=m.distribuir(g,[1,2],2);
  assert.equal(m.validar(d,p,[1,2],2),"");
  for(const a of d){const ps=a.ids.map(id=>p.find(x=>x.id===id));assert.equal(new Set(ps.map(x=>x.grupo)).size,1);assert.ok(ps.filter(x=>["Criança","Adolescente"].includes(x.faixa)).length<=1);if(ps.some(x=>x.faixa==="Criança"))assert.equal(ps.filter(x=>["Adulto","Jovem adulto"].includes(x.faixa)).length,2);}
  assert.throws(()=>m.distribuir(g,[1],2));
@@ -10,7 +11,7 @@ for(let i=0;i<200;i++){
 }
 console.log("200 sorteios e proteções de idade, gênero, capacidade e trocas aprovados.");
 
-const p=m.pessoasIniciais().map((p,i)=>({...p,selecionado:i<8||i===9})),g=m.duplas(p);
+const p=pessoasIniciais().map((p,i)=>({...p,selecionado:i<8||i===9})),g=m.duplas(p);
 assert.equal(new Set(m.distribuir(g,[1,2,3,4,5,6],2).flatMap(x=>x.quadras)).size,2);
 assert.equal(new Set(m.distribuir(g,[1,2,3,4,5,6],4).flatMap(x=>x.quadras)).size,1);
 const historico=[[1,2],[1,3],[5,6],[5,7]];
@@ -28,4 +29,4 @@ assert.ok(completo.every(g=>g.quadras.length));
 assert.deepEqual(completo.map(g=>g.ids),grupos10.map(g=>g.ids));
 console.log("Distribuição parcial, múltiplos territórios e preservação das duplas OK.");
 
-assert.ok(m.pessoasIniciais().every(p=>!p.selecionado));
+assert.ok(pessoasIniciais().every(p=>!p.selecionado));

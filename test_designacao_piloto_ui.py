@@ -1,285 +1,130 @@
-import os,tempfile,threading,json
-from PIL import Image
+"""Browser tests for the real design and NC screens; no production data."""
+import os,tempfile,threading
+from contextlib import closing
+from datetime import datetime,timezone,timedelta
 from pathlib import Path
+from PIL import Image
 from werkzeug.serving import make_server
 from playwright.sync_api import sync_playwright,expect
-root=Path(tempfile.mkdtemp(prefix="designacao-piloto-"))
+root=Path(tempfile.mkdtemp(prefix="designacao-real-ui-"))
 os.environ["DB_PATH"]=str(root/"teste.db")
 import app
-app.salvar_usuario("Master Designacao Demo","","1234","master",1)
-app.salvar_usuario("Publicador Designacao Demo","","1234","publicador",1)
-app.salvar_usuario("Dirigente Designacao Demo","","1234","dirigente",1)
-app.salvar_usuario("Admin Designacao Demo","","1234","admin",1)
+users={}
+for nome,tipo in [("Master Designacao Teste","master"),("Dirigente Designacao Teste","dirigente"),("André Teste","publicador"),("Bruno Teste","publicador"),("Caio Teste","publicador"),("Daniel Teste","publicador")]:
+ users[nome]=app.salvar_usuario(nome,"","1234",tipo,1)["id"]
+for i in range(18):app.salvar_usuario(f"Z Pessoa {i:02}","", "1234","publicador",1)
+p=Path(app.pasta_mapas(1));p.mkdir(parents=True,exist_ok=True)
+Image.new("RGB",(100,100),"white").save(p/"1.img",format="PNG")
 server=make_server("127.0.0.1",0,app.app,threaded=True)
 threading.Thread(target=server.serve_forever,daemon=True).start()
 base=f"http://127.0.0.1:{server.server_port}"
-geo={"territorios":[{"numero":1,"bbox":[10,10,90,90],"geometria":{"type":"MultiPolygon","coordinates":[[[[10,10],[40,10],[40,40],[10,40],[10,10]]],[[[50,10],[90,10],[90,40],[50,40],[50,10]]],[[[10,50],[40,50],[40,90],[10,90],[10,50]]],[[[50,50],[90,50],[90,90],[50,90],[50,50]]]]},"rota":[-29.99,-51.10]}],"ruas":{"Demo":[[0,30,100,30],[30,0,30,100]]}}
-geo.update(congregacao=1,bbox=[0,0,100,100],conflitos={"type":"GeometryCollection","geometries":[]},contorno_indicativo=geo["territorios"][0]["geometria"])
-geo["territorios"][0].update(rotulo=[30,30],revisar=False)
-folder=Path(app.pasta_mapas(1));folder.mkdir(parents=True,exist_ok=True)
-for n in (1,2,3): Image.new("RGB",(100,100),"white").save(folder/f"{n}.img",format="PNG")
-(folder/"3.inativo").touch()
-(folder/"rascunho-dinamico.json").write_text(json.dumps({"versao":1,"congregacao":1,"status":"rascunho_nao_homologado","bbox":geo["bbox"],"territorios":geo["territorios"],"conflitos_sem_atribuicao":geo["conflitos"],"contorno_indicativo":geo["contorno_indicativo"]}),encoding="utf-8")
+def login(ctx,nome):
+ assert ctx.request.post(base+"/api/entrar",data={"nome":nome,"senha":"1234"}).ok
+def acao(ctx,tipo,acao,**dados):
+ st=ctx.request.get(base+"/api/saidas/"+tipo).json()
+ r=ctx.request.post(base+"/api/saidas/"+tipo,data={"acao":acao,"id":st["id"],"rev":st["rev"],**dados})
+ assert r.ok,(acao,r.status,r.text())
+ return r.json()
 try:
- with sync_playwright() as p:
-  b=p.chromium.launch(channel="msedge",headless=True)
+ with sync_playwright() as w:
+  b=w.chromium.launch(channel="msedge",headless=True)
   for width in (320,390,1024):
    ctx=b.new_context(viewport={"width":width,"height":844},is_mobile=width<500,has_touch=width<500,service_workers="block")
-   assert ctx.request.post(base+"/api/entrar",data={"nome":"Master Designacao Demo","senha":"1234"}).ok
-
-   ctx.route("**/api/territorios/dinamico",lambda route:route.fulfill(json=geo))
-   pg=ctx.new_page();errors=[];mut=[];pg.on("pageerror",lambda e:errors.append(str(e)))
-   pg.goto(base);pg.wait_for_selector("#tab-mais",state="visible");pg.locator("#tab-mais").click();pg.locator("#mais-abas [data-p=territorios]").click()
-   pg.locator('#mapas-lista [data-numero="1"]').click()
-   expect(pg.locator("#geo-quadras-config .des-config-editar")).to_be_visible()
-   pg.locator("#geo-quadras-config .des-config-editar").click()
-   pg.locator("#geo-quadras-config input").fill("4")
-   pg.locator("#geo-quadras-config .des-config-salvar").click()
-   expect(pg.locator("#geo-quadras-config")).to_contain_text("4 quadras cadastradas")
-   assert ctx.request.get(base+"/api/territorios").json()["quadras"]=={"1":4}
-   pg.locator("#geo-original").click()
-   expect(pg.locator("#mapa-quadras-config")).to_contain_text("4 quadras cadastradas")
-   pg.locator("#mapa-dialogo .mapa-barra button").click()
-   pg.locator("#tab-mais").click();pg.locator("#mais-abas [data-p=designacao]").click();expect(pg.locator("#designacao")).to_be_visible()
-   expect(pg.locator('.des-badge')).to_have_text('0 selecionados')
-   expect(pg.locator("#des-msg")).to_have_text("Pronto para simular.")
-   # Marcar e desmarcar alguém no final preserva a posição e o foco.
-   lista=pg.locator(".des-pessoas")
-   pessoa=pg.locator('[data-presente="20"]')
-   pessoa.scroll_into_view_if_needed()
-   antes=lista.evaluate("el=>el.scrollTop")
-   assert antes>0
-   pessoa.check()
-   assert abs(lista.evaluate("el=>el.scrollTop")-antes)<=2
-   pessoa.uncheck()
-   assert abs(lista.evaluate("el=>el.scrollTop")-antes)<=2
-
-   pg.wait_for_function("document.querySelector('#des-territorio option[value=\"1\"]') !== null")
-   pg.on("request",lambda req:mut.append(req.url) if req.method in ("POST","PUT","PATCH","DELETE") else None)
-   pg.locator("#des-minha").click()
-   expect(pg.locator('#des-pessoa option[value="1"]')).to_contain_text("Master")
-   expect(pg.locator('#des-pessoa option[value="4"]')).to_contain_text("Dirigente")
-   pg.locator("#des-pessoa").select_option("4")
-   pg.locator("#des-presenca").click()
-   pg.locator("#des-ausente").click()
-   pg.locator("#des-presenca").click()
-   expect(pg.locator("#des-conteudo")).to_contain_text("Aguardando designação")
-   pg.locator("#des-pessoa").select_option("9")
-   pg.locator("#des-presenca").click()
-   expect(pg.locator("#des-conteudo")).to_contain_text("Aguardando designação")
-   pg.locator("#des-ausente").click()
-   expect(pg.locator("#des-conteudo")).to_contain_text("Nenhuma designação")
-   pg.locator("#des-gerenciar").click()
-   for ident in (1,2,3,4,5,6,7,8,10):pg.locator(f'[data-presente="{ident}"]').check()
-   pg.locator("#des-sortear").click()
-   expect(pg.locator("#des-conteudo")).to_contain_text("Trio")
-   pg.locator("#des-territorio").select_option("2")
-   expect(pg.locator("#des-conteudo")).to_contain_text("Quantidade não cadastrada")
-   assert pg.locator("[data-quadra]").count()==0
-   pg.locator("#des-territorio").select_option("1")
-   expect(pg.locator("#des-conteudo")).to_contain_text("4 quadra(s) cadastrada(s)")
-   assert pg.locator("[data-quadra]").count()==4
-   assert pg.locator("[data-regiao]").count()==4
-   assert pg.locator("#des-quantidade").count()==0
-   expect(pg.locator(".des-mapa-svg")).to_be_visible()
-   expect(pg.locator(".des-map-head a")).to_have_attribute("href","https://www.google.com/maps/dir/?api=1&destination=-29.99%2C-51.1")
-   pg.locator("#des-distribuir").click()
-   assert pg.locator("[data-atribuicao]:checked").count()==4
-   pg.locator("#des-limite").fill("4");pg.locator("#des-limite").dispatch_event("change")
-   assert pg.locator("[data-atribuicao]:checked").count()==4
-   pg.locator('[data-envio="2"]').click()
-   pg.locator("#des-minha").click()
-   pg.locator("#des-pessoa").select_option("2")
-   expect(pg.locator("#des-conteudo")).to_contain_text("DESIGNAÇÃO SIMULADA")
-   pg.locator("#des-pessoa").select_option("3")
-   expect(pg.locator("#des-conteudo")).to_contain_text("Aguardando designação")
-   pg.locator("#des-gerenciar").click()
-   pg.locator("#des-enviar").click()
-   expect(pg.locator("#des-conteudo")).to_contain_text("DESIGNAÇÃO SIMULADA")
-   expect(pg.locator(".des-mapa-svg")).to_be_visible()
-   assert pg.evaluate("document.documentElement.scrollWidth <= innerWidth+1")
-   pg.locator("#des-pessoa").select_option("6")
-   expect(pg.locator("#des-conteudo")).to_contain_text("Fernanda Demo")
-   dupla=pg.locator("#des-conteudo h3").inner_text()
-   parceiro=next(i for i,n in [(5,"Elisa Demo"),(7,"Gabriela Demo"),(8,"Helena Demo"),(10,"Julia Demo")] if n in dupla)
-   pg.locator("#des-ausente").click()
-   expect(pg.locator("#des-conteudo")).to_contain_text("Presença retirada")
-   pg.locator("#des-pessoa").select_option(str(parceiro))
-   expect(pg.locator("#des-conteudo")).to_contain_text("Aguardando revisão do dirigente")
-   expect(pg.locator(".des-mapa-svg")).not_to_be_visible()
-   pg.locator("#des-pessoa").select_option("2")
-   expect(pg.locator(".des-mapa-svg")).to_be_visible()
-   pg.locator("#des-gerenciar").click()
-   expect(pg.locator(".des-banner").last).to_contain_text("Fernanda Demo retirou a presença")
-   pg.locator("#des-sortear").click();pg.locator("#des-distribuir").click()
-   pg.locator("#des-minha").click();pg.locator("#des-pessoa").select_option(str(parceiro))
-   expect(pg.locator("#des-conteudo")).to_contain_text("Aguardando revisão do dirigente")
-   pg.locator("#des-gerenciar").click();pg.locator("#des-enviar").click()
-   pg.locator("#des-pessoa").select_option(str(parceiro))
-   expect(pg.locator(".des-mapa-svg")).to_be_visible()
-   pg.locator("#des-gerenciar").click();pg.locator("#des-add").click()
-   pg.locator("#des-novo-nome").fill("Pessoa Fictícia")
-   pg.locator("#des-grupo").select_option("M");pg.locator("#des-faixa").select_option("Criança")
-   pg.locator("#des-add-confirmar").click();expect(pg.locator("#des-conteudo")).to_contain_text("Convite pendente (simulado)")
-   pg.locator("#des-reset").click();expect(pg.locator("#des-conteudo")).not_to_contain_text("Pessoa Fictícia")
-   pg.reload();pg.wait_for_selector("#tab-mais",state="visible");
-   if pg.locator("#designacao").is_hidden(): pg.locator("#tab-mais").click();pg.locator("#mais-abas [data-p=designacao]").click()
-   expect(pg.locator("#designacao")).to_be_visible();expect(pg.locator("#des-conteudo")).not_to_contain_text("Pessoa Fictícia")
-   assert not mut,mut
-   assert not errors,errors
-   ctx.close()
-  ctx=b.new_context(service_workers="block")
-  assert ctx.request.post(base+"/api/entrar",data={"nome":"Publicador Designacao Demo","senha":"1234"}).ok
-  pg=ctx.new_page();pg.goto(base+"/#/designacao");pg.wait_for_selector("#registrar",state="visible")
-  expect(pg.locator("#designacao")).not_to_be_visible()
-  expect(pg.locator('#mais-abas [data-p="designacao"]')).not_to_be_visible()
-  for nome in ("Publicador Designacao Demo","Dirigente Designacao Demo","Admin Designacao Demo"):
-   c=b.new_context(service_workers="block");assert c.request.post(base+"/api/entrar",data={"nome":nome,"senha":"1234"}).ok
-   assert c.request.get(base+"/api/territorios/1/1/quadras").status==403
-   assert c.request.put(base+"/api/territorios/1/1/quadras",data={"quantidade":5,"anterior":4}).status==403
-   assert "quadras" not in c.request.get(base+"/api/territorios").json()
-   c.close()
-  master=b.new_context();assert master.request.post(base+"/api/entrar",data={"nome":"Master Designacao Demo","senha":"1234"}).ok
-  assert master.request.get(base+"/api/territorios/2/1/quadras").status==404
-  assert master.request.put(base+"/api/territorios/1/1/quadras",data={"quantidade":True,"anterior":4}).status==400
-  assert master.request.put(base+"/api/territorios/1/1/quadras",data={"quantidade":5,"anterior":None}).status==409
-  assert master.request.get(base+"/api/territorios/1/1/quadras").json()["quantidade"]==4
-  # Saídas independentes: marcar uma retira automaticamente da outra.
-  ctx=b.new_context(viewport={"width":390,"height":844},is_mobile=True,has_touch=True,service_workers="block")
-  assert ctx.request.post(base+"/api/entrar",data={"nome":"Master Designacao Demo","senha":"1234"}).ok
-  assert ctx.request.put(base+"/api/territorios/1/2/quadras",data={"quantidade":4,"anterior":None}).ok
-  ctx.route("**/api/territorios/dinamico",lambda route:route.fulfill(json=geo))
-  pg=ctx.new_page();pg.clock.install();pg.goto(base);pg.wait_for_selector("#tab-mais",state="visible")
-  def ir_designacao():
-   pg.locator("#tab-mais").click()
-   pg.locator('#mais-abas [data-p="designacao"]').click()
+   login(ctx,"Dirigente Designacao Teste")
+   q=ctx.request.get(base+"/api/territorios/1/1/quadras").json()["quantidade"]
+   if q is None:assert ctx.request.put(base+"/api/territorios/1/1/quadras",data={"quantidade":1,"anterior":None}).ok
+   for n in ("André Teste","Bruno Teste","Caio Teste","Daniel Teste"):
+    acao(ctx,"designacao","classificar",usuario=users[n],grupo="H",faixa="Adulto")
+   pg=ctx.new_page();errors=[];pg.on("pageerror",lambda e:errors.append(str(e)))
+   pg.goto(base);pg.wait_for_selector("#tab-mais",state="visible");pg.locator("#tab-mais").click();pg.locator('#mais-abas [data-p="designacao"]').click()
    expect(pg.locator("#designacao")).to_be_visible()
-  pg.locator('#tabs [data-p="nao-em-casa"]').click()
-  expect(pg.locator("#nc-presenca-piloto")).to_be_visible()
-  expect(pg.locator("#nc-piloto-gestao")).to_contain_text("0 presentes")
-  pg.locator("#nc-piloto-pessoa").select_option("9")
-  pg.locator("#nc-piloto-minha").click()
-  expect(pg.locator("#nc-piloto-gestao")).to_contain_text("1 presentes")
-  ir_designacao()
-  expect(pg.locator('[data-presente="9"]')).not_to_be_checked()
-  pg.locator("#des-minha").click()
-  pg.locator("#des-pessoa").select_option("9")
-  pg.locator("#des-presenca").click()
-  pg.locator('#tabs [data-p="nao-em-casa"]').click()
-  expect(pg.locator("#nc-piloto-gestao")).to_contain_text("0 presentes")
-  pg.locator("#nc-piloto-gestao").click()
-  expect(pg.locator('[data-nc-presente="9"]')).not_to_be_checked()
-  pg.locator('[data-nc-presente="9"]').check()
-  expect(pg.locator("#nc-piloto-gestao")).to_contain_text("1 presentes")
-  ir_designacao()
-  pg.locator("#des-gerenciar").click()
-  expect(pg.locator('[data-presente="9"]')).not_to_be_checked()
-  pg.locator('[data-presente="9"]').check()
-  expect(pg.locator('[data-presente="9"]')).to_be_checked()
-  pg.locator('#tabs [data-p="nao-em-casa"]').click()
-  expect(pg.locator('[data-nc-presente="9"]')).not_to_be_checked()
-  ir_designacao()
-  pg.locator("#des-gerenciar").click()
-  pg.locator("#des-selecionar-todos").click()
-  expect(pg.locator(".des-badge")).to_have_text("20 selecionados")
-  pg.locator("#des-sortear").click()
-  pg.wait_for_function("document.querySelector('#des-territorio option[value=\"1\"]') !== null")
-  pg.locator("#des-territorio").select_option("1")
-  pg.locator("#des-limite").fill("4");pg.locator("#des-limite").dispatch_event("change")
-  for n in (2,3,4):pg.locator(f'[data-quadra="{n}"]').uncheck()
-  pg.locator("#des-distribuir").click()
-  assert pg.locator("[data-atribuicao]:checked").count()==4
-  expect(pg.locator("#des-conteudo")).to_contain_text("Faltam vagas")
-  pg.locator("#des-enviar").click()
-  expect(pg.locator("#des-msg")).to_contain_text("Escolha pelo menos uma quadra válida")
-  antes=pg.locator("#des-conteudo .des-card").nth(2).locator(".des-pair b").all_text_contents()
-  pg.locator("#des-territorio").select_option("2")
-  pg.locator("#des-distribuir").click()
-  depois=pg.locator("#des-conteudo .des-card").nth(2).locator(".des-pair b").all_text_contents()
-  assert antes==depois and len(depois)>4
-  assert pg.locator("[data-atribuicao]:checked").count()==len(depois)
-  expect(pg.locator("#des-conteudo")).to_contain_text("Sem designação: 0")
-  pg.locator("#des-enviar").click()
-  expect(pg.locator("#des-conteudo")).to_contain_text("DESIGNAÇÃO SIMULADA")
-  # Trocar depois do envio: mantém os demais e sinaliza a dupla afetada.
-  pg.locator("#des-pessoa").select_option("2")
-  dupla=pg.locator("#des-conteudo h3").inner_text()
-  outros={1:"André Demo",3:"Caio Demo",4:"Daniel Demo",9:"Igor Demo",12:"Mateus Demo",13:"Nicolas Demo",14:"Otávio Demo",15:"Paulo Demo",16:"Rafael Demo"}
-  parceiro=next(i for i,n in outros.items() if n in dupla)
-  pg.locator('#tabs [data-p="nao-em-casa"]').click()
-  pg.locator('[data-nc-presente="2"]').check()
-  expect(pg.locator("#nc-piloto-gestao")).to_contain_text("1 presentes")
-  ir_designacao()
-  pg.locator("#des-minha").click()
-  pg.locator("#des-pessoa").select_option(str(parceiro))
-  expect(pg.locator("#des-conteudo")).to_contain_text("Aguardando revisão do dirigente")
-  pg.locator("#des-pessoa").select_option("2")
-  expect(pg.locator("#des-conteudo")).to_contain_text("Presença retirada")
-  pg.locator("#des-gerenciar").click()
-  pg.locator("#des-prazo").select_option("4")
-  pg.locator("#des-encerrar").click()
-  expect(pg.locator("#des-conteudo")).to_contain_text("Designação encerrada")
-  pg.locator("#des-minha").click()
-  expect(pg.locator("#des-conteudo")).to_contain_text("Designação encerrada")
-  pg.locator("#des-gerenciar").click();pg.locator("#des-nova-saida").click()
-  expect(pg.locator(".des-badge")).to_have_text("0 selecionados")
-  assert pg.locator("[data-presente]:checked").count()==0
-  pg.locator("#des-prazo").select_option("2")
-  pg.clock.fast_forward(2*3600*1000+1000)
-  expect(pg.locator("#des-conteudo")).to_contain_text("Designação encerrada")
-  pg.locator('#tabs [data-p="nao-em-casa"]').click()
-  expect(pg.locator("#nc-piloto-minha")).to_be_enabled()
-  expect(pg.locator("#nc-piloto-gestao")).to_contain_text("1 presentes")
-  pg.locator("#nc-piloto-encerrar").click()
-  expect(pg.locator("#nc-presenca-piloto")).to_contain_text("Saída de Não em Casa encerrada")
-  pg.locator("#nc-piloto-nova").click()
-  expect(pg.locator("#nc-piloto-gestao")).to_contain_text("0 presentes")
-  ir_designacao()
-  pg.locator("#des-gerenciar").click()
-  pg.locator("#des-nova-saida").click()
-  pg.locator('[data-presente="10"]').check()
-  pg.locator('#tabs [data-p="nao-em-casa"]').click()
-  pg.locator("#nc-piloto-gestao").click()
-  pg.locator("#nc-piloto-prazo").select_option("2")
-  pg.clock.fast_forward(2*3600*1000+1000)
-  expect(pg.locator("#nc-presenca-piloto")).to_contain_text("Saída de Não em Casa encerrada")
-  ir_designacao()
-  expect(pg.locator('[data-presente="10"]')).to_be_checked()
-  # Sugestão independente de duplas NC, inclusive trio com criança.
-  pg.locator('#tabs [data-p="nao-em-casa"]').click()
-  pg.locator("#nc-piloto-nova").click()
-  pg.locator("#nc-piloto-gestao").click()
-  for ident in (1,2,3,4,5,6,7):
-   pg.locator(f'[data-nc-presente="{ident}"]').check()
-  pg.locator("#nc-piloto-sortear").click()
-  expect(pg.locator(".nc-piloto-dupla")).to_have_count(3)
-  expect(pg.locator(".nc-piloto-dupla").last).to_contain_text("Trio")
-  expect(pg.locator(".nc-piloto-dupla").last).to_contain_text("Fernanda Demo")
-  pg.locator("#nc-piloto-pessoa").select_option("1")
-  expect(pg.locator("#nc-presenca-piloto")).to_contain_text("Aguardando a dupla")
-  pg.locator('[data-nc-editar="0"]').click()
-  pg.locator("#nc-piloto-trocar").click()
-  expect(pg.locator("#nc-piloto-aviso")).to_contain_text("Troca aplicada")
-  pg.locator('[data-nc-enviar="1"]').click()
-  expect(pg.locator("#nc-presenca-piloto")).to_contain_text("Dupla confirmada")
-  pg.locator("#nc-piloto-pessoa").select_option("2")
-  expect(pg.locator("#nc-presenca-piloto")).to_contain_text("Aguardando a dupla")
-  pg.locator("#nc-piloto-enviar-todos").click()
-  expect(pg.locator("#nc-presenca-piloto")).to_contain_text("Dupla confirmada")
-  pg.locator("#nc-piloto-pessoa").select_option("1")
-  nomes=pg.locator("#nc-presenca-piloto").get_by_text("Dupla confirmada (simulação):",exact=False).inner_text()
-  parceiro=next(i for i,n in {2:"Bruno Demo",3:"Caio Demo",4:"Daniel Demo"}.items() if n in nomes)
-  ir_designacao()
-  pg.locator('[data-presente="1"]').check()
-  pg.locator('#tabs [data-p="nao-em-casa"]').click()
-  expect(pg.locator('[data-nc-presente="1"]')).not_to_be_checked()
-  pg.locator("#nc-piloto-pessoa").select_option(str(parceiro))
-  expect(pg.locator("#nc-presenca-piloto")).to_contain_text("Aguardando revisão do dirigente")
-  assert pg.locator("#nc-piloto-enviar-todos").count()==0
-  ctx.close()
+   expect(pg.locator("#des-iniciar")).to_be_visible()
+   pg.locator("#des-iniciar").click()
+   expect(pg.locator("#des-limite")).to_be_visible()
+   expect(pg.locator("#des-presenca-lista")).to_contain_text("0 presentes")
+   pg.locator("[data-pres-toggle]").click()
+   # Fix the reported jumping list when selecting people at the end.
+   final=pg.locator(".saida-lista-presentes input").last
+   final.scroll_into_view_if_needed()
+   top=pg.locator(".saida-lista-presentes").evaluate("el=>el.scrollTop")
+   assert top>0
+   final.check();expect(pg.locator("#des-presenca-lista")).to_contain_text("1 presentes")
+   assert abs(pg.locator(".saida-lista-presentes").evaluate("el=>el.scrollTop")-top)<=3
+   final.uncheck();expect(pg.locator("#des-presenca-lista")).to_contain_text("0 presentes")
+   for i,n in enumerate(("André Teste","Bruno Teste","Caio Teste","Daniel Teste"),1):
+    pg.locator(f'[data-pres-id="{users[n]}"]').check()
+    expect(pg.locator("#des-presenca-lista")).to_contain_text(f"{i} presentes")
+   expect(pg.locator("#des-presenca-lista")).to_contain_text("4 presentes")
+   pg.locator("#des-territorio").select_option("1")
+   pg.locator("#des-limite").fill("1");pg.locator("#des-limite").dispatch_event("change")
+   pg.locator("#des-sortear").click()
+   expect(pg.locator("#des-pares article")).to_have_count(2)
+   expect(pg.locator("#des-pares")).to_contain_text(" | ")
+   pg.locator("#des-distribuir").click()
+   expect(pg.locator("#des-conteudo")).to_contain_text("Sem quadras: 1")
+   zero=pg.locator("#des-conteudo article.nc-card-gestao").filter(has_text="0 quadras")
+   zero.locator("summary").click()
+   zero.locator("input[data-des-atribuicao]").click()
+   pg.get_by_role("button",name="Incluir dupla",exact=True).click()
+   expect(pg.locator("#des-conteudo")).to_contain_text("Exceção manual autorizada")
+   assert pg.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
+   pg.locator("#des-enviar").click()
+   pg.get_by_role("button",name="Enviar",exact=True).click()
+   expect(pg.locator("#des-msg")).to_have_text("Atualizado.")
+   ctx2=b.new_context(viewport={"width":width,"height":844},service_workers="block")
+   login(ctx2,"André Teste")
+   ctx2.route("**/api/territorios",lambda r:r.fulfill(json={"congregacao":1,"numeros":[1,2],"inativos":[],"dinamico":True}))
+   geo={"bbox":[0,0,100,100],"ruas":{},"territorios":[{"numero":n,"bbox":[x,10,x+35,75],"rota":[-30,-51],"geometria":{"type":"Polygon","coordinates":[[[x,10],[x+35,10],[x+35,75],[x,75],[x,10]]]}} for n,x in [(1,10),(2,55)]]}
+   ctx2.route("**/api/territorios/dinamico",lambda r:r.fulfill(json=geo))
+   mine=ctx2.new_page();mine.goto(base+"/#/designacao");expect(mine.locator("#designacao")).to_be_visible()
+   expect(mine.locator("#des-conteudo")).to_contain_text("André Teste")
+   expect(mine.locator("#des-conteudo")).to_contain_text(" | ")
+   expect(mine.locator("#des-gerenciar")).not_to_be_visible()
+   assert mine.locator("[data-pres-id]").count()==0
+   mine.locator("#tab-mais").click()
+   expect(mine.locator('#mais-abas [data-p="territorios"]')).not_to_be_visible()
+   mine.locator("#tab-mais").click()
+   mine.get_by_role("button",name="Abrir mapa geral").click()
+   expect(mine.locator('[data-territorio-geral="1"]')).to_have_attribute("fill","#ff8a00")
+   expect(mine.locator('[data-territorio-geral="2"]')).to_have_attribute("fill","#dedfe1")
+   expect(mine.locator(".saida-mapa-geral a.nc-rota-gestao")).to_have_attribute("href","https://www.google.com/maps/dir/?api=1&destination=-30%2C-51")
+   mine.locator('[data-ampliar-territorio="1"]').click()
+   expect(mine.locator(".saida-mapa-geral")).to_contain_text("Quadras designadas: 1")
+   expect(mine.locator('.saida-mapa-geral .des-mapa-svg path').first).to_have_attribute("fill","#ff8a00")
+   mine.locator(".saida-mapa-geral .modal-fechar-x").click()
+
+   mine.close();ctx2.close()
+   # Check NC uses the same top and presence controls; transfer is real and exclusive.
+   pg.locator('#tabs [data-p="nao-em-casa"]').click()
+   pg.get_by_role("button",name="Gerenciar listas",exact=True).click()
+   pg.get_by_role("button",name="Iniciar saída com duplas",exact=True).click()
+   expect(pg.locator("#nc-app [data-pres-toggle]")).to_contain_text("0 presentes")
+   pg.locator("#nc-app [data-pres-toggle]").click()
+   for i,n in enumerate(("André Teste","Bruno Teste"),1):
+    pg.locator(f'#nc-app [data-pres-id="{users[n]}"]').check()
+    expect(pg.locator("#nc-app [data-pres-toggle]")).to_contain_text(f"{i} presentes")
+   expect(pg.locator("#nc-app [data-pres-toggle]")).to_contain_text("2 presentes")
+   pg.get_by_role("button",name="Sugerir duplas",exact=True).click()
+   expect(pg.locator("#nc-app .nc-card-gestao h4").first).to_contain_text(" | ")
+   nc_dupla=pg.locator("#nc-app .nc-card-gestao h4").first.text_content()
+   assert {n.strip() for n in nc_dupla.split("|")}=={"André Teste","Bruno Teste"},repr(nc_dupla)
+   # A lista real é criada uma vez por dupla e não publicada antes do envio.
+   t=datetime.now(timezone(timedelta(hours=-3)))-timedelta(hours=1)
+   with closing(app.db()) as db,db:
+    db.execute("""INSERT INTO visitas(data,hora,nome,endereco,numero,resultado,falou,territorio,visita,usuario_id,congregacao_id)
+                  VALUES(?,?,?,?,?,'nc',0,1,1,?,1)""",(t.date().isoformat(),t.strftime("%H:%M"),"TESTE","Rua Exemplo",str(width),users["André Teste"]))
+   pg.get_by_role("button",name="Gerar prévia",exact=True).click()
+   expect(pg.locator("#nc-app")).to_contain_text("Prévia das listas")
+   pg.get_by_role("button",name="Salvar listas",exact=True).click()
+   expect(pg.locator("#nc-app")).to_contain_text("Listas salvas.")
+   assert len([x for x in ctx.request.get(base+"/api/nao-em-casa/gestao").json()["listas"] if x["ativa"]])==1
+
+   st=ctx.request.get(base+"/api/saidas/designacao").json()
+   assert users["André Teste"] not in st["turno"]["presentes"]
+   assert not errors,errors
+   acao(ctx,"nc","encerrar");acao(ctx,"designacao","encerrar")
+   ctx.close()
   b.close()
- with app.closing(app.db()) as c:
-  assert c.execute("SELECT COUNT(*) FROM usuarios").fetchone()[0]==4
- print("Designação: interface 320/390/1024, rota, prévia, inclusão fictícia, reset, bloqueio não Master e nenhuma escrita de designação aprovados.")
+ print("SAIDAS_REAIS_UI: 320/390/1024, rolagem, dupla, exceção manual, login individual, NC e permissões OK")
 finally:
  server.shutdown()

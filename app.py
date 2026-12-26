@@ -2604,9 +2604,11 @@ def listar_mapas():
     numeros = sorted(int(x[:-4]) for x in entradas if re.fullmatch(r"[1-9][0-9]{0,2}\.img", x))
     inativos = [n for n in numeros if f"{n}.inativo" in entradas]
     resposta=dict(congregacao=g.cong,numeros=numeros,inativos=inativos)
-    if g.eu["tipo"] == "master":
+    if g.eu["tipo"] in ("master","admin","dirigente"):
         with closing(db()) as c:
-            resposta["quadras"] = {str(n): q for n in numeros if (q := quantidade_quadras_salva(c, g.cong, n)) is not None}
+            quantidades = {str(n): q for n in numeros if (q := quantidade_quadras_salva(c, g.cong, n)) is not None}
+            if quantidades or g.eu["tipo"]=="master":
+                resposta["quadras"] = quantidades
     if request.args.get("atividade")=="1":
         with closing(db()) as c:
             resposta["atividade"]=atividade_painel_territorios(c,set(numeros))
@@ -2647,12 +2649,13 @@ def quantidade_quadras_sugerida(cid, numero):
 
 
 @app.route("/api/territorios/<int:cid>/<int:numero>/quadras", methods=["GET", "PUT"])
-@exige("master")
+@exige("master","admin","dirigente")
 def configurar_quadras(cid, numero):
-    """Piloto: quantidade confirmada por mapa; exclusivamente Master.
-    Metadado não é designação, presença ou registro de visita."""
+    """Quantidade confirmada pela liderança; metadado do mapa da congregação."""
     if cid != g.cong or not 1 <= numero <= 999 or not os.path.isfile(os.path.join(pasta_mapas(cid), f"{numero}.img")):
         return mapa_privado(jsonify(erro="Território não encontrado nesta congregação.")), 404
+    if g.eu["tipo"]!="master" and os.path.isfile(os.path.join(pasta_mapas(cid), f"{numero}.inativo")):
+        return mapa_privado(jsonify(erro="Território inativo.")),403
     sugestao = quantidade_quadras_sugerida(cid, numero)
     if request.method == "GET":
         with closing(db()) as c:
@@ -4694,7 +4697,7 @@ def corrigir_tentativa_nc(c, lista, casa, retorno, novo, agora):
     # não transfere autoria, não altera horário, fichas nem tentativas anteriores.
     r=c.execute(f"SELECT {COLUNAS} FROM vivas WHERE id=?",(retorno["visita"],)).fetchone()
     antigo="nc" if retorno["resultado"]=="nc" else "conversa"
-    if (not r or r["usuario_id"]!=lista["usuario"] or ident(r)!=casa["local"]
+    if (not r or not autoriza_nc(c,lista,r["usuario_id"]) or ident(r)!=casa["local"]
             or resultado_de(r)!=antigo or r["acomp_id"] is not None or r["retorno_opcao"]):
         return False
     todas,chave=agrupador(c)
@@ -4713,6 +4716,8 @@ def corrigir_tentativa_nc(c, lista, casa, retorno, novo, agora):
     return True
 
 
+from designacao import registrar as registrar_saidas, autoriza_nc
+registrar_saidas(app,db,exige,corpo,inserir_usuario,auditar,titulo_limpo,chave_nome,pasta_mapas,quantidade_quadras_salva)
 registrar_nc(app,db,exige,corpo,resumo,casas_nao_em_casa,registrar_tentativa_nc,corrigir_tentativa_nc,base_ruas_poa,projetar_poa,coordenadas_navegacao)
 
 registrar_treino(app, db, exige, corpo, buscar_ruas_por_gps, sugerir_ruas_rapido)

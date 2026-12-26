@@ -1325,7 +1325,7 @@ html.anotar-ios-app #anotar-estrutura > nav {
   backdrop-filter: none; -webkit-backdrop-filter: none;
 }
 </style>
-<link rel="stylesheet" href="/designacao-piloto.css?v=3">
+<link rel="stylesheet" href="/designacao-piloto.css?v=4">
 </head>
 <body>
 <div id="anotar-estrutura">
@@ -1807,9 +1807,8 @@ html.anotar-ios-app #anotar-estrutura > nav {
       <button class="ghost mural-mais" id="mural-mais" type="button" hidden>Ver mais publicações</button>
     </section>
     <section class="page" id="designacao" aria-labelledby="des-titulo" hidden>
-      <h2 id="des-titulo">Designação <small style="font-size:.75rem;color:#9b5210">PILOTO</small></h2>
-      <div class="des-banner"><strong>Simulação exclusiva do Master</strong><br>Nomes fictícios, mapa real com quadras sugeridas. Nada será gravado, enviado ou cadastrado.</div>
-      <div class="des-tabs"><button type="button" id="des-minha" aria-pressed="false">Minha designação</button><button type="button" id="des-gerenciar" aria-pressed="true">Gerenciar designação</button></div>
+      <h2 id="des-titulo">Designação</h2>
+      <div class="nc-visoes des-tabs"><button type="button" id="des-minha" aria-pressed="false">Minha designação</button><button type="button" id="des-gerenciar" aria-pressed="true">Gerenciar designação</button></div>
       <p id="des-msg" role="status" aria-live="polite"></p><div id="des-conteudo"></div>
     </section>
     <section class="page" id="figurinhas" aria-labelledby="fig-titulo" hidden>
@@ -1998,7 +1997,7 @@ html.anotar-ios-app #anotar-estrutura > nav {
       <div id="treino-gestao"></div>
     </section>
     <section class="page" id="nao-em-casa" aria-labelledby="nc-titulo" hidden>
-      <h2 id="nc-titulo">Não em Casa</h2><div id="nc-presenca-piloto" class="card" hidden></div><div id="nc-app"></div>
+      <h2 id="nc-titulo">Não em Casa</h2><div id="nc-app"></div>
     </section>
     <section class="page" id="rapido" aria-label="Registro rápido" hidden>
       <iframe id="rr-embutido" title="Registro rápido" style="display:block;width:100%;height:24rem;border:0"></iframe>
@@ -2069,7 +2068,7 @@ html.anotar-ios-app #anotar-estrutura > nav {
       <button class="tab" data-p="meus" type="button" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 4h14v16H5zM9 9h6M9 13h6M9 17h3"/></svg><span>Meus registros</span></button>
       <button class="tab" data-p="nao-em-casa" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10 12 3l9 7M5 9v11h14V9M9 14h6"/></svg><span>Não em Casa</span></button>
       <button class="tab" type="button" data-p="agenda"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18M8 15h2m4 0h2"/></svg><span>Agenda</span></button>
-      <button class="tab" data-p="designacao" type="button" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="7" r="3"/><circle cx="17" cy="8" r="2.5"/><path d="M2 20v-2a6 6 0 0 1 12 0v2m2-5a5 5 0 0 1 6 5"/></svg><span>Designação (piloto)</span></button>
+      <button class="tab" data-p="designacao" type="button" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="7" r="3"/><circle cx="17" cy="8" r="2.5"/><path d="M2 20v-2a6 6 0 0 1 12 0v2m2-5a5 5 0 0 1 6 5"/></svg><span>Designação</span></button>
       <button class="tab" data-p="figurinhas" type="button" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a10 10 0 1 0 10 10h-6a4 4 0 0 1-4-4V2Z"/><path d="M12 2a10 10 0 0 1 10 10"/><path d="M8 11v1m3 4c-1.4 1-3.4 1-4.8-.4"/></svg><span>Figurinhas</span></button>
       <button class="tab" type="button" data-p="dashboard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 4v16h16M8 16v-4m5 4V8m5 8v-6"/></svg><span>Dashboard</span></button>
       <button class="tab" type="button" data-p="admin"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s7-3 7-10V5l-7-3-7 3v7c0 7 7 10 7 10Z"/><path d="m9 12 2 2 4-4"/></svg><span>Admin</span></button>
@@ -2424,7 +2423,7 @@ if (location.hash === "#ativacao-concluida") {
 } else {
   try { eu = JSON.parse(ler("eu")); } catch {}
 }
-const PAGINAS = { master: ["registrar", "designacao", "treinamento", "rapido", "nao-em-casa", "registros", "meus", "agenda", "dashboard", "admin", "usuarios", "territorios", "programacao"], admin: ["registrar", "nao-em-casa", "registros", "meus", "agenda", "usuarios", "territorios", "programacao"], dirigente: ["registrar", "nao-em-casa", "registros", "meus", "agenda", "usuarios", "territorios", "programacao"], publicador: ["registrar", "nao-em-casa", "meus", "agenda", "territorios"] }; // publicador só vê os próprios registros
+const PAGINAS = { master: ["registrar", "designacao", "treinamento", "rapido", "nao-em-casa", "registros", "meus", "agenda", "dashboard", "admin", "usuarios", "territorios", "programacao"], admin: ["registrar", "designacao", "nao-em-casa", "registros", "meus", "agenda", "usuarios", "territorios", "programacao"], dirigente: ["registrar", "designacao", "nao-em-casa", "registros", "meus", "agenda", "usuarios", "territorios", "programacao"], publicador: ["registrar", "designacao", "nao-em-casa", "meus", "agenda"] }; // publicador só vê os próprios registros
 // link de convite: "/#convite=TOKEN" (depois do # o token não vai para o log do servidor)
 const tokenDoLink = () => (location.hash.match(/^#convite=([\w-]+)/) || [])[1] || "";
 let convite = tokenDoLink(); // enquanto houver convite, a tela é a de aceitar, mesmo com alguém logado
@@ -2513,8 +2512,7 @@ function ir(p, empilhar = false) {
   if (p !== "usuarios") window.anotarAtivacaoGrupo?.recolher();
   if (p === "treinamento") window.abrirTreinamento?.();
   if (p === "mural") window.muralAbrir?.(eu); else window.muralFechar?.();
-  if (p === "designacao") window.designacaoPilotoAbrir?.(eu); else window.designacaoPilotoFechar?.(p,eu);
-  window.designacaoPilotoNC?.(p,eu);
+  if (p === "designacao") window.designacaoAbrir?.(eu); else window.designacaoFechar?.();
   if (p === "figurinhas") window.figurinhasAbrir?.(eu); else window.figurinhasFechar?.();
   if (p === "admin" && eu?.tipo==="master") {window.figurinhasAdminAbrir?.(eu);window.muralAdminAbrir?.(eu);} else {window.figurinhasAdminFechar?.();window.muralAdminFechar?.();}
   if (p === "nao-em-casa") window.ncAbrir?.(eu);
@@ -2579,6 +2577,7 @@ function ordenarMais() {
 $("#tab-mais").addEventListener("click", () => { ordenarMais(); const abrir = $("#mais-abas").hidden; $("#mais-abas").hidden = !abrir; $("#tab-mais").setAttribute("aria-expanded", String(abrir)); if (abrir) {atualizarVisibilidadeFig();$("#mais-abas button:not([hidden])").focus({ preventScroll: true });} });
 document.addEventListener("click", e => { if (!$("#mais-abas").contains(e.target) && !$("#tab-mais").contains(e.target)) fecharMais(); });
 document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("#mais-abas").hidden) { fecharMais(); $("#tab-mais").focus(); } });
+let abrirDesignacaoDireta = /^#\/?designacao$/.test(location.hash);
 const paginaDoHash = () => { const p = location.hash.replace(/^#\/?/, ""); return ["registros", "meus", "piloto-registros", "agenda", "dashboard", "admin", "usuarios", "programacao", "territorios", "rapido", "nao-em-casa", "treinamento", "mural", "figurinhas", "designacao"].includes(p) ? p : "registrar"; };
 window.addEventListener("popstate", () => (tokenDoLink() || tokenRedef() ? location.reload() : ir(paginaDoHash()))); // link de convite colado na aba já aberta
 
@@ -3820,7 +3819,9 @@ function entrou(u) {
     if (typeof equipe !== "undefined") equipe = { contas: [], sem_acesso: [] };
   }
   guardar("eu", JSON.stringify(eu)); erro.textContent = "";
-  aplicarConta(paginaDoHash()); enviarFila();
+  const destino=abrirDesignacaoDireta?"designacao":paginaDoHash();
+  if(abrirDesignacaoDireta)window.anotarDesignacaoMinha=true;
+  abrirDesignacaoDireta=false;aplicarConta(destino); enviarFila();
 }
 /* ---------- tutorial em vídeo (só logado; o servidor confere a cada trecho) ---------- */
 const tut = $("#tutorial"), tutVideo = $("#tut-video"), tutAbrir = $("#tut-abrir");
@@ -5126,7 +5127,21 @@ function editarUsuario(u) {
   vinc.addEventListener("change", verOrigem); verOrigem();
   const extras = camposCampanha(u);
   const enviar = (corpo) => chamar("PUT", `/api/usuarios/${u.id}`, corpo);
-  c.replaceChildren(topoModalUsuario(t), el("p", "data", autoriaCadastro(u)), campo("Nome", nome), campo("Perfil", tipo), ...(tipo.disabled ? [el("p", "data", "Você não pode mudar o seu próprio perfil.")] : []), campo("Vínculo", vinc), origemCampo, campo("WhatsApp (opcional)", tel), ...(u.telefone_revisar ? [el("p","data","Confira o número com DDD e 9 dígitos antes de usar o WhatsApp.")] : []), ...extras.campos, msg,
+  const classSaida=el("div","nc-card"),classMsg=el("p","nc-nota");
+  classSaida.append(el("h4","","Classificação para duplas"),classMsg);
+  if(window.AnotarSaidas)window.AnotarSaidas.api("designacao").then(d=>{
+    if(!classSaida.isConnected||!$("#ficha").open)return;
+    const p=d.pessoas?.find(p=>p.id===u.id);if(!p){classMsg.textContent="Seleciona a congregação do participante antes de classificar.";return;}
+    const grupo=escolha("u-saida-grupo",[["","Não informado"],["H","Homem"],["M","Mulher"]]);
+    const faixa=escolha("u-saida-faixa",[["","Não informada"],...["Adulto","Jovem adulto","Adolescente","Criança"].map(f=>[f,f])]);
+    grupo.value=p.grupo||"";faixa.value=p.faixa||"";
+    classSaida.append(campo("Grupo",grupo),campo("Faixa etária",faixa),botao("Salvar classificação","ghost",async b=>{
+      if(!grupo.value||!faixa.value){classMsg.textContent="Confere grupo e faixa etária.";return}
+      b.disabled=true;try{await window.AnotarSaidas.api("designacao",{acao:"classificar",usuario:u.id,grupo:grupo.value,faixa:faixa.value});classMsg.textContent="Classificação salva."}catch(e){classMsg.textContent=e.message}finally{b.disabled=false}
+    }));
+  }).catch(e=>{classMsg.textContent=e.message;});
+
+  c.replaceChildren(topoModalUsuario(t), el("p", "data", autoriaCadastro(u)), campo("Nome", nome), campo("Perfil", tipo), ...(tipo.disabled ? [el("p", "data", "Você não pode mudar o seu próprio perfil.")] : []), campo("Vínculo", vinc), origemCampo, campo("WhatsApp (opcional)", tel), ...(u.telefone_revisar ? [el("p","data","Confira o número com DDD e 9 dígitos antes de usar o WhatsApp.")] : []), ...extras.campos, classSaida, msg,
     botao("Salvar", "send", async (b) => {
       const corpo = { nome: nome.value.trim(), tipo: tipo.value, vinculo: vinc.value, telefone: tel.value.trim(), ...extras.valores() };
       if (eu.tipo === "master" && vinc.value === "fora") corpo.congregacao_origem = origem.value.trim();
@@ -5418,10 +5433,10 @@ window.AnotarMaps=(()=>{
   return {url,link,proxima,escolher,cidadeSarandi};
 })();
 </script>
-<script src="/nao-em-casa.js?v=28"></script>
+<script src="/nao-em-casa.js?v=29"></script>
 <script src="/mural.js?v=19"></script>
 <script src="/figurinhas.js?v=13"></script>
-<script src="/designacao-piloto.js?v=5"></script>
+<script src="/designacao-piloto.js?v=6"></script>
 <script src="/agenda.js?v=campanha-retornos-21"></script>
 <script src="/instalar-anotar.js?v=1"></script>
 <script src="/registros-v2.js?v=33"></script>

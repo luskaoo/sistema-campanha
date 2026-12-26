@@ -8,6 +8,7 @@ import json, hashlib
 import sqlite3, unicodedata, math, heapq
 from pathlib import Path
 from collections import defaultdict, OrderedDict
+import designacao as saidas
 
 DDL = (
     """CREATE TABLE IF NOT EXISTS nc_listas (
@@ -243,9 +244,15 @@ def registrar(app, db, exige, corpo, resumo, candidatos, gravar, corrigir_visita
         return type(x) is int and 0 < x < 2**63
 
     def membros(c):
-        return {x["id"]:dict(x) for x in c.execute("""SELECT id,nome,vinculo,privilegio,chegada,saida,senha<>'' AS entra
+        r={x["id"]:dict(x) for x in c.execute("""SELECT id,nome,vinculo,privilegio,chegada,saida,senha<>'' AS entra
             FROM usuarios WHERE ativo=1 AND ((congregacao_id=? AND tipo IN ('publicador','dirigente','admin'))
               OR (tipo='master' AND id=?)) ORDER BY chave_nome,id""",(g.cong,g.eu['id'] if g.eu['tipo']=='master' else -1))}
+        # Outros masters só entram neste escopo se estiverem presentes na saída ou associados a lista da congregação.
+        d=saidas.estado(c,g.cong);turno=d["nc"]
+        masters=set(turno["presentes"]) if saidas.ativa(turno) else set()
+        for x in c.execute("SELECT id,nome,vinculo,privilegio,chegada,saida,senha<>'' AS entra FROM usuarios WHERE ativo=1 AND tipo='master'"):
+            if x["id"] in masters or c.execute("SELECT 1 FROM nc_listas WHERE usuario=? AND cong=? LIMIT 1",(x["id"],g.cong)).fetchone():r[x["id"]]=dict(x)
+        return r
 
     def fim(lst):
         return min(lst["expira"],lst["fechada"] or lst["expira"])
@@ -267,11 +274,30 @@ def registrar(app, db, exige, corpo, resumo, candidatos, gravar, corrigir_visita
                 item["local"]=csa["local"]
             casas.append(item)
         d={k:lst[k] for k in ("id","nome","no_app","limite")}
+        vinc=saidas.vinculo_nc(c,lst)
+        if vinc:
+            d["nome"]=" | ".join(vinc["nomes"])
+            if gestao:d["dupla"]=vinc["ids"]
         if gestao:
             d["usuario"]=lst["usuario"]
         if navegar and fim(lst)>agora:
             d.update(navegar(casas,lst["cong"]))
         return dict(d,casas=casas,ativa=fim(lst)>agora,expira=fim(lst))
+
+    def autores_lista(c,lst):
+        x=saidas.vinculo_nc(c,lst)
+        return x["ids"] if x else [lst["usuario"]]
+
+    def pode_enviar_lista(c,lst,usuarios):
+        return any(usuarios.get(uid,{}).get("entra") for uid in autores_lista(c,lst))
+
+    def autoria_pendente(c,lst,cid,tentativa):
+        autor=saidas.ler(c,f"saida_nc_autor:{cid}:{tentativa}",lst["usuario"])
+        if autor==lst["usuario"]:return lst
+        x=saidas.vinculo_nc(c,lst)
+        if x and autor in x["ids"]:
+            return {**dict(lst),"usuario":autor,"nome":x["nomes"][x["ids"].index(autor)]}
+        return lst
 
     def disponiveis(c, todas, agora):
         ocupadas={r[0] for r in c.execute("""SELECT a.local FROM nc_casas a JOIN nc_listas l ON l.id=a.lista
@@ -301,7 +327,7 @@ def registrar(app, db, exige, corpo, resumo, candidatos, gravar, corrigir_visita
             # Se chegar uma tentativa offline depois da exclusão visual, ela volta à gestão
             # só para revisão; nada muda nas visitas, nos endereços ou na validade original da lista.
             listas=[dict(resumo_lista(c,l,agora,True),
-                        pode_anotar=bool(usuarios_atuais.get(l["usuario"],{}).get("entra")),
+                        pode_anotar=pode_enviar_lista(c,l,usuarios_atuais),
                         pode_excluir=g.eu["tipo"]=="master" and fim(l)<=agora and not l["pendente"])
                     for l in c.execute("""WITH pendentes AS (
                         SELECT DISTINCT a.lista FROM nc_casas a JOIN nc_retornos r ON r.casa=a.id
@@ -357,6 +383,8 @@ def registrar(app, db, exige, corpo, resumo, candidatos, gravar, corrigir_visita
         with closing(db()) as c,c:
             c.execute("BEGIN IMMEDIATE" if j.get("listas") is not None else "BEGIN")
             users=membros(c)
+            try:pareamento=saidas.verificar_nc(c,g.cong,j,ids)
+            except ValueError as e:return erro(str(e),409)
             if any(u not in users for u in ids):
                 return erro("Escolha usuários ativos da congregação.")
             fila=disponiveis(c,candidatos(c),agora)
@@ -367,7 +395,7 @@ def registrar(app, db, exige, corpo, resumo, candidatos, gravar, corrigir_visita
                 pos={k:geo.posicao(r) for k,r in fila.items()}
                 if confirmadas is None:
                     sugeridas=plano_proximo(fila,ids,limite,geo,pos)
-                    return resp(dict(listas=[dict(usuario=u,nome=users[u]["nome"],casas=sugeridas[u],
+                    return resp(dict(listas=[dict(usuario=u,nome=" | ".join(pareamento[3][i]["nome"] for i in pareamento[2][u]) if pareamento else users[u]["nome"],casas=sugeridas[u],
                         **(resumo_proximidade(sugeridas[u],geo,pos) or {})) for u in ids],
                         total=len(fila),restantes=len(fila)-sum(map(len,sugeridas.values())),
                         limite_m=500,sem_coordenadas=sum(p is None for p in pos.values())))
@@ -395,10 +423,16 @@ def registrar(app, db, exige, corpo, resumo, candidatos, gravar, corrigir_visita
                     casas=confirmadas[str(u)]
                     if casas:
                         lid=c.execute("""INSERT INTO nc_listas(cong,usuario,nome,criada,expira,limite)
-                            VALUES(?,?,?,?,?,?)""",(g.cong,u,users[u]["nome"],agora,agora+3600*horas,limite)).lastrowid
+                            VALUES(?,?,?,?,?,?)""",(g.cong,u,users[u]["nome"],agora,pareamento[1]["expira"] if pareamento else agora+3600*horas,limite)).lastrowid
+                        if pareamento:
+                            d,turno,duplas,ps=pareamento
+                            saidas.salvar(c,"saida_nc_lista:"+str(lid),{"cong":g.cong,"saida":turno["id"],"ids":duplas[u],"nomes":[ps[i]["nome"] for i in duplas[u]]})
                         for v in casas:
                             gravar_casa(c,lid,fila[v["local"]],agora)
                         listas.append(lid)
+                if pareamento:
+                    saidas.historico_add(pareamento[0],[{"ids":pareamento[2][u]} for u in ids if confirmadas[str(u)]])
+                    saidas.gravar_estado(c,g.cong,pareamento[0])
         return resp({"ok":True,"listas":listas},201)
 
     @app.post("/api/nao-em-casa/reorganizar")
@@ -519,7 +553,7 @@ def registrar(app, db, exige, corpo, resumo, candidatos, gravar, corrigir_visita
                     encerradas+=1
                 elif l["no_app"]:
                     ja_enviadas+=1
-                elif not usuarios.get(l["usuario"],{}).get("entra"):
+                elif not pode_enviar_lista(c,l,usuarios):
                     sem_acesso+=1
                 else:
                     c.execute("UPDATE nc_listas SET no_app=1 WHERE id=?",(l["id"],))
@@ -556,7 +590,7 @@ def registrar(app, db, exige, corpo, resumo, candidatos, gravar, corrigir_visita
             if fim(lst)<=agora:
                 return erro("Esta lista foi encerrada.",409)
             if acao=="anotar":
-                if not membros(c).get(lst["usuario"],{}).get("entra"):
+                if not pode_enviar_lista(c,lst,membros(c)):
                     return erro("Este publicador não tem acesso ativo ao Anotar. Use Link ou QR Code.",409)
                 c.execute("UPDATE nc_listas SET no_app=1 WHERE id=?",(lid,))
                 return resp({"ok":True})
@@ -604,7 +638,8 @@ def registrar(app, db, exige, corpo, resumo, candidatos, gravar, corrigir_visita
         with closing(db()) as c:
             validas=candidatos(c)
             listas=[resumo_lista(c,l,agora,validas=validas) for l in c.execute("""SELECT * FROM nc_listas
-              WHERE cong=? AND usuario=? AND no_app=1 AND fechada IS NULL AND expira>? ORDER BY id DESC""",(g.cong,g.eu["id"],agora))]
+              WHERE cong=? AND no_app=1 AND fechada IS NULL AND expira>? ORDER BY id DESC""",(g.cong,agora))
+                    if saidas.autoriza_nc(c,l,g.eu["id"])]
         return resp({"listas":listas})
 
     def publico(c,j):
@@ -641,7 +676,7 @@ def registrar(app, db, exige, corpo, resumo, candidatos, gravar, corrigir_visita
         with closing(db()) as c,c:
             c.execute("BEGIN IMMEDIATE")
             lst=escopo_lista(c,lid)
-            if not lst or lst["usuario"]!=g.eu["id"] or not lst["no_app"]:
+            if not lst or not saidas.autoriza_nc(c,lst,g.eu["id"]) or not lst["no_app"]:
                 return erro("Lista não encontrada.",404)
             return tentar(c,lst,j,time.time(),False)
 
@@ -721,7 +756,13 @@ def registrar(app, db, exige, corpo, resumo, candidatos, gravar, corrigir_visita
         if outros and pendente:
             return erro("Este endereço mudou ou a lista expirou. Confira antes de registrar.",409)
         try:
-            visita=None if pendente else gravar(c,lst,casa,atual,resultado,quando,lst["usuario"],j if outros else None)
+            autor=lst["usuario"] if por_link else g.eu["id"]
+            autoria=lst
+            if not por_link and autor!=lst["usuario"]:
+                u=c.execute("SELECT nome FROM usuarios WHERE id=? AND ativo=1",(autor,)).fetchone()
+                if not u:return erro("Participante inválido.",403)
+                autoria={**dict(lst),"usuario":autor,"nome":u["nome"]}
+            visita=None if pendente else gravar(c,autoria,casa,atual,resultado,quando,autor,j if outros else None)
         except ValueError as e:
             c.rollback()
             return erro(str(e))
@@ -733,6 +774,7 @@ def registrar(app, db, exige, corpo, resumo, candidatos, gravar, corrigir_visita
                 FROM nc_retornos WHERE casa=?""",(atual_n,cid))
             c.execute("DELETE FROM nc_retornos WHERE casa=?",(cid,))
         c.execute("INSERT INTO nc_retornos VALUES(?,?,?,?,?,?,?)",(cid,resultado,quando,agora,int(por_link),estado,visita))
+        if saidas.vinculo_nc(c,lst):saidas.salvar(c,f"saida_nc_autor:{cid}:{tentativa}",autor)
         return resp(dict(ok=True,estado=estado,quando=quando*1000,versao=agora),201)
 
     @app.post("/api/nao-em-casa/revisar/<int:cid>")
@@ -764,13 +806,14 @@ def registrar(app, db, exige, corpo, resumo, candidatos, gravar, corrigir_visita
             if outra:
                 return erro("Endereço em outra lista ativa. Retire de lá ou encerre a lista antes de confirmar.",409)
             for anterior in c.execute("SELECT * FROM nc_voltas WHERE casa=? AND estado='revisar' ORDER BY tentativa",(cid,)).fetchall():
-                vid=gravar(c,lst,casa,atual,anterior["resultado"],anterior["quando"],g.eu["id"])
+                vid=gravar(c,autoria_pendente(c,lst,cid,anterior["tentativa"]),casa,atual,anterior["resultado"],anterior["quando"],g.eu["id"])
                 if not vid:
                     c.rollback()
                     return erro("Confira a ordem das tentativas antes de publicar.",409)
                 c.execute("UPDATE nc_voltas SET estado='enviado',visita=? WHERE casa=? AND tentativa=?",(vid,cid,anterior["tentativa"]))
                 atual=dict(atual,origem=vid)
-            vid=gravar(c,lst,casa,atual,casa["resultado"],casa["quando"],g.eu["id"])
+            tentativa=c.execute("SELECT COUNT(*) FROM nc_voltas WHERE casa=?",(cid,)).fetchone()[0]+1
+            vid=gravar(c,autoria_pendente(c,lst,cid,tentativa),casa,atual,casa["resultado"],casa["quando"],g.eu["id"])
             if not vid:
                 c.rollback()
                 return erro("O horário não é posterior ao registro de origem. Confira antes de arquivar.",409)
