@@ -1,0 +1,39 @@
+/* Somente piloto Designação */
+#designacao .des-tabs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0 0 14px}
+#designacao .des-tabs button{min-height:48px;border:1px solid #d3c7b5;border-radius:12px;background:white;color:#28231d;font-weight:700;padding:8px}
+#designacao .des-tabs button.on{background:#fff0dc;border-color:#df7b12;color:#84430b}
+#designacao .des-banner{background:#fff0dc;border:1px solid #e2bb88;border-radius:14px;padding:12px 14px;margin:0 0 14px;color:#75400e;font-size:.93rem}
+#designacao .des-card{border:1px solid #d4c9b9;background:#fff;border-radius:16px;padding:15px;margin:12px 0;box-shadow:0 3px 8px #47351b09;min-width:0}
+#designacao .des-card h3{margin:0 0 14px;font-size:1.04rem}
+#designacao .des-card label{display:block;font-weight:600;margin:8px 0 4px}
+#designacao .des-card input:not([type=checkbox]),#designacao .des-card select{width:100%;min-height:46px;margin:5px 0 8px;box-sizing:border-box}
+#designacao .des-heading,#designacao .des-map-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}
+#designacao .des-heading h3{margin:0}
+#designacao .des-badge{font-size:.79rem;padding:7px 9px;background:#fff0dc;color:#854000;border-radius:99px;white-space:nowrap}
+#designacao .des-pessoas{max-height:265px;overflow-y:auto;overscroll-behavior:contain;margin:8px 0 12px}
+#designacao .des-row{display:flex!important;align-items:center;gap:12px;min-height:49px;margin:0;border-bottom:1px solid #e7ded1;padding:8px 3px}
+#designacao input[type=checkbox]{width:21px;height:21px;flex:none;accent-color:#be6308}
+#designacao .des-row span{min-width:0;flex:1}
+#designacao .des-row small,#designacao .des-pair small{display:block;color:#70695f;font-weight:400;font-size:.84rem}
+#designacao .des-pair{padding:12px 0;border-bottom:1px solid #e7ded1;overflow-wrap:anywhere}
+#designacao .des-pair:last-child{border:0}
+#designacao .des-pair b{display:block}
+#designacao .des-icon{background:none;border:0;box-shadow:none;color:#6d6253;padding:8px;min-width:40px;min-height:40px;display:inline-grid;place-items:center;cursor:pointer}
+#designacao .des-icon svg{height:24px;width:24px}
+#designacao .des-inset{padding:10px;background:#faf5eb;border-radius:10px;margin:8px 0}
+#designacao .des-card .send,#designacao .des-card .ghost{width:100%;margin-top:9px}
+#designacao .des-q{display:flex;flex-wrap:wrap;gap:5px;margin:8px 0}
+#designacao .des-q label{display:flex;align-items:center;gap:5px;padding:6px 9px;border:1px solid #ddd1bf;border-radius:9px;font-size:.85rem;margin:0}
+#designacao .des-q label:has(input:checked){background:#fff0dc;border-color:#cf8a38}
+#designacao .des-note{font-size:.85rem;color:#6b6258;margin:9px 0;line-height:1.4}
+#designacao .des-mapa-svg,#designacao .des-mapa-foto{width:100%;max-height:410px;border:1px solid #ded1bc;border-radius:12px;display:block;overflow:hidden;background:#f5f2e9}
+#designacao .des-mapa-foto{position:relative}
+#designacao .des-mapa-foto img{width:100%;height:auto;display:block;object-fit:contain;max-height:410px}
+#designacao .des-mapa-foto span{position:absolute;transform:translate(-50%,-50%);background:white;border:1px solid #b76a15;border-radius:50%;width:25px;height:25px;display:grid;place-items:center;font-weight:700;color:#79430c}
+#designacao .des-mapa-foto span.on{background:#ff8c00}
+#des-msg{color:#7e440b;font-size:.92rem;min-height:1em;line-height:1.4}
+#designacao .des-person-wrap{display:flex;align-items:center;gap:6px;border-bottom:1px solid #e7ded1}
+#designacao .des-person-wrap .des-row{flex:1;border:0}
+
+#designacao .des-envios{display:flex;flex-wrap:wrap;gap:5px}
+#designacao .des-individual{border:0;background:#f8f1e7;color:#7b420b;border-radius:8px;padding:9px 10px;font-size:.8rem;cursor:pointer}
