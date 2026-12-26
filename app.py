@@ -1985,6 +1985,23 @@ def autor_territorio_turno(c,r):
     return None
 
 
+def conflito_geografico_territorio_turno(pontos, mapa, mapas):
+    """O turno foi confirmado pela liderança; tolera apenas imprecisão marginal.
+    A margem não altera limites nem a identificação automática de um endereço.
+    Pontos dentro de outro território ou longe da área escolhida exigem revisão individual.
+    """
+    for x,y in pontos:
+        dentro,distancia=ponto_mapa(x,y,mapa["geometria"])
+        if not dentro and distancia>12:
+            return True
+        for vizinho in mapas:
+            if vizinho["numero"]==mapa["numero"]:continue
+            x0,y0,x1,y1=vizinho["bbox"]
+            if x0<=x<=x1 and y0<=y<=y1 and ponto_mapa(x,y,vizinho["geometria"])[0]:
+                return True
+    return False
+
+
 def previa_territorio_turno(c,vid):
     ref=c.execute(f"SELECT {COLUNAS},retorno_campanha FROM vivas WHERE id=?",(vid,)).fetchone()
     if not ref or not ref["hora"] or ref["retorno_campanha"] or ref["retorno_opcao"] or not territorio_confirmavel(g.cong,ref["territorio"]):return None
@@ -1999,25 +2016,30 @@ def previa_territorio_turno(c,vid):
         for r in c.execute("SELECT endereco,numero,territorio FROM vivas WHERE territorio<>''"):
             key=chave_confirmacao_territorio(g.cong,r["endereco"],r["numero"])
             if key in keys:hist.setdefault(key,set()).add(r["territorio"])
-    aptos=[];conflitos=[];ja=sum(r["territorio"]==terr for r in rows);cache={};memorias=set()
+    aptos=[];conflitos=[];detalhes=[];ja=sum(r["territorio"]==terr for r in rows);cache={};memorias=set()
+    def pendencia(r,motivo):
+        conflitos.append(r)
+        detalhes.append({"endereco":r["endereco"],"numero":r["numero"],"motivo":motivo})
     for r in rows:
         if r["territorio"]:
-            if r["territorio"]!=terr:conflitos.append(r)
+            if r["territorio"]!=terr:pendencia(r,"Território já informado: "+r["territorio"])
             continue
         key=chave_confirmacao_territorio(g.cong,r["endereco"],r["numero"]);k=key or (r["endereco"],r["numero"])
         if k not in cache:
             m=ler_confirmacao_territorio(c,g.cong,r["endereco"],r["numero"],d)
             try:pts=pontos_territorio_por_endereco(r["endereco"],r["numero"])
             except (OSError,ValueError,TypeError,sqlite3.Error):pts=[]
-            cache[k]=bool((m and m["territorio"]!=terr) or (hist.get(key,set())-{terr}) or (pts and not all(ponto_mapa(x,y,mapa["geometria"])[0] for x,y in pts)))
-        if cache[k]:conflitos.append(r)
+            cache[k]=("Confirmação anterior em outro território" if m and m["territorio"]!=terr else
+                      "Histórico em outro território" if hist.get(key,set())-{terr} else
+                      "Referência geográfica divergente" if conflito_geografico_territorio_turno(pts,mapa,d["territorios"]) else None)
+        if cache[k]:pendencia(r,cache[k])
         else:
             aptos.append(r)
             if key:memorias.add(key)
     # Vincula a confirmação aos registros e endereços exatos exibidos na prévia.
     assinatura=lambda r:[r["id"],r["territorio"],r["endereco"],r["numero"],r["data"],r["hora"]]
-    rev=hashlib.sha256(json.dumps([g.cong,vid,autor,terr,turno,[assinatura(r) for r in aptos],[assinatura(r) for r in conflitos],ja],ensure_ascii=False).encode()).hexdigest()
-    return {"nome":ref["nome"],"data":ref["data"],"turno":turno,"territorio":terr,"quantidade":len(aptos),"conflitos":len(conflitos),"ja":ja,"memorias":len(memorias),"revisao":rev},aptos
+    rev=hashlib.sha256(json.dumps([g.cong,vid,autor,terr,turno,[assinatura(r) for r in aptos],[assinatura(r) for r in conflitos],detalhes,ja],ensure_ascii=False).encode()).hexdigest()
+    return {"nome":ref["nome"],"data":ref["data"],"turno":turno,"territorio":terr,"quantidade":len(aptos),"conflitos":len(conflitos),"detalhes_conflitos":detalhes[:10],"ja":ja,"memorias":len(memorias),"revisao":rev},aptos
 
 
 @app.route("/api/visitas/<int:vid>/territorio-turno",methods=["GET","PUT"])

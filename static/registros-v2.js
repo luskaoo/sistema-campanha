@@ -861,12 +861,15 @@
   async function sugerirCorrecaoTurno(t,terr){
     if(!["master","dirigente"].includes(eu?.tipo)||!t.id||!terr)return;
     const url="/api/visitas/"+t.id+"/territorio-turno",r=await chamar("GET",url);
-    if(!r.ok||!r.disponivel||!r.quantidade||String(r.territorio)!==String(terr))return;
+    if(!r.ok||!r.disponivel||(!r.quantidade&&!r.conflitos)||String(r.territorio)!==String(terr))return;
     const dia=String(r.data).split("-").reverse().join("/"),turno=r.turno==="manha"?"manhã":"tarde";
-    const texto="Em "+dia+", no turno da "+turno+", há "+r.quantidade+" registro(s) sem território deste publicador. "+(r.conflitos?r.conflitos+" registro(s) com outra referência ficarão para conferir. ":"")+"Os endereços identificáveis serão guardados para próximas visitas.";
+    const detalhes=(r.detalhes_conflitos||[]).slice(0,5).map(x=>x.endereco+", "+x.numero+" ("+x.motivo+")").join("; ");
+    const pendentes=r.conflitos?r.conflitos+" registro(s) precisam de conferência individual: "+detalhes+(r.conflitos>5?"; e mais "+(r.conflitos-5):"")+". Corrige cada endereço pelo lápis se confirmares que pertence ao território. ":"";
+    const texto="Em "+dia+", no turno da "+turno+", há "+r.quantidade+" registro(s) aptos para corrigir. "+pendentes+"Os endereços identificáveis serão guardados para próximas visitas.";
+    if(!r.quantidade){await confirmarAnotar("Registros para conferir",texto,"Entendi");return;}
     if(!await confirmarAnotar(r.nome+" trabalhou no território "+terr+"?",texto,"Confirmar turno"))return;
     const x=await chamar("PUT",url,{revisao:r.revisao,confirmar:true});if(!x.ok){aviso(x.erro||"Não foi possível corrigir o turno.");return;}
-    aviso(x.corrigidos+" registros corrigidos; "+x.memorias+" endereços guardados.");
+    aviso(x.corrigidos+" registros corrigidos; "+x.memorias+" endereços guardados."+(x.conflitos?" "+x.conflitos+" para conferir.":""));
   }
   api.editarTentativa=(t, enderecoCard=false,card=null)=>{
     const posicao=capturarRegistroEditado(card);

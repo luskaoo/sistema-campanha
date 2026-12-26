@@ -5650,7 +5650,7 @@ window.AnotarMaps=(()=>{
 <script src="/territorio-quadras.js?v=1"></script>
 <script src="/agenda.js?v=campanha-retornos-21"></script>
 <script src="/instalar-anotar.js?v=2"></script>
-<script src="/registros-v2.js?v=34"></script>
+<script src="/registros-v2.js?v=35"></script>
 <script>
 (() => {
   const erro = () => {
@@ -5670,7 +5670,7 @@ window.AnotarMaps=(()=>{
     document.getElementById("app-iniciando").hidden=true;
     document.querySelector("nav").hidden=false;
     // Não recarrega automaticamente: pode haver uma anotação em andamento.
-    const local=159, painel=document.getElementById("app-atualizacao"), botao=document.getElementById("app-atualizar");
+    const local=160, painel=document.getElementById("app-atualizacao"), botao=document.getElementById("app-atualizar");
     let verificada=0, nova=0, conferindo=false;
     async function conferir(){
       if(convite||redefinicao||document.hidden||!navigator.onLine||conferindo||Date.now()-verificada<5000)return;
