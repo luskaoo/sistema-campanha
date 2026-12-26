@@ -98,3 +98,8 @@
 #designacao a.saida-icone,.saida-mapa-geral a.saida-icone{display:inline-grid;place-items:center;width:44px;height:44px;flex:none;color:var(--muted);text-decoration:none;border:0;box-shadow:none}
 #designacao .saida-rotas-card{display:flex;justify-content:flex-end;gap:.25rem}#designacao .saida-rotas-card:empty{display:none}
 .saida-mapa-geral .des-map-head button{flex:1;min-width:0}
+
+/* Prévia compacta: nome, selo e lápis na mesma linha, em ambas as páginas. */
+.saida-previa-grupo .saida-previa-topo{grid-template-columns:minmax(0,1fr) auto 44px;align-items:center;gap:.2rem}
+.saida-previa-grupo .saida-previa-topo h4{overflow-wrap:anywhere;min-width:0}
+.saida-previa-grupo .saida-previa-topo .nc-contagem-lista{justify-self:end}

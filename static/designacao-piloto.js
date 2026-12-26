@@ -141,9 +141,9 @@ function montarPresenca(raiz,tipo,ler,executar,ui){
 }
 function previaDuplas(raiz,d,grupos,ui,alterar,prefix){
  const ps=d.pessoas||[];
- raiz.innerHTML=grupos.length?grupos.map((g,i)=>'<article class="nc-card nc-card-gestao"><div class="nc-top"><h4>'+esc(nomeGrupo(g,ps))+'</h4><span class="nc-contagem-lista">'+(g.ids.length===1?"Individual":g.ids.length===3?"Trio":"Dupla")+'</span></div>'+
+ raiz.innerHTML=grupos.length?grupos.map((g,i)=>'<article class="nc-card nc-card-gestao saida-previa-grupo"><div class="nc-top saida-previa-topo"><h4>'+esc(nomeGrupo(g,ps))+'</h4><span class="nc-contagem-lista">'+(g.ids.length===1?"Individual":g.ids.length===3?"Trio":"Dupla")+'</span>'+icon("Editar dupla",pencil,'data-par-editar="'+i+'"')+'</div>'+
  (ui.edicao===i?'<div class="saida-inset"><label>Trocar participante<select data-par-antigo>'+g.ids.map(id=>op(id,ps.find(p=>p.id===id)?.nome,"")).join("")+'</select></label><label>Com participante<select data-par-novo>'+grupos.filter((_,j)=>j!==i).flatMap(x=>x.ids).filter(id=>ps.find(p=>p.id===id)?.grupo===ps.find(p=>p.id===g.ids[0])?.grupo).map(id=>op(id,ps.find(p=>p.id===id)?.nome,"")).join("")+'</select></label><button type="button" class="ghost" data-par-trocar="'+i+'">Trocar</button></div>':"")+
- '<div class="nc-rodape-lista"><div class="nc-icones">'+icon("Editar dupla",pencil,'data-par-editar="'+i+'"')+'</div></div></article>').join(""):'<p class="nc-nota">Marca os presentes e sugere as duplas.</p>';
+ '</article>').join(""):'<p class="nc-nota">Marca os presentes e sugere as duplas.</p>';
  raiz.querySelectorAll("[data-par-editar]").forEach(b=>b.onclick=()=>{ui.edicao=ui.edicao===Number(b.dataset.parEditar)?null:Number(b.dataset.parEditar);previaDuplas(raiz,d,grupos,ui,alterar,prefix)});
  raiz.querySelectorAll("[data-par-trocar]").forEach(b=>b.onclick=()=>{const gs=JSON.parse(JSON.stringify(grupos)),i=Number(b.dataset.parTrocar);if(!trocar(gs,nomesPresentes(d),i,Number(raiz.querySelector("[data-par-antigo]").value),Number(raiz.querySelector("[data-par-novo]").value))){alterar(null,"Troca inválida: confira grupo e acompanhamento de menores.");return;}ui.edicao=null;alterar(gs)});
 }
@@ -244,7 +244,6 @@ function render(){
  el.querySelectorAll("[data-des-encerrar]").forEach(b=>b.onclick=()=>{confirmar({titulo:"Encerrar esta dupla?",rotulo:"Encerrar",texto:"A designação será retirada do Anotar desta dupla.",acao:async()=>atualizar({acao:"encerrar_grupo",usuarios:grupos[Number(b.dataset.desEncerrar)].ids})})});
  $("des-atualizar").onclick=()=>atualizar();
  $("des-encerrar").onclick=()=>{confirmar({titulo:"Encerrar saída?",rotulo:"Encerrar",texto:"As designações deixarão de aparecer. O histórico permanece.",acao:async()=>atualizar({acao:"encerrar"})})};
- if(t.avisos?.length)el.insertAdjacentHTML("afterbegin",'<p class="nc-status">Presenças alteradas: '+t.avisos.map(a=>esc(d.pessoas.find(p=>p.id===a.id)?.nome||"Participante")).join(", ")+'. Confere as duplas.</p>');
 }
 async function abrir(eu){
  clearInterval(timer);const s=S={aba:!window.anotarDesignacaoMinha&&["master","admin","dirigente"].includes(eu.tipo)?"gestao":"minha",ui:{},cid:eu.congregacao?.id,config:{},grupos:[],limite:2};seq++;window.anotarDesignacaoMinha=false;

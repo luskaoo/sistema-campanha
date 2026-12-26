@@ -98,7 +98,7 @@ def teste_meta(base,r):
     if not any(str(x.get("id",""))==r["phone_id"] for x in lista.get("data",[]) if isinstance(x,dict)):raise ValueError("O número não está vinculado à conta WABA informada.")
     j=graph(r,base,r["phone_id"]+"?fields=display_phone_number,verified_name,status,code_verification_status")
     if re.sub(r"\D","",j.get("display_phone_number",""))!=r["numero"]:raise ValueError("O ID não corresponde ao número informado.")
-    if str(j.get("verified_name","")).strip().casefold()!="fgc online":raise ValueError("O nome de exibição ainda não corresponde a FGC Online.")
+    if str(j.get("verified_name","")).strip().casefold()!="fgc tecnologia":raise ValueError("O nome de exibição ainda não corresponde a FGC Tecnologia.")
     if j.get("status")!="CONNECTED" or j.get("code_verification_status")!="VERIFIED":raise ValueError("O número ainda não está conectado e verificado na Meta.")
     inscritos=graph(r,base,r["waba_id"]+"/subscribed_apps")
     if not any(isinstance(x,dict) and isinstance(x.get("whatsapp_business_api_data"),dict) and str(x["whatsapp_business_api_data"].get("id",""))==APP_META_ID for x in inscritos.get("data",[])):raise ValueError("O aplicativo Anotar ainda não está inscrito nesta conta WABA.")

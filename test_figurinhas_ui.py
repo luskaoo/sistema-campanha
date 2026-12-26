@@ -31,9 +31,11 @@ try:
    pg.locator("#tab-mais").click();pg.locator(f"#mais-abas [data-p={p}]").click()
   # Uma versao em memoria avisa ao retomar, sem apagar ou recarregar uma anotacao.
   vctx=b.new_context(viewport={"width":390,"height":844},is_mobile=True,has_touch=True,service_workers="block")
-  vctx.route("**/offline.js?verificar=1",lambda route:route.fulfill(status=200,content_type="application/javascript",body='const NOME = "anotar-publico-v140";'))
+  import re
+  versao=int(re.search(r'const NOME = "anotar-publico-v(\d+)"',(Path(__file__).parent/"static"/"offline.js").read_text(encoding="utf-8")).group(1))
+  vctx.route("**/offline.js?verificar=1",lambda route:route.fulfill(status=200,content_type="application/javascript",body=f'const NOME = "anotar-publico-v{versao+1}";'))
   assert vctx.request.post(base+"/api/entrar",data={"nome":"Master Fig UI","senha":"1234"}).ok
-  vp=vctx.new_page();vp.goto(base+"/?v=139#/admin")
+  vp=vctx.new_page();vp.goto(base+f"/?v={versao}#/admin")
   expect(vp.locator("#app-atualizacao")).to_be_visible()
   assert "?v=" not in vp.url
   vp.wait_for_selector("#tab-mais",state="visible");ir(vp,"admin");url_atual=vp.url
@@ -56,6 +58,7 @@ try:
   expect(vp.locator("#mural-limite-usuario")).to_have_value("18")
   vp.locator("#mural-admin > summary").click()
   assert vp.locator("#wa-admin").evaluate("e=>!e.open")
+  expect(vp.locator("#wa-admin > summary")).to_contain_text("FGC Tecnologia")
   vp.locator("#wa-admin > summary").click();expect(vp.locator("#wa-admin-form")).to_be_visible()
   assert vp.locator("#wa-numero").input_value()=="+15559562395" and vp.locator("#wa-modo").input_value()=="off"
   expect(vp.locator("#wa-teste-envio")).to_be_disabled()

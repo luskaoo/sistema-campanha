@@ -1325,7 +1325,7 @@ html.anotar-ios-app #anotar-estrutura > nav {
   backdrop-filter: none; -webkit-backdrop-filter: none;
 }
 </style>
-<link rel="stylesheet" href="/designacao-piloto.css?v=4">
+<link rel="stylesheet" href="/designacao-piloto.css?v=5">
 </head>
 <body>
 <div id="anotar-estrutura">
@@ -1723,8 +1723,8 @@ html.anotar-ios-app #anotar-estrutura > nav {
           <p class="resumo" id="fig-admin-status" role="status"></p>
         </form>
       </details>
-      <details class="secao admin-secao" id="wa-admin" hidden><summary class="admin-secao-topo"><svg class="admin-icone" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 11.8a8.6 8.6 0 0 1-8.7 8.6 8.8 8.8 0 0 1-4.1-1L3 21l1.6-4.4A8.6 8.6 0 1 1 20.5 11.8Z"/><path d="M8 8c1 4 4 7 8 8"/></svg><span>WhatsApp oficial · FGC Online</span><svg class="admin-seta" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
-        <p class="resumo" id="wa-admin-estado" aria-live="polite">Receber figurinhas nativas pelo número oficial da FGC Online.</p>
+      <details class="secao admin-secao" id="wa-admin" hidden><summary class="admin-secao-topo"><svg class="admin-icone" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 11.8a8.6 8.6 0 0 1-8.7 8.6 8.8 8.8 0 0 1-4.1-1L3 21l1.6-4.4A8.6 8.6 0 1 1 20.5 11.8Z"/><path d="M8 8c1 4 4 7 8 8"/></svg><span>WhatsApp oficial · FGC Tecnologia</span><svg class="admin-seta" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
+        <p class="resumo" id="wa-admin-estado" aria-live="polite">Receber figurinhas nativas pelo número oficial da FGC Tecnologia.</p>
         <form id="wa-admin-form" autocomplete="off">
           <div class="field"><label for="wa-numero">Número oficial (DDI e número)</label><input id="wa-numero" inputmode="tel" maxlength="20" required></div>
           <div class="field"><label for="wa-phone-id">ID do número de telefone (Meta)</label><input id="wa-phone-id" inputmode="numeric" maxlength="25"></div>
@@ -5435,8 +5435,8 @@ window.AnotarMaps=(()=>{
 </script>
 <script src="/nao-em-casa.js?v=29"></script>
 <script src="/mural.js?v=19"></script>
-<script src="/figurinhas.js?v=13"></script>
-<script src="/designacao-piloto.js?v=7"></script>
+<script src="/figurinhas.js?v=14"></script>
+<script src="/designacao-piloto.js?v=8"></script>
 <script src="/agenda.js?v=campanha-retornos-21"></script>
 <script src="/instalar-anotar.js?v=1"></script>
 <script src="/registros-v2.js?v=33"></script>
@@ -5459,7 +5459,7 @@ window.AnotarMaps=(()=>{
     document.getElementById("app-iniciando").hidden=true;
     document.querySelector("nav").hidden=false;
     // Não recarrega automaticamente: pode haver uma anotação em andamento.
-    const local=147, painel=document.getElementById("app-atualizacao"), botao=document.getElementById("app-atualizar");
+    const local=148, painel=document.getElementById("app-atualizacao"), botao=document.getElementById("app-atualizar");
     let verificada=0, nova=0, conferindo=false;
     async function conferir(){
       if(convite||redefinicao||document.hidden||!navigator.onLine||conferindo||Date.now()-verificada<5000)return;

@@ -51,6 +51,7 @@ try:
    final.check();expect(pg.locator("#des-presenca-lista")).to_contain_text("1 presentes")
    assert abs(pg.locator(".saida-lista-presentes").evaluate("el=>el.scrollTop")-top)<=3
    final.uncheck();expect(pg.locator("#des-presenca-lista")).to_contain_text("0 presentes")
+   expect(pg.locator("#des-conteudo")).not_to_contain_text("Presenças alteradas:")
    for i,n in enumerate(("André Teste","Bruno Teste","Caio Teste","Daniel Teste"),1):
     pg.locator(f'[data-pres-id="{users[n]}"]').check()
     expect(pg.locator("#des-presenca-lista")).to_contain_text(f"{i} presentes")
@@ -64,6 +65,16 @@ try:
    pg.locator("#des-sortear").click()
    expect(pg.locator("#des-pares article")).to_have_count(2)
    expect(pg.locator("#des-pares")).to_contain_text(" | ")
+   for cartao in pg.locator("#des-pares .saida-previa-grupo").all():
+    topo=cartao.locator(".saida-previa-topo")
+    lapis=topo.locator("[data-par-editar]").bounding_box()
+    selo=topo.locator(".nc-contagem-lista").bounding_box()
+    area=cartao.bounding_box()
+    assert lapis["x"]>=selo["x"]+selo["width"]-1
+    assert abs(lapis["y"]+lapis["height"]/2-selo["y"]-selo["height"]/2)<=2
+    assert lapis["x"]+lapis["width"]<=area["x"]+area["width"]+1
+    expect(cartao.locator(".nc-rodape-lista")).to_have_count(0)
+
    pg.locator("#des-distribuir").click()
    expect(pg.locator("#des-conteudo")).to_contain_text("Sem quadras: 1")
    zero=pg.locator("#des-conteudo article.nc-card-gestao").filter(has_text="0 quadras")
@@ -113,6 +124,9 @@ try:
    expect(pg.locator("#nc-app [data-pres-toggle]")).to_contain_text("2 presentes")
    pg.get_by_role("button",name="Sugerir duplas",exact=True).click()
    expect(pg.locator("#nc-app .nc-card-gestao h4").first).to_contain_text(" | ")
+   cartao=pg.locator("#nc-app .saida-previa-grupo").first
+   expect(cartao.locator(".saida-previa-topo [data-par-editar]")).to_be_visible()
+   expect(cartao.locator(".nc-rodape-lista")).to_have_count(0)
    nc_dupla=pg.locator("#nc-app .nc-card-gestao h4").first.text_content()
    assert {n.strip() for n in nc_dupla.split("|")}=={"André Teste","Bruno Teste"},repr(nc_dupla)
    # A lista real é criada uma vez por dupla e não publicada antes do envio.

@@ -153,7 +153,7 @@ function consultarPedido(h,vez){
   try{
    const r=await api("/whatsapp/pedido/"+encodeURIComponent(h));
    if(vez!==exportVez||!exportDlg.open)return;
-   if(r.estado==="aceito")texto("fig-exportar-status","A Meta aceitou o envio. Confere a conversa com FGC Online.");
+   if(r.estado==="aceito")texto("fig-exportar-status","A Meta aceitou o envio. Confere a conversa com FGC Tecnologia.");
    else if(["falhou","cancelado","expirado"].includes(r.estado))texto("fig-exportar-status",r.erro||"Não foi possível enviar. Fecha e tenta novamente.");
    else consultarPedido(h,vez);
   }catch{if(vez===exportVez)texto("fig-exportar-status","Não consegui conferir o envio. Confere o WhatsApp.");}
@@ -161,13 +161,13 @@ function consultarPedido(h,vez){
 }
 function receberOficial(item,p,vez){
  if(vez!==exportVez||!exportDlg.open)return;
- exportOpcoes.replaceChildren();texto("fig-exportar-titulo","Quer receber tua figurinha do Anotar?");texto("fig-exportar-texto","A FGC Online envia a figurinha original ao WhatsApp do teu próprio cadastro.");
+ exportOpcoes.replaceChildren();texto("fig-exportar-titulo","Quer receber tua figurinha do Anotar?");texto("fig-exportar-texto","A FGC Tecnologia envia a figurinha original ao WhatsApp do teu próprio cadastro.");
  const formwa=node("form",null,"field"),label=node("label","Teu número de WhatsApp");
  const tel=node("input");tel.type="tel";tel.inputMode="tel";tel.autocomplete="tel";tel.required=true;tel.maxLength=30;tel.id="fig-whatsapp-numero";label.htmlFor=tel.id;
  tel.value=p.telefone?"+"+p.telefone:p.sugerido?"+"+p.sugerido:"";tel.readOnly=!!p.bloqueado;
  const nota=node("small",p.bloqueado?"Usa o telefone vinculado ao teu cadastro. Para corrigir, fala com o Master.":"Inclui DDD e número. Para celular brasileiro, o sistema completa +55 e o nono dígito.");
  const consentir=node("label",null,"sn consentir"),checkbox=node("input");checkbox.type="checkbox";checkbox.required=true;
- consentir.append(checkbox,node("span","Confirmo que este WhatsApp é meu e autorizo a FGC Online a enviar a figurinha solicitada."));
+ consentir.append(checkbox,node("span","Confirmo que este WhatsApp é meu e autorizo a FGC Tecnologia a enviar a figurinha solicitada."));
  const submit=node("button","Receber figurinha","send");submit.type="submit";formwa.append(label,tel,nota,consentir,submit);exportOpcoes.append(formwa);
  formwa.addEventListener("submit",async e=>{
   e.preventDefault();if(submit.disabled||!checkbox.checked)return;submit.disabled=true;texto("fig-exportar-status","Preparando solicitação.");
@@ -178,7 +178,7 @@ function receberOficial(item,p,vez){
    formwa.remove();
    if(r.url){
      const a=node("a","Abrir WhatsApp e enviar solicitação","send");a.href=r.url;a.target="_blank";a.rel="noopener noreferrer";exportOpcoes.append(a);
-     texto("fig-exportar-status","Envia a mensagem que abrir na conversa FGC Online para receber tua figurinha. O código vale 15 minutos.");
+     texto("fig-exportar-status","Envia a mensagem que abrir na conversa FGC Tecnologia para receber tua figurinha. O código vale 15 minutos.");
    }else texto("fig-exportar-status","Enviando a figurinha para teu número.");
    consultarPedido(r.pedido,vez);
   }catch(e){if(vez===exportVez)texto("fig-exportar-status",e.message);submit.disabled=false;}
@@ -188,7 +188,7 @@ async function abrirEnvioWhatsApp(r){
  if(exportDlg.open||!r.meu)return;
  const vez=++exportVez;
  texto("fig-exportar-titulo","Quer receber tua figurinha do Anotar?");
- texto("fig-exportar-texto","A FGC Online envia a figurinha original ao WhatsApp do teu próprio cadastro.");
+ texto("fig-exportar-texto","A FGC Tecnologia envia a figurinha original ao WhatsApp do teu próprio cadastro.");
  texto("fig-exportar-status","Preparando solicitação.");exportOpcoes.replaceChildren();exportDlg.showModal();
  try{
   const p=await api("/whatsapp/perfil");if(vez!==exportVez||!exportDlg.open)return;

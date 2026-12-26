@@ -30,7 +30,7 @@ calls=[]; estado_numero="CONNECTED"; app_inscrito=wa.APP_META_ID; erro_envio=Fal
 def graph(c,base,path,body=None,ctype=None):
  calls.append((path,body))
  if "/phone_numbers?" in path:return dict(data=[{"id":"12345678901","display_phone_number":"+1 555-956-2395"}])
- if "fields=" in path:return dict(display_phone_number="+1 555-956-2395",verified_name="FGC Online",status=estado_numero,code_verification_status="VERIFIED")
+ if "fields=" in path:return dict(display_phone_number="+1 555-956-2395",verified_name="FGC Tecnologia",status=estado_numero,code_verification_status="VERIFIED")
  if path.endswith("/subscribed_apps"):return dict(data=[{"whatsapp_business_api_data":{"id":app_inscrito}}])
  if path.endswith("/media"):
   assert b"image/webp" in body;return dict(id="12345678910")
@@ -46,7 +46,7 @@ estado_numero="CONNECTED";app_inscrito="00000000000"
 assert m.post(P+"/admin/testar",json={}).status_code==422
 assert not m.get(P+"/admin").json["testado"]
 app_inscrito=wa.APP_META_ID;calls.clear()
-assert m.post(P+"/admin/testar",json={}).json["nome"]=="FGC Online"
+assert m.post(P+"/admin/testar",json={}).json["nome"]=="FGC Tecnologia"
 assert m.get(P+"/webhook?hub.mode=subscribe&hub.verify_token=bad&hub.challenge=123").status_code==403
 assert m.get(P+"/webhook?hub.mode=subscribe&hub.verify_token="+verify+"&hub.challenge=123").data==b"123"
 assert m.post(P+"/admin",json={**config,"modo":"master"}).json["modo"]=="master"
