@@ -233,19 +233,125 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     ctx.save();ctx.translate(cx,cy);ctx.rotate(angle);ctx.fillStyle="rgba(236,219,178,.84)";
     ctx.fillRect(-w/2,-h/2,w,h);ctx.restore();
   }
-  async function aplicar(file,congregacao){
+
+  function caixa(ctx,x,y,w,h,r,cor){
+    ctx.fillStyle=cor;ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fill();
+  }
+  function simbolo(ctx,t,x,y,s,color="#dce1e7"){
+    ctx.save();ctx.translate(x,y);ctx.strokeStyle=color;ctx.fillStyle=color;ctx.lineWidth=s*.085;ctx.lineCap="round";ctx.lineJoin="round";
+    const a=s*.34;
+    ctx.beginPath();
+    if(t==="voltar"||t==="avancar"){const d=t==="voltar"?1:-1;ctx.moveTo(-d*a,0);ctx.lineTo(d*a,0);ctx.moveTo(-d*a,0);ctx.lineTo(0,-a);ctx.moveTo(-d*a,0);ctx.lineTo(0,a);}
+    if(t==="recarregar"){ctx.arc(0,0,a,-Math.PI*.72,Math.PI*.95);ctx.moveTo(a*.1,-a*1.1);ctx.lineTo(a*.9,-a*.85);ctx.lineTo(a*.9,-a*.13);}
+    if(t==="casa"){ctx.moveTo(-a,0);ctx.lineTo(0,-a);ctx.lineTo(a,0);ctx.lineTo(a,a);ctx.lineTo(-a,a);ctx.closePath();ctx.moveTo(-a*.22,a);ctx.lineTo(-a*.22,a*.22);ctx.lineTo(a*.22,a*.22);ctx.lineTo(a*.22,a);}
+    if(t==="mais"){ctx.moveTo(-a,0);ctx.lineTo(a,0);ctx.moveTo(0,-a);ctx.lineTo(0,a);}
+    if(t==="fechar"){ctx.moveTo(-a,-a);ctx.lineTo(a,a);ctx.moveTo(a,-a);ctx.lineTo(-a,a);}
+    if(t==="estrela"){for(let i=0;i<10;i++){const ang=-Math.PI/2+i*Math.PI/5,r=i%2?a*.45:a;const xx=r*Math.cos(ang),yy=r*Math.sin(ang);i?ctx.lineTo(xx,yy):ctx.moveTo(xx,yy);}ctx.closePath();}
+    if(t==="abas"){ctx.roundRect(-a,-a,2*a,2*a,3);ctx.moveTo(-a*.4,-a*1.25);ctx.lineTo(a*1.25,-a*1.25);ctx.lineTo(a*1.25,a*.4);}
+    if(t==="compartilhar"){ctx.moveTo(-a,a*.7);ctx.lineTo(-a,a);ctx.lineTo(a,a);ctx.lineTo(a,-a*.1);ctx.moveTo(0,a*.4);ctx.lineTo(0,-a);ctx.moveTo(-a*.55,-a*.4);ctx.lineTo(0,-a);ctx.lineTo(a*.55,-a*.4);}
+    if(t==="menu"){for(let i=-1;i<=1;i++){ctx.moveTo(0,i*a);ctx.arc(0,i*a,s*.045,0,Math.PI*2);}}
+    if(t==="buscar"){ctx.arc(-a*.15,-a*.15,a*.68,0,Math.PI*2);ctx.moveTo(a*.35,a*.35);ctx.lineTo(a,a);}
+    if(t==="livro"){ctx.moveTo(0,-a*.63);ctx.quadraticCurveTo(-a*.55,-a*1.2,-a,-a*.62);ctx.lineTo(-a,a*.68);ctx.quadraticCurveTo(-a*.55,a*.22,0,a*.8);ctx.quadraticCurveTo(a*.55,a*.22,a,a*.68);ctx.lineTo(a,-a*.62);ctx.quadraticCurveTo(a*.55,-a*1.2,0,-a*.63);ctx.lineTo(0,a*.8);}
+    if(t==="biblioteca"){ctx.roundRect(-a,-a,a*1.55,a*1.8,2);ctx.moveTo(-a*.55,-a*.65);ctx.lineTo(a*.05,-a*.65);ctx.moveTo(-a*.55,-a*.25);ctx.lineTo(a*.05,-a*.25);ctx.moveTo(a*.82,-a*.65);ctx.lineTo(a*.82,a);ctx.moveTo(-a*.55,a*.22);ctx.lineTo(a*.05,a*.22);}
+    if(t==="globo"){ctx.arc(0,0,a,0,Math.PI*2);ctx.moveTo(a*.43,0);ctx.ellipse(0,0,a*.43,a,0,0,Math.PI*2);ctx.moveTo(-a,0);ctx.lineTo(a,0);}
+    if(t==="pessoas"){ctx.moveTo(-a*.05,-a*.51);ctx.arc(-a*.4,-a*.51,a*.35,0,Math.PI*2);ctx.moveTo(a*.75,-a*.51);ctx.arc(a*.4,-a*.51,a*.35,0,Math.PI*2);ctx.moveTo(-a,a);ctx.lineTo(-a,a*.48);ctx.quadraticCurveTo(-a,0,-a*.4,0);ctx.quadraticCurveTo(a*.1,0,a*.1,a*.48);ctx.lineTo(a*.1,a);ctx.moveTo(a*.18,a*.06);ctx.quadraticCurveTo(a,0,a,a*.55);ctx.lineTo(a,a);}
+
+    ctx.stroke();ctx.restore();
+  }
+  function rotuloLeve(ctx,t,x,y,s,max,cor="#dce1e7",align="left"){
+    ctx.fillStyle=cor;ctx.textAlign=align;ctx.textBaseline="middle";
+    ctx.font=s+"px Arial, sans-serif";while(ctx.measureText(t).width>max&&s>11){s--;ctx.font=s+"px Arial, sans-serif";}ctx.fillText(t,x,y);
+  }
+  function logoFundoEscuro(ctx,img,x,y,w,h){
+    const a=caber(img,w,h),dx=x+(w-a.w)/2,dy=y+(h-a.h)/2;
+    ctx.drawImage(img,dx,dy,a.w,a.h);
+    // Texto Porto Alegre do logo fornecido: versão de alto contraste sobre rodapé escuro.
+    // Mantém a ilustração e as demais cores originais.
+    const corte=411/457,sy=Math.round(img.naturalHeight*corte);
+    ctx.save();ctx.filter="brightness(0) invert(1)";
+    ctx.drawImage(img,0,sy,img.naturalWidth,img.naturalHeight-sy,dx,dy+a.h*sy/img.naturalHeight,a.w,a.h*(img.naturalHeight-sy)/img.naturalHeight);
+    ctx.restore();
+  }
+  function desenharJW(ctx,bitmap,logo,mascotes,congregacao,W,H,vertical){
+    const bg="#202124", barra="#35363a", azul="#476b99", cinza="#333333";
+    const endereco="Campanha de pregação Porto Alegre 2026-2027";
+    ctx.fillStyle=bg;ctx.fillRect(0,0,W,H);
+    let topo,rodape;
+    if(vertical){
+      // Interface de navegador móvel, com barra de status e controles na base.
+      rotuloLeve(ctx,"09:41",38,30,27,180,"#fff");
+      ctx.fillStyle="#f2f3f5";for(let i=0;i<4;i++)ctx.fillRect(W-145+i*11,34-i*6,7,8+i*6);
+      ctx.strokeStyle="#f2f3f5";ctx.lineWidth=3;ctx.strokeRect(W-84,19,43,22);ctx.fillRect(W-80,23,32,14);ctx.fillRect(W-39,25,4,10);
+      caixa(ctx,24,64,W-48,68,24,barra);
+      simbolo(ctx,"recarregar",W-68,98,33);rotuloLeve(ctx,endereco,52,98,32,W-150);
+      topo=132;rodape=H-74;
+      ctx.fillStyle="#292a2e";ctx.fillRect(0,rodape,W,74);
+      ["voltar","avancar","compartilhar","abas","menu"].forEach((s,i)=>simbolo(ctx,s,(i+.5)*W/5,rodape+35,38));
+    }else{
+      caixa(ctx,18,4,410,52,12,barra);ctx.fillStyle=azul;ctx.fillRect(37,21,20,20);
+      rotuloLeve(ctx,"Campanha de pregação",70,31,25,315);simbolo(ctx,"fechar",399,31,23);simbolo(ctx,"mais",455,31,28);
+      rotuloLeve(ctx,"—    □    ×",W-35,31,29,180,"#dce1e7","right");
+      ctx.fillStyle="#292a2d";ctx.fillRect(0,56,W,67);
+      ["voltar","avancar","recarregar","casa"].forEach((s,i)=>simbolo(ctx,s,34+i*55,90,36));
+      caixa(ctx,232,66,W-312,48,24,barra);rotuloLeve(ctx,endereco,259,90,29,W-485);
+      simbolo(ctx,"estrela",W-108,90,33);simbolo(ctx,"menu",W-37,90,33);
+      topo=123;rodape=H;
+    }
+    // Cabeçalho editorial com pesquisa e navegação ilustrativa, sem marcas oficiais do site.
+    const mast=vertical?114:79, nav=vertical?88:65,head=mast+nav,footer=vertical?242:190,inset=vertical?20:24;
+    ctx.fillStyle="#fff";ctx.fillRect(0,topo,W,rodape-topo);
+    ctx.fillStyle="#fbfbfb";ctx.fillRect(0,topo,W,mast);
+    const lado=vertical?98:92;
+    ctx.fillStyle=azul;ctx.fillRect(inset,topo+11,lado,lado);
+    ctx.fillStyle="#fff";texto(ctx,"CP",inset+lado/2,topo+11+lado*.68,vertical?44:43,lado-10,"CampanhaMontserrat","center");
+    ctx.fillStyle=cinza;texto(ctx,"Campanha de pregação",inset+lado+22,topo+(vertical?55:53),vertical?35:38,vertical?W-440:W-720,"CampanhaMontserrat");
+    const sw=vertical?306:430,sx=W-inset-sw,sy=topo+(vertical?16:15),sh=vertical?49:47;
+    caixa(ctx,sx,sy,sw,sh,7,"#e8e8e8");caixa(ctx,sx+2,sy+2,sw-4,sh-4,6,"#fff");
+    rotuloLeve(ctx,"Pesquisar",sx+14,sy+sh/2,vertical?22:24,sw-64,"#6c6c6c");simbolo(ctx,"buscar",sx+sw-29,sy+sh/2,vertical?27:31,"#555");
+    if(vertical)rotuloLeve(ctx,"Porto Alegre 2026–2027",inset+lado+22,topo+91,23,W-inset-lado-44,"#53657b");
+    const menus=[["casa","INÍCIO"],["livro","ENSINOS BÍBLICOS"],["biblioteca","BIBLIOTECA"],["globo","NOTÍCIAS"],["pessoas","QUEM SOMOS"]];
+    ctx.fillStyle="#282828";ctx.fillRect(0,topo+mast,W,nav);
+    if(vertical){
+      menus.forEach(([ic,label],i)=>{const x=(i+.5)*W/menus.length;simbolo(ctx,ic,x,topo+mast+26,34,"#eee");rotuloLeve(ctx,label,x,topo+mast+65,21,W/5-14,"#fff","center");});
+    }else{
+      const larguras=[176,272,211,176,240];let x=inset+lado+45;
+      menus.forEach(([ic,label],i)=>{simbolo(ctx,ic,x+20,topo+mast+nav/2,37,"#eee");rotuloLeve(ctx,label,x+49,topo+mast+nav/2,24,larguras[i]-60,"#fff");x+=larguras[i];});
+      ctx.fillStyle=azul;ctx.fillRect(inset,topo+11,lado,lado);ctx.fillStyle="#fff";texto(ctx,"CP",inset+lado/2,topo+11+lado*.68,43,lado-10,"CampanhaMontserrat","center");
+    }
+    const y=topo+head+16, fy=rodape-footer;
+    // Foto inteira, centralizada no corpo da página e sem distorção.
+    ctx.fillStyle="#f3f4f5";ctx.fillRect(inset,y,W-2*inset,fy-y-16);
+    desenharCaber(ctx,bitmap,inset,y,W-2*inset,fy-y-16);
+    ctx.fillStyle="#363636";ctx.fillRect(0,fy,W,footer);
+    ctx.fillStyle=azul;ctx.fillRect(0,fy,W,5);
+    const nome=String(congregacao||"").trim()||"Sarandi",rotulo=/^congregação\s/i.test(nome)?nome:"Congregação "+nome;
+    if(vertical){
+      logoFundoEscuro(ctx,logo,12,fy-45,231,264);
+      ctx.fillStyle="#fff";texto(ctx,"Campanha especial",253,fy+70,34,505);texto(ctx,"de pregação",253,fy+110,34,505);
+      texto(ctx,rotulo,253,fy+151,28,505,"CampanhaManrope");
+      desenharCaber(ctx,mascotes,W-320,fy-66,310,295);
+    }else{
+      logoFundoEscuro(ctx,logo,45,fy-78,287,259);
+      ctx.fillStyle="#fff";texto(ctx,"Campanha especial de pregação",355,fy+73,47,W-720);
+      texto(ctx,rotulo,355,fy+118,33,W-720,"CampanhaManrope");
+      desenharCaber(ctx,mascotes,W-374,fy-86,355,268);
+    }
+  }
+
+  async function aplicar(file,congregacao,modelo="campanha"){
     let bitmap, url, cv;
     try{
       const {logo,mascotes}=await iniciar();
       try{bitmap=await createImageBitmap(file,{imageOrientation:"from-image"});}
       catch{url=URL.createObjectURL(file);bitmap=await imagem(url);}
       const vertical=(bitmap.height||bitmap.naturalHeight)>(bitmap.width||bitmap.naturalWidth);
-      const W=vertical?1100:1760,H=vertical?1960:1300;
+      const W=modelo==="jw"?(vertical?1080:1920):(vertical?1100:1760),H=modelo==="jw"?(vertical?1920:1280):(vertical?1960:1300);
       const escala=Math.min(1,1920/Math.max(W,H));
       cv=document.createElement("canvas");cv.width=Math.round(W*escala);cv.height=Math.round(H*escala);
       const ctx=cv.getContext("2d",{alpha:false});
       if(!ctx)throw Error("Este navegador não conseguiu preparar a moldura.");
       ctx.scale(escala,escala);ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality="high";
+      if(modelo==="jw"){desenharJW(ctx,bitmap,logo,mascotes,congregacao,W,H,vertical);}else{
       const papel=ctx.createLinearGradient(0,0,W,H);papel.addColorStop(0,"#f9f8f3");papel.addColorStop(1,"#ece6d9");
       ctx.fillStyle=papel;ctx.fillRect(0,0,W+1,H+1);
       ctx.fillStyle=C.cinza;
@@ -285,6 +391,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         texto(ctx,"Porto Alegre 2026-2027",68,1210,54,1275);
         texto(ctx,rotulo,68,1262,37,1275,"CampanhaManrope");
         desenharCaber(ctx,mascotes,1382,927,342,351);
+      }
       }
       // PNG evita uma segunda compressão com perdas. Só usa JPEG de alta qualidade
       // para respeitar o teto de 20 MB de um carrossel de até cinco fotos.

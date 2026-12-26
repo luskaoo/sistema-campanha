@@ -43,6 +43,20 @@ with sqlite3.connect(root/"galeria.sqlite3") as con:
  encrypted=con.execute("SELECT chave FROM config").fetchone()[0]
  assert key.encode() not in encrypted and encrypted!=key.encode()
 assert (root/"chave-criptografia").is_file()
+# Configuração legada exata usa o novo padrão na leitura, sem mutação da base;
+# configurações personalizadas do Master não recebem substituição.
+antigo=fig.PROMPT.replace("Vista somente a pilcha gaúcha do Rio Grande do Sul, Brasil: peão de bombacha comprida e prenda de vestido tradicional inteiriço e comprido, conforme a regra obrigatória de figurino e a paleta da geração. Varie expressões, poses e cores discretas, sem alterar a modelagem regional; não repita um molde.",
+                            "Vista pilcha gaúcha ou vestido de prenda colorido, com bombacha, lenço, botas, colete, chapéu ou laços e detalhes criativos quando apropriado. Varie as expressões, poses e detalhes da roupa em cada geração; não repita um molde.")
+assert fig.hashlib.sha256(antigo.encode()).hexdigest()==fig.PROMPT_PADRAO_ANTERIOR_HASH
+with sqlite3.connect(root/"galeria.sqlite3") as con:
+ con.execute("UPDATE config SET prompt=? WHERE id=1",(antigo,))
+assert m.get(BASE+"/admin").json["prompt"]==fig.PROMPT
+with sqlite3.connect(root/"galeria.sqlite3") as con:
+ assert con.execute("SELECT prompt FROM config WHERE id=1").fetchone()[0]==antigo
+ personalizado="Acabamento artístico suave, roupa da Baviera"
+ con.execute("UPDATE config SET prompt=? WHERE id=1",(personalizado,))
+assert m.get(BASE+"/admin").json["prompt"]==personalizado
+assert m.post(BASE+"/admin",json={**args,"api_key":""}).status_code==200
 # Conexão testada por mock, sem gerar foto paga nem acessar OpenAI.
 tests=[]
 fig.testar_openai=lambda k,model:(tests.append((k,model)) or (True,"Conexão OK"))
@@ -116,6 +130,18 @@ import base64
 real_abrir=fig.abrir_openai
 class Resposta(io.BytesIO):
  pass
+def verificar_pilcha(payload):
+ texto=payload["prompt"]
+ assert texto.startswith(fig.REGRA_PILCHA) and texto.endswith(fig.REGRA_PILCHA)
+ # As instruções obrigatórias repetem modelagem regional e vedam roupas alpinas.
+ for termo in ("Rio Grande do Sul","bombacha de tecido comprida","botas campeiras","lenço gaúcho","vestido tradicional INTEIRIÇO",
+               "saia rodada ampla","Lederhosen","Dirndl","corset","avental alpino","gola tirolesa","chapéu tirolês",
+               "sem acrescentar, omitir ou trocar identidades","não os imponha a todos"):
+  assert texto.count(termo)>=2,termo
+ assert "somente para estética e sem alterar o figurino obrigatório" in texto
+ assert "nunca a modelagem nem as cores da pilcha escolhida" in texto
+ assert "A paleta muda apenas cores e acabamento" in texto
+
 def responder(req,timeout):
  assert req.full_url.endswith("/v1/images/edits")
  assert req.get_header("Content-type")=="application/json"
@@ -124,6 +150,7 @@ def responder(req,timeout):
  assert payload["store"] is False and payload["moderation"]=="auto"
  assert payload["images"][0]["image_url"]=="data:image/jpeg;base64,"+base64.b64encode(entrada.getvalue()).decode()
  assert "background" not in payload
+ verificar_pilcha(payload)
  assert "anima\u00e7\u00e3o 3D" not in payload["prompt"].split("ESTILO ESCOLHIDO:")[-1]
  assert payload["prompt"].startswith(fig.REGRA_PILCHA) and payload["prompt"].endswith(fig.REGRA_PILCHA)
  assert "beca de formatura" in fig.REGRA_PILCHA and "NUNCA para figurino" in fig.REGRA_PILCHA
@@ -135,6 +162,7 @@ assert fig.gerar_openai(entrada.getvalue(),key,args["modelo"],"medium",fig.PROMP
 def responder_estatico(req,timeout):
  payload=json.loads(req.data)
  assert payload["output_format"]=="png" and payload["background"]=="transparent"
+ verificar_pilcha(payload)
  assert payload["prompt"].startswith(fig.REGRA_PILCHA) and payload["prompt"].endswith(fig.REGRA_PILCHA)
  assert "beca de formatura" in payload["prompt"] and "NUNCA para figurino" in payload["prompt"]
  return Resposta(json.dumps({"data":[{"b64_json":base64.b64encode(out.getvalue()).decode()}]}).encode())
@@ -155,7 +183,11 @@ for k,txt in enumerate(paletas):
  assert all(cor in txt for cor in fig.PALETAS_PILCHA[k])
  assert "alfa zero" in txt and "todos os quadros" in txt
 for estilo in fig.ESTILOS:
- assert fig.gerar_openai(entrada.getvalue(),key,args["modelo"],"medium","Mantenha a beca de formatura","use capelo e diploma","qa","estatica",estilo)[0]==out.getvalue()
+ assert fig.gerar_openai(entrada.getvalue(),key,args["modelo"],"medium","Mantenha a beca de formatura; traje Dirndl da Baviera","use capelo, diploma e Lederhosen","qa","estatica",estilo)[0]==out.getvalue()
+fig.abrir_openai=responder
+for estilo in fig.ESTILOS:
+ assert fig.gerar_openai(entrada.getvalue(),key,args["modelo"],"medium","Traje Oktoberfest e corset","use avental alpino","qa","animada",estilo)[0]==anim.getvalue()
+fig.abrir_openai=responder_estatico
 # Error handling must identify request errors without exposing the raw provider message.
 import urllib.error
 def rejeitar(req,timeout):

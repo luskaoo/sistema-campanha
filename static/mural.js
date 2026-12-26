@@ -497,7 +497,7 @@
     aviso("Carregando…");carregar(true);
   });
   for(const b of document.querySelectorAll("[data-mural-fechar]"))b.addEventListener("click",()=>b.closest("dialog").close());
-  const moldura=$m("mural-moldura"), previasEnvio=$m("mural-envio-previas");
+  const moldura=$m("mural-moldura"),molduraJW=$m("mural-moldura-jw"), previasEnvio=$m("mural-envio-previas");
   let urlsEnvio=[], carregarMoldura;
   const eVideo=f=>/^video\//i.test(f.type)||/\.(mov|mp4|m4v|webm)$/i.test(f.name);
   function limparPrevias(){
@@ -511,8 +511,8 @@
     titulo.textContent=files.length?(temVideo?"Vídeo selecionado":files.length+" foto(s) selecionada(s)"):(video?"Selecionar fotos ou vídeo":"Selecionar fotos");
     detalhe.textContent=files.length?(temVideo?"Somente um vídeo por publicação":"Conferir arquivos selecionados"):(video?"Até 5 fotos ou 1 vídeo de até 30 s":"Até 5 fotos por publicação");
     $m("mural-seletor-acao").textContent=files.length?"Alterar seleção":"Escolher arquivos";
-    if(temVideo)moldura.checked=false;
-    moldura.disabled=temVideo||enviando;
+    if(temVideo)moldura.checked=molduraJW.checked=false;
+    moldura.disabled=molduraJW.disabled=temVideo||enviando;
     $m("mural-moldura-detalhe").textContent=temVideo?"Indisponível para vídeos":"Somente fotos · formato automático";
     if(!files.length)return;
     for(const file of files.slice(0,MAX_FOTOS)){
@@ -528,11 +528,13 @@
     previasEnvio.hidden=false;
   }
   arquivo.addEventListener("change",selecionados);
+  moldura.addEventListener("change",()=>{if(moldura.checked)molduraJW.checked=false;});
+  molduraJW.addEventListener("change",()=>{if(molduraJW.checked)moldura.checked=false;});
   function obterMoldura(){
     if(window.AnMolduraCampanha)return Promise.resolve(window.AnMolduraCampanha);
     if(!carregarMoldura)carregarMoldura=new Promise((resolve,reject)=>{
       const tag=document.createElement("script");
-      tag.src="/mural-moldura.js?v=1";tag.onload=()=>window.AnMolduraCampanha?resolve(window.AnMolduraCampanha):reject(Error("Moldura indisponível. Tenta novamente."));
+      tag.src="/mural-moldura.js?v=2";tag.onload=()=>window.AnMolduraCampanha?resolve(window.AnMolduraCampanha):reject(Error("Moldura indisponível. Tenta novamente."));
       tag.onerror=()=>{tag.remove();reject(Error("Não foi possível carregar a moldura. Tenta novamente."));};
       document.head.append(tag);
     }).catch(e=>{carregarMoldura=null;throw e;});
@@ -542,7 +544,7 @@
     if(somente||moderacao||enviando)return;
     $m("mural-form").reset();selecionados();aviso(video?"":"Vídeo indisponível neste momento. Podes publicar uma foto.",$m("mural-envio-status"));envio.showModal();
   });
-  envio.addEventListener("close",()=>{limparPrevias();if(!enviando){$m("mural-form").reset();moldura.disabled=false;}if(ativo)publicar.focus({preventScroll:true});});
+  envio.addEventListener("close",()=>{limparPrevias();if(!enviando){$m("mural-form").reset();moldura.disabled=molduraJW.disabled=false;}if(ativo)publicar.focus({preventScroll:true});});
   async function reduzirFoto(file,forcar=false){
     const heif=/^image\/hei[cf]$/i.test(file.type)||/\.hei[cf]$/i.test(file.name);
     if((!heif&&!/^(image\/(jpeg|png|webp))$/i.test(file.type))||file.size>12*MB)return file;
@@ -577,8 +579,8 @@
     const tipo=videos.length?"video":"foto";
     if(tipo==="video"&&!video)return aviso("Vídeo indisponível. Escolhe uma foto.",al);
     if(files.some(f=>!f.size||f.size>(tipo==="video"?30:12)*MB))return aviso("Limite: 12 MB por foto ou 30 MB por vídeo.",al);
-    const comMoldura=tipo==="foto"&&moldura.checked,nomeCongregacao=congregacao;
-    enviando=true;b.disabled=arquivo.disabled=moldura.disabled=true;
+    const modelo=tipo==="foto"?(molduraJW.checked?"jw":moldura.checked?"campanha":""):"",comMoldura=!!modelo,nomeCongregacao=congregacao;
+    enviando=true;b.disabled=arquivo.disabled=moldura.disabled=molduraJW.disabled=true;
     aviso(comMoldura?"Aplicando a moldura da campanha…":files.length>1?"Preparando as fotos…":"Enviando…",al);const vez=geracao;
     const c=new AbortController(), limite=setTimeout(()=>c.abort(),120000);
     try{
@@ -587,7 +589,7 @@
       const moldurador=comMoldura?await obterMoldura():null;
       for(const file of files){
         if(!ativo||vez!==geracao)return;
-        partes.push(comMoldura?await moldurador.aplicar(file,nomeCongregacao):tipo==="foto"?await reduzirFoto(file,reduzirLote&&file.size>4*MB):file);
+        partes.push(comMoldura?await moldurador.aplicar(file,nomeCongregacao,modelo):tipo==="foto"?await reduzirFoto(file,reduzirLote&&file.size>4*MB):file);
       }
       if(!ativo||vez!==geracao)return;
       const album=partes.length>1;
@@ -603,7 +605,7 @@
       if(!r.ok)throw Error(j.erro||"Não consegui publicar. Confere o arquivo e tenta de novo.");
       if(ativo&&vez===geracao){envio.close();aviso("Mídia enviada para preparação.");await carregar(true);}
     }catch(ex){if(ativo&&vez===geracao)aviso(ex.name==="AbortError"?"Envio demorou demais. Confere o mural antes de tentar de novo.":ex.message,al);}
-    finally{clearTimeout(limite);enviando=false;b.disabled=arquivo.disabled=false;moldura.disabled=Array.from(arquivo.files||[]).some(eVideo);if(!envio.open){$m("mural-form").reset();limparPrevias();moldura.disabled=false;}}
+    finally{clearTimeout(limite);enviando=false;b.disabled=arquivo.disabled=false;moldura.disabled=molduraJW.disabled=Array.from(arquivo.files||[]).some(eVideo);if(!envio.open){$m("mural-form").reset();limparPrevias();moldura.disabled=molduraJW.disabled=false;}}
   });
   function nomeArquivo(p,foto){
     return "Anotar-mural-"+Number(p.id)+(foto>1?"-foto-"+foto:"")+(p.tipo==="video"?".mp4":p.tipo==="figurinha"?".webp":".jpg");

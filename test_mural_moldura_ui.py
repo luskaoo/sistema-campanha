@@ -59,8 +59,21 @@ try:
    h.save(f".qa-venv/moldura-horizontal-{width}.png");v.save(f".qa-venv/moldura-vertical-{width}.png")
    assert len(mods)==1,mods
    pg.locator("#mural-publicar").tap();assert not flag.is_checked()
-   flag.check();pg.locator("#mural-arquivo").set_input_files({"name":"video.mp4","mimeType":"video/mp4","buffer":b"video-ficticio"})
-   assert flag.is_disabled() and not flag.is_checked()
+   jw=pg.locator("#mural-moldura-jw");assert not jw.is_checked()
+   pg.locator("#mural-arquivo").set_input_files([{"name":"horizontal.jpg","mimeType":"image/jpeg","buffer":a},{"name":"vertical.jpg","mimeType":"image/jpeg","buffer":b}])
+   flag.check();jw.check();assert jw.is_checked() and not flag.is_checked()
+   flag.check();assert flag.is_checked() and not jw.is_checked()
+   jw.check();pg.screenshot(path=f".qa-venv/mural-moldura-jw-opcao-{width}.png")
+   pg.locator("#mural-enviar").tap();expect(dlg).not_to_be_visible(timeout=45000)
+   heads,body=recebidos[-1];sizes=list(map(int,heads["x-mural-fotos"].split(",")))
+   assert len(sizes)==2 and sum(sizes)==len(body)
+   h=Image.open(BytesIO(body[:sizes[0]]));v=Image.open(BytesIO(body[sizes[0]:]))
+   assert h.size==(1920,1280),h.size
+   assert v.size==(1080,1920),v.size
+   h.save(f".qa-venv/moldura-jw-horizontal-{width}.png");v.save(f".qa-venv/moldura-jw-vertical-{width}.png")
+   pg.locator("#mural-publicar").tap();assert not flag.is_checked() and not jw.is_checked()
+   jw.check();pg.locator("#mural-arquivo").set_input_files({"name":"video.mp4","mimeType":"video/mp4","buffer":b"video-ficticio"})
+   assert flag.is_disabled() and not flag.is_checked() and jw.is_disabled() and not jw.is_checked()
    pg.locator("#mural-enviar").tap();expect(dlg).not_to_be_visible(timeout=15000)
    assert recebidos[-1][0]["x-mural-tipo"]=="video" and recebidos[-1][1]==b"video-ficticio"
    assert not errs,errs

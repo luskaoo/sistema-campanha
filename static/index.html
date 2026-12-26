@@ -2381,6 +2381,7 @@ html.anotar-ios-app #anotar-estrutura > nav {
       <div id="mural-envio-previas" class="mural-envio-previas" hidden aria-label="Arquivos selecionados"></div>
     </div>
     <label class="sn mural-moldura-opcao" id="mural-moldura-opcao"><input id="mural-moldura" type="checkbox"><span><strong>Moldurar com a logo da campanha</strong><small id="mural-moldura-detalhe">Somente fotos · formato automático</small></span></label>
+    <label class="sn mural-moldura-opcao" id="mural-moldura-jw-opcao"><input id="mural-moldura-jw" type="checkbox"><span><strong>Moldura JW</strong><small>Navegador de computador ou celular • formato automático</small></span></label>
     <p class="mural-envio-cuidado">Publica somente imagens autorizadas, sem moradores ou endereços identificáveis. Elas podem ser compartilhadas fora do Anotar.</p>
     <p id="mural-envio-status" role="status"></p>
     <button class="send" id="mural-enviar" type="submit">Publicar</button>
@@ -5644,7 +5645,7 @@ window.AnotarMaps=(()=>{
 })();
 </script>
 <script src="/nao-em-casa.js?v=30"></script>
-<script src="/mural.js?v=19"></script>
+<script src="/mural.js?v=20"></script>
 <script src="/figurinhas.js?v=14"></script>
 <script src="/designacao-piloto.js?v=16"></script>
 <script src="/territorio-quadras.js?v=1"></script>
@@ -5670,7 +5671,7 @@ window.AnotarMaps=(()=>{
     document.getElementById("app-iniciando").hidden=true;
     document.querySelector("nav").hidden=false;
     // Não recarrega automaticamente: pode haver uma anotação em andamento.
-    const local=160, painel=document.getElementById("app-atualizacao"), botao=document.getElementById("app-atualizar");
+    const local=161, painel=document.getElementById("app-atualizacao"), botao=document.getElementById("app-atualizar");
     let verificada=0, nova=0, conferindo=false;
     async function conferir(){
       if(convite||redefinicao||document.hidden||!navigator.onLine||conferindo||Date.now()-verificada<5000)return;
