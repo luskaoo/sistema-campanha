@@ -18,6 +18,10 @@ rasc={"versao":1,"congregacao":1,"status":"rascunho_nao_homologado","bbox":[x-50
 with sqlite3.connect(app.base_ruas_poa()) as c:
  c.executescript('CREATE TABLE ruas(id INTEGER PRIMARY KEY,nome TEXT); CREATE TABLE pontos(id INTEGER PRIMARY KEY,rua INTEGER,ax,ay,bx,by); CREATE VIRTUAL TABLE trechos USING rtree(id,xmin,xmax,ymin,ymax);')
  c.execute('INSERT INTO ruas VALUES(1,?)',('Rua Ficticia',));c.execute('INSERT INTO pontos VALUES(1,1,?,?,?,?)',(x-20,y,x+120,y));c.execute('INSERT INTO trechos VALUES(1,?,?,?,?)',(x-20,x+120,y,y))
+with sqlite3.connect(app.base_ruas_poa()) as c:
+ c.execute("INSERT INTO ruas VALUES(2,'Rua Vertical Teste')")
+ c.execute("INSERT INTO pontos VALUES(2,2,?,?,?,?)",(x+106,y-18,x+106,y+18))
+ c.execute("INSERT INTO trechos VALUES(2,?,?,?,?)",(x+106,x+106,y-18,y+18))
 server=make_server('127.0.0.1',0,app.app,threaded=True);threading.Thread(target=server.serve_forever,daemon=True).start();url=f'http://127.0.0.1:{server.server_port}'
 try:
  with sync_playwright() as p:
@@ -48,6 +52,10 @@ try:
    pg.screenshot(path=f'.qa-venv/geo-geral-{w}.png')
    pg.locator('#geo-territorio').select_option('8');expect(pg.locator('#geo-rota')).to_be_visible();expect(pg.locator('[data-geo-rota]')).to_have_count(1)
    assert pg.locator('#geo-rota').get_attribute('href')==pg.locator('[data-geo-rota="8"]').get_attribute('href')
+   vertical=pg.locator('#geo-rotulos > text').filter(has_text=__import__('re').compile('^Rua Vertical Teste$'))
+   expect(vertical).to_have_count(1)
+   ang=float(vertical.get_attribute('transform').split('(')[1].split()[0])
+   assert abs(abs(ang)-90)<1,ang
    assert pg.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
    pg.locator('#geo-fechar').click();pg.locator('#mapas-lista [data-numero="7"]').click();expect(pg.locator('#geo-rota')).to_be_visible();assert pg.locator('#geo-rota').get_attribute('href')==href
    pg.screenshot(path=f'.qa-venv/geo-individual-{w}.png')

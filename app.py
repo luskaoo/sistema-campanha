@@ -2039,7 +2039,7 @@ def previa_territorio_turno(c,vid):
     # Vincula a confirmação aos registros e endereços exatos exibidos na prévia.
     assinatura=lambda r:[r["id"],r["territorio"],r["endereco"],r["numero"],r["data"],r["hora"]]
     rev=hashlib.sha256(json.dumps([g.cong,vid,autor,terr,turno,[assinatura(r) for r in aptos],[assinatura(r) for r in conflitos],detalhes,ja],ensure_ascii=False).encode()).hexdigest()
-    return {"nome":ref["nome"],"data":ref["data"],"turno":turno,"territorio":terr,"quantidade":len(aptos),"conflitos":len(conflitos),"detalhes_conflitos":detalhes[:10],"ja":ja,"memorias":len(memorias),"revisao":rev},aptos
+    return {"nome":ref["nome"],"data":ref["data"],"turno":turno,"territorio":terr,"quantidade":len(aptos),"aptos":[{"id":r["id"],"endereco":r["endereco"],"numero":r["numero"],"hora":r["hora"]} for r in aptos],"conflitos":len(conflitos),"detalhes_conflitos":detalhes[:10],"ja":ja,"memorias":len(memorias),"revisao":rev},aptos
 
 
 @app.route("/api/visitas/<int:vid>/territorio-turno",methods=["GET","PUT"])
@@ -2053,6 +2053,13 @@ def corrigir_territorio_turno(vid):
         if request.method=="GET":return mapa_privado(jsonify(ok=True,disponivel=True,**info))
         j=corpo()
         if j.get("confirmar") is not True or j.get("revisao")!=info["revisao"]:return mapa_privado(jsonify(erro="Os registros mudaram. Confira novamente a prévia.")),409
+        selecionados=j.get("ids")
+        validos={r["id"] for r in aptos}
+        if (not isinstance(selecionados,list) or not selecionados or len(selecionados)>len(validos)
+                or any(type(i) is not int or i not in validos for i in selecionados)
+                or len(set(selecionados))!=len(selecionados)):
+            return mapa_privado(jsonify(erro="Selecione individualmente os endereços a corrigir. Nenhum foi alterado.")),400
+        aptos=[r for r in aptos if r["id"] in set(selecionados)]
         terr=info["territorio"];memorias=set()
         for r in aptos:
             c.execute("UPDATE visitas SET territorio=? WHERE id=? AND congregacao_id=? AND territorio=''",(terr,r["id"],g.cong))

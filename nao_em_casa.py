@@ -360,6 +360,72 @@ def registrar(app, db, exige, corpo, resumo, candidatos, gravar, corrigir_visita
                    for k,r in ordenadas[offset:offset+passo]]
         return resp(dict(casas=casas,total=len(ordenadas),proximo=offset+passo if offset+passo<len(ordenadas) else None))
 
+    # Master-only simulation, independent of both live outing states. Never reserve or write a home.
+    def piloto_pessoas(c):
+        return {-r["id"]:{**dict(r),"id":-r["id"],**saidas.ler(c,"saida_classificacao:"+str(r["id"]),{"grupo":"","faixa":""})}
+                for r in c.execute("""SELECT id,nome,senha<>'' AS entra,vinculo,chegada,saida FROM usuarios
+                   WHERE ativo=1 AND (congregacao_id=? AND tipo IN ('publicador','dirigente','admin') OR id=?)
+                   ORDER BY chave_nome,id""",(g.cong,g.eu["id"]))}
+
+    def piloto_chave(r):
+        return hashlib.sha256((r["local"]+"|"+str(r["origem"])).encode()).hexdigest()
+
+    @app.route("/api/nao-em-casa/piloto",methods=["GET","POST"])
+    @exige("master")
+    def nc_piloto():
+        with closing(db()) as c:
+            c.execute("PRAGMA query_only=ON")
+            c.execute("BEGIN")
+            pessoas=piloto_pessoas(c)
+            todas=candidatos(c)
+            fila=disponiveis(c,todas,time.time())
+            cont={}
+            for r in fila.values():
+                n=r["territorio"];cont[n]=cont.get(n,0)+1
+            if request.method=="GET":
+                return resp(dict(simulacao=True,pessoas=list(pessoas.values()),territorios=cont,
+                                 total=len(todas),disponiveis=len(fila)))
+            j=corpo();grupos=j.get("grupos");modo=j.get("modo");limite=j.get("limite");terr=j.get("territorios")
+            excluir=j.get("excluir",[])
+            if (modo not in ("duplas","individual") or not inteiro(limite) or limite>LIMITE
+                or not isinstance(grupos,list) or not 1<=len(grupos)<=80
+                or not isinstance(excluir,list) or len(excluir)>6400
+                or any(not isinstance(x,str) or not re.fullmatch(r"[0-9a-f]{64}",x) for x in excluir)
+                or (terr is not None and (not isinstance(terr,list) or not 1<=len(terr)<=999 or any(not inteiro(n) or n>999 for n in terr)))):
+                return erro("Confira os participantes, territórios e limite da simulação.")
+            ids=[]
+            for gr in grupos:
+                gs=gr.get("ids") if isinstance(gr,dict) else None
+                if not isinstance(gs,list) or not 1<=len(gs)<=3 or any(type(i) is not int or i not in pessoas for i in gs):
+                    return erro("Participante indisponível nesta congregação.")
+                ids.extend(gs)
+                if modo=="individual" and len(gs)!=1:return erro("Escolha listas individuais.")
+            if len(set(ids))!=len(ids):return erro("Cada participante só pode entrar uma vez.")
+            if modo=="duplas":
+                try:saidas.validar_grupos(grupos,ids,pessoas)
+                except ValueError as e:return erro(str(e))
+            excl=set(excluir)
+            fila={k:v for k,v in fila.items() if (terr is None or v["territorio"] in terr) and piloto_chave(v) not in excl}
+            def casa(r):return {**{k:r[k] for k in ("rua","numero","unidade","territorio")},"chave":piloto_chave(r)}
+            titulares=[-gr["ids"][0] for gr in grupos]
+            with GeoNC(base_ruas() if base_ruas else None,projetar) as geo:
+                pos={k:geo.posicao(r) for k,r in fila.items()}
+                if j.get("listas") is None:
+                    plano=plano_proximo(fila,titulares,limite,geo,pos)
+                else:
+                    drafts=j["listas"];por_chave={piloto_chave(r):r for r in fila.values()}
+                    if not isinstance(drafts,list) or len(drafts)!=len(grupos):return erro("Confira as listas.")
+                    plano={};usadas=set()
+                    for u,cs in zip(titulares,drafts):
+                        if not isinstance(cs,list) or len(cs)>limite or any(not isinstance(k,str) or k in usadas or k not in por_chave for k in cs) or len(set(cs))!=len(cs):
+                            return erro("O endereço não está disponível ou o limite foi excedido. Gere nova prévia.",409)
+                        usadas.update(cs);plano[u]=[por_chave[k] for k in cs]
+                        if resumo_proximidade(plano[u],geo,pos) is None:
+                            return erro("Uma lista contém endereços distantes (limite de 500 m).",409)
+                return resp(dict(simulacao=True,total=len(fila),restantes=len(fila)-sum(len(v) for v in plano.values()),
+                    listas=[dict(ids=gr["ids"],casas=[casa(r) for r in plano[u]],**(resumo_proximidade(plano[u],geo,pos) or {}))
+                            for gr,u in zip(grupos,titulares)]))
+
     @app.post("/api/nao-em-casa/gerar")
     @exige("master", "admin", "dirigente")
     def nc_gerar():

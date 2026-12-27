@@ -864,14 +864,40 @@
     if(!["master","dirigente"].includes(eu?.tipo)||!t.id||!terr)return;
     const url="/api/visitas/"+t.id+"/territorio-turno",r=await chamar("GET",url);
     if(!r.ok||!r.disponivel||(!r.quantidade&&!r.conflitos)||String(r.territorio)!==String(terr))return;
+    // The edited address is already saved. Never apply a whole turn from a single confirmation.
+    if(!r.quantidade||!Array.isArray(r.aptos))return;
     const dia=String(r.data).split("-").reverse().join("/"),turno=r.turno==="manha"?"manhã":"tarde";
-    const detalhes=(r.detalhes_conflitos||[]).slice(0,5).map(x=>x.endereco+", "+x.numero+" ("+x.motivo+")").join("; ");
-    const pendentes=r.conflitos?r.conflitos+" registro(s) precisam de conferência individual: "+detalhes+(r.conflitos>5?"; e mais "+(r.conflitos-5):"")+". Corrige cada endereço pelo lápis se confirmares que pertence ao território. ":"";
-    const texto="Em "+dia+", no turno da "+turno+", há "+r.quantidade+" registro(s) aptos para corrigir. "+pendentes+"Os endereços identificáveis serão guardados para próximas visitas.";
-    if(!r.quantidade){await confirmarAnotar("Registros para conferir",texto,"Entendi");return;}
-    if(!await confirmarAnotar(r.nome+" trabalhou no território "+terr+"?",texto,"Confirmar turno"))return;
-    const x=await chamar("PUT",url,{revisao:r.revisao,confirmar:true});if(!x.ok){aviso(x.erro||"Não foi possível corrigir o turno.");return;}
-    aviso(x.corrigidos+" registros corrigidos; "+x.memorias+" endereços guardados."+(x.conflitos?" "+x.conflitos+" para conferir.":""));
+    await new Promise(resolve=>{
+      const dlg=$("#ficha");let ocupado=false;
+      dialogo("Conferir outros endereços",(c,fechar)=>{
+        c.append(el("p","nc-nota","O endereço escolhido já foi corrigido. "+r.nome+" · "+dia+" · "+turno+"."));
+        c.append(el("p","","Marca somente os endereços que confirmas pertencerem ao território "+terr+". Os demais ficam como estão."));
+        const lista=el("div","v2-turno-selecao"),selecionados=new Set(),msg=el("p","msg");
+        const nao=botao("Somente este endereço","ghost",()=>{if(!ocupado)fechar();});
+        const sim=botao("Corrigir selecionados (0)","send",async()=>{
+          if(ocupado||!selecionados.size)return;ocupado=true;sim.disabled=nao.disabled=true;msg.textContent="";
+          try{
+            const x=await chamar("PUT",url,{revisao:r.revisao,confirmar:true,ids:[...selecionados]});
+            if(!x.ok){msg.textContent=x.erro||"Não foi possível corrigir os selecionados.";return;}
+            aviso(x.corrigidos+" registros corrigidos; "+x.memorias+" endereços guardados.");fechar();
+          }finally{ocupado=false;sim.disabled=!selecionados.size;nao.disabled=false;}
+        });
+        sim.disabled=true;
+        for(const a of r.aptos){
+          const l=el("label","v2-turno-row"),ck=el("input");ck.type="checkbox";ck.checked=false;
+          l.append(ck,el("span","",a.endereco+", "+a.numero+" · "+a.hora));ck.onchange=()=>{
+            if(ck.checked)selecionados.add(a.id);else selecionados.delete(a.id);
+            sim.disabled=!selecionados.size;sim.textContent="Corrigir selecionados ("+selecionados.size+")";
+          };lista.append(l);
+        }
+        const conflitos=(r.detalhes_conflitos||[]).filter(x=>!String(x.motivo).startsWith("Território já informado"));
+        c.append(lista);
+        if(r.conflitos)c.append(el("p","nc-nota",r.conflitos+" outros registros foram preservados. Endereços com território informado não serão alterados."));
+        if(conflitos.length)c.append(el("p","nc-nota",conflitos.slice(0,5).map(x=>x.endereco+", "+x.numero+" ("+x.motivo+")").join("; ")));
+        const acoes=el("div","v2-editar-rodape");acoes.append(nao,sim);c.append(msg,acoes);
+      });
+      dlg.addEventListener("close",()=>resolve(),{once:true});
+    });
   }
   api.editarTentativa=(t, enderecoCard=false,card=null)=>{
     const posicao=capturarRegistroEditado(card);

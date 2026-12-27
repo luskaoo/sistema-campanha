@@ -901,7 +901,7 @@ async function atualizarAtalho(eu){
 }
 window.designacaoAtalho=atualizarAtalho;window.designacaoFecharAtalho=()=>{++atalhoSeq;clearInterval(atalhoTimer);if($("des-atalho-registro"))$("des-atalho-registro").hidden=true;};
 window.designacaoAbrir=abrir;window.designacaoFechar=fechar;window.designacaoPilotoAbrir=abrirPilotoNovo;
-window.AnotarSaidas={api,montarPresenca,previaDuplas,sugerir,prazo,btn,esc,dataHora,presencaComConfirmacao,registroSaida,reciboSaida};
+window.AnotarSaidas={api,montarPresenca,previaDuplas,sugerir,trocar,prazo,btn,esc,dataHora,presencaComConfirmacao,registroSaida,reciboSaida};
 async function abrirPublica(){
  const alvo=$("des-publico");if(!alvo)return;
  const token=location.hash.slice(1);let urls=[],timer=null,ocupado=false,versao="";

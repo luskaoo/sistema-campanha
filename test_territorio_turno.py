@@ -28,7 +28,9 @@ assert next(x for x in prev["detalhes_conflitos"] if x["numero"]=="21")["motivo"
 assert d.get(url).json["revisao"]==prev["revisao"]
 assert m.put(url,json={"confirmar":True,"revisao":"invalida"}).status_code==409
 with closing(app.db()) as c:assert c.execute("SELECT territorio FROM visitas WHERE id=?",(a,)).fetchone()[0]==""
-resp=d.put(url,json={"confirmar":True,"revisao":prev["revisao"]});assert resp.status_code==200 and resp.json["corrigidos"]==5 and resp.json["memorias"]==4,resp.json
+assert d.put(url,json={"confirmar":True,"revisao":prev["revisao"]}).status_code==400
+assert d.put(url,json={"confirmar":True,"revisao":prev["revisao"],"ids":[conflito]}).status_code==400
+resp=d.put(url,json={"confirmar":True,"revisao":prev["revisao"],"ids":[a,b,sn,marginal,marginal_sem_interno]});assert resp.status_code==200 and resp.json["corrigidos"]==5 and resp.json["memorias"]==4,resp.json
 with closing(app.db()) as c:
  for id in (a,b,sn,marginal,marginal_sem_interno):assert c.execute("SELECT territorio FROM visitas WHERE id=?",(id,)).fetchone()[0]=="12"
  for id in (pende_hist,tarde,outro,antigo,sem_hora,geo_vizinho,geo_longe):assert c.execute("SELECT territorio FROM visitas WHERE id=?",(id,)).fetchone()[0]==""
@@ -78,16 +80,16 @@ if "--ui" in __import__("sys").argv:
             page.get_by_role("button",name="Identificar território pela localização atual").click();expect(page.locator(".v2-territorio-auto p")).to_contain_text("identificado pelo GPS")
             assert not errors,errors;ctx.close()
             c2=br.new_context(viewport={"width":390,"height":844},service_workers="block");pg=c2.new_page();pg.set_default_timeout(12000);assert c2.request.post(base+"/api/entrar",data={"nome":"Master Turno Geo","senha":"1234"}).ok
-            pg.goto(base);pg.locator("#tabs button[data-p=registros]").click();dia=pg.locator(f"#lista details[data-dia='{hoje}']");expect(dia).to_be_visible();dia.locator(":scope > summary").click();manha=dia.locator("[data-turno=manha]");manha.locator("summary").click();alvo=manha.locator(".v2-card-registro").filter(has=pg.get_by_text("Rua Teste, 10",exact=True));expect(alvo).to_be_visible();alvo.get_by_role("button",name="Editar endereço").click();dlg=pg.locator("#ficha");dlg.locator(".v2-editor-terr-abrir").click();dlg.locator('#v2-ed-territorios button').filter(has_text=__import__('re').compile('^12$')).click();dlg.get_by_role("button",name="Salvar endereço",exact=True).click();expect(pg.locator("#excluir")).to_contain_text("Fabio Teste Geo trabalhou no território 12?");expect(pg.locator("#excluir")).to_contain_text("precisam de conferência individual");expect(pg.locator("#excluir")).to_contain_text("Rua Teste, 22 (Referência geográfica divergente)");pg.locator("#excluir-ok").click();expect(manha.locator(".v2-card-registro").filter(has=pg.get_by_text("Rua Teste, 11",exact=True))).to_contain_text("Terr. 12")
+            pg.goto(base);pg.locator("#tabs button[data-p=registros]").click();dia=pg.locator(f"#lista details[data-dia='{hoje}']");expect(dia).to_be_visible();dia.locator(":scope > summary").click();manha=dia.locator("[data-turno=manha]");manha.locator("summary").click();alvo=manha.locator(".v2-card-registro").filter(has=pg.get_by_text("Rua Teste, 10",exact=True));expect(alvo).to_be_visible();alvo.get_by_role("button",name="Editar endereço").click();dlg=pg.locator("#ficha");dlg.locator(".v2-editor-terr-abrir").click();dlg.locator('#v2-ed-territorios button').filter(has_text=__import__('re').compile('^12$')).click();dlg.get_by_role("button",name="Salvar endereço",exact=True).click();expect(dlg).to_contain_text("Conferir outros endereços");expect(dlg).to_contain_text("Rua Teste, 22 (Referência geográfica divergente)");expect(dlg.get_by_role("button",name="Corrigir selecionados (0)")).to_be_disabled();assert dlg.locator(".v2-turno-selecao input:checked").count()==0;dlg.get_by_role("button",name="Somente este endereço").click()
+            with closing(app.db()) as c:assert c.execute("SELECT territorio FROM visitas WHERE id=?",(outro_novo,)).fetchone()[0]==""
+            alvo.get_by_role("button",name="Editar endereço").click();dlg.locator(".v2-editor-terr-abrir").click();dlg.locator('#v2-ed-territorios button').filter(has_text=__import__('re').compile('^12$')).click();dlg.get_by_role("button",name="Salvar endereço",exact=True).click();expect(dlg).to_contain_text("Conferir outros endereços");dlg.locator(".v2-turno-row").filter(has_text="Rua Teste, 11").locator("input").check();dlg.get_by_role("button",name="Corrigir selecionados (1)").click();expect(manha.locator(".v2-card-registro").filter(has=pg.get_by_text("Rua Teste, 11",exact=True))).to_contain_text("Terr. 12")
             with closing(app.db()) as c:assert c.execute("SELECT territorio FROM visitas WHERE id=?",(outro_novo,)).fetchone()[0]=="12"
             # O dirigente ainda consegue ver os motivos se o turno já não tiver nenhum endereço apto.
             alvo.get_by_role("button",name="Editar endereço").click()
             dlg.locator(".v2-editor-terr-abrir").click()
             dlg.locator('#v2-ed-territorios button').filter(has_text=__import__('re').compile('^12$')).click()
             dlg.get_by_role("button",name="Salvar endereço",exact=True).click()
-            expect(pg.locator("#excluir")).to_contain_text("Registros para conferir")
-            expect(pg.locator("#excluir")).to_contain_text("Rua Teste, 22")
-            pg.locator("#excluir-ok").click()
+            expect(dlg).not_to_be_visible()
             assert c2.request.get(base+url).json()["quantidade"]==0
             c2.close();br.close()
     finally:srv.shutdown()
