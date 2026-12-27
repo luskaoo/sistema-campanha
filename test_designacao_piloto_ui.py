@@ -437,6 +437,22 @@ try:
   expect(pg.locator('[data-des-mapa="9"] .des-quadra-area')).to_have_count(3)
   expect(pg.locator('[data-des-mapa="9"] .des-rua-nome').first).to_be_visible()
   expect(pg.locator('[data-des-grupo-territorio="sem"] .des-active-card')).to_have_count(16)
+
+  # Compact modal: two-digit field, tight checkbox/text alignment, no horizontal scrolling.
+  for width in (320,390,1024):
+   pg.set_viewport_size({"width":width,"height":844})
+   pg.locator('[data-des-mapa="9"] button[data-des-capacidade="9:1"]').click()
+   modal=pg.locator(".des-capacidade-modal")
+   expect(modal).to_be_visible()
+   assert modal.evaluate("""el=>{const f=el.querySelector('#des-capacidade-valor').getBoundingClientRect(), t=el.querySelector('.des-cap-numero span').getBoundingClientRect(), c=el.querySelector('#des-capacidade-usar').getBoundingClientRect(), l=el.querySelector('.des-cap-usar span').getBoundingClientRect(), m=el.getBoundingClientRect(), cy=r=>(r.top+r.bottom)/2;return f.width>=60&&f.width<=80&&f.height>=44&&Math.abs(cy(f)-cy(t))<3&&c.width>=20&&c.width<=26&&Math.abs(cy(c)-cy(l))<3&&l.left-c.right>=4&&l.left-c.right<=14&&m.width<=350&&m.height<330&&el.scrollWidth<=el.clientWidth+1&&el.querySelector('#des-capacidade-aviso').getBoundingClientRect().height===0}"""), modal.bounding_box()
+   # Invalid value remains in the modal; reset is available without committing.
+   pg.locator("#des-capacidade-valor").fill("21");pg.locator("#des-capacidade-aplicar").click()
+   expect(pg.locator("#des-capacidade-aviso")).to_contain_text("1 e 20")
+   pg.locator("#des-capacidade-padrao").click();expect(pg.locator("#des-capacidade-valor")).to_have_value("2");expect(pg.locator("#des-capacidade-aviso")).not_to_be_visible()
+   if width==320:pg.keyboard.press("Escape")
+   else:modal.get_by_role("button",name="Fechar",exact=True).click()
+   expect(modal).to_have_count(0)
+  pg.set_viewport_size({"width":390,"height":844})
   def limite_individual(q,valor,mapa=False):
    alvo=pg.locator(f'[data-des-mapa="9"] path[data-des-capacidade="9:{q}"]' if mapa else f'[data-des-mapa="9"] button[data-des-capacidade="9:{q}"]')
    alvo.click()
@@ -446,6 +462,17 @@ try:
    expect(pg.locator("#des-capacidade-valor")).not_to_be_visible()
    expect(pg.locator(f'button[data-des-capacidade="9:{q}"]')).to_contain_text(f"{valor} dupla")
   limite_individual(1,4,True);limite_individual(2,3);limite_individual(3,2)
+  # An edited default immediately resets individual limits, displays new values and keeps the preview button alive.
+  pg.evaluate("window.__previewBtn=document.querySelector('#des-distribuir')")
+  pg.locator("#des-limite").fill("5")
+  expect(pg.locator("#des-vagas-resumo")).to_contain_text("Vagas: 15")
+  for q in (1,2,3):
+   expect(pg.locator(f'button[data-des-capacidade="9:{q}"]')).to_contain_text("5 duplas")
+   expect(pg.locator(f'[data-des-limite-rotulo="9:{q}"]')).to_have_text("5 duplas")
+  assert pg.evaluate("window.__previewBtn===document.querySelector('#des-distribuir')")
+  # Restoring the three explicit limits gives the familiar 4/3/2 example.
+  limite_individual(1,4,True);limite_individual(2,3);limite_individual(3,2)
+
   expect(pg.locator("#des-territorios-card")).to_contain_text("Vagas: 9")
   pg.locator("#des-distribuir").click()
   expect(pg.locator("#des-territorios-card")).to_contain_text("Sem quadras: 7")
@@ -466,15 +493,31 @@ try:
   dlg.locator('[data-des-selecionar="13"]').click();dlg.locator("[data-des-aplicar]").click()
   expect(pg.locator("[data-des-mapa]")).to_have_count(2)
   expect(pg.locator('[data-des-mapa="13"] .des-quadra-area')).to_have_count(8)
+  pg.locator('[data-des-foco="13"]').click();pg.locator("#des-limite").fill("2")
   expect(pg.locator('[data-des-mapa="13"] .des-rua-nome').first).to_be_visible()
   expect(pg.locator("#des-territorios-card")).to_contain_text("Vagas: 25")
   expect(pg.locator("#des-quadras-aviso")).to_contain_text("Há vagas suficientes")
   pg.locator("#des-distribuir").click()
   expect(pg.locator("#des-territorios-card")).to_contain_text("Sem quadras: 0")
-  expect(pg.locator("#des-quadras-aviso")).to_have_text("Todas as duplas têm quadra.")
+  expect(pg.locator("#des-quadras-aviso")).to_contain_text("Todas as duplas têm quadra.")
   assert pg.locator(".des-active-card .des-atribuicao").count()==16
   assert pg.locator(".des-active-card .des-atribuicao").filter(has_text="T09").count()>0
   assert pg.locator(".des-active-card .des-atribuicao").filter(has_text="T13").count()>0
+
+  # Regression: tap Generate while the edited input is still focused, rather than dispatching change manually.
+  pg.locator('[data-des-foco="9"]').click()
+  pg.locator("#des-limite").fill("6")
+  expect(pg.locator("#des-vagas-resumo")).to_contain_text("Vagas: 34")
+  pg.locator("#des-distribuir").click()
+  expect(pg.locator("#des-quadras-aviso")).to_contain_text("Prévia gerada.")
+  expect(pg.locator("#des-territorios-card")).to_contain_text("Sem quadras: 0")
+  assert pg.locator('[data-des-mapa="9"] button[data-des-capacidade]').evaluate_all("els=>els.every(e=>e.textContent.includes('6 duplas'))")
+  assert pg.locator('[data-des-mapa="13"] button[data-des-capacidade]').evaluate_all("els=>els.every(e=>e.textContent.includes('2 duplas'))")
+  for width in (320,390,1024):
+   pg.set_viewport_size({"width":width,"height":844})
+   grid=pg.locator('[data-des-mapa="13"] .des-q')
+   assert grid.evaluate("""el=>{const a=[...el.children].map(e=>e.getBoundingClientRect()),r=el.getBoundingClientRect();return a.length===8&&Math.abs(a[0].top-a[3].top)<2&&a[4].top>a[0].top&&Math.abs(a[0].left-r.left)<2&&Math.abs(a[3].right-r.right)<2&&a.every(x=>Math.abs(x.width-a[0].width)<2)&&el.scrollWidth<=el.clientWidth+1}""")
+  pg.set_viewport_size({"width":390,"height":844})
   # Each territory's map precedes only its own cards, in DOM order.
   sections=pg.locator("[data-des-grupo-territorio]")
   assert sections.evaluate_all("els=>els.map(e=>e.dataset.desGrupoTerritorio)")==["9","13"]

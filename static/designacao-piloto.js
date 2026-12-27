@@ -36,6 +36,10 @@ function duplas(pessoas,rng=Math.random,historico=HISTORICO){
 }
 const limiteQuadra=(limite,q)=>typeof limite==="function"?limite(q):limite;
 function capacidade(config,chave){const [n,q]=String(chave).split(":");const c=config[n];return c?.limites?.[q]??c?.limite??0;}
+function definirLimitePadrao(config,n,l){
+ if(!Number.isInteger(l)||l<1||l>20)return false;
+ const c=config[n];if(c){c.limite=l;delete c.limites;}return true;
+}
 // Preserva as duplas e as atribuições válidas; solta apenas atribuições automáticas acima do novo limite.
 function ajustarAoLimite(grupos,quadras,limite){
  const usados={},disponiveis=new Set(quadras);
@@ -101,7 +105,7 @@ function gruposPorTerritorio(config,grupos){
  const incluidos=new Set(territorios.flatMap(t=>t.indices));
  return {territorios,sem:grupos.map((g,i)=>i).filter(i=>!incluidos.has(i))};
 }
-if(typeof module!=="undefined"&&module.exports){module.exports={duplas,distribuir,distribuirPendentes,validar,trocar,repeticoes,quadrasGeograficas,gruposPorTerritorio,capacidade,ajustarAoLimite,quadrasExcedidas};return;}
+if(typeof module!=="undefined"&&module.exports){module.exports={duplas,distribuir,distribuirPendentes,validar,trocar,repeticoes,quadrasGeograficas,gruposPorTerritorio,capacidade,definirLimitePadrao,ajustarAoLimite,quadrasExcedidas};return;}
 const $=id=>document.getElementById(id);
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const pencil='<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m14 5 5 5M4 20l4-1 12-12-4-4L4 15z"/></svg>';
@@ -222,7 +226,7 @@ function mapaBloco(n,qs,q,config=null){
  if(t?.bbox?.length===4&&t.geometria){
   const [x0,y0,x1,y1]=t.bbox,w=x1-x0,h=y1-y0,pad=Math.max(w,h)*.08,tam=Math.max(w,h)*.042,polys=t.quadras_geo?.map(g=>g.type==="Polygon"?[g.coordinates]:g.coordinates)||quadrasGeograficas(t,S.cid).map(poly=>[poly]),ok=polys.length===q;
   const areas=polys.map((poly,i)=>'<path class="des-quadra-area" data-quadra="'+(i+1)+'" '+(ok&&config?'data-des-capacidade="'+n+':'+(i+1)+'" role="button" tabindex="0" aria-label="Território '+n+', quadra '+(i+1)+', '+capacidade({[n]:config},n+":"+(i+1))+' duplas"':'')+' d="'+poly.map(pathGeo).join(" ")+'" fill="'+(ok&&qs.includes(i+1)?"#ff8a00":"#e2e4e5")+'" fill-opacity=".75" stroke="#8b8985" stroke-width="'+tam/13+'" fill-rule="evenodd"/>').join("");
-  const rotulos=ok?polys.map((poly,i)=>{const maior=poly.reduce((a,b)=>b[0].length>a[0].length?b:a),p=centroQuadra(maior);return '<g'+(config?' pointer-events="none"':'')+'><circle cx="'+p[0]+'" cy="'+(-p[1])+'" r="'+tam+'" fill="'+(qs.includes(i+1)?"#ff8a00":"#f9f9f9")+'" stroke="#8b8985" stroke-width="'+tam/13+'"/><text x="'+p[0]+'" y="'+(-p[1]+tam*.31)+'" font-size="'+tam*.9+'" text-anchor="middle">'+(i+1)+'</text>'+(config&&qs.includes(i+1)?'<text x="'+p[0]+'" y="'+(-p[1]+tam*1.65)+'" font-size="'+tam*.72+'" font-weight="700" text-anchor="middle" fill="#39230f" stroke="#fff" stroke-width="'+tam*.12+'" paint-order="stroke">'+capacidade({[n]:config},n+":"+(i+1))+' duplas</text>':"")+'</g>'}).join(""):"";
+  const rotulos=ok?polys.map((poly,i)=>{const maior=poly.reduce((a,b)=>b[0].length>a[0].length?b:a),p=centroQuadra(maior);return '<g'+(config?' pointer-events="none"':'')+'><circle cx="'+p[0]+'" cy="'+(-p[1])+'" r="'+tam+'" fill="'+(qs.includes(i+1)?"#ff8a00":"#f9f9f9")+'" stroke="#8b8985" stroke-width="'+tam/13+'"/><text x="'+p[0]+'" y="'+(-p[1]+tam*.31)+'" font-size="'+tam*.9+'" text-anchor="middle">'+(i+1)+'</text>'+(config&&qs.includes(i+1)?'<text data-des-limite-rotulo="'+n+':'+(i+1)+'" x="'+p[0]+'" y="'+(-p[1]+tam*1.65)+'" font-size="'+tam*.72+'" font-weight="700" text-anchor="middle" fill="#39230f" stroke="#fff" stroke-width="'+tam*.12+'" paint-order="stroke">'+capacidade({[n]:config},n+":"+(i+1))+' duplas</text>':"")+'</g>'}).join(""):"";
   const ruas=Object.values(S.mapa.ruas||{}).flat().filter(l=>Math.max(l[0],l[2])>=x0-pad&&Math.min(l[0],l[2])<=x1+pad&&Math.max(l[1],l[3])>=y0-pad&&Math.min(l[1],l[3])<=y1+pad);
    // Rótulos da malha real; evita sobrepor os números das quadras e mantém as linhas internas ocultas.
    const nomes=[],ocupados=[],centros=ok?polys.map(poly=>centroQuadra(poly.reduce((a,b)=>b[0].length>a[0].length?b:a))):[];
@@ -353,14 +357,37 @@ function selecionarTerritorios(){
 }
 function chaves(){return Object.entries(S.config).flatMap(([n,c])=>c.quadras.map(k=>n+":"+k))}
 function cap(q){return capacidade(S.config,q)}
+function textoLimiteTerritorio(k,c){return "T"+k+" · "+c.quadras.length+" Q · "+c.limite+" padrão · "+c.quadras.reduce((s,q)=>s+cap(k+":"+q),0)+" vagas";}
+function textoResumoTerritorio(k,c,grupos){return "T"+k+" · "+c.quadras.length+" quadras selecionadas · "+c.quadras.reduce((s,q)=>s+cap(k+":"+q),0)+" vagas · "+grupos.filter(g=>g.quadras.some(q=>q.startsWith(k+":"))).length+" grupos atribuídos";}
+function resumoVagas(grupos){return "Vagas: "+chaves().reduce((s,k)=>s+cap(k),0)+" · Duplas: "+grupos.length+" · Sem quadras: "+grupos.filter(g=>!g.quadras.length).length;}
+function atualizarLimitesVisuais(n){
+ const s=S,c=s.config[n],grupos=s.grupos;
+ if(c){
+  const foco=document.querySelector('[data-des-foco="'+n+'"]'),mapa=document.querySelector('[data-des-mapa="'+n+'"]');
+  if(foco)foco.textContent=textoLimiteTerritorio(n,c);
+  if(mapa){
+   const resumo=mapa.querySelector("[data-des-resumo-territorio]");if(resumo)resumo.textContent=textoResumoTerritorio(n,c,grupos);
+   mapa.querySelectorAll("button[data-des-capacidade]").forEach(b=>{const l=cap(b.dataset.desCapacidade);b.innerHTML=l+" "+(l===1?"dupla":"duplas")+" "+pencil;});
+   mapa.querySelectorAll("path[data-des-capacidade]").forEach(b=>{const q=b.dataset.desCapacidade.split(":")[1],l=cap(b.dataset.desCapacidade);b.setAttribute("aria-label","Território "+n+", quadra "+q+", "+l+" "+(l===1?"dupla":"duplas"));});
+   mapa.querySelectorAll("[data-des-limite-rotulo]").forEach(b=>{const l=cap(b.dataset.desLimiteRotulo);b.textContent=l+" "+(l===1?"dupla":"duplas");});
+  }
+ }
+ if($("des-vagas-resumo"))$("des-vagas-resumo").textContent=resumoVagas(grupos);
+ const aviso=pendenciaDuplas(s.d,grupos);
+ if($("des-quadras-aviso"))$("des-quadras-aviso").textContent=aviso||avisoQuadras(grupos,grupos.filter(g=>!g.quadras.length).length,s.d.turno);
+ const pendente=pendenciaEnvio(s.d,grupos,s.config);if(pendente&&$("des-envio-aviso"))$("des-envio-aviso").textContent=pendente;
+}
+function estadoPrevia(s,ocupado){
+ s.gerandoPrevia=ocupado;const b=$("des-distribuir");if(b){b.disabled=ocupado;b.textContent=ocupado?"Gerando prévia…":"Gerar prévia das quadras";b.setAttribute("aria-busy",String(ocupado));}
+}
 function editarCapacidadeQuadra(chave){
  const s=S,[n,v]=chave.split(":"),q=Number(v),c=s.config[n];if(!c||!Number.isInteger(q)||q<1||q>s.d.territorios[n])return;
- const dlg=document.createElement("dialog");dlg.className="nc-modal nc-territorio-modal";
- dlg.innerHTML='<div class="u-modal-topo modal-topo-x"><h3>Território '+Number(n)+' · Quadra '+q+'</h3><button type="button" class="modal-fechar-x" aria-label="Fechar">×</button></div><div class="nc-territorio-box"><label>Duplas nesta quadra<input type="number" min="1" max="20" step="1" inputmode="numeric" id="des-capacidade-valor" value="'+cap(chave)+'"></label><label class="des-cap-usar"><input type="checkbox" id="des-capacidade-usar" checked> Usar esta quadra na saída</label><p class="nc-nota">'+s.grupos.filter(g=>g.quadras.includes(chave)).length+' grupo(s) já na prévia. Limite padrão: '+c.limite+'.</p><button type="button" class="ghost saida-largo" id="des-capacidade-padrao">Usar limite padrão</button><p class="nc-nota" role="status" id="des-capacidade-aviso"></p></div><div class="nc-acoes"><button type="button" class="nc-primario" id="des-capacidade-aplicar">Aplicar</button></div>';
+ const dlg=document.createElement("dialog");dlg.className="nc-modal nc-territorio-modal des-capacidade-modal";dlg.setAttribute("aria-labelledby","des-capacidade-titulo");
+ dlg.innerHTML='<div class="u-modal-topo modal-topo-x"><h3 id="des-capacidade-titulo">Território '+Number(n)+' · Quadra '+q+'</h3><button type="button" class="modal-fechar-x" aria-label="Fechar" autofocus><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><div class="nc-territorio-box"><label class="des-cap-numero"><span>Duplas nesta quadra</span><input type="number" min="1" max="20" step="1" inputmode="numeric" id="des-capacidade-valor" value="'+cap(chave)+'"></label><label class="des-cap-usar"><input type="checkbox" id="des-capacidade-usar" checked><span>Usar esta quadra na saída</span></label><div class="des-cap-padrao"><div class="nc-nota">'+s.grupos.filter(g=>g.quadras.includes(chave)).length+' grupo(s) na prévia<br>Limite padrão: '+c.limite+'</div><button type="button" id="des-capacidade-padrao">Usar padrão</button></div><p class="nc-nota" role="status" id="des-capacidade-aviso"></p></div><div class="nc-acoes"><button type="button" class="nc-primario" id="des-capacidade-aplicar">Aplicar</button></div>';
  const valor=dlg.querySelector("#des-capacidade-valor"),usar=dlg.querySelector("#des-capacidade-usar");let usarPadrao=!Object.prototype.hasOwnProperty.call(c.limites||{},String(q));
  dlg.querySelector(".modal-fechar-x").onclick=()=>dlg.close();
- valor.oninput=()=>{usarPadrao=false};
- dlg.querySelector("#des-capacidade-padrao").onclick=()=>{valor.value=c.limite;usarPadrao=true;};
+ valor.oninput=()=>{usarPadrao=false;dlg.querySelector("#des-capacidade-aviso").textContent="";};
+ dlg.querySelector("#des-capacidade-padrao").onclick=()=>{valor.value=c.limite;usarPadrao=true;dlg.querySelector("#des-capacidade-aviso").textContent="";};
  dlg.querySelector("#des-capacidade-aplicar").onclick=()=>{
   if(S!==s||s.config[n]!==c){dlg.close();return;}
   const l=Number(valor.value);if(!Number.isInteger(l)||l<1||l>20){dlg.querySelector("#des-capacidade-aviso").textContent="Informe um limite entre 1 e 20.";return;}
@@ -397,12 +424,12 @@ function render(){
  const t=d.turno,Smap=d.territorios||{},n=S.config[S.territorio]?S.territorio:(S.territorio=Object.keys(S.config)[0]||""),atual=S.config[n],grupos=S.grupos,ns=Object.keys(S.config),pendencia=pendenciaDuplas(d,grupos),envioPendente=pendenciaEnvio(d,grupos,S.config),enviados=grupos.reduce((n,g)=>n+g.ids.filter(id=>recebidaAtual(t,g,id)).length,0),nomesEnviados=grupos.reduce((n,g)=>n+g.ids.filter(id=>parRecebido(t,g,id)).length,0),faltam=grupos.filter(g=>!g.quadras.length).length;
  const agrupamento=gruposPorTerritorio(S.config,grupos);
  const cardGrupo=(i,k)=>{const g=grupos[i];return '<article class="nc-card nc-card-gestao des-active-card" data-des-grupo="'+i+'"><div class="nc-top"><h4>'+esc(nomeGrupo(g,d.pessoas))+'</h4><span class="nc-contagem-lista">'+g.quadras.length+(g.quadras.length===1?' quadra':' quadras')+'</span></div><p class="nc-nota">'+(g.excessos?.length?'Exceção manual autorizada · ':'')+'Até '+dataHora(d.expira)+'</p><div class="des-atribuicoes">'+Object.entries(atribuidas(g)).sort(([a],[b])=>Number(b===k)-Number(a===k)).map(([n,qs])=>'<div class="des-atribuicao"><span><strong>T'+String(n).padStart(2,"0")+'</strong> &middot; '+qs.map(q=>"Q"+q).join(", ")+'</span>'+rotaTerritorio(n)+'</div>').join("")+'</div>'+(Object.keys(atribuidas(g)).length>1?'<p class="nc-nota des-multi-territorio">Dupla em mais de um território. As ações valem para toda a dupla.</p>':"")+'<details><summary>Ver e ajustar quadras</summary><div class="des-q">'+chaves().map(q=>'<label><input type="checkbox" data-des-atribuicao="'+i+'|'+q+'" '+(g.quadras.includes(q)?"checked":"")+'>T'+q.replace(":"," Q")+'</label>').join("")+'</div></details><div class="nc-rodape-lista"><div class="nc-icones">'+icon("Editar dupla",pencil,'data-des-editar="'+i+'"')+icon("Enviar pelo Anotar",svgSend,'data-des-enviar="'+i+'"')+icon("Link da designação",svgLink,'data-des-link="'+i+'"',!g.quadras.length||S.simulacao)+icon("QR Code da designação",svgQR,'data-des-qr="'+i+'"',!g.quadras.length||S.simulacao)+'</div><button type="button" class="saida-encerrar nc-encerrar-lista" data-des-encerrar="'+i+'">Encerrar</button></div><div class="des-envios">'+g.ids.map(id=>'<button type="button" class="des-individual" data-des-individual="'+id+'">'+(recebidaAtual(t,g,id)?"✓ ":parRecebido(t,g,id)?"Enviar quadras a ":"Enviar a ")+esc(d.pessoas.find(p=>p.id===id)?.nome)+'</button>').join("")+'</div></article>';};
- const mapaTerritorio=(k,c)=>(!Smap[k]?'<p class="nc-nota">Configura a quantidade de quadras em Territórios.</p>':'<p class="nc-nota">T'+k+' · '+c.quadras.length+' quadras selecionadas · '+c.quadras.reduce((s,q)=>s+cap(k+":"+q),0)+' vagas · '+grupos.filter(g=>g.quadras.some(q=>q.startsWith(k+":"))).length+' grupos atribuídos</p><div class="des-q">'+Array.from({length:Smap[k]},(_,i)=>i+1).map(q=>'<div class="des-quadra-config"><label><input type="checkbox" data-des-quadra="'+q+'" data-des-territorio-num="'+k+'" '+(c.quadras.includes(q)?"checked":"")+'>Q'+q+'</label><button type="button" data-des-capacidade="'+k+':'+q+'" class="des-cap-btn" aria-label="Definir limite T'+k+' Q'+q+'">'+cap(k+":"+q)+' '+(cap(k+":"+q)===1?"dupla":"duplas")+' '+pencil+'</button></div>').join("")+'</div><p class="nc-nota">Toca numa quadra do mapa ou no limite para ajustar a capacidade desta saída.</p>'+mapaBloco(Number(k),c.quadras,Smap[k],c));
- el.innerHTML='<div class="nc-card"><h3>Designações do turno</h3><div class="nc-config"><label>Limite padrão<input id="des-limite" type="number" min="1" max="20" value="'+(atual?.limite||S.limite||2)+'"></label><label>Território<button type="button" id="des-territorio" class="nc-territorio-abrir" aria-haspopup="dialog" aria-label="Selecionar territórios: '+esc(ns.join(", ")||"nenhum")+'">'+(ns.length===1?"T"+ns[0]:ns.length?ns.length+" territ.":"Selecionar")+'</button></label>'+prazo("des-prazo",t.horas)+'</div><p class="nc-nota">Até '+dataHora(d.expira)+'</p></div>'+
+ const mapaTerritorio=(k,c)=>(!Smap[k]?'<p class="nc-nota">Configura a quantidade de quadras em Territórios.</p>':'<p class="nc-nota" data-des-resumo-territorio>'+esc(textoResumoTerritorio(k,c,grupos))+'</p><div class="des-q">'+Array.from({length:Smap[k]},(_,i)=>i+1).map(q=>'<div class="des-quadra-config"><label><input type="checkbox" data-des-quadra="'+q+'" data-des-territorio-num="'+k+'" '+(c.quadras.includes(q)?"checked":"")+'>Q'+q+'</label><button type="button" data-des-capacidade="'+k+':'+q+'" class="des-cap-btn" aria-label="Definir limite T'+k+' Q'+q+'">'+cap(k+":"+q)+' '+(cap(k+":"+q)===1?"dupla":"duplas")+' '+pencil+'</button></div>').join("")+'</div><p class="nc-nota">Toca numa quadra do mapa ou no limite para ajustar a capacidade desta saída.</p>'+mapaBloco(Number(k),c.quadras,Smap[k],c));
+ el.innerHTML='<div class="nc-card"><h3>Designações do turno</h3><div class="nc-config"><label>'+(ns.length>1&&n?'Limite T'+n:'Limite padrão')+'<input id="des-limite" type="number" inputmode="numeric" min="1" max="20" step="1" value="'+(atual?.limite||S.limite||2)+'"></label><label>Território<button type="button" id="des-territorio" class="nc-territorio-abrir" aria-haspopup="dialog" aria-label="Selecionar territórios: '+esc(ns.join(", ")||"nenhum")+'">'+(ns.length===1?"T"+ns[0]:ns.length?ns.length+" territ.":"Selecionar")+'</button></label>'+prazo("des-prazo",t.horas)+'</div><p class="nc-nota">Até '+dataHora(d.expira)+'</p></div>'+
  '<div class="nc-card"><div id="des-presenca-lista"></div>'+btn("des-sortear","Sugerir duplas",true)+'<p id="des-sortear-aviso" role="status" class="nc-nota">'+esc(pendencia)+'</p></div><h3>Prévia das duplas</h3><div id="des-pares"></div><div class="nc-card">'+btn("des-apenas-pares","Designar somente pares",true)+btn("des-pares-territorio","Designar pares com território")+'</div>'+
- '<div class="nc-card" id="des-territorios-card"><h3>Territórios e quadras</h3>'+Object.entries(S.config).map(([k,c])=>'<div class="nc-top des-config-territorio"><button type="button" data-des-foco="'+k+'" aria-pressed="'+(k===n)+'">T'+k+' · '+c.quadras.length+' Q · '+c.limite+' padrão · '+c.quadras.reduce((s,q)=>s+cap(k+":"+q),0)+' vagas</button><button type="button" class="saida-icone" data-des-retirar="'+k+'" aria-label="Retirar território '+k+'">×</button></div>').join("")+
+ '<div class="nc-card" id="des-territorios-card"><h3>Territórios e quadras</h3>'+Object.entries(S.config).map(([k,c])=>'<div class="nc-top des-config-territorio"><button type="button" data-des-foco="'+k+'" aria-pressed="'+(k===n)+'">'+esc(textoLimiteTerritorio(k,c))+'</button><button type="button" class="saida-icone" data-des-retirar="'+k+'" aria-label="Retirar território '+k+'">×</button></div>').join("")+
 
- btn("des-distribuir","Gerar prévia das quadras",true)+'<p class="nc-nota">Vagas: '+chaves().reduce((s,k)=>s+cap(k),0)+' · Duplas: '+grupos.length+' · Sem quadras: '+grupos.filter(g=>!g.quadras.length).length+'</p><p class="nc-nota" id="des-quadras-aviso" role="status">'+esc(pendencia||avisoQuadras(grupos,faltam,t))+'</p></div>'+
+ btn("des-distribuir","Gerar prévia das quadras",true)+'<p class="nc-nota" id="des-vagas-resumo">'+esc(resumoVagas(grupos))+'</p><p class="nc-nota" id="des-quadras-aviso" role="status">'+esc(pendencia||avisoQuadras(grupos,faltam,t))+'</p></div>'+
  '<div class="nc-listas-titulo"><h3>Designações ativas</h3>'+icon("Enviar para todos",svgSend,'id="des-enviar"',!grupos.length)+'</div><p class="nc-nota" id="des-envio-aviso" role="status">'+esc(envioPendente||(enviados+" de "+grupos.flatMap(g=>g.ids).length+" participantes receberam a designação."+(nomesEnviados>enviados?" "+(nomesEnviados-enviados)+" receberam o par; falta atualizar as quadras.":"")+(faltam?" "+faltam+" dupla(s) sem quadra. Podes enviar somente os nomes para elas.":"")))+'</p>'+
  agrupamento.territorios.map(({n:k,indices})=>'<div class="des-territorio-grupo" data-des-grupo-territorio="'+k+'"><div class="nc-card des-territorio-preview" data-des-mapa="'+k+'">'+mapaTerritorio(k,S.config[k])+'</div>'+(indices.length?indices.map(i=>cardGrupo(i,k)).join(""):'<p class="nc-nota des-sem-grupos">Nenhuma dupla atribuída a este território.</p>')+'</div>').join("")+
  (agrupamento.sem.length?'<div class="des-territorio-grupo" data-des-grupo-territorio="sem"><h3>Duplas sem quadra</h3>'+agrupamento.sem.map(i=>cardGrupo(i,"")).join("")+'</div>':"")+
@@ -412,7 +439,12 @@ function render(){
  previaDuplas($("des-pares"),d,grupos,S.ui,(gs,erro,troca)=>troca?executar({acao:"trocar_dupla",...troca}):msg(erro,"des-sortear-aviso"),"des");
  $("des-prazo").onchange=e=>atualizar({acao:"prazo",horas:Number(e.target.value)});
  $("des-territorio").onclick=selecionarTerritorios;
- $("des-limite").onchange=e=>{const l=Number(e.target.value);if(!Number.isInteger(l)||l<1||l>20){msg("Limite entre 1 e 20.");render();return;}S.limite=l;if(atual)atual.limite=l;render()};
+ // Atualiza as capacidades no próprio DOM, sem recriar o botão que pode estar sendo tocado enquanto o teclado perde o foco.
+ const limiteCampo=$("des-limite");
+ const aplicarLimite=()=>{const l=Number(limiteCampo.value);if(!definirLimitePadrao(S.config,n,l)){limiteCampo.setAttribute("aria-invalid","true");return false;}limiteCampo.removeAttribute("aria-invalid");S.limite=l;atualizarLimitesVisuais(n);return true;};
+ limiteCampo.oninput=aplicarLimite;
+ limiteCampo.onchange=()=>{if(!aplicarLimite()){limiteCampo.value=atual?.limite||S.limite||2;limiteCampo.removeAttribute("aria-invalid");msg("Limite entre 1 e 20.");}};
+ estadoPrevia(estado,!!estado.gerandoPrevia);
  el.querySelectorAll("[data-des-foco]").forEach(b=>b.onclick=()=>{S.territorio=b.dataset.desFoco;render()});
  el.querySelectorAll("[data-des-retirar]").forEach(b=>b.onclick=()=>{delete S.config[b.dataset.desRetirar];if(S.territorio===b.dataset.desRetirar)S.territorio="";S.grupos=S.grupos.map(g=>({...g,quadras:g.quadras.filter(q=>!q.startsWith(b.dataset.desRetirar+":"))}));render()});
  el.querySelectorAll("[data-des-quadra]").forEach(b=>b.onchange=()=>{const q=Number(b.dataset.desQuadra),k=b.dataset.desTerritorioNum,c=S.config[k];if(!c)return;S.territorio=k;c.quadras=(b.checked?[...c.quadras,q]:c.quadras.filter(v=>v!==q)).sort((a,b)=>a-b);S.grupos=S.grupos.map(g=>({...g,quadras:g.quadras.filter(q=>chaves().includes(q))}));preservar(el,render,".saida-lista-presentes")});
@@ -421,20 +453,26 @@ function render(){
  const rev=s.d.rev;
  if(s.grupos.length&&!await confirmarAnotar("Gerar as duplas novamente?","Isso reorganiza as duplas atuais e retira as quadras da prévia. As designações previamente enviadas não serão substituídas até um novo envio.","Gerar novamente"))return;
  if(S!==s)return;if(s.d.rev!==rev){msg("As presenças mudaram. Confere e confirma novamente.","des-sortear-aviso");return;}await salvarPrevia(sugerir(s.d),"des-sortear-aviso")}catch(e){msg(e.message,"des-sortear-aviso")}};
- $("des-distribuir").onclick=async()=>{const s=S;try{
+ $("des-distribuir").onclick=async()=>{const s=S;if(s.gerandoPrevia)return;estadoPrevia(s,true);try{
  await s.ui.fila;if(S!==s)return;
- if(s.ocupado){msg("Aguarda a atualização da saída e toca novamente.","des-quadras-aviso");return;}
- if(!await atualizar()||S!==s)return;
- const aviso=pendenciaDuplas(s.d,s.grupos);if(aviso)throw Error(aviso);
+ // Se uma consulta estiver em andamento, espera em vez de descartar o toque.
+ const fim=Date.now()+5000;while(S===s&&s.ocupado&&Date.now()<fim)await new Promise(r=>setTimeout(r,50));
+ if(S!==s)return;if(s.ocupado)throw Error("A atualização ainda está em andamento. Toca novamente em alguns segundos.");
+ if(!await atualizar()||S!==s){if(S===s)msg("Não foi possível atualizar a saída. Confere a conexão e tenta novamente.","des-quadras-aviso");return;}
+ if(!s.d.ativa)throw Error("A saída foi encerrada. Inicia outra saída.");
  if(!chaves().length)throw Error("Nenhuma quadra selecionada. Podes enviar apenas as duplas ou configurar outro território.");
- const excedidas=quadrasExcedidas(s.grupos,chaves(),cap),base=ajustarAoLimite(s.grupos,chaves(),cap);
+ // A geração das quadras mantém a composição das duplas já sugeridas.
+ const grupos=s.grupos;
+ const aviso=pendenciaDuplas(s.d,grupos);if(aviso)throw Error(aviso);
+ const excedidas=quadrasExcedidas(grupos,chaves(),cap),base=ajustarAoLimite(grupos,chaves(),cap);
  if(excedidas.length){
   const rev=s.d.rev,cfg=JSON.stringify(s.config);
   if(!await confirmarAnotar("Redistribuir quadras excedidas?","Só as atribuições acima do novo limite serão reorganizadas. As demais duplas e quadras ficam como estão. Nada será enviado automaticamente.","Gerar nova prévia"))return;
   if(S!==s||rev!==s.d.rev||cfg!==JSON.stringify(s.config)){msg("A saída mudou. Confere antes de reorganizar.","des-quadras-aviso");return;}
  }
- await salvarPrevia(distribuirPendentes(base,chaves(),cap),"des-quadras-aviso");
- }catch(e){msg(e.message,"des-quadras-aviso")}};
+ const ok=await salvarPrevia(distribuirPendentes(base,chaves(),cap),"des-quadras-aviso");
+ if(ok&&S===s){const faltam=s.grupos.filter(g=>!g.quadras.length).length;msg("Prévia gerada. "+(faltam? "Ainda há "+faltam+" dupla(s) sem quadra. Acrescenta território ou ajusta o limite.":"Todas as duplas têm quadra.")+" Nada foi enviado.","des-quadras-aviso");}
+ }catch(e){if(S===s)msg(e.message,"des-quadras-aviso")}finally{if(S===s)estadoPrevia(s,false);else s.gerandoPrevia=false;}};
  el.querySelectorAll("[data-des-atribuicao]").forEach(b=>b.onchange=()=>{
  if(JSON.stringify(S.config)!==JSON.stringify(t.config||{})){b.checked=!b.checked;msg("Gera a prévia para salvar os limites e a seleção antes de ajustar os cards.","des-quadras-aviso");return;}
  const [i,q]=b.dataset.desAtribuicao.split("|"),gp=grupos[Number(i)],marcar=b.checked;

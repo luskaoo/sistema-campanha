@@ -1406,7 +1406,7 @@ html.anotar-ios-app #anotar-estrutura > nav {
   backdrop-filter: none; -webkit-backdrop-filter: none;
 }
 </style>
-<link rel="stylesheet" href="/designacao-piloto.css?v=8">
+<link rel="stylesheet" href="/designacao-piloto.css?v=9">
 </head>
 <body>
 <div id="anotar-estrutura">
@@ -5657,7 +5657,7 @@ window.AnotarMaps=(()=>{
 <script src="/nao-em-casa.js?v=30"></script>
 <script src="/mural.js?v=20"></script>
 <script src="/figurinhas.js?v=15"></script>
-<script src="/designacao-piloto.js?v=18"></script>
+<script src="/designacao-piloto.js?v=19"></script>
 <script src="/territorio-quadras.js?v=1"></script>
 <script src="/agenda.js?v=campanha-retornos-21"></script>
 <script src="/instalar-anotar.js?v=3"></script>
@@ -5681,7 +5681,7 @@ window.AnotarMaps=(()=>{
     document.getElementById("app-iniciando").hidden=true;
     document.querySelector("nav").hidden=false;
     // Não recarrega automaticamente: pode haver uma anotação em andamento.
-    const local=164, painel=document.getElementById("app-atualizacao"), botao=document.getElementById("app-atualizar");
+    const local=165, painel=document.getElementById("app-atualizacao"), botao=document.getElementById("app-atualizar");
     let verificada=0, nova=0, conferindo=false;
     async function conferir(){
       if(convite||redefinicao||document.hidden||!navigator.onLine||conferindo||Date.now()-verificada<5000)return;

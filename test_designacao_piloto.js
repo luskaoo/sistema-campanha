@@ -87,3 +87,12 @@ assert.deepEqual(nove.map(g=>g.ids),limitada.map(g=>g.ids));
 const manual=[{ids:[1,2],quadras:["9:1"]},{ids:[3,4],quadras:["9:1"],excessos:["9:1"]}];
 assert.deepEqual(m.ajustarAoLimite(manual,["9:1"],()=>1),manual);
 console.log("Capacidades 4/3/2, redução e preservação de duplas/ exceção manual OK.");
+
+const allCfg={"9":{limite:2,quadras:[1,2,3],limites:{"1":4,"2":3}},"13":{limite:2,quadras:[1,2],limites:{"1":5}}};
+assert.equal(m.definirLimitePadrao(allCfg,"9",6),true);
+assert.deepEqual(allCfg["9"],{limite:6,quadras:[1,2,3]});
+assert.deepEqual([1,2,3].map(q=>m.capacidade(allCfg,"9:"+q)),[6,6,6]);
+assert.equal(m.capacidade(allCfg,"13:1"),5);
+assert.equal(m.definirLimitePadrao(allCfg,"9",21),false);
+assert.equal(m.capacidade(allCfg,"9:1"),6);
+console.log("Limite geral atualiza todas as quadras do território ativo, mantendo os demais.");
