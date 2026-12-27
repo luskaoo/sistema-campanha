@@ -23,7 +23,7 @@ def login(ctx,nome):
  assert ctx.request.post(base+"/api/entrar",data={"nome":nome,"senha":"1234"}).ok
 def acao(ctx,tipo,acao,**dados):
  st=ctx.request.get(base+"/api/saidas/"+tipo).json()
- r=ctx.request.post(base+"/api/saidas/"+tipo,data={"acao":acao,"id":st["id"],"rev":st["rev"],**dados})
+ r=ctx.request.post(base+"/api/saidas/"+tipo,data={"acao":acao,"id":st["id"],"rev":st["rev"],"confirmar_edicao":True,**dados})
  assert r.ok,(acao,r.status,r.text())
  return r.json()
 try:
@@ -102,9 +102,28 @@ try:
      expect(pg.locator("#des-pares article")).to_contain_text("Individual")
    expect(pg.locator("#des-presenca-lista")).to_contain_text("4 presentes")
    expect(pg.locator("#des-sortear-aviso")).to_contain_text("3 presente(s) sem dupla")
+   expect(pg.locator("#des-pendencias")).to_contain_text("Presentes sem dupla (3)")
    pg.locator("#des-enviar").click()
-   expect(pg.locator("#des-envio-aviso")).to_contain_text("3 presente(s) sem dupla")
+   expect(pg.locator("#excluir")).to_contain_text("Enviar duplas sem quadras?")
+   pg.locator("#excluir-x:visible, #excluir-voltar:visible").click()
    assert not ctx.request.get(base+"/api/saidas/designacao").json()["turno"]["recebidas"]
+   expect(pg.locator("#excluir")).not_to_be_visible()
+   pg.locator("#des-busca-dupla").click()
+   pg.locator("#des-busca-dupla").press_sequentially("andre")
+   expect(pg.locator("#des-busca-resumo")).to_contain_text("1 grupo(s)")
+   pg.locator("#des-busca-dupla").fill("inexistente")
+   expect(pg.locator(".des-active-card:visible")).to_have_count(0)
+   pg.locator("#des-busca-dupla").fill("")
+   pg.locator(f'[data-des-incluir="{users["Bruno Teste"]}"]').click()
+   modal=pg.locator("dialog[open].des-pend-modal")
+   expect(modal).to_be_visible()
+   expect(modal.locator("#des-pend-resultado")).to_contain_text("Bruno Teste")
+   assert modal.evaluate("el=>el.scrollWidth<=el.clientWidth+1")
+   modal.locator("#des-pend-salvar").click()
+   expect(modal).to_have_count(0)
+   expect(pg.locator("#des-pendencias")).to_contain_text("Presentes sem dupla (2)")
+   expect(pg.locator("#des-pares article")).to_contain_text("Bruno Teste")
+   expect(pg.locator("#des-pares article")).to_contain_text("André Teste")
    pg.locator("#des-territorio").click()
    dlg=pg.locator("dialog[open].nc-territorio-modal")
    dlg.locator('[data-des-selecionar="1"]').click()
@@ -145,6 +164,11 @@ try:
    pm=pc.new_page();pm.goto(base+"/#/designacao")
    expect(pm.locator("#des-conteudo")).to_contain_text("Quadras a definir pelo dirigente.")
    expect(pm.locator("#des-mapa-geral")).to_have_count(0);pc.close()
+   expect(pg.locator("#des-modo-edicao")).to_have_text("Alterar designação")
+   expect(pg.locator("#des-limite")).to_be_disabled()
+   expect(pg.locator("#des-distribuir")).not_to_be_visible()
+   pg.locator("#des-modo-edicao").click()
+   expect(pg.locator("#des-limite")).to_be_enabled()
    pg.locator("#des-distribuir").click()
    expect(pg.locator("#des-conteudo")).to_contain_text("Sem quadras: 0")
    expect(pg.locator("#des-envio-aviso")).to_contain_text("0 de 4 participantes receberam")
@@ -210,6 +234,8 @@ try:
    # Long names still fit and buttons remain usable without horizontal scrolling.
    assert active.evaluate("""el=>{const h=el.querySelector('h4'), bs=[...el.querySelectorAll('.des-envios button')], nodes=[h,...bs], old=nodes.map(n=>n.textContent);h.textContent='Lucas Teste de Carvalho Publicador | Fabricio Teste de Carvalho Publicador';bs[0].textContent='Enviar a Lucas Teste de Carvalho Publicador';bs[1].textContent='Enviar a Fabricio Teste de Carvalho Publicador';const c=el.getBoundingClientRect();const ok=c.height<335 && nodes.every(n=>{const r=n.getBoundingClientRect();return r.right<=c.right+1 && n.scrollWidth<=n.clientWidth+1});nodes.forEach((n,i)=>n.textContent=old[i]);return ok}""")
    zero=pg.locator("#des-conteudo article.nc-card-gestao").filter(has_text="0 quadras")
+   pg.locator("[data-des-sem]").click()
+   expect(pg.locator('[data-des-mapa="1"]')).not_to_be_visible()
    zero.locator("summary").click()
    zero.locator("input[data-des-atribuicao]").click()
    pg.get_by_role("button",name="Incluir dupla",exact=True).click()
@@ -237,6 +263,26 @@ try:
    pg.get_by_role("button",name="Enviar",exact=True).click()
    expect(pg.locator("#des-msg")).to_have_text("Atualizado.")
    expect(pg.locator("#des-envio-aviso")).to_contain_text("4 de 4 participantes receberam")
+   # Tapping the actual map shows both assigned groups and their dispatch status.
+   pg.locator('[data-des-mapa="1"] path[data-des-capacidade="1:1"]').click()
+   modal=pg.locator("dialog[open].des-capacidade-modal")
+   expect(modal.locator(".des-cap-grupo")).to_have_count(2)
+   expect(modal.locator(".des-cap-enviada")).to_have_count(2)
+   expect(modal.locator("#des-capacidade-valor")).to_have_count(0)
+   expect(pg.locator("#des-modo-edicao")).to_have_text("Alterar designação")
+   for n in ("André Teste","Bruno Teste","Caio Teste","Daniel Teste"):
+    expect(modal.locator(".des-cap-lista")).to_contain_text(n)
+   assert modal.evaluate("el=>el.scrollWidth<=el.clientWidth+1")
+   modal.get_by_role("button",name="Fechar",exact=True).click()
+   expect(modal).to_have_count(0)
+   antes_edicao=ctx.request.get(base+"/api/saidas/designacao").json()
+   pg.locator("#des-modo-edicao").click()
+   pg.locator('[data-des-mapa="1"] path[data-des-capacidade="1:1"]').click()
+   expect(pg.locator("#des-capacidade-valor")).to_be_visible()
+   pg.locator("dialog[open] .modal-fechar-x").click()
+   pg.locator("#des-modo-edicao").click()
+   expect(pg.locator("#des-modo-edicao")).to_have_text("Alterar designação")
+   assert ctx.request.get(base+"/api/saidas/designacao").json()==antes_edicao
    ctx2=b.new_context(viewport={"width":width,"height":844},service_workers="block")
    login(ctx2,"André Teste")
    ctx2.route("**/api/territorios",lambda r:r.fulfill(json={"congregacao":1,"numeros":[1,2],"inativos":[],"dinamico":True}))
@@ -380,6 +426,8 @@ try:
   expect(pg.locator("#des-conteudo")).to_contain_text("André Teste")
   expect(pg.locator("#des-conteudo")).to_contain_text("Quadras a definir")
   pg.locator("#des-gerenciar").click()
+  expect(pg.locator("#des-modo-edicao")).to_have_text("Alterar designação")
+  pg.locator("#des-modo-edicao").click()
   pg.locator("#des-pares-territorio").click()
   dlg=pg.locator("dialog[open].nc-territorio-modal")
   dlg.locator('[data-des-selecionar="1"]').click()
@@ -412,7 +460,7 @@ try:
   def rect(x,y,w,h):return [[[x,y],[x+w,y],[x+w,y+h],[x,y+h],[x,y]]]
   def geo(n,x,contagem):
    return {"numero":n,"bbox":[x,0,x+300,400],"rota":[-30,-51],"geometria":{"type":"MultiPolygon","coordinates":[rect(x+i*300/contagem,10,300/contagem-12,380) for i in range(contagem)]}}
-  mapa={"congregacao":1,"bbox":[0,0,650,400],"territorios":[geo(9,0,3),geo(13,350,8)],"ruas":{"Rua Teste Norte":[[30,400,280,400],[380,400,630,400]],"Rua Teste Sul":[[30,0,280,0],[380,0,630,0]]}}
+  mapa={"congregacao":1,"bbox":[0,0,650,400],"territorios":[geo(9,0,3),geo(13,350,8)],"ruas":{"Rua Teste Norte":[[30,400,280,400],[380,400,630,400]],"Rua Teste Sul":[[30,0,280,0],[380,0,630,0]],"Rua Teste Vertical":[[94,25,94,375],[381,25,381,375]]}}
   ctx.route("**/api/saidas/**",protect);ctx.route("**/api/territorios/**",protect)
   ctx.route("**/api/saidas/designacao/simulacao",lambda r:r.fulfill(json={"congregacao":1,"territorios":{"9":3,"13":8},"pessoas":ps}))
   ctx.route("**/api/territorios",lambda r:r.fulfill(json={"congregacao":1,"numeros":[9,13],"inativos":[],"dinamico":True,"quadras":{"9":3,"13":8}}))
@@ -437,6 +485,12 @@ try:
   expect(pg.locator('[data-des-mapa="9"] .des-quadra-area')).to_have_count(3)
   expect(pg.locator('[data-des-mapa="9"] .des-rua-nome').first).to_be_visible()
   expect(pg.locator('[data-des-grupo-territorio="sem"] .des-active-card')).to_have_count(16)
+  rotulo=pg.locator('[data-des-mapa="9"] .des-rua-nome').filter(has_text="Rua Teste Vertical")
+  expect(rotulo).to_have_count(1)
+  assert abs(abs(float(rotulo.get_attribute("transform").split("(")[1].split(" ")[0]))-90)<.01
+  horizontal=pg.locator('[data-des-mapa="9"] .des-rua-nome').filter(has_text="Rua Teste Norte")
+  expect(horizontal).to_have_count(1)
+  assert abs(float(horizontal.get_attribute("transform").split("(")[1].split(" ")[0]))<.01
 
   # Compact modal: two-digit field, tight checkbox/text alignment, no horizontal scrolling.
   for width in (320,390,1024):
@@ -505,6 +559,13 @@ try:
   expect(pg.locator("#des-territorios-card")).to_contain_text("Sem quadras: 7")
   for q,cap in ((1,4),(2,3),(3,2)):
    expect(pg.locator('[data-des-grupo-territorio="9"] .des-atribuicao').filter(has_text=f"Q{q}")).to_have_count(cap)
+   nomes=pg.locator('[data-des-grupo-territorio="9"] .des-active-card').filter(has=pg.locator(".des-atribuicao").filter(has_text=f"Q{q}")).locator("h4").all_text_contents()
+   pg.locator(f'[data-des-mapa="9"] path[data-des-capacidade="9:{q}"]').click()
+   modal=pg.locator("dialog[open].des-capacidade-modal")
+   expect(modal.locator(".des-cap-grupo")).to_have_count(cap)
+   assert sorted(modal.locator(".des-cap-grupo span").all_text_contents())==sorted(nomes)
+   expect(modal.locator(".des-cap-enviada")).to_have_count(0)
+   modal.get_by_role("button",name="Fechar",exact=True).click()
   preserved=pg.locator('[data-des-grupo-territorio="9"] .des-active-card').filter(has=pg.locator(".des-atribuicao").filter(has_text="Q2")).locator("h4").all_text_contents()
   limite_individual(1,2)
   expect(pg.locator("#des-quadras-aviso")).to_contain_text("Acima do limite: T9 Q1")
@@ -540,6 +601,9 @@ try:
   expect(pg.locator("#des-territorios-card")).to_contain_text("Sem quadras: 0")
   assert pg.locator('[data-des-mapa="9"] button[data-des-capacidade]').evaluate_all("els=>els.every(e=>e.textContent.includes('6 duplas'))")
   assert pg.locator('[data-des-mapa="13"] button[data-des-capacidade]').evaluate_all("els=>els.every(e=>e.textContent.includes('2 duplas'))")
+  pg.locator('[data-des-foco="13"]').click()
+  expect(pg.locator('[data-des-mapa="9"]')).not_to_be_visible()
+  expect(pg.locator('[data-des-mapa="13"]')).to_be_visible()
   for width in (320,390,1024):
    pg.set_viewport_size({"width":width,"height":844})
    grid=pg.locator('[data-des-mapa="13"] .des-q')
@@ -555,6 +619,8 @@ try:
    assert block.locator(".des-active-card").evaluate_all("(els)=>els.every(e=>e.querySelector('.des-atribuicao strong').textContent==='T'+e.parentElement.dataset.desGrupoTerritorio.padStart(2,'0'))")
    assert block.locator(".des-active-card").evaluate_all("(els)=>els.map(e=>Number(e.querySelector('.des-atribuicao span').textContent.match(/Q(\\d+)/)[1])).every((q,i,a)=>i===0||a[i-1]<=q)")
   # A pair with multiple territories is visible beneath both maps. Actions still target one original group.
+  pg.locator('[data-des-foco="9"]').click()
+  expect(pg.locator('[data-des-mapa="13"]')).not_to_be_visible()
   first=pg.locator('[data-des-grupo-territorio="9"] .des-active-card').first
   idx=first.get_attribute("data-des-grupo");name=first.locator("h4").inner_text()
   free=next(q for q in range(1,9) if pg.locator('[data-des-grupo-territorio="13"] .des-atribuicao').filter(has_text=f"Q{q}").count()<2)
@@ -562,8 +628,9 @@ try:
   first.locator(f'[data-des-atribuicao="{idx}|13:{free}"]').check()
   second=pg.locator(f'[data-des-grupo-territorio="13"] [data-des-grupo="{idx}"]')
   expect(second.locator("h4")).to_have_text(name)
-  expect(second.locator(".des-multi-territorio")).to_be_visible()
   expect(pg.locator(f'[data-des-grupo="{idx}"]')).to_have_count(2)
+  pg.locator('[data-des-foco="13"]').click()
+  expect(second.locator(".des-multi-territorio")).to_be_visible()
   second.locator("summary").click()
   second.locator(f'[data-des-atribuicao="{idx}|13:{free}"]').click()
   expect(second).to_have_count(0)

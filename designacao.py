@@ -308,6 +308,7 @@ def registrar(app, db, exige, corpo, inserir_usuario, auditar, titulo_limpo, cha
             if estado_link(c,cid,s,info,digest,ps,mapa(c,cid)) is None:
                 c.rollback();return err("Designação indisponível.",409)
             salvar(c,"saida_des_link:"+digest,info)
+            s.setdefault("publicada_em",time.time())
             gravar_estado(c,cid,d)
             return resp({"link":"/designacao-publica.html#"+token,"rev":d["rev"],"expira":s["expira"],"digest":digest})
 
@@ -387,6 +388,10 @@ def registrar(app, db, exige, corpo, inserir_usuario, auditar, titulo_limpo, cha
                 else:
                     if not ativa(s) or j.get("id")!=s["id"]:return err("A saída não está ativa. Atualize a tela.",409)
                     if acao!="presenca" and j.get("rev")!=d["rev"]:return err("A saída mudou. Atualize antes de confirmar.",409)
+                    if tipo=="designacao" and (s.get("publicada_em") or s.get("recebidas") or s.get("links")):
+                        if acao in ("previa","trocar_dupla","ajustar_quadra","prazo","encerrar_grupo") and j.get("confirmar_edicao") is not True:
+                            return err("Designação em consulta. Toca em Alterar designação antes de editar.",409)
+                        s.setdefault("publicada_em",time.time())
                     if acao=="presenca":
                         alvo=j.get("usuario",uid);pres=j.get("presente")
                         if type(alvo) is not int or alvo not in ps or type(pres) is not bool:raise ValueError("Confira o participante.")
@@ -416,7 +421,14 @@ def registrar(app, db, exige, corpo, inserir_usuario, auditar, titulo_limpo, cha
                             return err("Há listas ativas; a validade delas deve ser preservada.",409)
                         s["horas"]=h;s["expira"]=time.time()+3600*h
                     elif acao=="previa":
-                        grupos=j.get("grupos");validar_grupos(grupos,s["presentes"],ps)
+                        grupos=j.get("grupos")
+                        if tipo=="designacao" and j.get("preservar_duplas") is True:
+                            designados=[i for gp in s["grupos"] for i in gp["ids"]]
+                            if not set(designados)<=set(s["presentes"]):raise ValueError("Confere as presenças dos grupos.")
+                            validar_grupos(grupos,designados,ps)
+                            if [gp["ids"] for gp in grupos]!=[gp["ids"] for gp in s["grupos"]]:raise ValueError("Preserva a composição dos grupos ao definir quadras.")
+                            s["modo_designacao"]="territorio"
+                        else:validar_grupos(grupos,s["presentes"],ps)
                         if tipo=="designacao":
                             cfg=j.get("config")
                             if not isinstance(cfg,dict) or len(cfg)>999:raise ValueError("Confira territórios.")
@@ -467,6 +479,35 @@ def registrar(app, db, exige, corpo, inserir_usuario, auditar, titulo_limpo, cha
                         ga["ids"]=na;gb["ids"]=nb
                         for i in publicados:s["recebidas"].pop(str(i),None)
                         auditar(c,"saida_troca_dupla",f"Troca entre participantes #{a} e #{b}; demais duplas e quadras preservadas.",cong=cid)
+                    elif acao=="incluir_pendentes" and tipo=="designacao":
+                        novos=j.get("usuarios");destino=j.get("grupo");quadra=j.get("quadra","")
+                        ocupados={i for gp in s["grupos"] for i in gp["ids"]}
+                        if not isinstance(novos,list) or not 1<=len(novos)<=3 or any(type(i) is not int or i not in ps or i not in s["presentes"] or i in ocupados for i in novos) or len(set(novos))!=len(novos):
+                            raise ValueError("Escolhe participantes presentes que ainda não têm dupla.")
+                        if not isinstance(destino,list) or any(type(i) is not int for i in destino) or not isinstance(quadra,str):
+                            raise ValueError("Confere o grupo e a quadra.")
+                        gp=next((x for x in s["grupos"] if x["ids"]==destino),None) if destino else None
+                        if destino and gp is None:return err("O grupo mudou. Atualiza antes de incluir.",409)
+                        ids=destino+novos
+                        if not set(ids)<=set(s["presentes"]):raise ValueError("A presença mudou. Confere os participantes.")
+                        validar_grupos([{"ids":ids}],ids,ps)
+                        if gp and gp["quadras"] and quadra:raise ValueError("Mantém as quadras do grupo existente.")
+                        if quadra:
+                            if not re.fullmatch(r"[1-9][0-9]{0,2}:[1-9][0-9]?",quadra):raise ValueError("Quadra inválida.")
+                            n,q=map(int,quadra.split(":"));cfg=s["config"].get(str(n),{})
+                            if q not in cfg.get("quadras",[]) or q>mapa(c,cid).get(n,0) or sum(quadra in x["quadras"] for x in s["grupos"])>=limite_quadra(cfg,q):
+                                return err("Quadra sem vaga ou indisponível. Escolhe outra.",409)
+                        if gp:
+                            publicados=[i for i in destino if str(i) in s["recebidas"]]
+                            if (publicados or chave_grupo(destino) in s.get("links",{})) and j.get("confirmar_publicadas") is not True:
+                                return err("Confirma a alteração do grupo já enviado.",409)
+                            gp["ids"]=ids
+                            if quadra:gp["quadras"]=[quadra]
+                            for i in publicados:s["recebidas"].pop(str(i),None)
+                        else:
+                            s["grupos"].append({"ids":ids,"quadras":[quadra] if quadra else []})
+                        if quadra:s["modo_designacao"]="territorio"
+                        auditar(c,"saida_incluir_pendentes","Participantes incluídos em designação; demais grupos preservados.",cong=cid)
                     elif acao=="ajustar_quadra" and tipo=="designacao":
                         ids=j.get("usuarios");k=j.get("quadra");pres=j.get("marcar")
                         if not isinstance(ids,list) or not isinstance(k,str) or type(pres) is not bool or not re.fullmatch(r"[1-9][0-9]{0,2}:[1-9][0-9]?",k):raise ValueError("Confira a dupla e a quadra.")
@@ -481,12 +522,16 @@ def registrar(app, db, exige, corpo, inserir_usuario, auditar, titulo_limpo, cha
                                 gp.setdefault("excessos",[]).append(k)
                                 auditar(c,"saida_excesso_manual",f"Quadra {k} recebeu uma dupla adicional por decisão da liderança.",cong=cid)
                             gp["quadras"].append(k)
+                            s["modo_designacao"]="territorio"
                         elif not pres and k in gp["quadras"]:
                             gp["quadras"].remove(k);gp["excessos"]=[v for v in gp.get("excessos",[]) if v!=k]
                     elif acao=="enviar" and tipo=="designacao":
-                        validar_grupos(s["grupos"],s["presentes"],ps)
+                        # Late arrivals may remain pending while already valid groups are sent.
+                        designados=[i for gp in s["grupos"] for i in gp["ids"]]
+                        if not set(designados)<=set(s["presentes"]):raise ValueError("Confere as presenças dos grupos.")
+                        validar_grupos(s["grupos"],designados,ps)
                         alvos=j.get("usuarios")
-                        if not isinstance(alvos,list) or not alvos or any(type(i) is not int or i not in s["presentes"] for i in alvos):raise ValueError("Confira os destinatários.")
+                        if not isinstance(alvos,list) or not alvos or any(type(i) is not int or i not in designados for i in alvos):raise ValueError("Confira os destinatários.")
                         selecionadas=[gp for gp in s["grupos"] if any(i in alvos for i in gp["ids"])]
                         somente=j.get("somente_pares") is True
                         if not somente and any(not gp["quadras"] for gp in selecionadas) and j.get("confirmar_sem_quadras") is not True:
@@ -510,13 +555,16 @@ def registrar(app, db, exige, corpo, inserir_usuario, auditar, titulo_limpo, cha
                                 if somente and not anterior.get("revisar") and anterior.get("ids")==gp["ids"] and anterior.get("quadras") and set(anterior["quadras"])==set(gp["quadras"]):continue
                                 dados={"ids":gp["ids"],"quadras":[]} if somente else gp
                                 s["recebidas"][str(i)]={**dados,"revisar":False,"quantidades":{str(n):q for n,q in mapas.items() if q and any(k.startswith(str(n)+":") for k in dados["quadras"])}}
+                        if not somente and any(gp["quadras"] for gp in selecionadas):s["modo_designacao"]="territorio"
+                        elif somente and set(alvos)==set(designados) and not any(r.get("quadras") for r in s["recebidas"].values()):s["modo_designacao"]="pares"
+                        s.setdefault("publicada_em",time.time())
                         historico_add(d,enviadas)
                     elif acao=="reiniciar" and tipo=="designacao":
                         if j.get("confirmar_reinicio") is not True:return err("Confirma o reinício da designação.",409)
                         # Keep attendance, duration, historical observations, visits and NC intact.
                         # Prior links and received assignments must not be reused after a restart.
                         s["reiniciada_em"]=time.time()
-                        s["grupos"]=[];s["config"]={};s["recebidas"]={};s["links"]={};s["avisos"]=[]
+                        s["grupos"]=[];s["config"]={};s["recebidas"]={};s["links"]={};s["avisos"]=[];s.pop("modo_designacao",None);s.pop("publicada_em",None)
                         auditar(c,"saida_reiniciar_designacao","Designação reiniciada; presenças, validade e histórico preservados.",cong=cid)
                     elif acao=="encerrar":
                         s["encerrada"]=True

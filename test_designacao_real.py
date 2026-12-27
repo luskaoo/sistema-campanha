@@ -25,7 +25,7 @@ assert leader.put("/api/territorios/1/1/quadras",json={"quantidade":1,"anterior"
 assert other.put("/api/territorios/1/1/quadras",json={"quantidade":2,"anterior":1}).status_code==404
 def get(cli,tipo="designacao"):return cli.get("/api/saidas/"+tipo).json
 def post(cli,acao,tipo="designacao",status=200,**j):
-    st=get(cli,tipo);data={"acao":acao,"id":st["id"],"rev":st["rev"],**j}
+    st=get(cli,tipo);data={"acao":acao,"id":st["id"],"rev":st["rev"],"confirmar_edicao":True,**j}
     r=cli.post("/api/saidas/"+tipo,json=data)
     assert r.status_code==status,(acao,r.status_code,r.json)
     return r.json
@@ -61,6 +61,11 @@ assert get(leader)["turno"]["grupos"][0]["ids"]==[aid]
 assert not get(a)["recebida"]
 post(leader,"enviar",usuarios=[aid])
 assert get(a)["recebida"]["ids"]==[aid]
+# A published sortie may be edited only via an explicit edit acknowledgement.
+antes_lock=get(leader)
+post(leader,"ajustar_quadra",usuarios=[aid],quadra="1:1",marcar=False,confirmar_edicao=False,status=409)
+post(leader,"previa",grupos=[{"ids":[aid],"quadras":[]}],config={},confirmar_edicao=False,status=409)
+assert get(leader)==antes_lock
 post(a,"presenca",presente=False,confirmar_saida=True,observacao="Pausa")
 post(a,"presenca",presente=True)
 assert get(a)["recebida"]["ids"]==[aid] and get(a)["recebida"]["quadras"]==["1:1"]
@@ -329,3 +334,49 @@ post(leader,"previa",grupos=sem_q,config={"2":{"limite":2,"quadras":[1,2],"limit
 post(leader,"ajustar_quadra",usuarios=sem_q[0]["ids"],quadra="2:2",marcar=True,exceder=True,status=400)
 assert get(leader)["turno"]["config"]==cfg_zero
 print("LIMITE_ZERO_QUADRA_EXCLUIDA_OK")
+
+# Late arrival: independently include new people without touching the other received groups.
+late,lateid=login("Atrasado Teste A");late2,late2id=login("Atrasado Teste B");late3,late3id=login("Atrasado Teste C")
+for pessoa in [lateid,late2id,late3id]:post(leader,"classificar",usuario=pessoa,grupo="H",faixa="Adulto")
+post(leader,"previa",grupos=[{**sem_q[0],"quadras":["2:1"]},{**sem_q[1],"quadras":["2:1"]},sem_q[2]],config=cfg_zero)
+post(leader,"enviar",usuarios=sem_q[0]["ids"]+sem_q[1]["ids"])
+token_inalterado=link(sem_q[1]["ids"])
+token_alterado=link(sem_q[0]["ids"])
+# Two leaders see the same sortie. A stale send cannot overwrite the fresh presence.
+leader2,_=login("Segundo Dirigente Teste","dirigente")
+stale=get(leader)["rev"]
+post(leader2,"presenca",usuario=lateid,presente=True)
+assert get(leader)["turno"]==get(leader2)["turno"]
+snapshot=get(leader)
+post(leader,"enviar",usuarios=sem_q[0]["ids"],rev=stale,status=409)
+assert get(leader)==snapshot
+for cli in [late2,late3]:post(cli,"presenca",presente=True)
+assert get(leader)["turno"]==get(leader2)["turno"]
+# A late arrival never requires rebuilding groups just to assign existing blocks.
+base_pendente=get(leader)
+post(leader,"previa",grupos=base_pendente["turno"]["grupos"],config=cfg_zero,preservar_duplas=True)
+assert get(leader)["turno"]["grupos"]==base_pendente["turno"]["grupos"]
+before=get(leader);grupo1,grupo2,grupo3=before["turno"]["grupos"]
+post(late,"incluir_pendentes",grupo=grupo1["ids"],usuarios=[lateid],status=403)
+post(leader,"incluir_pendentes",grupo=grupo1["ids"],usuarios=[lateid],rev=before["rev"]-1,status=409)
+post(leader,"incluir_pendentes",grupo=grupo1["ids"],usuarios=[lateid],status=409)
+assert get(leader)==before
+post(leader,"incluir_pendentes",grupo=grupo1["ids"],usuarios=[lateid],confirmar_publicadas=True)
+after=get(leader)
+assert after["turno"]["grupos"]==[{**grupo1,"ids":grupo1["ids"]+[lateid]},grupo2,grupo3]
+assert after["turno"]["recebidas"]=={k:v for k,v in before["turno"]["recebidas"].items() if int(k) not in grupo1["ids"]}
+assert get(late)["recebida"] is None
+assert ext.post(url,json={"token":token_inalterado}).status_code==200
+assert ext.post(url,json={"token":token_alterado}).status_code==404
+# Other pending people do not block sending just the changed trio.
+post(leader,"enviar",usuarios=grupo1["ids"]+[lateid])
+assert get(late)["recebida"]["ids"]==grupo1["ids"]+[lateid]
+assert get(late2)["recebida"] is None
+post(leader,"incluir_pendentes",grupo=[],usuarios=[late2id,late3id],quadra="2:2",status=409)
+post(leader,"incluir_pendentes",grupo=[],usuarios=[late2id,late3id],quadra="2:1",status=409)
+post(leader,"incluir_pendentes",grupo=[],usuarios=[late2id,late3id])
+assert get(leader)["turno"]["grupos"][-1]=={"ids":[late2id,late3id],"quadras":[]}
+post(leader,"enviar",usuarios=[late2id,late3id],somente_pares=True)
+assert get(late2)["recebida"]["ids"]==[late2id,late3id]
+assert get(leader)["turno"]["recebidas"][str(grupo2["ids"][0])]==before["turno"]["recebidas"][str(grupo2["ids"][0])]
+print("ATRASADOS_INCLUSAO_TRIO_NOVA_DUPLA_ENVIO_PARCIAL_LINKS_PRESERVADOS_OK")
