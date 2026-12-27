@@ -38,10 +38,10 @@ function dadosFoto(f){return new Promise((resolve,reject)=>{const r=new FileRead
 function agendarLimpeza(vencimento){
  clearTimeout(cacheTimer);cacheTimer=setTimeout(()=>{limparCacheFoto();if(vinculoFoto){limparFoto();consent.checked=false;atualizarBotao();}},Math.max(0,vencimento-Date.now()));
 }
-function guardarFoto(id,dados,tipo,expressao,estilo){
+function guardarFoto(id,dados,tipo,expressao,estilo,mascotes){
  if(!conta?.id||!dados)return;
  const vence=Date.now()+PRAZO_FOTO;
- try{sessionStorage.setItem(CACHE_FOTO,JSON.stringify({uid:conta.id,cong:conta.congregacao?.id,id,dados,tipo,expressao,estilo,vence}));agendarLimpeza(vence);}catch{}
+ try{sessionStorage.setItem(CACHE_FOTO,JSON.stringify({uid:conta.id,cong:conta.congregacao?.id,id,dados,tipo,expressao,estilo,mascotes,vence}));agendarLimpeza(vence);}catch{}
 }
 function recuperarFoto(r){
  if(fotoAtual)return;
@@ -56,7 +56,7 @@ function recuperarFoto(r){
   visualizarFoto(arquivoPronto,"Foto da geração anterior");vinculoFoto=r.id;consent.checked=true;
   const tipo=c.tipo==="animada"?"animada":"estatica";form.querySelector('[name="fig-tipo"][value="'+tipo+'"]').checked=true;
   $("fig-expressao").value=typeof c.expressao==="string"?c.expressao.slice(0,100):"";
-  selecionarEstilo(c.estilo);
+  selecionarEstilo(c.estilo);for(const b of form.querySelectorAll("[name=fig-mascotes]"))b.checked=Array.isArray(c.mascotes)&&c.mascotes.includes(b.value);
   agendarLimpeza(c.vence);
  }catch{limparCacheFoto();limparFoto();}
 }
@@ -75,7 +75,7 @@ function atualizarBotao(){
  $("fig-salvar").disabled=bloqueado;
  $("fig-cancelar").disabled=alterandoRascunho;
  foto.disabled=consent.disabled=enviando||aguardandoGeracao(rascunho);
- $("fig-expressao").disabled=foto.disabled;$("fig-estilo").disabled=foto.disabled;for(const b of estilos)b.disabled=foto.disabled;
+ $("fig-expressao").disabled=foto.disabled;$("fig-estilo").disabled=foto.disabled;for(const b of estilos)b.disabled=foto.disabled;for(const b of form.querySelectorAll("[name=fig-mascotes]"))b.disabled=foto.disabled;
  document.querySelectorAll('[name="fig-tipo"]').forEach(e=>e.disabled=foto.disabled);
 }
 function progresso(id,etapa,rotulo){
@@ -322,17 +322,17 @@ async function prepararFoto(file){
 form.addEventListener("submit",async e=>{
  e.preventDefault();if(enviando||alterandoRascunho||aguardandoGeracao(rascunho)||!ativo||!config?.ativo||config.restantes!==null&&config.restantes<=0)return;
  const f=fotoAtual;if(!f||!consent.checked)return texto("fig-gerar-status","Escolhe uma foto e confirma a autorização.");
- const tipo=form.querySelector("[name=fig-tipo]:checked")?.value||"estatica",expressao=$("fig-expressao").value.trim(),estilo=$("fig-estilo").value;
+ const tipo=form.querySelector("[name=fig-tipo]:checked")?.value||"estatica",expressao=$("fig-expressao").value.trim(),estilo=$("fig-estilo").value,mascotes=[...form.querySelectorAll("[name=fig-mascotes]:checked")].map(b=>b.value);
  if(f.size>12*1024*1024)return texto("fig-gerar-status","A foto pode ter no máximo 12 MB.");
  enviando=true;atualizarBotao();const vez=geracao;texto("fig-gerar-status","Preparando foto…");progresso("fig-enviando-progresso","preparando","Preparando foto");
  try{
   const arquivo=arquivoPronto||await prepararFoto(f);
   let dados=null;try{dados=await dadosFoto(arquivo);}catch{}
   if(!ativo||vez!==geracao)return;
-  const body=new FormData();body.append("foto",arquivo);body.append("consentimento","sim");body.append("chave",chave());body.append("tipo",tipo);body.append("expressao",expressao);body.append("estilo",estilo);
+  const body=new FormData();body.append("foto",arquivo);body.append("consentimento","sim");body.append("chave",chave());body.append("tipo",tipo);body.append("expressao",expressao);body.append("estilo",estilo);for(const m of mascotes)body.append("mascotes",m);
   progresso("fig-enviando-progresso","enviando","Enviando foto");const r=await api("/gerar",{method:"POST",headers:{"X-Anotar-Figurinha":"1"},body});
   if(!ativo||vez!==geracao)return;
-  arquivoPronto=arquivo;vinculoFoto=r.id;guardarFoto(r.id,dados,tipo,expressao,estilo);
+  arquivoPronto=arquivo;vinculoFoto=r.id;guardarFoto(r.id,dados,tipo,expressao,estilo,mascotes);
   progresso("fig-enviando-progresso",null);mostrarRascunho({id:r.id,estado:r.estado,tipo:tipo,em_fila:r.em_fila,posicao_fila:r.posicao_fila});texto("fig-gerar-status","Pedido recebido. Acompanha o andamento abaixo.");
   await carregarConfig(vez);
  }catch(err){if(ativo&&vez===geracao)texto("fig-gerar-status",err.message);}

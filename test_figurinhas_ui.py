@@ -16,7 +16,8 @@ for x in (100,150,200,150):
  draw.ellipse((185,70,325,210),fill="#f48e23");draw.rectangle((230,210,280,410),fill="#187295")
  draw.ellipse((x,220,x+60,280),fill="#f48e23");frames.append(frame)
 frames[0].save(anim,"GIF",save_all=True,append_images=frames[1:],duration=200,loop=0,disposal=2)
-fig.gerar_openai=lambda *args:(anim.getvalue() if args[-2]=="animada" else out.getvalue(),20,30,1060)
+chamadas_mascotes=[]
+fig.gerar_openai=lambda *args,**kw:(chamadas_mascotes.append(kw.get("mascotes",())) or (anim.getvalue() if args[-2]=="animada" else out.getvalue(),20,30,1060))
 fig.testar_openai=lambda *args:(True,"Conexão OK.")
 server=make_server("127.0.0.1",0,app.app,threaded=True);threading.Thread(target=server.serve_forever,daemon=True).start()
 base=f"http://127.0.0.1:{server.server_port}"
@@ -121,6 +122,8 @@ try:
   pg.locator('label:has(input[value=animada])').click()
   pg.locator("#fig-expressao").fill("pulando")
   pg.locator("[data-fig-estilo=caricatura]").click()
+  pg.locator('[name="fig-mascotes"][value="chiminha"]').check()
+  pg.locator('[name="fig-mascotes"][value="berguinha"]').check()
   pg.locator("#fig-consentimento").check()
   pg.screenshot(path=".qa-venv/fig-upload-390.png")
   pg.locator("#fig-gerar").click()
@@ -138,6 +141,9 @@ try:
   expect(pg.locator('input[value=animada]')).to_be_checked()
   expect(pg.locator("#fig-expressao")).to_have_value("pulando")
   expect(pg.locator("#fig-estilo")).to_have_value("caricatura")
+  expect(pg.locator('[name="fig-mascotes"][value="chiminha"]')).to_be_checked()
+  expect(pg.locator('[name="fig-mascotes"][value="berguinha"]')).to_be_checked()
+  assert ("chiminha","berguinha") in chamadas_mascotes
   expect(pg.locator("[data-fig-estilo=caricatura]")).to_have_attribute("aria-pressed","true")
   assert pg.locator("#fig-foto").evaluate("e=>e.files.length")==0
   pg.on("filechooser",lambda _:errs.append("Seletor de arquivo inesperado"))

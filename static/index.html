@@ -1405,6 +1405,13 @@ html.anotar-ios-app #anotar-estrutura > nav {
   position: relative; inset: auto; flex: 0 0 auto; background: #fff;
   backdrop-filter: none; -webkit-backdrop-filter: none;
 }
+#figurinhas .fig-mascotes-opcoes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.55rem}
+#figurinhas .fig-mascotes-opcoes label{display:grid;justify-items:center;align-content:center;gap:.3rem;border:1px solid #d6c3aa;border-radius:12px;padding:.4rem;background:#fff;cursor:pointer}
+#figurinhas .fig-mascotes-opcoes label:has(input:checked){border-color:#ff8700;background:#fff1de;box-shadow:inset 0 0 0 1px #ff8700}
+#figurinhas .fig-mascotes-opcoes img{width:100%;height:76px;object-fit:contain}
+#figurinhas .fig-mascotes-opcoes label span{display:flex;align-items:center;justify-content:center;gap:.25rem;min-height:44px;font-size:.85rem;font-weight:700}
+#figurinhas .fig-mascotes-opcoes input{width:22px;height:22px;min-width:22px;min-height:22px;margin:0;accent-color:#b86a0d}
+#figurinhas .fig-mascotes>small{display:block;margin-top:.3rem;color:#746957}
 </style>
 <link rel="stylesheet" href="/designacao-piloto.css?v=12">
 </head>
@@ -1907,6 +1914,7 @@ html.anotar-ios-app #anotar-estrutura > nav {
             <label><input type="radio" name="fig-tipo" value="estatica" checked><span>Estática</span></label>
             <label><input type="radio" name="fig-tipo" value="animada"><span>Animada</span></label>
           </fieldset>
+          <fieldset class="fig-estilos fig-mascotes"><legend>Incluir mascotes (opcional)</legend><div class="fig-mascotes-opcoes"><label><img src="/img/chiminha.webp" alt="" loading="lazy"><span><input type="checkbox" name="fig-mascotes" value="chiminha"> Chiminha</span></label><label><img src="/img/berguinha.webp" alt="" loading="lazy"><span><input type="checkbox" name="fig-mascotes" value="berguinha"> Berguinha</span></label></div><small>Escolhe um, os dois ou nenhum.</small></fieldset>
           <div class="field"><label for="fig-expressao">Expressão ou movimento (opcional)</label><input type="text" id="fig-expressao" maxlength="100" placeholder="Ex.: feliz, triste, pulando"></div>
           <label class="sn fig-consentimento"><input type="checkbox" id="fig-consentimento" required><span>Confirmo que as pessoas da foto autorizaram o envio ao serviço externo de IA, inclusive os responsáveis por menores.</span></label>
           <button class="send" type="submit" id="fig-gerar">Gerar figurinha</button>
@@ -5659,7 +5667,7 @@ window.AnotarMaps=(()=>{
 </script>
 <script src="/nao-em-casa.js?v=30"></script>
 <script src="/mural.js?v=21"></script>
-<script src="/figurinhas.js?v=15"></script>
+<script src="/figurinhas.js?v=16"></script>
 <script src="/designacao-piloto.js?v=23"></script>
 <script src="/territorio-quadras.js?v=1"></script>
 <script src="/agenda.js?v=campanha-retornos-21"></script>
@@ -5684,7 +5692,7 @@ window.AnotarMaps=(()=>{
     document.getElementById("app-iniciando").hidden=true;
     document.querySelector("nav").hidden=false;
     // Não recarrega automaticamente: pode haver uma anotação em andamento.
-    const local=169, painel=document.getElementById("app-atualizacao"), botao=document.getElementById("app-atualizar");
+    const local=170, painel=document.getElementById("app-atualizacao"), botao=document.getElementById("app-atualizar");
     let verificada=0, nova=0, conferindo=false;
     async function conferir(){
       if(convite||redefinicao||document.hidden||!navigator.onLine||conferindo||Date.now()-verificada<5000)return;

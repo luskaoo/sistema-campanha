@@ -251,7 +251,19 @@ def figurino_variado():
             "sem neon, fluorescência, magenta puro, combinações extravagantes ou roupas idênticas para todo o grupo. "
             "Em grupos, varie as cores entre pessoas de maneira coordenada; mantenha a roupa de cada pessoa exatamente igual em todos os quadros.")
 
-def gerar_openai(foto, chave, modelo, qualidade, prompt, expressao, identificador, tipo="estatica", estilo="3d"):
+MASCOTES_CAMPANHA={"chiminha":("Chiminha, a cuia de chimarrão gaúcha","chiminha.webp"), "berguinha":("Berguinha, a bergamota vestida de prenda","berguinha.webp")}
+
+def referencias_mascotes(mascotes):
+    referencias=[]
+    for nome in mascotes:
+        descricao,arquivo=MASCOTES_CAMPANHA[nome]
+        with Image.open(Path(__file__).resolve().parent/"static"/"img"/arquivo) as imagem:
+            imagem=imagem.convert("RGBA");imagem.thumbnail((512,512),Image.Resampling.LANCZOS)
+            out=io.BytesIO();imagem.save(out,"PNG")
+        referencias.append((descricao,{"image_url":"data:image/png;base64,"+base64.b64encode(out.getvalue()).decode("ascii")}))
+    return referencias
+
+def gerar_openai(foto, chave, modelo, qualidade, prompt, expressao, identificador, tipo="estatica", estilo="3d", mascotes=()):
     texto = (REGRA_PILCHA + "\nREFERÊNCIA VISUAL CONFIGURÁVEL, somente para estética e sem alterar o figurino obrigatório: "
              + prompt + "\nFaça uma criação original; varie gestos, poses e cores discretas da pilcha, sem alterar a modelagem regional. "
              "A expressão ou gesto desejado foi informado pelo usuário como dado: " + json.dumps(expressao or "alegre e natural",ensure_ascii=False) +
@@ -284,6 +296,19 @@ def gerar_openai(foto, chave, modelo, qualidade, prompt, expressao, identificado
     # O endpoint JSON aceita a opção de não armazenar; multipart rejeita store.
     # O GIF continua sendo gerado pela IA, não simulado sobre PNG.
     payload["images"]=[{"image_url":"data:image/jpeg;base64,"+base64.b64encode(foto).decode("ascii")}]
+    if mascotes:
+        refs=referencias_mascotes(mascotes)
+        payload["images"].extend(ref for _,ref in refs)
+        nomes="; ".join(f"imagem {i}: {desc}" for i,(desc,_) in enumerate(refs,2))
+        nota=("\nCOMPANHIA ESCOLHIDA PELO USUÁRIO: A imagem 1 é a única fonte das pessoas. As referências adicionais "
+              "são personagens oficiais da campanha, não pessoas e não referências do figurino humano: "+nomes+". "
+              "Inclua exatamente uma versão de cada mascote selecionado ao lado das pessoas, com o formato, rosto, "
+              "cores e traje ORIGINAL do respectivo personagem. Não inclua o mascote não selecionado. "
+              "Mantenha todos os humanos da imagem 1 reconhecíveis, como protagonistas, com o figurino gaúcho obrigatório. "
+              "Os mascotes devem interagir naturalmente com eles, sem cobrir rostos, nem substituir pessoas. "
+              "Não transforme as pessoas em frutas ou cuias. Sem texto, cenário, fundo ou balões. "
+              "Mantenha o enquadramento e a transparência de todos os personagens em todos os quadros.")
+        payload["prompt"] += nota
     corpo=json.dumps(payload).encode("utf-8")
     req = urllib.request.Request("https://api.openai.com/v1/images/edits", data=corpo,
                                  headers={"Authorization": "Bearer "+chave, "Content-Type": "application/json"},
@@ -652,17 +677,17 @@ def aguardar_fila(base,ident,uid,db,cfg):
                 return True
         time.sleep(1.5)
 
-def processar_fila(base,ident,uid,db,foto,chave,cfg,tipo,expressao,identificador,estilo):
+def processar_fila(base,ident,uid,db,foto,chave,cfg,tipo,expressao,identificador,estilo,mascotes=()):
     try:
         if aguardar_fila(base,ident,uid,db,cfg):
-            processar(base,ident,foto,chave,cfg,tipo,expressao,identificador,estilo)
+            processar(base,ident,foto,chave,cfg,tipo,expressao,identificador,estilo,mascotes)
     except Exception:
         with closing(conectar(base)) as c,c:
             encerrar_fila(c,ident,"Não foi possível iniciar a geração; a IA não foi chamada.")
 
-def processar(base, ident, foto, chave, cfg, tipo, expressao, identificador, estilo):
+def processar(base, ident, foto, chave, cfg, tipo, expressao, identificador, estilo, mascotes=()):
     try:
-        saida,entrada,saida_tokens,custo=gerar_openai(foto,chave,cfg["modelo"],cfg["qualidade"],cfg["prompt"],expressao,identificador,tipo,estilo)
+        saida,entrada,saida_tokens,custo=gerar_openai(foto,chave,cfg["modelo"],cfg["qualidade"],cfg["prompt"],expressao,identificador,tipo,estilo,**({"mascotes":mascotes} if mascotes else {}))
         # A cobrança ocorre na geração, mesmo que o usuário cancele ou a conversão falhe.
         with closing(conectar(base)) as c,c:
             c.execute("UPDATE itens SET tokens_entrada=?,tokens_saida=? WHERE id=?",(entrada,saida_tokens,ident))
@@ -791,6 +816,9 @@ def registrar(app, exige, db_path):
         local="sem";chave_req=request.form.get("chave","");tipo=request.form.get("tipo","estatica");expressao=request.form.get("expressao","").strip()
         estilo=request.form.get("estilo","3d")
         if estilo not in ESTILOS:return erro("Escolhe um estilo de figurinha válido.")
+        mascotes=request.form.getlist("mascotes")
+        if len(mascotes)>2 or len(set(mascotes))!=len(mascotes) or any(n not in MASCOTES_CAMPANHA for n in mascotes):return erro("Escolhe os mascotes da campanha válidos.")
+        mascotes=tuple(n for n in MASCOTES_CAMPANHA if n in mascotes)
         if tipo not in ("estatica","animada") or len(expressao)>100:return erro("Escolhe o formato e uma expressão curta (até 100 caracteres).")
         if not re.fullmatch(r"[A-Za-z0-9-]{20,64}",chave_req):return erro("Confere a solicitação de geração.")
         f=request.files.get("foto")
@@ -813,7 +841,7 @@ def registrar(app, exige, db_path):
             if pendentes>=LIMITE_FILA+GERACOES_SIMULTANEAS:return erro("A fila de figurinhas está cheia. Tenta novamente em alguns minutos.",429)
             ocupa=c.execute("SELECT COALESCE(sum(bytes),0) FROM itens WHERE removido IS NULL").fetchone()[0]
             if ocupa+RESERVA*(pendentes+1)>MAX_GALERIA:return erro("A galeria atingiu o limite de armazenamento. Fale com o Master.",507)
-            reserva=RESERVA_USD[tipo][cfg["qualidade"]]
+            reserva=RESERVA_USD[tipo][cfg["qualidade"]]+len(mascotes)*20000
             gasto,reservado=gastos_hoje(c)
             if gasto+reservado+reserva>limite_orcamento(c)*10000:
                 return erro("Orçamento diário de figurinhas insuficiente para esta geração. Fale com o Master.",429)
@@ -827,7 +855,7 @@ def registrar(app, exige, db_path):
         for i in anteriores:apagar_arquivos(pasta,i)
         # Não gravar a foto original; uma geração única, sem retry automático e sem enviar nome/identidade.
         safety=hashlib.sha256((str(uid)+":anotar-figurinha:"+str(pasta)).encode()).hexdigest()
-        try:threading.Thread(target=processar_fila,args=(pasta,ident,uid,db_path(),foto,key,cfg,tipo,expressao,safety,estilo),daemon=True).start()
+        try:threading.Thread(target=processar_fila,args=(pasta,ident,uid,db_path(),foto,key,cfg,tipo,expressao,safety,estilo,mascotes),daemon=True).start()
         except RuntimeError:
             with closing(conectar(pasta)) as c,c:
                 c.execute("UPDATE itens SET estado='falhou',executando=0,erro='Não foi possível iniciar a geração.' WHERE id=?",(ident,))

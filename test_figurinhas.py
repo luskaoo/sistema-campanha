@@ -189,6 +189,26 @@ fig.abrir_openai=responder
 for estilo in fig.ESTILOS:
  assert fig.gerar_openai(entrada.getvalue(),key,args["modelo"],"medium","Traje Oktoberfest e corset","use avental alpino","qa","animada",estilo)[0]==anim.getvalue()
 fig.abrir_openai=responder_estatico
+# The four mascot combinations must attach only the selected original assets, never another person's photo.
+for mascotes in ((),("chiminha",),("berguinha",),("chiminha","berguinha")):
+ def responder_mascotes(req,timeout):
+  payload=json.loads(req.data);assert len(payload["images"])==1+len(mascotes)
+  if mascotes:
+   assert "A imagem 1 é a única fonte das pessoas" in payload["prompt"]
+   assert "Não transforme as pessoas em frutas ou cuias" in payload["prompt"]
+   for i,nome in enumerate(mascotes,1):
+    descricao=fig.MASCOTES_CAMPANHA[nome][0];assert descricao in payload["prompt"]
+    url=payload["images"][i]["image_url"];assert url.startswith("data:image/png;base64,")
+    with Image.open(io.BytesIO(base64.b64decode(url.split(",",1)[1]))) as im:assert im.mode=="RGBA" and max(im.size)<=512
+  else:assert "COMPANHIA ESCOLHIDA PELO USUÁRIO" not in payload["prompt"]
+  assert payload["background"]=="transparent" if payload["output_format"]=="png" else "background" not in payload
+  resultado=anim.getvalue() if payload["output_format"]=="gif" else out.getvalue()
+  return Resposta(json.dumps({"data":[{"b64_json":base64.b64encode(resultado).decode()}]}).encode())
+ fig.abrir_openai=responder_mascotes
+ for tipo in ("estatica","animada"):
+  fig.gerar_openai(entrada.getvalue(),key,args["modelo"],"medium",fig.PROMPT,"feliz","qa",tipo,"3d",mascotes)
+fig.abrir_openai=responder_estatico
+print("MASCOTES: quatro combinações, fotos de referência originais e formatos estático/animado OK")
 # Error handling must identify request errors without exposing the raw provider message.
 import urllib.error
 def rejeitar(req,timeout):
