@@ -9,15 +9,15 @@ from functools import lru_cache
 from io import BytesIO
 from pathlib import Path
 
-TAM_MAX = {"foto": 12 * 1024**2, "video": 30 * 1024**2, "figurinha": 500 * 1024}
-MAX_SAIDA = {"foto": 2 * 1024**2, "video": 8 * 1024**2, "figurinha": 500 * 1024}
+TAM_MAX = {"foto": 12 * 1024**2, "video": 80 * 1024**2, "figurinha": 500 * 1024}
+MAX_SAIDA = {"foto": 2 * 1024**2, "video": 14 * 1024**2, "figurinha": 500 * 1024}
 MAX_PIXELS_FOTO = 32_000_000
 LADO_FOTO = 1920
 LIMITE_FOTO = 500 * 1024
 MAX_PIXELS_VIDEO = 17_000_000
 MENSAGEM_FOTO = "Escolha uma foto JPEG, PNG ou WebP válida."
-MENSAGEM_VIDEO = "Não consegui preparar o vídeo. Tente um MP4, MOV ou WebM de até 30 segundos."
-MENSAGEM_TEMPO = "O vídeo deve ter até 30 segundos."
+MENSAGEM_VIDEO = "Não consegui preparar o vídeo. Tente um MP4, MOV ou WebM de até 60 segundos."
+MENSAGEM_TEMPO = "O vídeo deve ter até 60 segundos."
 DURACAO = re.compile(rb"(?m)^  Duration: (\d{2,3}):(\d\d):(\d\d\.\d\d), start:")
 DECODIFICADORES = "h264,hevc,av1,vp9,vp8,mpeg4,mjpeg,aac,mp3,opus,vorbis,alac,pcm_s16le,pcm_s16be"
 
@@ -200,7 +200,7 @@ def _video(origem, saida, miniatura):
         duracao = _duração(ffmpeg, origem, fmt)
         if duracao <= 0:
             raise ErroMidia(MENSAGEM_VIDEO)
-        if duracao > 30:
+        if duracao > 60:
             raise ErroMidia(MENSAGEM_TEMPO)
         _rodar(_base(ffmpeg) + _entrada(origem, fmt) + [
             "-map", "0:V:0", "-map", "0:a:0?", "-map_metadata", "-1", "-map_chapters", "-1",
@@ -208,15 +208,15 @@ def _video(origem, saida, miniatura):
             "-fpsmax", "30", "-pix_fmt", "yuv420p", "-c:v", "libx264", "-preset", "veryfast",
             "-threads", "1", "-crf", "26", "-maxrate", "1400k", "-bufsize", "1400k",
             "-c:a", "aac", "-ac", "2", "-b:a", "96k",
-            "-movflags", "+faststart", "-t", "30.2", "-fs", str(MAX_SAIDA["video"]),
+            "-movflags", "+faststart", "-t", "60.2", "-fs", str(MAX_SAIDA["video"]),
             "-f", "mp4", str(saida),
-        ], 50)
+        ], 100)
         # A duração da cópia, sem metadados do arquivo original, confirma o limite.
         duracao_saida = _duração(ffmpeg, saida, "mov")
         # Um frame de vídeo ou pacote AAC pode terminar até ~1 frame após o limite.
-        if duracao_saida <= 0:
+        if duracao_saida <= 0 or duracao_saida < duracao - .25:
             raise ErroMidia(MENSAGEM_VIDEO)
-        if duracao_saida > 30.05:
+        if duracao_saida > 60.05:
             raise ErroMidia(MENSAGEM_TEMPO)
         _rodar(_base(ffmpeg) + _entrada(saida, "mov") + [
             "-map", "0:V:0", "-map_metadata", "-1", "-frames:v", "1",

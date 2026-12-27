@@ -247,3 +247,22 @@
 #designacao.des-piloto-novo .des-piloto-trocar .saida-previa-grupo{border:0;padding:0;margin:0}
 #designacao.des-piloto-novo .des-piloto-presencas #des-presenca-lista{margin:0}
 #designacao.des-piloto-novo .des-piloto-ajustes button{margin:.25rem 0}
+
+/* Publicador: consulta de quadras sem editar. */
+#des-atalho-registro:not([hidden]){display:block;width:100%;margin:0 0 .75rem}
+.des-publicador-card .des-presente{display:block;color:#276b3d;font-size:1rem;margin:.35rem 0 .7rem}
+.des-publicador-card .des-publicador-nomes{font-size:1.13rem;line-height:1.35;overflow-wrap:anywhere;margin:.25rem 0 1rem}
+.des-publicador-quadra{font-weight:700;font-size:1rem;margin:.8rem 0 .25rem}
+.des-publicador-card .des-map-head{display:flex;justify-content:flex-end;align-items:center}
+.des-publicador-card .des-map-head strong{display:none}
+.des-publicador-card .des-mapa-svg,.des-publicador-card .des-mapa-foto{width:100%;display:block;max-height:410px;border-radius:12px;object-fit:contain}
+.des-publicador-card [data-des-consulta]{cursor:pointer}
+.des-publicador-card .des-mapa-svg g,.des-publicador-card .des-mapa-svg text{pointer-events:none}
+.des-consulta-grade{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.35rem;margin:.45rem 0 .8rem}
+.des-q-consulta{min-height:44px;background:#f4f4f4;box-shadow:none;font-weight:600;padding:.3rem;border:1px solid #d4cfc6}
+.des-q-consulta.minha{background:#ffedd5;border-color:#e68216;color:#633804}
+.des-retirar-presenca{background:transparent!important;border:0!important;box-shadow:none!important;width:100%;min-height:44px;color:#6e6358;text-decoration:underline}
+.des-consulta-quadra,.des-visualizar-publicador{width:min(94vw,520px);max-height:90dvh;overflow:auto}
+.des-consulta-nomes{font-size:.95rem;line-height:1.4;padding:.5rem 0;border-bottom:1px solid #ded8ce;overflow-wrap:anywhere}
+.des-visualizar-publicador select{width:100%;margin:.5rem 0}
+.des-visualizar-publicador .des-publicador-card{margin-top:.75rem}

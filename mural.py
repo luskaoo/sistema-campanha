@@ -18,9 +18,9 @@ BASE = "/api/mural"
 ATE = date(2027, 1, 31)
 REACOES = {"coracao", "palmas", "alegria", "maos", "oracao", "joinha"}
 REACOES_ANTIGAS = {"estrela", "abraco"}
-COTA = 160 * 1024**2
+COTA = 512 * 1024**2
 RESTANTE_MINIMO = 256 * 1024**2
-PROCESSANDO_MAX = 180
+PROCESSANDO_MAX = 300
 MAX_FOTOS = 5
 MAX_ENVIO_ALBUM = 20 * 1024**2
 LIMITE_MASTER_PADRAO = 50
@@ -306,7 +306,7 @@ def registrar(app, db, exige, corpo, chave_nome, db_path, auditar, muitos_envios
                 return erro("Não consegui confirmar o tamanho das fotos.", 400)
             teto = MAX_ENVIO_ALBUM
         if tamanho <= 0 or tamanho > teto or any(not 0 < z <= TAM_MAX[tipo] for z in tamanhos):
-            return erro("Limite: 12 MB por foto, 20 MB por álbum ou 30 MB por vídeo.", 413)
+            return erro("Limite: 12 MB por foto, 20 MB por álbum ou 80 MB por vídeo.", 413)
         if muitos_envios(f"mural:envio:{g.eu['id']}", 10):
             return erro("Aguarde um pouco e tente de novo.", 429)
         chave = secrets.token_hex(16)

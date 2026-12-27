@@ -87,4 +87,11 @@ assert Image.open(io.BytesIO(fig.compor_plano_mural(foto,parcial,["chiminha"])))
 dois={"rostos":[{"x":630,"y":100,"w":150,"h":250}],"planos":[{"itens":[item("chiminha",20,500,390),item("berguinha",290,510,390)]}]}
 res=Image.open(io.BytesIO(fig.compor_plano_mural(foto,dois,["chiminha","berguinha"])))
 assert ImageChops.difference(res.crop((403,48,499,168)),foto.crop((403,48,499,168))).getbbox() is None
+# Foreground art originally proposed at 24% of image height must be enlarged.
+escala={"rostos":[],"planos":[{"itens":[item("chiminha",100,690,240)]}]}
+base=Image.new("RGB",(640,480),(120,120,120))
+out=Image.open(io.BytesIO(fig.compor_plano_mural(base,escala,["chiminha"])))
+caixa=ImageChops.difference(out,base).getbbox()
+assert caixa and caixa[3]-caixa[1]>=190,caixa
+assert ImageChops.difference(out.crop((410,0,640,480)),base.crop((410,0,640,480))).getbbox() is None
 print("MURAL_MASCOTES: visão, poses originais, recorte, rostos e pixels preservados, escolhas, orçamento e cancelamento OK")

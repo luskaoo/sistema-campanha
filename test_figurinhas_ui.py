@@ -206,7 +206,10 @@ try:
    assert not errs,errs
    c.close()
   c,pg,errs=abrir("Master Fig UI",390);ir(pg,"admin");expect(pg.locator("#fig-admin")).to_be_visible()
-  ir(pg,"figurinhas");pg.locator("#fig-escopo").select_option("todas")
+  ir(pg,"figurinhas")
+  expect(pg.locator("#fig-escopo")).to_have_value("todas")
+  expect(pg.locator(".fig-galeria-head h3")).to_have_text("Todas as figurinhas")
+  expect(pg.locator("#fig-usuario")).to_have_value("")
   expect(pg.locator(".fig-item")).to_have_count(1)
   assert "Publicador Fig A" in pg.locator(".fig-item").inner_text()
   expect(pg.locator("#fig-galeria-total")).to_have_text("Total: 1 figurinha")
@@ -233,6 +236,10 @@ try:
   pg.locator("#fig-escopo").select_option("minhas")
   expect(pg.locator("#fig-galeria-filtro")).not_to_be_visible()
   expect(pg.locator("#fig-galeria-total")).to_have_text("Total: 0 figurinhas")
+  ir(pg,"admin");ir(pg,"figurinhas")
+  expect(pg.locator("#fig-escopo")).to_have_value("todas")
+  expect(pg.locator("#fig-usuario")).to_have_value("")
+  expect(pg.locator("#fig-galeria-total")).to_have_text("Total: 1 figurinha")
   assert not errs,errs
   c.close()
   bc,bp,be=abrir("Publicador Fig B",320);ir(bp,"figurinhas");expect(bp.locator(".fig-item")).to_have_count(1)

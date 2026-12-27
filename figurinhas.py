@@ -311,7 +311,7 @@ def gerar_plano_mural(foto,chave,mascotes,identificador):
          f"Photo dimensions {ref.width}x{ref.height}. Coordinates are independently normalized to 0-1000 horizontally and vertically over the entire photo. "
          "First estimate rectangles for every visible human face (x and y are top-left, w,h sizes). Return only face rectangles, not identity. "
          "Then give 3 alternative layouts in order of preference. Each item x is LEFT of mascot bounding box; y is TOP; altura is height in thousandths of photo height. Width is derived from the art aspect ratio and original photo dimensions, not the coordinate scale. "
-         "The printable standee may naturally appear partly cropped at an image edge (x or y may be slightly negative, or bottom beyond 1000), but retain at least half the artwork and its head. Advice: use natural available space at the sides, foreground or gaps between people. Scale about one metre using perspective; avoid making characters tiny. "
+         "The printable standee may naturally appear partly cropped at an image edge (x or y may be slightly negative, or bottom beyond 1000), but retain at least half the artwork and its head. Advice: use natural available space at the sides, foreground or gaps between people. Scale to roughly 60% of the height of an adult at the same depth (head to feet), never a decorative icon. In foreground group selfies choose height around 400-600 of photo height, even if their feet are cropped; avoid tiny figures at bottom corners. Prefer realistic depth, planting them on the same ground as people. "
          "Do not replace or conceal human faces. Keep at least a slight margin from face rectangles. Prefer nonoverlapping art. Choose espelhar only if it improves posing direction, inclinacao degrees between -6 and 6, sombra true only if feet plausibly touch a visible surface. "
          "Output JSON only with the required schema. No descriptions, names, or edits to the original photo.")
     payload={"model":MODELO_VISAO_MURAL,"store":False,"max_output_tokens":1600,"reasoning":{"effort":"low"},"safety_identifier":identificador,
@@ -354,7 +354,13 @@ def compor_plano_mural(foto,plano,mascotes):
         if not isinstance(item,dict) or item.get("arte") not in artes or not all(type(item.get(k)) is int for k in ("x","y","altura","inclinacao")) or type(item.get("espelhar")) is not bool or type(item.get("sombra")) is not bool:return None
         a=item["arte"];x,y,altura=item["x"]+dx,item["y"]+dy,item["altura"]
         if not (-450<=x<=1000 and -450<=y<=1000 and 150<=altura<=1000):return None
-        im=artes[a];hi=max(1,norm(round(altura*fator),H));wi=max(1,round(hi*im.width/im.height));im=im.resize((wi,hi),Image.Resampling.LANCZOS)
+        im=artes[a]
+        # Preserve the estimated feet/ground plane while increasing undersized foreground standees.
+        alvo=max(altura,450 if y+altura>=700 else 250)
+        hi=max(1,norm(round(alvo*fator),H));wi=max(1,round(hi*im.width/im.height))
+        if alvo>altura:
+            y-=round(alvo*fator-altura);x-=round((alvo*fator-altura)*H/W*im.width/im.height/2)
+        im=im.resize((wi,hi),Image.Resampling.LANCZOS)
         if item["espelhar"]:im=ImageOps.mirror(im)
         ang=max(-6,min(6,item["inclinacao"]));im=im.rotate(ang,Image.Resampling.BICUBIC,expand=True)
         x,y=norm(x,W),norm(y,H);box=(x,y,x+im.width,y+im.height)
@@ -395,11 +401,31 @@ def compor_plano_mural(foto,plano,mascotes):
             if escolhidos:break
         if escolhidos:break
     if not escolhidos:raise ValueError("Não encontrei espaço sem cobrir os rostos. Tenta uma foto com mais espaço ou apenas um mascote.")
+    from PIL import ImageStat,ImageEnhance
+    def luz_local(im,box):
+        # Match the scene without altering even one background pixel outside the insert.
+        x,y,xf,yf=box
+        margem=max(12,im.width//5)
+        local=foto.crop((max(0,x-margem),max(0,y-margem),min(W,xf+margem),min(H,yf+margem))).convert("RGB")
+        local.thumbnail((96,96));med=ImageStat.Stat(local).median
+        lum=.2126*med[0]+.7152*med[1]+.0722*med[2]
+        saturacao=ImageStat.Stat(local.convert("HSV")).median[1]
+        alfa=im.getchannel("A");rgb=im.convert("RGB")
+        rgb=ImageEnhance.Color(rgb).enhance(max(.72,min(.96,.78+saturacao/700)))
+        brilho=max(.68,min(1.02,.76+(lum-75)/350))
+        rgb=ImageEnhance.Brightness(rgb).enhance(brilho)
+        rgb=ImageEnhance.Contrast(rgb).enhance(.93)
+        # Modestly shift the mascot toward the scene's white balance.
+        media=sum(med)/3
+        ganhos=[max(.91,min(1.08,1+(v-media)/320)) for v in med]
+        rgb=Image.merge("RGB",tuple(b.point([max(0,min(255,round(v*k))) for v in range(256)]) for b,k in zip(rgb.split(),ganhos)))
+        rgb.putalpha(alfa);return rgb
     resultado=foto.convert("RGBA")
     for im,box,sombra in escolhidos:
+        im=luz_local(im,box)
         x,y,xf,yf=box
         if sombra and 0<yf<H:
-            w=xf-x;h=max(3,round(im.height*.055));s=Image.new("RGBA",(W,H),(0,0,0,0));draw=ImageDraw.Draw(s);draw.ellipse((x+w*.10,yf-h*.65,xf-w*.10,yf+h*.55),fill=(25,20,15,65));s=s.filter(ImageFilter.GaussianBlur(max(2,h*.35)))
+            w=xf-x;h=max(3,round(im.height*.055));s=Image.new("RGBA",(W,H),(0,0,0,0));draw=ImageDraw.Draw(s);draw.ellipse((x+w*.10,yf-h*.65,xf-w*.10,yf+h*.55),fill=(30,27,23,95));s=s.filter(ImageFilter.GaussianBlur(max(2,h*.35)))
             # Use a soft contact shadow only where it doesn't cover any face.
             if not any(inter((x,yf-2*h,xf,yf+2*h),f) for f in faces):resultado=Image.alpha_composite(resultado,s)
         resultado.alpha_composite(im,(x,y))

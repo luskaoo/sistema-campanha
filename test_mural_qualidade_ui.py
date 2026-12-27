@@ -73,6 +73,12 @@ def run():
                         assert "/miniatura" in src and pre.evaluate("(i)=>i.naturalWidth")==480
                     else:
                         assert "/midia" in src and pre.evaluate("(i)=>i.naturalWidth")==1920
+                    # Passive impression: the media must be loaded and shown, without click or reaction.
+                    post.locator(".mural-preview").first.scroll_into_view_if_needed()
+                    expect(post.locator(".mural-vistas span").first).not_to_have_text("0",timeout=8000)
+                    if largura==320:
+                        # Master already saw it; this second account must add a unique view without clicking.
+                        expect(post.locator(".mural-vistas span").first).to_have_text("2",timeout=8000)
                     before=len(downloads)
                     post.get_by_role("button",name="Abrir foto 1 de 2").click()
                     expect(page.locator("#mural-compartilhar")).to_be_enabled(timeout=15000)

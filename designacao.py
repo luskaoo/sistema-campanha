@@ -212,6 +212,21 @@ def companhias_quadra(s,recebida,pessoas):
     return [{"nomes":v["nomes"],"quadras":sorted(v["quadras"],key=lambda q:tuple(map(int,q.split(":"))))} for v in grupos.values()]
 
 
+def grupos_territorio_publicador(s,recebida,pessoas):
+    """Grupos enviados e presentes, somente nos territórios da própria designação."""
+    if not recebida or recebida.get("revisar") or not recebida.get("quadras"):
+        return {}
+    territorios={q.split(":")[0] for q in recebida["quadras"]}
+    presentes=set(s["presentes"]);quadras={}
+    for r in s["recebidas"].values():
+        ids=r.get("ids",[])
+        if not ids or r.get("revisar") or not all(i in presentes and i in pessoas for i in ids):continue
+        for q in r.get("quadras",[]):
+            if q.split(":")[0] not in territorios:continue
+            quadras.setdefault(q,{})[chave_grupo(ids)]=[pessoas[i]["nome"] for i in ids]
+    return {q:list(grupos.values()) for q,grupos in quadras.items()}
+
+
 def estado_link(c,cid,s,info,digest,ps,mapas):
     if not ativa(s) or s["id"]!=info.get("sid") or info.get("expira",0)<=time.time():return None
     ids=info.get("ids",[])
@@ -248,8 +263,8 @@ def registrar(app, db, exige, corpo, inserir_usuario, auditar, titulo_limpo, cha
         p=Path(pasta_mapas(cid))
         return {int(f.stem):quadras_salvas(c,cid,int(f.stem)) for f in p.glob("*.img")
                 if f.stem.isdigit() and 1<=int(f.stem)<=999 and not (p/(f.stem+".inativo")).exists()}
-    def vista(c,d,tipo):
-        s=d[tipo];uid=g.eu["id"];modo=g.eu["tipo"] in GESTORES
+    def vista(c,d,tipo,alvo=None):
+        s=d[tipo];uid=g.eu["id"] if alvo is None else alvo;modo=alvo is None and g.eu["tipo"] in GESTORES
         ps=membros(c,g.cong,d)
         a=ativa(s)
         recebida=s["recebidas"].get(str(uid)) if a else None
@@ -259,7 +274,10 @@ def registrar(app, db, exige, corpo, inserir_usuario, auditar, titulo_limpo, cha
                     recebida={"ids":x["ids"],"nomes":x["nomes"]};break
         if recebida:
             recebida={**recebida,"nomes":recebida.get("nomes") or [ps[i]["nome"] for i in recebida["ids"] if i in ps]}
-            if tipo=="designacao":recebida["companhias_quadra"]=companhias_quadra(s,recebida,ps)
+            if tipo=="designacao":
+                recebida["companhias_quadra"]=companhias_quadra(s,recebida,ps)
+                recebida["grupos_territorio"]=grupos_territorio_publicador(s,recebida,ps)
+                recebida["modo_saida"]=s.get("modo_designacao") or ("territorio" if s.get("config") else "pares")
         out={"rev":d["rev"],"ativa":a,"gerencia":modo,"presente":bool(a and uid in s["presentes"]),
              "expira":s["expira"] if a else None,"recebida":recebida,"id":s["id"] if a else None}
         if a:
@@ -274,6 +292,15 @@ def registrar(app, db, exige, corpo, inserir_usuario, auditar, titulo_limpo, cha
             out.update(pessoas=list(ps.values()),territorios=mapa(c,g.cong),historico=d["historico"],turno=s if a else None)
             out["em_trabalho_ids"]=list(trabalhando) if a else []
         return out
+    @app.get("/api/saidas/designacao/visualizar-publicador/<int:uid>")
+    @exige(*GESTORES)
+    def visualizar_publicador(uid):
+        with closing(db()) as c:
+            d=estado(c,g.cong);ps=membros(c,g.cong,d)
+            if uid not in ps or ps[uid]["tipo"]=="master" and uid!=g.eu["id"]:
+                return err("Participante indisponível.",404)
+            return resp(vista(c,d,"designacao",alvo=uid))
+
     @app.get("/api/saidas/designacao/simulacao")
     @exige("master")
     def simulacao_designacao():

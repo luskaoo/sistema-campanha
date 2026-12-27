@@ -61,6 +61,14 @@ assert get(leader)["turno"]["grupos"][0]["ids"]==[aid]
 assert not get(a)["recebida"]
 post(leader,"enviar",usuarios=[aid])
 assert get(a)["recebida"]["ids"]==[aid]
+url_vis="/api/saidas/designacao/visualizar-publicador/"
+rev=get(leader)["rev"]
+vista=leader.get(url_vis+str(aid))
+assert vista.status_code==200 and vista.json==get(a)
+assert leader.get(url_vis+str(eid)).status_code==404
+assert other.get(url_vis+str(aid)).status_code==404
+assert a.get(url_vis+str(aid)).status_code==403
+assert get(leader)["rev"]==rev
 # A published sortie may be edited only via an explicit edit acknowledgement.
 antes_lock=get(leader)
 post(leader,"ajustar_quadra",usuarios=[aid],quadra="1:1",marcar=False,confirmar_edicao=False,status=409)
@@ -267,12 +275,12 @@ ta=link([aid,bid]);tb=link([cid,did]);tc=link([fid,hid])
 terceira=get(f)["recebida"]
 troca(aid,cid,[aid,bid],[cid,did],confirmar_publicadas=True)
 assert all(get(cli)["recebida"] is None for cli in [a,b,c,d])
-assert get(f)["recebida"]==terceira and ext.post(url,json={"token":tc}).status_code==200
+assert {k:v for k,v in get(f)["recebida"].items() if k!="grupos_territorio"}=={k:v for k,v in terceira.items() if k!="grupos_territorio"} and ext.post(url,json={"token":tc}).status_code==200
 assert ext.post(url,json={"token":ta}).status_code==404 and ext.post(url,json={"token":tb}).status_code==404
 post(leader,"enviar",usuarios=[aid,bid,cid,did])
 assert get(a)["recebida"]["ids"]==[aid,did] and get(a)["recebida"]["quadras"]==["2:1"]
 assert get(c)["recebida"]["ids"]==[cid,bid] and get(c)["recebida"]["quadras"]==["1:1"]
-assert get(f)["recebida"]==terceira
+assert {k:v for k,v in get(f)["recebida"].items() if k!="grupos_territorio"}=={k:v for k,v in terceira.items() if k!="grupos_territorio"}
 print("ENVIO_PARCIAL_COMPLEMENTO_TROCA_TRES_DUPLAS_QR_OK")
 
 # Different capacities within the same territory, using existing fictitious pairs.

@@ -115,10 +115,17 @@ def verificar():
         longo=p / "longo.mp4"
         subprocess.run([
             ff, "-y", "-v", "error", "-f", "lavfi", "-i", "color=c=red:s=64x64:r=10",
-            "-t", "30.5", "-c:v", "libx264", "-threads", "1", str(longo)
+            "-t", "60.5", "-c:v", "libx264", "-threads", "1", str(longo)
         ], check=True)
-        rejeita(longo, "video", saida, pequena, "30 segundos")
-        print("MURAL_FOTO_E_VIDEO_OK")
+        rejeita(longo, "video", saida, pequena, "60 segundos")
+        minuto=p / "minuto.mp4"
+        subprocess.run([ff,"-y","-v","error","-f","lavfi","-i","testsrc2=s=320x240:r=25",
+                        "-t","60","-c:v","libx264","-threads","1",str(minuto)],check=True)
+        m.compactar(minuto,"video",saida,pequena)
+        assert 59.9 <= m._duração(ff,saida,"mov") <= 60.05
+        assert saida.stat().st_size <= m.MAX_SAIDA["video"]
+        assert m.TAM_MAX["video"]==80*1024**2
+        print("MURAL_FOTO_E_VIDEO_60S_OK")
 
 
 if __name__ == "__main__":

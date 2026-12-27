@@ -292,8 +292,9 @@ escopo.addEventListener("change",()=>{
 filtroUsuario.addEventListener("change",()=>{limparGaleriaFiltro();carregarGaleria();});
 window.figurinhasAbrir=eu=>{
  conta=eu;ativo=true;geracao++;pedido++;form.hidden=true;config=null;form.reset();selecionarEstilo("3d");limparFoto();mostrarRascunho(null);
- limparGaleriaFiltro();escopo.hidden=eu?.tipo!=="master";escopo.value="minhas";blocoFiltro.hidden=true;filtroUsuario.replaceChildren(new Option("Todos os usuários",""));
- document.querySelector(".fig-galeria-head h3").textContent="Minha galeria";
+ const master=eu?.tipo==="master";
+ limparGaleriaFiltro();escopo.hidden=!master;escopo.value=master?"todas":"minhas";blocoFiltro.hidden=!master;filtroUsuario.replaceChildren(new Option("Todos os usuários",""));
+ document.querySelector(".fig-galeria-head h3").textContent=master?"Todas as figurinhas":"Minha galeria";
  texto("fig-disponibilidade","Carregando…");texto("fig-gerar-status","");texto("fig-galeria-status","");
  carregarConfig(geracao);carregarGaleria();
 };
