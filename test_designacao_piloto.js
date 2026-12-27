@@ -63,3 +63,27 @@ const rectangle=(a,b,c,d)=>[[[a,b],[c,b],[c,d],[a,d],[a,b]]];
 const map9={numero:9,bbox:[286921,1680900,287150,1681100],geometria:{type:"MultiPolygon",coordinates:[rectangle(286921,1680900,286995,1681100),rectangle(287005,1680900,287069,1681100),rectangle(287079,1680900,287150,1681100)]}};
 assert.equal(m.quadrasGeograficas(map9,1).length,3);
 console.log("16 duplas, 2 territórios, 40 vagas, complementação e T09 sem divisão artificial OK.");
+
+const grouped=m.gruposPorTerritorio({"9":{},"13":{},"21":{}},[
+ {ids:[1,2],quadras:["13:2","9:2"]},
+ {ids:[3,4],quadras:["9:1"]},
+ {ids:[5,6],quadras:["21:1"]},
+ {ids:[7,8],quadras:[]},
+ {ids:[9,10],quadras:["13:1"]}]);
+assert.deepEqual(grouped,{territorios:[{n:"9",indices:[1,0]},{n:"13",indices:[4,0]},{n:"21",indices:[2]}],sem:[3]});
+console.log("Ordem mapa/cards por território, dupla em dois mapas e sem quadra OK.");
+
+const variable={"9":{limite:2,quadras:[1,2,3],limites:{"1":4,"2":3}}};
+const qkeys=["9:1","9:2","9:3"],lc=q=>m.capacidade(variable,q);
+const nove=m.distribuirPendentes(g16,qkeys,lc,()=>0.5);
+assert.deepEqual(qkeys.map(q=>nove.filter(g=>g.quadras.includes(q)).length),[4,3,2]);
+assert.equal(nove.filter(g=>g.quadras.length===0).length,7);
+variable["9"].limites["1"]=2;
+assert.deepEqual(m.quadrasExcedidas(nove,qkeys,lc),["9:1"]);
+const limitada=m.ajustarAoLimite(nove,qkeys,lc);
+assert.deepEqual(qkeys.map(q=>limitada.filter(g=>g.quadras.includes(q)).length),[2,3,2]);
+assert.ok(nove.every((g,i)=>!g.quadras.includes("9:1")?JSON.stringify(g)===JSON.stringify(limitada[i]):true));
+assert.deepEqual(nove.map(g=>g.ids),limitada.map(g=>g.ids));
+const manual=[{ids:[1,2],quadras:["9:1"]},{ids:[3,4],quadras:["9:1"],excessos:["9:1"]}];
+assert.deepEqual(m.ajustarAoLimite(manual,["9:1"],()=>1),manual);
+console.log("Capacidades 4/3/2, redução e preservação de duplas/ exceção manual OK.");

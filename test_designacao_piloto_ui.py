@@ -433,14 +433,41 @@ try:
   expect(pg.locator("#des-pares h4").nth(1)).to_have_text(h1[1]+" | "+h2[1])
   pg.locator("#des-territorio").click()
   dlg=pg.locator("dialog[open].nc-territorio-modal")
-  dlg.locator('[data-des-selecionar="9"]').click();dlg.locator('[data-des-selecionar="13"]').click();dlg.locator("[data-des-aplicar]").click()
-  expect(pg.locator("[data-des-mapa]")).to_have_count(2)
+  dlg.locator('[data-des-selecionar="9"]').click();dlg.locator("[data-des-aplicar]").click()
   expect(pg.locator('[data-des-mapa="9"] .des-quadra-area')).to_have_count(3)
-  expect(pg.locator('[data-des-mapa="13"] .des-quadra-area')).to_have_count(8)
   expect(pg.locator('[data-des-mapa="9"] .des-rua-nome').first).to_be_visible()
+  expect(pg.locator('[data-des-grupo-territorio="sem"] .des-active-card')).to_have_count(16)
+  def limite_individual(q,valor,mapa=False):
+   alvo=pg.locator(f'[data-des-mapa="9"] path[data-des-capacidade="9:{q}"]' if mapa else f'[data-des-mapa="9"] button[data-des-capacidade="9:{q}"]')
+   alvo.click()
+   expect(pg.locator("#des-capacidade-valor")).to_be_visible()
+   pg.locator("#des-capacidade-valor").fill(str(valor))
+   pg.locator("#des-capacidade-aplicar").click()
+   expect(pg.locator("#des-capacidade-valor")).not_to_be_visible()
+   expect(pg.locator(f'button[data-des-capacidade="9:{q}"]')).to_contain_text(f"{valor} dupla")
+  limite_individual(1,4,True);limite_individual(2,3);limite_individual(3,2)
+  expect(pg.locator("#des-territorios-card")).to_contain_text("Vagas: 9")
+  pg.locator("#des-distribuir").click()
+  expect(pg.locator("#des-territorios-card")).to_contain_text("Sem quadras: 7")
+  for q,cap in ((1,4),(2,3),(3,2)):
+   expect(pg.locator('[data-des-grupo-territorio="9"] .des-atribuicao').filter(has_text=f"Q{q}")).to_have_count(cap)
+  preserved=pg.locator('[data-des-grupo-territorio="9"] .des-active-card').filter(has=pg.locator(".des-atribuicao").filter(has_text="Q2")).locator("h4").all_text_contents()
+  limite_individual(1,2)
+  expect(pg.locator("#des-quadras-aviso")).to_contain_text("Acima do limite: T9 Q1")
+  expect(pg.locator("#des-territorios-card")).to_contain_text("Vagas: 7")
+  pg.locator("#des-distribuir").click()
+  expect(pg.locator("#excluir")).to_contain_text("Redistribuir quadras excedidas?")
+  pg.get_by_role("button",name="Gerar nova prévia",exact=True).click()
+  expect(pg.locator("#des-territorios-card")).to_contain_text("Sem quadras: 9")
+  assert pg.locator('[data-des-grupo-territorio="9"] .des-active-card').filter(has=pg.locator(".des-atribuicao").filter(has_text="Q2")).locator("h4").all_text_contents()==preserved
+  limite_individual(1,4)
+  pg.locator("#des-territorio").click()
+  dlg=pg.locator("dialog[open].nc-territorio-modal")
+  dlg.locator('[data-des-selecionar="13"]').click();dlg.locator("[data-des-aplicar]").click()
+  expect(pg.locator("[data-des-mapa]")).to_have_count(2)
+  expect(pg.locator('[data-des-mapa="13"] .des-quadra-area')).to_have_count(8)
   expect(pg.locator('[data-des-mapa="13"] .des-rua-nome').first).to_be_visible()
-  pg.locator('[data-des-foco="9"]').click();pg.locator("#des-limite").fill("8");pg.locator("#des-limite").dispatch_event("change")
-  expect(pg.locator("#des-territorios-card")).to_contain_text("Vagas: 40")
+  expect(pg.locator("#des-territorios-card")).to_contain_text("Vagas: 25")
   expect(pg.locator("#des-quadras-aviso")).to_contain_text("Há vagas suficientes")
   pg.locator("#des-distribuir").click()
   expect(pg.locator("#des-territorios-card")).to_contain_text("Sem quadras: 0")
@@ -448,10 +475,35 @@ try:
   assert pg.locator(".des-active-card .des-atribuicao").count()==16
   assert pg.locator(".des-active-card .des-atribuicao").filter(has_text="T09").count()>0
   assert pg.locator(".des-active-card .des-atribuicao").filter(has_text="T13").count()>0
+  # Each territory's map precedes only its own cards, in DOM order.
+  sections=pg.locator("[data-des-grupo-territorio]")
+  assert sections.evaluate_all("els=>els.map(e=>e.dataset.desGrupoTerritorio)")==["9","13"]
+  for n in ("9","13"):
+   block=pg.locator(f'[data-des-grupo-territorio="{n}"]')
+   assert block.evaluate("(el)=>el.firstElementChild.dataset.desMapa===el.dataset.desGrupoTerritorio")
+   assert block.locator(".des-active-card").count()>0
+   assert block.locator(".des-active-card").evaluate_all("(els)=>els.every(e=>e.querySelector('.des-atribuicao strong').textContent==='T'+e.parentElement.dataset.desGrupoTerritorio.padStart(2,'0'))")
+   assert block.locator(".des-active-card").evaluate_all("(els)=>els.map(e=>Number(e.querySelector('.des-atribuicao span').textContent.match(/Q(\\d+)/)[1])).every((q,i,a)=>i===0||a[i-1]<=q)")
+  # A pair with multiple territories is visible beneath both maps. Actions still target one original group.
+  first=pg.locator('[data-des-grupo-territorio="9"] .des-active-card').first
+  idx=first.get_attribute("data-des-grupo");name=first.locator("h4").inner_text()
+  free=next(q for q in range(1,9) if pg.locator('[data-des-grupo-territorio="13"] .des-atribuicao').filter(has_text=f"Q{q}").count()<2)
+  first.locator("summary").click()
+  first.locator(f'[data-des-atribuicao="{idx}|13:{free}"]').check()
+  second=pg.locator(f'[data-des-grupo-territorio="13"] [data-des-grupo="{idx}"]')
+  expect(second.locator("h4")).to_have_text(name)
+  expect(second.locator(".des-multi-territorio")).to_be_visible()
+  expect(pg.locator(f'[data-des-grupo="{idx}"]')).to_have_count(2)
+  second.locator("summary").click()
+  second.locator(f'[data-des-atribuicao="{idx}|13:{free}"]').click()
+  expect(second).to_have_count(0)
+  expect(pg.locator(f'[data-des-grupo-territorio="9"] [data-des-grupo="{idx}"] h4')).to_have_text(name)
+  assert pg.locator(".des-active-card").count()==16
+
   assert not writes,writes
   assert pg.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
   ctx.close()
-  print("SIMULACAO 16 DUPLAS, DOIS MAPAS, 40 VAGAS, TROCA E RUAS OK")
+  print("SIMULACAO 16 DUPLAS, DOIS MAPAS, LIMITES 4/3/2 E REDISTRIBUICAO OK")
   print("SIMULACAO_MASTER_ZERO_GRAVACOES_MAPAS_REAIS_OK")
   # A versão atual não deve continuar pedindo atualização após recarregar.
   import re

@@ -269,3 +269,22 @@ assert get(a)["recebida"]["ids"]==[aid,did] and get(a)["recebida"]["quadras"]==[
 assert get(c)["recebida"]["ids"]==[cid,bid] and get(c)["recebida"]["quadras"]==["1:1"]
 assert get(f)["recebida"]==terceira
 print("ENVIO_PARCIAL_COMPLEMENTO_TROCA_TRES_DUPLAS_QR_OK")
+
+# Different capacities within the same territory, using existing fictitious pairs.
+atuais=get(leader)["turno"]["grupos"]
+cfg={"2":{"limite":1,"quadras":[1,2],"limites":{"1":2,"2":1}}}
+variados=[{"ids":gp["ids"],"quadras":["2:1" if i<2 else "2:2"]} for i,gp in enumerate(atuais)]
+post(leader,"previa",grupos=variados,config=cfg)
+assert get(leader)["turno"]["config"]==cfg
+for invalido in ({"1":1},{"1":0},{"1":True},{"1":21},{"3":2},{"01":2}):
+ post(leader,"previa",grupos=variados,config={"2":{"limite":1,"quadras":[1,2],"limites":invalido}},status=400)
+ assert get(leader)["turno"]["config"]==cfg
+post(leader,"enviar",usuarios=[aid,bid,cid,did,fid,hid])
+assert len(get(a)["recebida"]["companhias_quadra"])==1
+assert get(f)["recebida"]["companhias_quadra"]==[]
+post(leader,"ajustar_quadra",usuarios=variados[2]["ids"],quadra="2:1",marcar=True,exceder=True,status=409)
+post(leader,"ajustar_quadra",usuarios=variados[2]["ids"],quadra="2:2",marcar=False)
+post(leader,"ajustar_quadra",usuarios=variados[2]["ids"],quadra="2:1",marcar=True,exceder=True)
+assert get(leader)["turno"]["grupos"][2]["excessos"]==["2:1"]
+post(leader,"enviar",usuarios=variados[2]["ids"])
+print("CAPACIDADE_INDIVIDUAL_VALIDACAO_ENVIO_E_EXCESSO_MANUAL_OK")

@@ -46,6 +46,11 @@ def nova(horas,uid):
     return {"id":secrets.token_hex(12),"inicio":agora,"expira":agora+horas*3600,"horas":horas,"encerrada":False,
             "dirigente":uid,"presentes":[],"grupos":[],"config":{},"recebidas":{},"avisos":[]}
 
+def limite_quadra(cfg,q):
+    """Capacidade específica desta quadra na saída; compatível com turnos anteriores."""
+    return cfg.get("limites",{}).get(str(q),cfg.get("limite",0))
+
+
 def chave_grupo(ids):
     return ":".join(map(str,sorted(ids)))
 
@@ -179,7 +184,7 @@ def retomar_designacao(s,uid,ps,mapas,aplicar=False):
         except (ValueError,AttributeError):return False
         cfg=s["config"].get(str(n),{});maxq=mapas.get(n)
         if not maxq or q not in cfg.get("quadras",[]) or q>maxq:return False
-        if sum(k in gp["quadras"] for gp in grupos_ativos.values())>=cfg.get("limite",0):return False
+        if sum(k in gp["quadras"] for gp in grupos_ativos.values())>=limite_quadra(cfg,q):return False
         quantidades[str(n)]=maxq
     if aplicar:
         s["grupos"].append(grupo)
@@ -415,12 +420,16 @@ def registrar(app, db, exige, corpo, inserir_usuario, auditar, titulo_limpo, cha
                         if tipo=="designacao":
                             cfg=j.get("config")
                             if not isinstance(cfg,dict) or len(cfg)>999:raise ValueError("Confira territórios.")
-                            mapas=mapa(c,cid);capacidades={}
+                            mapas=mapa(c,cid);capacidades={};config_validada={}
                             for key,v in cfg.items():
                                 if not isinstance(key,str) or not key.isdigit() or not isinstance(v,dict):raise ValueError("Território inválido.")
                                 n=int(key);q=mapas.get(n);cap=v.get("limite");qs=v.get("quadras")
                                 if not q or type(cap) is not int or not 1<=cap<=20 or not isinstance(qs,list) or any(type(k) is not int or not 1<=k<=q for k in qs) or len(set(qs))!=len(qs):raise ValueError("Confira a quantidade de quadras cadastradas.")
-                                capacidades.update({f"{n}:{k}":cap for k in qs})
+                                limites=v.get("limites",{})
+                                if key!=str(n) or not isinstance(limites,dict) or any(not isinstance(k,str) or not k.isdigit() or k!=str(int(k)) or not 1<=int(k)<=q or type(l) is not int or not 1<=l<=20 for k,l in limites.items()):
+                                    raise ValueError("Confira o limite individual das quadras (1 a 20).")
+                                config_validada[key]={"limite":cap,"quadras":qs,**({"limites":limites} if limites else {})}
+                                capacidades.update({f"{n}:{k}":limite_quadra(config_validada[key],k) for k in qs})
                             usados={}
                             anteriores={chave_grupo(gp["ids"]):gp for gp in s["grupos"]}
                             for grupo in grupos:
@@ -433,7 +442,7 @@ def registrar(app, db, exige, corpo, inserir_usuario, auditar, titulo_limpo, cha
                                     if k not in grupo["excessos"]:
                                         usados[k]=usados.get(k,0)+1
                                         if usados[k]>capacidades[k]:raise ValueError("Limite de duplas por quadra excedido.")
-                            s["config"]=cfg
+                            s["config"]=config_validada
                         s["grupos"]=[{"ids":grupo["ids"],"quadras":grupo.get("quadras",[]) if tipo=="designacao" else [],
                                       **({"excessos":grupo["excessos"]} if tipo=="designacao" and grupo.get("excessos") else {})} for grupo in grupos]
                     elif acao=="trocar_dupla" and tipo=="designacao":
@@ -466,7 +475,7 @@ def registrar(app, db, exige, corpo, inserir_usuario, auditar, titulo_limpo, cha
                         if not mapa(c,cid).get(n) or q>mapa(c,cid)[n] or q not in cfg.get("quadras",[]):raise ValueError("Quadra indisponível.")
                         if pres and k not in gp["quadras"]:
                             ocupadas=sum(k in x["quadras"] for x in s["grupos"])
-                            if ocupadas>=cfg.get("limite",0):
+                            if ocupadas>=limite_quadra(cfg,q):
                                 if gp["quadras"] or j.get("exceder") is not True:return err("Quadra no limite. Só é permitido incluir manualmente uma dupla ainda sem quadra, confirmando o excesso.",409)
                                 gp.setdefault("excessos",[]).append(k)
                                 auditar(c,"saida_excesso_manual",f"Quadra {k} recebeu uma dupla adicional por decisão da liderança.",cong=cid)
@@ -488,7 +497,7 @@ def registrar(app, db, exige, corpo, inserir_usuario, auditar, titulo_limpo, cha
                                 if not mapas.get(n) or q>mapas[n] or q not in cfg.get("quadras",[]):raise ValueError("O território mudou. Gere a prévia novamente.")
                                 if k not in gp.get("excessos",[]):
                                     usados[k]=usados.get(k,0)+1
-                                    if usados[k]>cfg.get("limite",0):raise ValueError("Limite automático de duplas por quadra excedido.")
+                                    if usados[k]>limite_quadra(cfg,q):raise ValueError("Limite automático de duplas por quadra excedido.")
                         historico_existente={chave_grupo(x["ids"]) for x in s["recebidas"].values() if not x.get("revisar")}
                         enviadas=[]
                         for gp in selecionadas:
