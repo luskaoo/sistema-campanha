@@ -80,6 +80,38 @@
     const q=el("span");q.dataset.muralNumero="";q.setAttribute("aria-hidden","true");
     b.append(icone(nome),q);return b;
   }
+  // A short press toggles the current reaction; a hold reveals the same six choices.
+  let menuReacao=null;
+  function controlarMenuReacao(b,menu,abrir){
+    if(abrir){if(menuReacao&&menuReacao.menu!==menu)menuReacao.fechar();menuReacao={b,menu,fechar:()=>controlarMenuReacao(b,menu,false)};}
+    else if(menuReacao?.menu===menu)menuReacao=null;
+    menu.hidden=!abrir;b.setAttribute("aria-expanded",String(abrir));
+  }
+  document.addEventListener("pointerdown",e=>{const m=menuReacao;if(m&&!m.b.contains(e.target)&&!m.menu.contains(e.target))m.fechar();},true);
+  document.addEventListener("keydown",e=>{if(e.key==="Escape"&&menuReacao){const m=menuReacao;m.fechar();m.b.focus({preventScroll:true});e.preventDefault();e.stopPropagation();}},true);
+  function toqueReacao(b,menu,escolha,curtir){
+    let timer=null,press=null,suprimir=false;
+    const cancelar=()=>{clearTimeout(timer);timer=null;press=null;};
+    const abrir=()=>{if(b.disabled||!b.isConnected)return;suprimir=true;escolha(true);};
+    b.classList.add("mural-toque-reacao");
+    b.setAttribute("aria-keyshortcuts","Shift+F10 ArrowDown");
+    b.addEventListener("pointerdown",e=>{
+      if(!e.isPrimary||e.button!==0||b.disabled)return;
+      cancelar();suprimir=false;press={id:e.pointerId,x:e.clientX,y:e.clientY};
+      timer=setTimeout(()=>{timer=null;if(press)abrir();},450);
+    });
+    b.addEventListener("pointermove",e=>{if(press?.id===e.pointerId&&Math.hypot(e.clientX-press.x,e.clientY-press.y)>12){if(timer)suprimir=true;cancelar();}});
+    b.addEventListener("pointerup",cancelar);b.addEventListener("pointercancel",()=>{suprimir=true;cancelar();});
+    b.addEventListener("pointerleave",e=>{if(e.pointerType==="mouse"&&press){suprimir=true;cancelar();}});
+    b.addEventListener("contextmenu",e=>{e.preventDefault();cancelar();abrir();});
+    b.addEventListener("keydown",e=>{if(e.key==="ArrowDown"||(e.shiftKey&&e.key==="F10")){e.preventDefault();escolha(true);menu.querySelector("button")?.focus();}});
+    b.addEventListener("click",e=>{
+      if(suprimir&&e.detail!==0){suprimir=false;e.preventDefault();return;}
+      suprimir=false;if(b.disabled)return;
+      if(!menu.hidden){escolha(false);return;}
+      curtir();
+    });
+  }
   const viewerReagir=$m("mural-viewer-reagir"), viewerComentar=$m("mural-viewer-comentar"), viewerReacoes=$m("mural-viewer-reacoes");
   for(const [b,icon] of [[share,"compartilhar"],[download,"baixar"]]){
     b.replaceChildren(icone(icon));b.title=b.getAttribute("aria-label");
@@ -88,18 +120,18 @@
     if(!viewer.open||atual!==p)return;
     viewerReagir.disabled=!!(p.oculto||somente||moderacao);
     viewerReagir.classList.toggle("mural-curtiu",!!p.reacao);
-    viewerReagir.dataset.reacao=p.reacao||"";
+    viewerReagir.dataset.reacao=p.reacao||"";viewerReagir.setAttribute("aria-pressed",String(!!p.reacao));
     viewerReagir.replaceChildren(icone("coracao"),el("span",String(Number(p.curtidas||0))));
     viewerReagir.setAttribute("aria-label","Curtir · "+contar(p.curtidas,"reação","reações"));
     viewerComentar.replaceChildren(icone("comentario"),el("span",String(Number(p.comentarios||0))));
     viewerComentar.setAttribute("aria-label",(somente||moderacao||p.oculto?"Abrir comentários":"Comentar")+" · "+contar(p.comentarios,"comentário","comentários"));
-    viewerReagir.title=viewerReagir.getAttribute("aria-label");viewerComentar.title=viewerComentar.getAttribute("aria-label");
+    viewerReagir.title=viewerReagir.getAttribute("aria-label")+" · Segura para escolher outra reação";viewerComentar.title=viewerComentar.getAttribute("aria-label");
     for(const b of viewerReacoes.querySelectorAll("[data-reacao]"))b.setAttribute("aria-pressed",String(b.dataset.reacao===p.reacao));
     const antiga=viewerReacoes.querySelector(".mural-retirar-antiga");
     if(antiga)antiga.hidden=!p.reacao||!!novasReacoes[p.reacao];
   }
   function escolhaViewer(abrir){
-    viewerReacoes.hidden=!abrir;viewerReagir.setAttribute("aria-expanded",String(abrir));
+    controlarMenuReacao(viewerReagir,viewerReacoes,abrir);
   }
   function prepararReacoesViewer(p){
     viewerReacoes.replaceChildren();escolhaViewer(false);
@@ -118,7 +150,10 @@
     criar(null,"","Remover reação");
     atualizarViewer(p);
   }
-  viewerReagir.addEventListener("click",()=>{if(atual&&!viewerReagir.disabled)escolhaViewer(viewerReacoes.hidden);});
+  toqueReacao(viewerReagir,viewerReacoes,escolhaViewer,()=>{
+    const p=atual;if(!p)return;
+    acaoSeguro(viewerReagir,async()=>{await p.aplicarReacao?.(p.reacao?null:"coracao");},$m("mural-viewer-status"));
+  });
   viewerComentar.addEventListener("click",()=>{if(atual){escolhaViewer(false);abrirComentarios(atual,viewerComentar);}});
   const modo = () => moderacao ? "?modo=moderacao" : "";
   const idUrl = p => BASE + "/" + Number(p.id);
@@ -252,11 +287,11 @@
     } else {
       n.append(carrossel(p));
       const a=el("div",null,"mural-acoes mural-acoes-feed");
-      const stickers=el("div",null,"mural-reacoes");
+      const stickers=el("div",null,"mural-reacoes mural-reacoes-flutuante");
       stickers.hidden=true;
       let reagir=null;
       function escolha(abrir){
-        stickers.hidden=!abrir;reagir?.setAttribute("aria-expanded",String(abrir));
+        controlarMenuReacao(reagir,stickers,abrir);
       }
       if(!p.oculto && !somente){
         let reagindo=false;
@@ -269,7 +304,11 @@
             fecharReacoesInline();p.atualizarContadores();
           }finally{reagindo=false;}
         };
-        reagir=acaoIcone("coracao",()=>escolha(stickers.hidden));
+        reagir=acaoIcone("coracao",()=>{});
+        toqueReacao(reagir,stickers,escolha,()=>acaoSeguro(reagir,async()=>{
+          await p.aplicarReacao(p.reacao?null:"coracao");
+          reagir.classList.remove("mural-anima");void reagir.offsetWidth;reagir.classList.add("mural-anima");
+        }));
         reagir.setAttribute("aria-expanded","false");
         stickers.id="mural-reacoes-"+Number(p.id);
         reagir.setAttribute("aria-controls",stickers.id);
@@ -313,11 +352,11 @@
         expandir.setAttribute("aria-expanded",String(!inline.hidden));
         iconeContador(expandir,p.comentarios,(inline.hidden?"Mostrar ":"Recolher ")+total);
       }
-      function mostrarInline(lista){
+      function mostrarInline(lista,abrirModal=true){
         if(inline.hidden||!inline.isConnected)return;
         if(lista.length>LIMITE_INLINE){
           inline.hidden=true;atualizarRotulo();
-          if(!conversa.open)abrirComentarios(p,expandir,{comentarios:lista,total:lista.length});
+          if(abrirModal&&!conversa.open)abrirComentarios(p,expandir,{comentarios:lista,total:lista.length});
           return;
         }
         inline.replaceChildren(...(lista.length?lista.map(c=>{
@@ -338,9 +377,9 @@
           if(vez===leitura&&!inline.hidden&&inline.isConnected)inline.replaceChildren(el("p",e.message));
         }
       }
-      p.atualizarComentarios=(total,lista)=>{
+      p.atualizarComentarios=(total,lista,abrirModal=true)=>{
         p.comentarios=total;atualizarRotulo();
-        if(lista)mostrarInline(lista);
+        if(lista)mostrarInline(lista,abrirModal);
         atualizarViewer(p);
       };
       atualizarRotulo();
@@ -387,9 +426,9 @@
       }
       p.atualizarContadores=()=>{
         reagir.setAttribute("aria-label",p.oculto||somente?"Reações":"Reagir");
-        reagir.title=p.oculto||somente?"Reações":"Reagir";
+        reagir.title=p.oculto||somente?"Reações":"Toca para curtir ou remover. Segura para escolher outra reação.";
         reagir.classList.toggle("mural-curtiu",!!p.reacao);
-        reagir.dataset.reacao=p.reacao||"";
+        reagir.dataset.reacao=p.reacao||"";reagir.setAttribute("aria-pressed",String(!!p.reacao));
         p.esconderReacaoAntiga?.();
         for(const item of stickers.querySelectorAll("[data-reacao]"))item.setAttribute("aria-pressed",String(item.dataset.reacao===p.reacao));
         atualizarViewer(p);
@@ -409,11 +448,11 @@
         else vistas.append(el("span",texto,"mural-sr"));
       };
       const grupoReacoes=el("div",null,"mural-grupo-acoes mural-grupo-reacoes");
-      grupoReacoes.append(reagir,resumo);
+      grupoReacoes.append(reagir,resumo,stickers);
       const grupoComentarios=el("div",null,"mural-grupo-acoes mural-grupo-comentarios");
       grupoComentarios.append(comentario,expandir);
       p.atualizarContadores();a.append(grupoReacoes,grupoComentarios,enviar,vistas);
-      n.append(a,stickers,reacoesInline,inline);
+      n.append(a,reacoesInline,inline);
     }
     if(moderacao && p.estado==="pronto"){
       const op=el("div",null,"mural-acoes");
@@ -451,7 +490,7 @@
         clearTimeout(timer);timer=setTimeout(()=>carregar(true,true),3500);return;
       }
       if(!consultando||assinatura!==assinaturaFeed){
-        if(reiniciar){observadorMidia?.disconnect();limparObservadorVistas();feed.replaceChildren();}
+        if(reiniciar){menuReacao?.fechar();observadorMidia?.disconnect();limparObservadorVistas();feed.replaceChildren();}
         feed.append(...posts.map(cartao));
         cursor=r.proximo;mais.hidden=cursor==null;
       }
@@ -463,7 +502,7 @@
     }catch(e){if(ativo&&vez===geracao)aviso(e.message);}
     finally{if(vez===geracao){carregando=false;mais.disabled=false;}}
   }
-  function sessao(abrir) {fecharVistas();observadorMidia?.disconnect();limparObservadorVistas(true);assinaturaFeed="";geracao++;ativo=abrir;carregando=false;cursor=null;clearTimeout(timer);}
+  function sessao(abrir) {menuReacao?.fechar();fecharVistas();observadorMidia?.disconnect();limparObservadorVistas(true);assinaturaFeed="";geracao++;ativo=abrir;carregando=false;cursor=null;clearTimeout(timer);}
   function topo(){
     const modoBtn=$m("mural-modo"), nome=congregacao?.trim()||"Congregação Sarandi";
     const nomeCompleto=/^congregação\s/i.test(nome)?nome:"Congregação "+nome;
@@ -677,7 +716,7 @@
   }
   function abrirMidia(p, gatilho, foto=1) {
     if(!urlMidia(p,false,false,foto)||viewer.open)return;
-    atual=p;abrirDe=gatilho;
+    menuReacao?.fechar();atual=p;abrirDe=gatilho;
     $m("mural-viewer-t").textContent=p.autor||"Publicação";
     viewer.showModal();prepararReacoesViewer(p);mostrarMidia(foto);
     registrarVisualizacao(p);
@@ -885,7 +924,12 @@
     if(!p||!texto||somente||moderacao)return;
     acaoSeguro(e.currentTarget.querySelector("button"),async()=>{
       await api("POST",idUrl(p)+"/comentarios",{texto});
-      if(comentando===p){t.value="";await listarComentarios(p);}
+      if(ativo){p.atualizarComentarios?.(Number(p.comentarios||0)+1);}
+      if(comentando===p&&conversa.open){t.value="";conversa.close();}
+      const vez=geracao;
+      api("GET",idUrl(p)+"/comentarios").then(r=>{
+        if(ativo&&vez===geracao&&Array.isArray(r.comentarios))p.atualizarComentarios?.(r.total??r.comentarios.length,r.comentarios,false);
+      }).catch(()=>{});
     },$m("mural-conversa-status"));
   });
 })();
