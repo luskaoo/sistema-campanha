@@ -208,3 +208,10 @@
 #designacao .des-consulta .des-quadra-config input{pointer-events:none}
 #designacao .des-modo{font-weight:600;margin:.2rem 0}
 .des-quadra-consulta .des-cap-lista{max-height:50dvh}
+
+#designacao .des-publicada #des-sortear{display:none!important}
+.des-pend-modal .des-pend-grupo{display:grid;gap:.15rem;padding:.4rem .2rem;border-top:1px solid #e6d8c4;overflow-wrap:anywhere}
+.des-pend-modal .des-pend-grupo small{font-size:.85rem;color:var(--muted,#756957)}
+
+.des-pend-modal .des-pend-secao{background:#fff1df;border-radius:10px;padding:.55rem}
+.des-pend-modal .des-pend-nomes{max-height:40vh;overflow:auto;min-width:0}

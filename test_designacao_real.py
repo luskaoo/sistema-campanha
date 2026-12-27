@@ -380,3 +380,26 @@ post(leader,"enviar",usuarios=[late2id,late3id],somente_pares=True)
 assert get(late2)["recebida"]["ids"]==[late2id,late3id]
 assert get(leader)["turno"]["recebidas"][str(grupo2["ids"][0])]==before["turno"]["recebidas"][str(grupo2["ids"][0])]
 print("ATRASADOS_INCLUSAO_TRIO_NOVA_DUPLA_ENVIO_PARCIAL_LINKS_PRESERVADOS_OK")
+
+# Suggesting pending groups never mutates a published group or receipt.
+novos_usuarios=[]
+for i in range(4):
+ cli,uid=login(f"Pendente Auto {i}")
+ post(leader,"classificar",usuario=uid,grupo="H",faixa="Adulto")
+ post(cli,"presenca",presente=True)
+ novos_usuarios.append(uid)
+before=get(leader);original=before["turno"]
+na,nb,nc,nd=novos_usuarios
+proposta=[{"ids":[na,nb],"quadras":[]},{"ids":[nc,nd],"quadras":[]}]
+post(a,"sugerir_pendentes",grupos=proposta,status=403)
+post(leader,"sugerir_pendentes",grupos=proposta,rev=before["rev"]-1,status=409)
+post(leader,"sugerir_pendentes",grupos=[{"ids":[original["grupos"][0]["ids"][0],na],"quadras":[]}],status=409)
+post(leader,"sugerir_pendentes",grupos=[{"ids":[na,nb],"quadras":["2:1"]}],status=409)
+assert get(leader)==before
+novo=post(leader,"sugerir_pendentes",grupos=proposta)["turno"]
+assert novo["grupos"]==original["grupos"]+proposta
+assert novo["recebidas"]==original["recebidas"] and novo["config"]==original["config"]
+post(leader,"sugerir_pendentes",grupos=proposta,status=409)
+post(leader,"enviar",usuarios=novos_usuarios,somente_pares=True)
+assert all(get(leader)["turno"]["recebidas"][k]==r for k,r in original["recebidas"].items())
+print("SUGESTAO_PENDENTES_APPEND_SEM_REORGANIZAR_OK")

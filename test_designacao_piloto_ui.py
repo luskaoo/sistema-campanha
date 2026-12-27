@@ -176,10 +176,7 @@ try:
    assert st["turno"]["config"]=={"1":{"limite":1,"quadras":[1]},"2":{"limite":2,"quadras":[1,2]}},st["turno"]["config"]
    assert all(g["quadras"] for g in st["turno"]["grupos"])
    antes=st["turno"]["grupos"]
-   pg.locator("#des-sortear").click()
-   expect(pg.locator("#excluir")).to_be_visible()
-   pg.locator("#excluir-x:visible, #excluir-voltar:visible").click()
-   expect(pg.locator("#excluir")).not_to_be_visible()
+   expect(pg.locator("#des-sortear")).not_to_be_visible()
    assert ctx.request.get(base+"/api/saidas/designacao").json()["turno"]["grupos"]==antes
    pg.locator("#des-pares [data-par-editar]").first.click()
    pg.locator("[data-par-antigo]").select_option(str(antes[0]["ids"][1]))
@@ -200,8 +197,7 @@ try:
    pg.locator('[data-des-retirar="2"]').click()
    expect(pg.locator("#des-territorio")).to_have_text("T1")
    with pg.expect_response(lambda r:r.url.endswith("/api/saidas/designacao") and r.request.method=="POST" and r.request.post_data_json.get("acao")=="previa") as resp:
-    pg.locator("#des-sortear").click()
-    pg.get_by_role("button",name="Gerar novamente",exact=True).click()
+    pg.locator("#des-distribuir").click()
    assert resp.value.ok
    expect(pg.locator("#des-pares article")).to_have_count(2)
    expect(pg.locator("#des-pares")).to_contain_text(" | ")
@@ -283,6 +279,33 @@ try:
    pg.locator("#des-modo-edicao").click()
    expect(pg.locator("#des-modo-edicao")).to_have_text("Alterar designação")
    assert ctx.request.get(base+"/api/saidas/designacao").json()==antes_edicao
+   atrasados=[p["id"] for p in antes_edicao["pessoas"] if p["nome"] in ("Z Pessoa 02","Z Pessoa 03")]
+   for uid in atrasados:
+    acao(ctx,"designacao","classificar",usuario=uid,grupo="H",faixa="Adulto")
+    acao(ctx,"designacao","presenca",usuario=uid,presente=True)
+   pg.locator("#des-atualizar").click()
+   expect(pg.locator("#des-pendencias")).to_contain_text("Presentes sem dupla (2)")
+   expect(pg.locator("#des-sortear")).not_to_be_visible()
+   pg.locator("#des-sortear-pendentes").click()
+   modal=pg.locator("dialog[open].des-pend-modal")
+   expect(modal.locator(".des-pend-grupo")).to_have_count(1)
+   expect(modal.locator(".des-pend-grupo")).to_contain_text("Z Pessoa 02")
+   expect(modal.locator(".des-pend-grupo")).to_contain_text("Z Pessoa 03")
+   modal.locator(".modal-fechar-x").click()
+   assert ctx.request.get(base+"/api/saidas/designacao").json()["turno"]["grupos"]==antes_edicao["turno"]["grupos"]
+   pg.locator("#des-sortear-pendentes").click()
+   modal.locator("#des-sugerir-pendentes-confirmar").click()
+   expect(modal).to_have_count(0)
+   nova=ctx.request.get(base+"/api/saidas/designacao").json()["turno"]
+   assert nova["grupos"][:-1]==antes_edicao["turno"]["grupos"]
+   assert set(nova["grupos"][-1]["ids"])==set(atrasados) and not nova["grupos"][-1]["quadras"]
+   assert nova["recebidas"]==antes_edicao["turno"]["recebidas"]
+   pg.locator("#des-enviar-pendentes").click()
+   pg.get_by_role("button",name="Enviar duplas",exact=True).click()
+   expect(pg.locator("#excluir")).not_to_be_visible()
+   expect(pg.locator("#des-sortear-pendentes")).to_have_count(0)
+   atual=ctx.request.get(base+"/api/saidas/designacao").json()["turno"]
+   assert all(atual["recebidas"][k]==r for k,r in antes_edicao["turno"]["recebidas"].items())
    ctx2=b.new_context(viewport={"width":width,"height":844},service_workers="block")
    login(ctx2,"André Teste")
    ctx2.route("**/api/territorios",lambda r:r.fulfill(json={"congregacao":1,"numeros":[1,2],"inativos":[],"dinamico":True}))
@@ -549,7 +572,7 @@ try:
   expect(pg.locator("#des-vagas-resumo")).to_contain_text("Vagas: 15")
   for q in (1,2,3):
    expect(pg.locator(f'button[data-des-capacidade="9:{q}"]')).to_contain_text("5 duplas")
-   expect(pg.locator(f'[data-des-limite-rotulo="9:{q}"]')).to_have_text("5 duplas")
+   expect(pg.locator(f'[data-des-limite-rotulo="9:{q}"]')).to_contain_text("/5 duplas")
   assert pg.evaluate("window.__previewBtn===document.querySelector('#des-distribuir')")
   # Restoring the three explicit limits gives the familiar 4/3/2 example.
   limite_individual(1,4,True);limite_individual(2,3);limite_individual(3,2)

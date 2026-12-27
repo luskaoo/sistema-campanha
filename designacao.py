@@ -479,6 +479,30 @@ def registrar(app, db, exige, corpo, inserir_usuario, auditar, titulo_limpo, cha
                         ga["ids"]=na;gb["ids"]=nb
                         for i in publicados:s["recebidas"].pop(str(i),None)
                         auditar(c,"saida_troca_dupla",f"Troca entre participantes #{a} e #{b}; demais duplas e quadras preservadas.",cong=cid)
+                    elif acao=="sugerir_pendentes" and tipo=="designacao":
+                        # Append new groups only. Revision, congregation, presence, age and capacity remain authoritative.
+                        novos=j.get("grupos")
+                        if not isinstance(novos,list) or not 1<=len(novos)<=160-len(s["grupos"]) or any(not isinstance(gp,dict) or not isinstance(gp.get("ids"),list) for gp in novos):
+                            raise ValueError("Confere os novos grupos.")
+                        ids=[i for gp in novos for i in gp["ids"]]
+                        validar_grupos(novos,ids,ps)
+                        ocupados={i for gp in s["grupos"] for i in gp["ids"]}
+                        if not set(ids)<=set(s["presentes"]) or ocupados.intersection(ids):return err("Algum participante já está designado ou saiu. Confere as pendências.",409)
+                        mapas=mapa(c,cid);usados={}
+                        for gp in s["grupos"]:
+                            for k in gp["quadras"]:usados[k]=usados.get(k,0)+1
+                        limpos=[]
+                        for gp in novos:
+                            qs=gp.get("quadras",[])
+                            if not isinstance(qs,list) or len(qs)>1:raise ValueError("Confere a quadra do novo grupo.")
+                            for k in qs:
+                                if not isinstance(k,str) or not re.fullmatch(r"[1-9][0-9]{0,2}:[1-9][0-9]?",k):raise ValueError("Quadra inválida.")
+                                n,q=map(int,k.split(":"));cfg=s["config"].get(str(n),{})
+                                if q not in cfg.get("quadras",[]) or q>mapas.get(n,0) or usados.get(k,0)>=limite_quadra(cfg,q):return err("A vaga da quadra mudou. Gera novamente somente os pendentes.",409)
+                                usados[k]=usados.get(k,0)+1
+                            limpos.append({"ids":gp["ids"],"quadras":qs})
+                        s["grupos"].extend(limpos)
+                        auditar(c,"saida_sugerir_pendentes","Grupos pendentes incluídos; designações anteriores preservadas.",cong=cid)
                     elif acao=="incluir_pendentes" and tipo=="designacao":
                         novos=j.get("usuarios");destino=j.get("grupo");quadra=j.get("quadra","")
                         ocupados={i for gp in s["grupos"] for i in gp["ids"]}

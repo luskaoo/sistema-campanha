@@ -54,7 +54,11 @@ const g16=Array.from({length:16},(_,i)=>({ids:[i*2+1,i*2+2],quadras:[]}));
 const q9=[1,2,3].map(q=>"9:"+q),q13=Array.from({length:8},(_,i)=>"13:"+(i+1)),capacity=q=>q.startsWith("9:")?8:2;
 const all16=m.distribuirPendentes(g16,[...q9,...q13],capacity,()=>0.5);
 assert.equal(all16.filter(g=>g.quadras.length).length,16);
-assert.deepEqual(new Set(all16.flatMap(g=>g.quadras.map(q=>q.split(":")[0]))),new Set(["9","13"]));
+assert.deepEqual([...q9,...q13].map(q=>all16.filter(g=>g.quadras.includes(q)).length),[8,8,0,...Array(8).fill(0)]);
+const sete=m.distribuirPendentes(g16.slice(0,7),["6:1","6:2","6:3","7:1"],q=>q==="6:1"?8:4);
+assert.ok(sete.every(g=>g.quadras[0]==="6:1"));
+const quatorze=m.distribuirPendentes(g16.slice(0,14),["6:1","6:2","6:3","7:1"],q=>q==="6:1"?8:4);
+assert.deepEqual(["6:1","6:2","6:3","7:1"].map(q=>quatorze.filter(g=>g.quadras.includes(q)).length),[8,4,2,0]);
 const prior=g16.map((g,i)=>({...g,quadras:i<4?[q13[Math.floor(i/2)]]:[]}));
 const filled=m.distribuirPendentes(prior,[...q9,...q13],capacity,()=>0.5);
 assert.deepEqual(filled.slice(0,4),prior.slice(0,4));
@@ -62,7 +66,7 @@ assert.ok(filled.every(g=>g.quadras.length));
 const rectangle=(a,b,c,d)=>[[[a,b],[c,b],[c,d],[a,d],[a,b]]];
 const map9={numero:9,bbox:[286921,1680900,287150,1681100],geometria:{type:"MultiPolygon",coordinates:[rectangle(286921,1680900,286995,1681100),rectangle(287005,1680900,287069,1681100),rectangle(287079,1680900,287150,1681100)]}};
 assert.equal(m.quadrasGeograficas(map9,1).length,3);
-console.log("16 duplas, 2 territórios, 40 vagas, complementação e T09 sem divisão artificial OK.");
+console.log("Quadras preenchidas até o limite em ordem, 7/14 duplas, preservação e territórios restantes vazios OK.");
 
 const grouped=m.gruposPorTerritorio({"9":{},"13":{},"21":{}},[
  {ids:[1,2],quadras:["13:2","9:2"]},
@@ -96,3 +100,16 @@ assert.equal(m.capacidade(allCfg,"13:1"),5);
 assert.equal(m.definirLimitePadrao(allCfg,"9",21),false);
 assert.equal(m.capacidade(allCfg,"9:1"),6);
 console.log("Limite geral atualiza todas as quadras do território ativo, mantendo os demais.");
+
+// Four late adults can form two groups; a child with no compatible adult remains pending.
+{
+ const pessoas=[1,2,3,4,5,6].map(id=>({id,nome:"Teste "+id,grupo:"H",faixa:"Adulto"})).concat([{id:7,nome:"Menor Teste",grupo:"M",faixa:"Criança"}]);
+ const antes=[{ids:[1,2],quadras:["9:1"]}],copy=JSON.stringify(antes);
+ const result=m.proporPendentes(pessoas,antes,pessoas.map(p=>p.id),{"9":{quadras:[1,2],limite:1}},[],true,()=>.3);
+ assert.equal(JSON.stringify(antes),copy);
+ assert.deepEqual(result.novos.flatMap(g=>g.ids).sort((a,b)=>a-b),[3,4,5,6]);
+ assert.equal(result.novos.filter(g=>g.quadras.length).length,1);
+ assert.equal(result.novos.find(g=>g.quadras.length).quadras[0],"9:2");
+ assert.deepEqual(result.restantes.map(p=>p.id),[7]);
+ console.log("Sugestão dos pendentes: grupos existentes preservados, vaga respeitada e criança sem acompanhante mantida pendente.");
+}
