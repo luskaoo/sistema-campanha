@@ -1415,7 +1415,15 @@ html.anotar-ios-app #anotar-estrutura > nav {
 </style>
 <link rel="stylesheet" href="/designacao-piloto.css?v=13">
 <link rel="stylesheet" href="/nc-piloto.css?v=1">
-<style>.v2-turno-selecao{max-height:42dvh;overflow:auto;display:grid;gap:.25rem}.v2-turno-row{display:flex;align-items:center;gap:.6rem;padding:.5rem;border-bottom:1px solid var(--line);min-height:44px;font-size:.9rem}.v2-turno-row input{flex:none}.v2-turno-row span{min-width:0;overflow-wrap:anywhere}</style>
+<style>
+#ficha .v2-turno-selecao{width:100%;min-width:0;max-height:min(42dvh,24rem);overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;display:flex;flex-direction:column;gap:.25rem}
+#ficha .v2-turno-row{display:grid;grid-template-columns:22px minmax(0,1fr);flex:0 0 auto;align-items:center;gap:.65rem;min-width:0;padding:.5rem;border-bottom:1px solid var(--line);min-height:44px;font-size:.9rem;cursor:pointer}
+#ficha .v2-turno-row input[type=checkbox]{width:22px;height:22px;min-width:22px;min-height:0;margin:0;padding:0;box-shadow:none;accent-color:#b86a0d}
+#ficha .v2-turno-row span{min-width:0;overflow-wrap:anywhere;line-height:1.35;color:var(--ink)}
+#ficha .v2-turno-row:has(input:checked){background:var(--soft);border-radius:.5rem}
+#ficha .v2-turno-selecao ~ .v2-editar-rodape{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr));gap:.5rem}
+#ficha .v2-turno-selecao ~ .v2-editar-rodape button{min-width:0;width:100%;margin:0;min-height:44px;white-space:normal;line-height:1.25}
+</style>
 </head>
 <body>
 <div id="anotar-estrutura">
