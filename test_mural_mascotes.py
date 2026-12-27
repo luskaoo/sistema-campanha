@@ -22,18 +22,20 @@ assert m.post(BASE+"/admin",json=params).status_code==200
 assert a.get(API+"/disponivel").json["disponivel"]
 foto=Image.new("RGB",(640,480),(10,80,150));ImageDraw.Draw(foto).rectangle((360,30,550,320),fill=(240,200,80))
 orig=io.BytesIO();foto.save(orig,"PNG")
-# Fake provider returns only layer; image 1 is square letterboxed, original pixels never replaced.
-camada=Image.new("RGBA",(1024,1024),(0,0,0,0));ImageDraw.Draw(camada).ellipse((70,460,290,850),fill=(224,100,15,255));buf=io.BytesIO();camada.save(buf,"PNG")
+# Fake vision model returns placements, never the photograph or a raster layer.
 chamadas=[];bloquear=threading.Event();bloquear.set();modo=["ok"]
+def item(arte,x,y,altura=460):return {"arte":arte,"x":x,"y":y,"altura":altura,"espelhar":False,"inclinacao":0,"sombra":False}
 def mock(req,timeout):
  j=json.loads(req.data);chamadas.append(j);bloquear.wait(10)
- assert req.full_url.endswith("/v1/images/edits") and j["store"] is False and j["background"]=="transparent"
- assert "ONE METRE" in j["prompt"] and "Do not draw, regenerate" in j["prompt"]
- assert j["images"][0]["image_url"].startswith("data:image/jpeg;base64,")
- if modo[0]=="invalida":
-  x=io.BytesIO();Image.new("RGBA",(1024,1024),"white").save(x,"PNG");saida=x.getvalue()
- else:saida=buf.getvalue()
- return io.BytesIO(json.dumps({"data":[{"b64_json":base64.b64encode(saida).decode()}],"usage":{"input_tokens":100,"output_tokens":200}}).encode())
+ assert req.full_url.endswith("/v1/responses") and j["store"] is False and j["model"]==fig.MODELO_VISAO_MURAL
+ assert "ONE METRE" in j["input"][0]["content"][0]["text"]
+ assert j["input"][0]["content"][1]["image_url"].startswith("data:image/jpeg;base64,")
+ permitidas=j["text"]["format"]["schema"]["properties"]["planos"]["items"]["properties"]["itens"]["items"]["properties"]["arte"]["enum"]
+ arte="dupla" if "dupla" in permitidas else permitidas[0]
+ # First layout deliberately covers the protected face; second is safe.
+ plano={"rostos":[{"x":630,"y":100,"w":150,"h":250}],"planos":[{"itens":[item(arte,630,80)]},{"itens":[item(arte,30,440)]}]}
+ if modo[0]=="invalida":plano={"invalido":True}
+ return io.BytesIO(json.dumps({"status":"completed","output":[{"type":"message","content":[{"type":"output_text","text":json.dumps(plano)}]}],"usage":{"input_tokens":100,"output_tokens":200}}).encode())
 fig.abrir_openai=mock
 headers={"X-Anotar-Figurinha":"1"}
 def gerar(cli,mascotes,cons="sim",chave=None):
@@ -51,8 +53,8 @@ for sel in (["chiminha"],["berguinha"],["chiminha","berguinha"]):
  chave=fig.uuid4().hex;r=gerar(a,sel,chave=chave);assert r.status_code==202,r.json;id=r.json["id"]
  assert gerar(a,sel,chave=chave).json["id"]==id # no duplicate cost
  assert esperar(a,id)["estado"]=="pronto"
- assert len(chamadas[-1]["images"])==1+len(sel)
- for n in sel:assert fig.MASCOTES_CAMPANHA[n][0] in chamadas[-1]["prompt"]
+ assert len(chamadas[-1]["input"][0]["content"])==2
+ for n in sel:assert n in chamadas[-1]["input"][0]["content"][0]["text"]
  for outsider in (b,z,m):assert outsider.get(f"{API}/{id}/imagem").status_code==404
  r=a.get(f"{API}/{id}/imagem");assert r.status_code==200 and r.mimetype=="image/png"
  im=Image.open(io.BytesIO(r.data));assert im.size==foto.size
@@ -63,7 +65,7 @@ for sel in (["chiminha"],["berguinha"],["chiminha","berguinha"]):
  assert a.delete(f"{API}/{id}").status_code==200
  assert a.get(f"{API}/{id}/imagem").status_code==404
 assert len(chamadas)==3
-# Invalid (opaque) model result cannot overwrite the photo or become a publication.
+# Invalid placement result cannot overwrite the photo or become a publication.
 modo[0]="invalida";id=gerar(a,["chiminha"]).json["id"];r=esperar(a,id);assert r["estado"]=="falhou" and "original" in r["erro"]
 # Before an in-flight generation is finished, a discard still counts as busy for the deployment guard.
 modo[0]="ok";bloquear.clear();id=gerar(a,["chiminha"]).json["id"]
@@ -78,4 +80,11 @@ with closing(fig.conectar(root)) as c,c:
  assert c.execute("SELECT count(*) FROM itens WHERE salvo=1").fetchone()[0]==0
  c.execute("INSERT OR REPLACE INTO orcamento(id,centavos) VALUES(1,1)")
 assert gerar(a,["chiminha"]).status_code==429
-print("MURAL_MASCOTES: transparência, pixels originais, três escolhas, orçamento, privacidade e cancelamento OK")
+# Cropping the bottom of the mascot is allowed; original unoccupied pixels remain exact.
+parcial={"rostos":[],"planos":[{"itens":[item("chiminha",20,500,650)]}]}
+assert Image.open(io.BytesIO(fig.compor_plano_mural(foto,parcial,["chiminha"]))).size==foto.size
+# Two independent poses and protected human face.
+dois={"rostos":[{"x":630,"y":100,"w":150,"h":250}],"planos":[{"itens":[item("chiminha",20,500,390),item("berguinha",290,510,390)]}]}
+res=Image.open(io.BytesIO(fig.compor_plano_mural(foto,dois,["chiminha","berguinha"])))
+assert ImageChops.difference(res.crop((403,48,499,168)),foto.crop((403,48,499,168))).getbbox() is None
+print("MURAL_MASCOTES: visão, poses originais, recorte, rostos e pixels preservados, escolhas, orçamento e cancelamento OK")

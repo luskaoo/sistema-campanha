@@ -13,11 +13,13 @@ master=app.app.test_client();assert master.post("/api/entrar",json={"nome":"Mast
 cfg=dict(ativo=True,acesso="todos",modelo="gpt-image-2.6-flare",qualidade="medium",prompt=fig.PROMPT,limite_usuario=0,limite_total=0,api_key="sk-proj-TESTE-NAO-E-CHAVE-REAL-123456789",remover_chave=False)
 assert master.post("/api/figurinhas/admin",json=cfg).status_code==200
 foto=io.BytesIO();im=Image.new("RGB",(800,600),"lightblue");ImageDraw.Draw(im).rectangle((350,90,600,350),fill="green");im.save(foto,"JPEG")
-camada=io.BytesIO();i=Image.new("RGBA",(1024,1024),(0,0,0,0));ImageDraw.Draw(i).ellipse((80,400,300,820),fill="#ed8b18");i.save(camada,"PNG")
 chamadas=[]
 def mock(req,timeout):
  j=json.loads(req.data);chamadas.append(j);time.sleep(.15)
- return io.BytesIO(json.dumps({"data":[{"b64_json":base64.b64encode(camada.getvalue()).decode()}],"usage":{"input_tokens":50,"output_tokens":80}}).encode())
+ permitidas=j["text"]["format"]["schema"]["properties"]["planos"]["items"]["properties"]["itens"]["items"]["properties"]["arte"]["enum"]
+ pos={"arte":"dupla" if "dupla" in permitidas else permitidas[0],"x":60,"y":440,"altura":490,"espelhar":False,"inclinacao":0,"sombra":True}
+ plano={"rostos":[],"planos":[{"itens":[pos]}]}
+ return io.BytesIO(json.dumps({"status":"completed","output":[{"type":"message","content":[{"type":"output_text","text":json.dumps(plano)}]}],"usage":{"input_tokens":50,"output_tokens":80}}).encode())
 fig.abrir_openai=mock
 server=make_server("127.0.0.1",0,app.app,threaded=True);threading.Thread(target=server.serve_forever,daemon=True).start();base=f"http://127.0.0.1:{server.server_port}"
 try:
@@ -36,7 +38,7 @@ try:
    pg.locator("#mural-mascotes-consent").check();pg.locator("#mural-mascotes-gerar").click()
    expect(pg.locator("#mural-mascotes-previa")).to_be_visible(timeout=20000)
    expect(pg.locator("#mural-enviar")).to_be_enabled();assert not publicacoes
-   assert len(chamadas[-1]["images"])==(3 if w==390 else 2)
+   assert len(chamadas[-1]["text"]["format"]["schema"]["properties"]["planos"]["items"]["properties"]["itens"]["items"]["properties"]["arte"]["enum"])==(3 if w==390 else 1)
    assert pg.locator("#mural-envio").evaluate("el=>el.scrollWidth<=el.clientWidth+2")
    if w==390:
     pg.locator("#mural-moldura").check();pg.locator("#mural-enviar").click();expect(pg.locator("#mural-envio")).not_to_be_visible(timeout=20000);assert len(publicacoes)==1
