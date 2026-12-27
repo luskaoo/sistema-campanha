@@ -7,6 +7,7 @@ import logging
 import os
 import re
 import secrets
+import shutil
 from collections import deque
 import sqlite3
 import threading
@@ -262,6 +263,122 @@ def referencias_mascotes(mascotes):
             out=io.BytesIO();imagem.save(out,"PNG")
         referencias.append((descricao,{"image_url":"data:image/png;base64,"+base64.b64encode(out.getvalue()).decode("ascii")}))
     return referencias
+
+# Foto do Mural: a IA recebe a foto apenas como referência de composição.
+# A saída deve ser uma camada RGBA transparente, nunca uma nova fotografia.
+LOCAL_MURAL_MASCOTES="mural-mascotes"
+PRAZO_PREVIEW_MURAL=20*60
+
+def preparar_foto_mural(f):
+    dados=f.read(MAX_FOTO+1)
+    if not dados or len(dados)>MAX_FOTO:raise ValueError("Escolhe uma foto de até 12 MB.")
+    try:
+        with Image.open(io.BytesIO(dados),formats=["JPEG","PNG","WEBP"]) as im:
+            if not 0<im.width*im.height<=50_000_000:raise ValueError("Foto muito grande.")
+            foto=ImageOps.exif_transpose(im).convert("RGB")
+            foto.thumbnail((1920,1920),Image.Resampling.LANCZOS)
+            foto.info.clear()
+            return foto
+    except (UnidentifiedImageError,OSError,Image.DecompressionBombError):raise ValueError("Não consegui abrir a foto. Usa JPG, PNG ou WebP.") from None
+
+def gerar_camada_mural(foto,chave,modelo,qualidade,mascotes,identificador):
+    # O JPEG quadrado de referência é só para a IA ver onde há espaço.
+    # A caixa de encaixe é usada para retornar ao enquadramento original.
+    ref=foto.copy();ref.thumbnail((1024,1024),Image.Resampling.LANCZOS)
+    x=(1024-ref.width)//2;y=(1024-ref.height)//2
+    caixa=(x,y,x+ref.width,y+ref.height)
+    tela=Image.new("RGB",(1024,1024),(188,188,188));tela.paste(ref,(x,y));b=io.BytesIO();tela.save(b,"JPEG",quality=91)
+    referencias=referencias_mascotes(mascotes)
+    nomes="; ".join(f"imagem {i}: {desc}" for i,(desc,_) in enumerate(referencias,2))
+    txt=("Create ONLY a transparent RGBA mascot overlay aligned to reference photo 1. "
+         "The photo is supplied as a composition reference, NOT as content to reproduce. Do not draw, regenerate, "
+         "copy or include ANY people, faces, body parts, background, objects, street, scenery, text or border from photo 1. "
+         "The output must be a square 1024x1024 transparent PNG, alpha=0 everywhere except the selected mascots "
+         "and their subtle realistic contact shadows. No white backdrop, no checkerboard, no outline. "
+         f"Photo content in the square occupies x={caixa[0]} to {caixa[2]}, y={caixa[1]} to {caixa[3]} (pixels). "
+         "Ignore gray padding outside that rectangle. Analyze the people, available foreground and side gaps, camera perspective, "
+         "ground plane and lighting. Choose the most natural position and pose for the selected characters, looking toward the camera "
+         "or interacting naturally with the group as if they posed together. They are about ONE METRE tall (around waist-height "
+         "of a standing adult at the same depth); adapt apparent size to the photo perspective. Natural partial-body framing or "
+         "a mascot cropped at the photo edge is allowed if it fits the photo, but NEVER cover people's faces, hands or essential features. "
+         "Use only the specified mascot reference designs, exactly one of each selected character: "+nomes+". "
+         "Preserve their original face, colors, costume, proportions and shape; choose a fitting tilt, gesture, stance or orientation. "
+         "Do NOT add any unselected mascot. Match the reference photo light direction and soft contact shadows. "
+         "Return ONLY the mascot layer, not a new version of the photo. The rest MUST be fully transparent, no pixels from photo 1.")
+    payload={"model":modelo,"prompt":txt,"size":"1024x1024","quality":qualidade,"n":1,"output_format":"png","background":"transparent","store":False,"moderation":"auto","safety_identifier":identificador,
+             "images":[{"image_url":"data:image/jpeg;base64,"+base64.b64encode(b.getvalue()).decode("ascii")}]+[ref for _,ref in referencias]}
+    req=urllib.request.Request("https://api.openai.com/v1/images/edits",data=json.dumps(payload).encode(),headers={"Authorization":"Bearer "+chave,"Content-Type":"application/json"},method="POST")
+    try:
+        with abrir_openai(req,150) as resposta:
+            raw=resposta.read(28*1024**2+1)
+        if len(raw)>28*1024**2:raise ValueError("Resposta da IA muito grande.")
+        ret=json.loads(raw);imagem=base64.b64decode(ret["data"][0]["b64_json"],validate=True)
+        usage=ret.get("usage") or {}
+        def token(k):
+            v=usage.get(k,0);return max(0,v) if type(v) is int else 0
+        e,s=token("input_tokens"),token("output_tokens");detalhes=usage.get("input_tokens_details") or {};t=detalhes.get("text_tokens",0) if isinstance(detalhes,dict) else 0
+        custo=estimar_micro(e,s,t if type(t) is int else 0) if e+s else None
+        return imagem,caixa,e,s,custo
+    except urllib.error.HTTPError as exc:
+        # Não registrar foto, chave ou detalhes recebidos do serviço.
+        if 400<=exc.code<500 and exc.code not in (408,429):raise RequisicaoRecusada("A IA recusou a composição. Escolhe outra foto ou publica sem mascotes.") from None
+        raise ValueError("A IA está indisponível. Tenta novamente mais tarde ou publica sem mascotes.") from None
+
+def compor_camada_mural(foto,camada,caixa):
+    # Nunca usar a saída de IA como foto. Apenas o alfa da camada original é composto.
+    try:
+        with Image.open(io.BytesIO(camada),formats=["PNG"]) as im:
+            if not 0<im.width*im.height<=4_194_304 or "A" not in im.getbands():raise ValueError("A IA não devolveu uma camada transparente. A foto original foi preservada.")
+            if abs(im.width/im.height-1)>0.02:raise ValueError("A IA devolveu um enquadramento inválido. A foto original foi preservada.")
+            rgba=im.convert("RGBA").resize((1024,1024),Image.Resampling.LANCZOS).crop(caixa)
+            alpha=rgba.getchannel("A");hist=alpha.histogram();area=alpha.width*alpha.height
+            if hist[0]<area*.42 or sum(hist[160:])<area*.006 or sum(hist[160:])>area*.53:
+                raise ValueError("A IA não isolou os mascotes corretamente. A foto original foi preservada.")
+            rgba=rgba.resize(foto.size,Image.Resampling.LANCZOS)
+            resultado=foto.copy();resultado.paste(rgba,(0,0),rgba.getchannel("A"));out=io.BytesIO()
+            resultado.save(out,"PNG",optimize=False)
+            return out.getvalue()
+    except (UnidentifiedImageError,OSError,Image.DecompressionBombError):raise ValueError("Não consegui aplicar a camada da IA. A foto original foi preservada.") from None
+
+def caminho_preview_mural(base,ident):return base/(f"mural-preview-{int(ident)}.png")
+
+def limpar_previews_mural(base):
+    agora=time.time()
+    for p in base.glob("mural-preview-*.png"):
+        try:
+            if agora-p.stat().st_mtime>PRAZO_PREVIEW_MURAL:p.unlink()
+        except OSError:pass
+
+def processar_mural_mascotes(base,ident,foto,chave,cfg,mascotes,safety):
+    caminho=caminho_preview_mural(base,ident)
+    try:
+        camada,caixa,e,s,custo=gerar_camada_mural(foto,chave,cfg["modelo"],cfg["qualidade"],mascotes,safety)
+        with closing(conectar(base)) as c,c:
+            c.execute("UPDATE itens SET tokens_entrada=?,tokens_saida=? WHERE id=?",(e,s,ident))
+            if custo is not None:c.execute("UPDATE gastos SET custo=? WHERE item_id=?",(custo,ident))
+        png=compor_camada_mural(foto,camada,caixa)
+        with closing(conectar(base)) as c,c:
+            c.execute("BEGIN IMMEDIATE")
+            r=c.execute("SELECT estado,erro FROM itens WHERE id=? AND local=?",(ident,LOCAL_MURAL_MASCOTES)).fetchone()
+            if not r or r["estado"]!="processando" or r["erro"]=="Prévia descartada.":return
+            gravar_privado(caminho,png)
+            c.execute("UPDATE itens SET estado='pronto',marca=? WHERE id=?",(time.time(),ident))
+        def apagar_expirado():
+            try:caminho.unlink()
+            except OSError:pass
+        t=threading.Timer(PRAZO_PREVIEW_MURAL,apagar_expirado);t.daemon=True;t.start()
+    except Exception as exc:
+        try:
+            if caminho.exists():caminho.unlink()
+            with closing(conectar(base)) as c,c:
+                msg=str(exc) if isinstance(exc,ValueError) else "Não consegui posicionar os mascotes. A foto original foi preservada."
+                c.execute("UPDATE itens SET estado='falhou',erro=? WHERE id=? AND estado='processando'",(msg,ident))
+                if isinstance(exc,RequisicaoRecusada):c.execute("UPDATE gastos SET custo=0 WHERE item_id=? AND custo IS NULL",(ident,))
+        except Exception:pass
+    finally:
+        try:
+            with closing(conectar(base)) as c,c:c.execute("UPDATE itens SET executando=0,estado=CASE WHEN erro='Prévia descartada.' THEN 'falhou' ELSE estado END WHERE id=?",(ident,))
+        except Exception:pass
 
 def gerar_openai(foto, chave, modelo, qualidade, prompt, expressao, identificador, tipo="estatica", estilo="3d", mascotes=()):
     texto = (REGRA_PILCHA + "\nREFERÊNCIA VISUAL CONFIGURÁVEL, somente para estética e sem alterar o figurino obrigatório: "
@@ -725,6 +842,96 @@ def registrar(app, exige, db_path):
     def restantes_quantidade(cfg,meus,total):
         limites=[max(0,limite-usado) for limite,usado in ((cfg["limite_usuario"],meus),(cfg["limite_total"],total)) if limite>0]
         return min(limites) if limites else None
+    @app.get(BASE+"/mural/disponivel")
+    @exige()
+    def mural_mascotes_disponivel():
+        from mural import somente_leitura
+        with closing(conectar(base())) as c:
+            cfg=config(c)
+            return json_priv({"disponivel":bool(not somente_leitura() and permitido(cfg))})
+
+    @app.post(BASE+"/mural/gerar")
+    @exige()
+    def mural_mascotes_gerar():
+        from mural import somente_leitura
+        if somente_leitura():return erro("O Mural está disponível apenas para consulta.",409)
+        if request.headers.get("X-Anotar-Figurinha")!="1":return erro("Confirma a solicitação pelo Anotar.",403)
+        if request.content_length is None or request.content_length>MAX_FOTO+200*1024:return erro("Escolhe uma foto de até 12 MB.",413)
+        request.max_content_length=MAX_FOTO+200*1024
+        pasta=base();uid=g.eu["id"]
+        with closing(conectar(pasta)) as c:
+            if not permitido(config(c)):return erro("A IA ainda não está liberada para tua conta.",403)
+        if request.form.get("consentimento")!="sim":return erro("Confirma a autorização das pessoas da foto para uso de IA.")
+        mascotes=request.form.getlist("mascotes");chave_req=request.form.get("chave","")
+        if not 1<=len(mascotes)<=2 or len(set(mascotes))!=len(mascotes) or any(n not in MASCOTES_CAMPANHA for n in mascotes):return erro("Escolhe Chiminha, Berguinha ou os dois.")
+        if not re.fullmatch(r"[A-Za-z0-9-]{20,64}",chave_req):return erro("Confere a solicitação.")
+        mascotes=tuple(n for n in MASCOTES_CAMPANHA if n in mascotes)
+        f=request.files.get("foto")
+        if f is None:return erro("Escolhe uma foto.")
+        try:foto=preparar_foto_mural(f)
+        except ValueError as e:return erro(str(e))
+        limpar_previews_mural(pasta)
+        if shutil.disk_usage(pasta).free<256*1024**2:return erro("Sem espaço para preparar a prévia.",503)
+        with closing(conectar(pasta)) as c,c:
+            c.execute("BEGIN IMMEDIATE");estagnados(c);cfg=config(c)
+            if not permitido(cfg):return erro("A IA ainda não está liberada.",403)
+            ant=c.execute("SELECT id,estado,local,congregacao FROM itens WHERE usuario=? AND chave=?",(uid,chave_req)).fetchone()
+            if ant:
+                if ant["local"]!=LOCAL_MURAL_MASCOTES or ant["congregacao"]!=g.cong:return erro("Usa uma nova solicitação.",409)
+                return json_priv({"id":ant["id"],"estado":ant["estado"]},202)
+            meus,total=contagem(c,uid)
+            if restantes_quantidade(cfg,meus,total)==0:return erro("Limite diário de gerações atingido. Tenta amanhã.",429)
+            if c.execute("SELECT 1 FROM itens WHERE executando=1 AND usuario=?",(uid,)).fetchone():return erro("Já tens uma geração em andamento.",409)
+            # Não furar a fila de figurinhas. Nenhum novo gasto se os lugares estiverem ocupados.
+            if c.execute("SELECT count(*) FROM itens WHERE executando=1").fetchone()[0]>=GERACOES_SIMULTANEAS or c.execute("SELECT 1 FROM itens WHERE executando=1 AND estado='fila'").fetchone():return erro("A IA está ocupada. Tenta novamente em alguns instantes.",429)
+            reserva=RESERVA_USD["estatica"][cfg["qualidade"]]+len(mascotes)*20000+20000
+            gasto,reservado=gastos_hoje(c)
+            if gasto+reservado+reserva>limite_orcamento(c)*10000:return erro("Orçamento diário de IA insuficiente. Fala com o Master.",429)
+            chave=api_key(pasta,cfg);agora=time.time()
+            ident=c.execute("INSERT INTO itens(usuario,congregacao,nome,local,tipo,chave,criado,dia,estado,marca,removido) VALUES(?,?,?,?,?,?,?,?,?,?,?)",(uid,g.cong,"",LOCAL_MURAL_MASCOTES,"estatica",chave_req,agora,dia(),"processando",agora,agora)).lastrowid
+            c.execute("INSERT INTO gastos(item_id,reserva) VALUES(?,?)",(ident,reserva))
+        safety=hashlib.sha256((str(uid)+":anotar-mural:"+str(pasta)).encode()).hexdigest()
+        try:threading.Thread(target=processar_mural_mascotes,args=(pasta,ident,foto,chave,cfg,mascotes,safety),daemon=True).start()
+        except RuntimeError:
+            with closing(conectar(pasta)) as c,c:
+                c.execute("UPDATE itens SET estado='falhou',executando=0,erro='Não foi possível iniciar a IA.' WHERE id=?",(ident,));c.execute("UPDATE gastos SET custo=0 WHERE item_id=?",(ident,))
+            return erro("Não foi possível iniciar a IA.",503)
+        return json_priv({"id":ident,"estado":"processando"},202)
+
+    @app.get(BASE+"/mural/<int:ident>")
+    @exige()
+    def mural_mascotes_estado(ident):
+        pasta=base();limpar_previews_mural(pasta)
+        with closing(conectar(pasta)) as c,c:
+            estagnados(c);r=c.execute("SELECT estado,erro FROM itens WHERE id=? AND usuario=? AND congregacao=? AND local=?",(ident,g.eu["id"],g.cong,LOCAL_MURAL_MASCOTES)).fetchone()
+            if not r:return erro("Prévia não encontrada.",404)
+            if r["estado"]=="pronto" and not caminho_preview_mural(pasta,ident).is_file():return erro("A prévia expirou. Escolhe novamente a foto.",410)
+            return json_priv(dict(r))
+
+    @app.get(BASE+"/mural/<int:ident>/imagem")
+    @exige()
+    def mural_mascotes_imagem(ident):
+        pasta=base();limpar_previews_mural(pasta)
+        with closing(conectar(pasta)) as c:
+            if not c.execute("SELECT 1 FROM itens WHERE id=? AND usuario=? AND congregacao=? AND local=? AND estado='pronto'",(ident,g.eu["id"],g.cong,LOCAL_MURAL_MASCOTES)).fetchone():return erro("Prévia não encontrada.",404)
+            p=caminho_preview_mural(pasta,ident)
+            if not p.is_file():return erro("A prévia expirou.",410)
+            return privado(send_file(p,mimetype="image/png",conditional=False,max_age=0))
+
+    @app.delete(BASE+"/mural/<int:ident>")
+    @exige()
+    def mural_mascotes_descartar(ident):
+        pasta=base()
+        with closing(conectar(pasta)) as c,c:
+            c.execute("BEGIN IMMEDIATE")
+            r=c.execute("SELECT estado FROM itens WHERE id=? AND usuario=? AND congregacao=? AND local=?",(ident,g.eu["id"],g.cong,LOCAL_MURAL_MASCOTES)).fetchone()
+            if not r:return erro("Prévia não encontrada.",404)
+            # Uma geração iniciada não é repetida; mantém reserva e executando até a chamada terminar.
+            c.execute("UPDATE itens SET estado=CASE WHEN estado='processando' AND executando=1 THEN estado ELSE 'falhou' END,erro='Prévia descartada.' WHERE id=?",(ident,))
+            try:caminho_preview_mural(pasta,ident).unlink()
+            except OSError:pass
+        return json_priv({"ok":True})
+
     @app.get(BASE+"/visibilidade")
     @exige()
     def figurinhas_visibilidade():

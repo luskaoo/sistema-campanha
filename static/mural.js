@@ -499,6 +499,47 @@
   for(const b of document.querySelectorAll("[data-mural-fechar]"))b.addEventListener("click",()=>b.closest("dialog").close());
   const moldura=$m("mural-moldura"),molduraJW=$m("mural-moldura-jw"), previasEnvio=$m("mural-envio-previas");
   let urlsEnvio=[], carregarMoldura;
+  const areaMascotes=$m("mural-mascotes"),checksMascotes=[...areaMascotes.querySelectorAll('[name="mural-mascotes"]')],consentMascotes=$m("mural-mascotes-consent"),gerarMascotes=$m("mural-mascotes-gerar"),previaMascotes=$m("mural-mascotes-previa"),BASE_MASCOTES="/api/figurinhas/mural";
+  let mascotesDisponiveis=false,mascotesGerando=false,mascotesFoto=null,mascotesUrl=null,mascotesJob=null,mascotesAbort=null,mascotesSeq=0,consultaMascotes=0;
+  const escolhasMascotes=()=>checksMascotes.filter(c=>c.checked).map(c=>c.value);
+  function limparMascotes(){
+    mascotesSeq++;mascotesAbort?.abort();mascotesAbort=null;mascotesGerando=false;
+    if(mascotesJob!=null){const id=mascotesJob;mascotesJob=null;fetch(BASE_MASCOTES+"/"+id,{method:"DELETE",credentials:"same-origin"}).catch(()=>{});}
+    if(mascotesUrl)URL.revokeObjectURL(mascotesUrl);mascotesUrl=null;mascotesFoto=null;previaMascotes.hidden=true;previaMascotes.querySelector("img").removeAttribute("src");
+  }
+  function atualizarMascotes(){
+    const files=Array.from(arquivo.files||[]),ok=files.length===1&&!files.some(eVideo),escolhido=escolhasMascotes().length>0;
+    areaMascotes.hidden=!mascotesDisponiveis;
+    if(!ok)for(const b of checksMascotes)b.checked=false;
+    for(const b of checksMascotes)b.disabled=!ok||enviando||mascotesGerando;
+    $m("mural-mascotes-detalhe").textContent=!ok?"A opção de IA está disponível para uma foto por vez.":"Escolhe um, os dois ou nenhum. A IA escolhe o melhor lugar e pose.";
+    $m("mural-mascotes-consent-opcao").hidden=!ok||!escolhido;consentMascotes.disabled=mascotesGerando||enviando;
+    gerarMascotes.hidden=!ok||!escolhido;gerarMascotes.disabled=mascotesGerando||enviando||!consentMascotes.checked;
+    gerarMascotes.textContent=mascotesGerando?"Gerando prévia…":mascotesFoto?"Gerar outra prévia":"Gerar prévia com mascotes";
+    arquivo.disabled=enviando||mascotesGerando;moldura.disabled=molduraJW.disabled=enviando||mascotesGerando||files.some(eVideo);
+    $m("mural-enviar").disabled=enviando||mascotesGerando||(ok&&escolhido&&!mascotesFoto);
+  }
+  async function consultarMascotes(){
+    mascotesDisponiveis=false;atualizarMascotes();const vez=++consultaMascotes;
+    try{const r=await fetch(BASE_MASCOTES+"/disponivel",{cache:"no-store",credentials:"same-origin"}),j=await r.json();if(envio.open&&vez===consultaMascotes&&r.ok){mascotesDisponiveis=!!j.disponivel;atualizarMascotes();}}catch{}
+  }
+  for(const b of checksMascotes)b.addEventListener("change",()=>{limparMascotes();consentMascotes.checked=false;atualizarMascotes();});
+  consentMascotes.addEventListener("change",atualizarMascotes);
+  gerarMascotes.addEventListener("click",async()=>{
+    const f=arquivo.files?.[0],sel=escolhasMascotes();if(!f||arquivo.files.length!==1||eVideo(f)||!sel.length||!consentMascotes.checked||mascotesGerando||enviando)return;
+    limparMascotes();const vez=++mascotesSeq,controle=new AbortController(),al=$m("mural-envio-status");mascotesAbort=controle;mascotesGerando=true;atualizarMascotes();aviso("A IA está escolhendo a posição e a pose dos mascotes. Aguarda a prévia…",al);
+    const validar=()=>envio.open&&ativo&&vez===mascotesSeq&&!controle.signal.aborted;
+    try{
+      const form=new FormData();const imagem=await reduzirFoto(f);if(!validar())return;
+      form.append("foto",imagem,f.name);form.append("consentimento","sim");form.append("chave",crypto.randomUUID?crypto.randomUUID():Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,"0")).join(""));sel.forEach(m=>form.append("mascotes",m));
+      const r=await fetch(BASE_MASCOTES+"/gerar",{method:"POST",headers:{"X-Anotar-Figurinha":"1"},body:form,credentials:"same-origin",signal:controle.signal});let j=await r.json();if(!r.ok)throw Error(j.erro||"Não consegui iniciar a geração.");if(!validar())return;mascotesJob=j.id;const fim=Date.now()+240000;
+      while(j.estado==="processando"&&Date.now()<fim){await new Promise(resolve=>setTimeout(resolve,2200));if(!validar())return;const q=await fetch(BASE_MASCOTES+"/"+mascotesJob,{cache:"no-store",signal:controle.signal,credentials:"same-origin"});j=await q.json();if(!q.ok)throw Error(j.erro||"Não consegui consultar a prévia.");}
+      if(j.estado!=="pronto")throw Error(j.erro||"A geração demorou demais. A foto original continua disponível.");
+      const q=await fetch(BASE_MASCOTES+"/"+mascotesJob+"/imagem",{cache:"no-store",credentials:"same-origin",signal:controle.signal});if(!q.ok)throw Error("Não consegui abrir a prévia.");const blob=await q.blob();if(!validar())return;
+      mascotesFoto=new File([blob],"foto-com-mascotes.png",{type:"image/png"});mascotesUrl=URL.createObjectURL(mascotesFoto);previaMascotes.querySelector("img").src=mascotesUrl;previaMascotes.hidden=false;const id=mascotesJob;mascotesJob=null;fetch(BASE_MASCOTES+"/"+id,{method:"DELETE",credentials:"same-origin"}).catch(()=>{});aviso("Prévia pronta. Confere a imagem e publica se gostares.",al);previaMascotes.scrollIntoView({block:"nearest"});
+    }catch(e){if(validar())aviso(e.message||"Não consegui gerar os mascotes. A foto original foi preservada.",al);}
+    finally{if(vez===mascotesSeq){mascotesGerando=false;mascotesAbort=null;atualizarMascotes();}}
+  });
   const eVideo=f=>/^video\//i.test(f.type)||/\.(mov|mp4|m4v|webm)$/i.test(f.name);
   function limparPrevias(){
     urlsEnvio.forEach(u=>URL.revokeObjectURL(u));urlsEnvio=[];
@@ -527,7 +568,7 @@
     }
     previasEnvio.hidden=false;
   }
-  arquivo.addEventListener("change",selecionados);
+  arquivo.addEventListener("change",()=>{limparMascotes();consentMascotes.checked=false;selecionados();atualizarMascotes();});
   moldura.addEventListener("change",()=>{if(moldura.checked)molduraJW.checked=false;});
   molduraJW.addEventListener("change",()=>{if(molduraJW.checked)moldura.checked=false;});
   function obterMoldura(){
@@ -542,9 +583,9 @@
   }
   publicar.addEventListener("click",()=>{
     if(somente||moderacao||enviando)return;
-    $m("mural-form").reset();selecionados();aviso(video?"":"Vídeo indisponível neste momento. Podes publicar uma foto.",$m("mural-envio-status"));envio.showModal();
+    limparMascotes();$m("mural-form").reset();selecionados();aviso(video?"":"Vídeo indisponível neste momento. Podes publicar uma foto.",$m("mural-envio-status"));envio.showModal();consultarMascotes();
   });
-  envio.addEventListener("close",()=>{limparPrevias();if(!enviando){$m("mural-form").reset();moldura.disabled=molduraJW.disabled=false;}if(ativo)publicar.focus({preventScroll:true});});
+  envio.addEventListener("close",()=>{consultaMascotes++;limparMascotes();limparPrevias();if(!enviando){$m("mural-form").reset();moldura.disabled=molduraJW.disabled=false;}if(ativo)publicar.focus({preventScroll:true});});
   async function reduzirFoto(file,forcar=false){
     const heif=/^image\/hei[cf]$/i.test(file.type)||/\.hei[cf]$/i.test(file.name);
     if((!heif&&!/^(image\/(jpeg|png|webp))$/i.test(file.type))||file.size>12*MB)return file;
@@ -571,7 +612,9 @@
   $m("mural-form").addEventListener("submit",async e=>{
     e.preventDefault();if(enviando||!ativo||somente||moderacao)return;
     const al=$m("mural-envio-status"), b=$m("mural-enviar");
-    const files=Array.from(arquivo.files||[]);
+    if(mascotesGerando)return;const originais=Array.from(arquivo.files||[]);
+    if(escolhasMascotes().length&&!mascotesFoto)return aviso("Gera e confere a prévia dos mascotes antes de publicar.",al);
+    const files=mascotesFoto?[mascotesFoto]:originais;
     if(!files.length)return;
     const videos=files.filter(eVideo);
     if(videos.length && files.length!==1)return aviso("Envia um vídeo por vez e sem fotos junto.",al);
@@ -580,7 +623,7 @@
     if(tipo==="video"&&!video)return aviso("Vídeo indisponível. Escolhe uma foto.",al);
     if(files.some(f=>!f.size||f.size>(tipo==="video"?30:12)*MB))return aviso("Limite: 12 MB por foto ou 30 MB por vídeo.",al);
     const modelo=tipo==="foto"?(molduraJW.checked?"jw":moldura.checked?"campanha":""):"",comMoldura=!!modelo,nomeCongregacao=congregacao;
-    enviando=true;b.disabled=arquivo.disabled=moldura.disabled=molduraJW.disabled=true;
+    enviando=true;b.disabled=arquivo.disabled=moldura.disabled=molduraJW.disabled=true;atualizarMascotes();
     aviso(comMoldura?"Aplicando a moldura da campanha…":files.length>1?"Preparando as fotos…":"Enviando…",al);const vez=geracao;
     const c=new AbortController(), limite=setTimeout(()=>c.abort(),120000);
     try{
@@ -603,9 +646,9 @@
       if(r.status===401){deslogar();return;}
       const j=await r.json().catch(()=>({}));
       if(!r.ok)throw Error(j.erro||"Não consegui publicar. Confere o arquivo e tenta de novo.");
-      if(ativo&&vez===geracao){envio.close();aviso("Mídia enviada para preparação.");await carregar(true);}
+      if(ativo&&vez===geracao){envio.close();aviso("Mídia enviada para preparação.");void carregar(true);}
     }catch(ex){if(ativo&&vez===geracao)aviso(ex.name==="AbortError"?"Envio demorou demais. Confere o mural antes de tentar de novo.":ex.message,al);}
-    finally{clearTimeout(limite);enviando=false;b.disabled=arquivo.disabled=false;moldura.disabled=molduraJW.disabled=Array.from(arquivo.files||[]).some(eVideo);if(!envio.open){$m("mural-form").reset();limparPrevias();moldura.disabled=molduraJW.disabled=false;}}
+    finally{clearTimeout(limite);enviando=false;b.disabled=arquivo.disabled=false;moldura.disabled=molduraJW.disabled=Array.from(arquivo.files||[]).some(eVideo);if(!envio.open){$m("mural-form").reset();limparPrevias();moldura.disabled=molduraJW.disabled=false;}atualizarMascotes();}
   });
   function nomeArquivo(p,foto){
     return "Anotar-mural-"+Number(p.id)+(foto>1?"-foto-"+foto:"")+(p.tipo==="video"?".mp4":p.tipo==="figurinha"?".webp":".jpg");

@@ -1258,7 +1258,7 @@ nav {
 #form.form-v2 > #erro,#form.form-v2 > #ultima,#form.form-v2 > #sinais-form,#form.form-v2 > button[type=submit],#form.form-v2 > #v2-voltar-simples {display:none!important}
 #app-iniciando[hidden],#app-iniciando button[hidden],nav[hidden]{display:none!important}
 </style>
-<link rel="stylesheet" href="/mural.css?v=12">
+<link rel="stylesheet" href="/mural.css?v=13">
 <link rel="stylesheet" href="/registros-v2.css?v=22">
 <style>
 /* Figurinhas: criação simples e galeria individual. */
@@ -2398,6 +2398,7 @@ html.anotar-ios-app #anotar-estrutura > nav {
     </div>
     <label class="sn mural-moldura-opcao" id="mural-moldura-opcao"><input id="mural-moldura" type="checkbox"><span><strong>Moldurar com a logo da campanha</strong><small id="mural-moldura-detalhe">Somente fotos · formato automático</small></span></label>
     <label class="sn mural-moldura-opcao" id="mural-moldura-jw-opcao"><input id="mural-moldura-jw" type="checkbox"><span><strong>Moldura JW</strong><small>Navegador de computador ou celular • formato automático</small></span></label>
+    <fieldset id="mural-mascotes" class="mural-mascotes-opcoes" hidden><legend>Incluir mascotes com IA (opcional)</legend><div class="mural-mascotes-grade"><label><img src="/img/chiminha.webp" alt="" loading="lazy"><span><input type="checkbox" name="mural-mascotes" value="chiminha"> Chiminha</span></label><label><img src="/img/berguinha.webp" alt="" loading="lazy"><span><input type="checkbox" name="mural-mascotes" value="berguinha"> Berguinha</span></label></div><small id="mural-mascotes-detalhe">Escolhe um, os dois ou nenhum. A IA escolhe o melhor lugar e pose.</small><label class="sn mural-mascotes-consent" id="mural-mascotes-consent-opcao" hidden><input type="checkbox" id="mural-mascotes-consent"><span>Confirmo que as pessoas da foto (e os responsáveis por menores) autorizaram o envio desta imagem para o serviço externo de IA.</span></label><button type="button" id="mural-mascotes-gerar" class="ghost" hidden>Gerar prévia com mascotes</button><figure id="mural-mascotes-previa" hidden><img alt="Prévia da foto com os mascotes"><figcaption>Confere a montagem antes de publicar.</figcaption></figure></fieldset>
     <p class="mural-envio-cuidado">Publica somente imagens autorizadas, sem moradores ou endereços identificáveis. Elas podem ser compartilhadas fora do Anotar.</p>
     <p id="mural-envio-status" role="status"></p>
     <button class="send" id="mural-enviar" type="submit">Publicar</button>
@@ -5666,7 +5667,7 @@ window.AnotarMaps=(()=>{
 })();
 </script>
 <script src="/nao-em-casa.js?v=30"></script>
-<script src="/mural.js?v=21"></script>
+<script src="/mural.js?v=22"></script>
 <script src="/figurinhas.js?v=16"></script>
 <script src="/designacao-piloto.js?v=23"></script>
 <script src="/territorio-quadras.js?v=1"></script>
@@ -5692,7 +5693,7 @@ window.AnotarMaps=(()=>{
     document.getElementById("app-iniciando").hidden=true;
     document.querySelector("nav").hidden=false;
     // Não recarrega automaticamente: pode haver uma anotação em andamento.
-    const local=170, painel=document.getElementById("app-atualizacao"), botao=document.getElementById("app-atualizar");
+    const local=171, painel=document.getElementById("app-atualizacao"), botao=document.getElementById("app-atualizar");
     let verificada=0, nova=0, conferindo=false;
     async function conferir(){
       if(convite||redefinicao||document.hidden||!navigator.onLine||conferindo||Date.now()-verificada<5000)return;

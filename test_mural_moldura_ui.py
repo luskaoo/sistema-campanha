@@ -77,6 +77,7 @@ try:
    pg.locator("#mural-enviar").tap();expect(dlg).not_to_be_visible(timeout=15000)
    assert recebidos[-1][0]["x-mural-tipo"]=="video" and recebidos[-1][1]==b"video-ficticio"
    assert not errs,errs
+   pg.unroute_all(behavior="wait")
    c.close()
   browser.close()
 finally:server.shutdown()
