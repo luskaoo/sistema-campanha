@@ -30,15 +30,17 @@ def numero_meta(valor):
     return "55"+n
 
 def hash_codigo(s):return hashlib.sha256(s.encode()).hexdigest()
-MENSAGEM_ANOTAR="Sim, quero receber minha figurinha do Anotar! 😊"
+MENSAGEM_ANOTAR="Sim, quero receber minha figurinha do Anotar!"
 def mensagem_confirmacao(codigo):
     return MENSAGEM_ANOTAR+"\nCódigo de confirmação: "+codigo
 
 def ler_codigo_confirmacao(texto):
     if not isinstance(texto,str):return None
     texto=texto.strip().replace("\r\n","\n")
-    # Aceita somente a mensagem exata, ou o formato anterior enquanto pedidos antigos expiram.
-    match=re.fullmatch(re.escape(MENSAGEM_ANOTAR)+r"\nCódigo de confirmação: ([A-Za-z0-9_-]{32})",texto)
+    # Alguns aparelhos substituem o emoji antigo por U+FFFD ou interrogações.
+    # Não depender de caracteres decorativos. Código exato, prazo, remetente e
+    # assinatura do webhook continuam obrigatórios (inclusive no formato antigo).
+    match=re.fullmatch(re.escape(MENSAGEM_ANOTAR)+r"[ \t]*(?:[😊\ufffd?\ufe0f\u200d\u200b]{1,8}[ \t]*)?\s+Código de confirmação:[ \t\n]+([A-Za-z0-9_-]{32})",texto)
     if not match:match=re.fullmatch(r"ANOTAR ([A-Za-z0-9_-]{32})",texto)
     return match[1] if match else None
 

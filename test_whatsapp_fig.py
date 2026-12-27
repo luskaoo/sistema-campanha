@@ -56,11 +56,16 @@ assert m.post(P+"/perfil",json=dict(telefone="+55 51 91234-5678",confirmar=True)
 assert m.post(P+"/solicitar",json={"item":0,"confirmar":False}).status_code==400
 r=m.post(P+"/solicitar",json={"item":0,"confirmar":True});assert r.status_code==200,r.json
 pedido=r.json["pedido"];msg=parse_qs(urlparse(r.json["url"]).query)["text"][0];assert r.json["estado"]=="pendente"
-assert msg.startswith("Sim, quero receber minha figurinha do Anotar! 😊\nCódigo de confirmação: ")
+assert msg.startswith("Sim, quero receber minha figurinha do Anotar!\nCódigo de confirmação: ")
 codigo=wa.ler_codigo_confirmacao(msg)
 assert codigo and wa.hash_codigo(codigo)==pedido
 assert wa.ler_codigo_confirmacao("ANOTAR "+codigo)==codigo
 assert wa.ler_codigo_confirmacao(msg.replace("\n","\r\n"))==codigo
+for marcador in ("😊","�","??","�️"):
+    convertido=msg.replace("Anotar!\n",f"Anotar! {marcador}\n")
+    assert wa.ler_codigo_confirmacao(convertido)==codigo
+assert wa.ler_codigo_confirmacao(msg.replace("Anotar!\n","Anotar! outra frase\n")) is None
+assert wa.ler_codigo_confirmacao(msg.replace("Código de confirmação: ","Código de confirmação:\n"))==codigo
 assert wa.ler_codigo_confirmacao("Olá!") is None
 assert wa.ler_codigo_confirmacao(msg+" extra") is None
 assert wa.ler_codigo_confirmacao(msg.replace("Código de confirmação:","Código:")) is None
@@ -80,7 +85,7 @@ assert webhook(msg,"5551912345678",False).status_code==403
 assert webhook("Olá!","5551912345678").status_code==200 and m.get(P+"/pedido/"+pedido).json["estado"]=="pendente"
 assert webhook(msg,"5551923456789").status_code==200 and m.get(P+"/pedido/"+pedido).json["estado"]=="pendente"
 assert len(calls)==3
-assert webhook(msg,"5551912345678").status_code==200
+assert webhook(msg.replace("Anotar!\n","Anotar! �\n"),"5551912345678").status_code==200
 assert esperar(m,pedido)=="aceito"
 assert json.loads(calls[-1][1])["to"]=="5551912345678"
 assert webhook(msg,"5551912345678").status_code==200 and len(calls)==5
