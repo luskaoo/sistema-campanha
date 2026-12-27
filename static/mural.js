@@ -687,6 +687,16 @@
     if(p.oculto)return;
     api("POST",idUrl(p)+"/compartilhar",{}).then(r=>{p.compartilhamentos=r.compartilhamentos;p.atualizarContadores?.();}).catch(()=>{});
   }
+  // iOS standalone cannot reliably dismiss an attachment opened by a download link.
+  // Use the already prepared file while the user gesture is still active; never navigate away.
+  const iosSalvar=()=>/iPad|iPhone|iPod/i.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
+  download.addEventListener("click",e=>{
+    if(!iosSalvar())return;
+    e.preventDefault();const p=atual,msg=$m("mural-viewer-status");if(!p)return;
+    const alternativa=()=>{if(atual===p&&viewer.open)aviso(p.tipo==="video"?"Não foi possível abrir o menu de salvar. Tenta o botão Compartilhar ou abre o Anotar no Safari.":"Mantém o dedo sobre a imagem e escolhe Salvar em Fotos, ou tenta Compartilhar.",msg);};
+    if(!midiaArquivo){if(share.disabled){aviso("Preparando o arquivo. Toca em baixar novamente em instantes.",msg);return;}alternativa();return;}
+    try{navigator.share({files:[midiaArquivo]}).then(()=>{if(atual===p&&viewer.open)aviso("",msg);}).catch(err=>{if(err.name!=="AbortError")alternativa();});}catch{alternativa();}
+  });
   share.addEventListener("click",()=>{
     const p=atual;if(!p)return;
     const msg=$m("mural-viewer-status"),alternativa=()=>{

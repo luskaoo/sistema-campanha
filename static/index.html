@@ -1406,7 +1406,7 @@ html.anotar-ios-app #anotar-estrutura > nav {
   backdrop-filter: none; -webkit-backdrop-filter: none;
 }
 </style>
-<link rel="stylesheet" href="/designacao-piloto.css?v=11">
+<link rel="stylesheet" href="/designacao-piloto.css?v=12">
 </head>
 <body>
 <div id="anotar-estrutura">
@@ -2154,6 +2154,7 @@ html.anotar-ios-app #anotar-estrutura > nav {
       <button class="tab" data-p="nao-em-casa" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10 12 3l9 7M5 9v11h14V9M9 14h6"/></svg><span>Não em Casa</span></button>
       <button class="tab" type="button" data-p="agenda"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18M8 15h2m4 0h2"/></svg><span>Agenda</span></button>
       <button class="tab" data-p="designacao" type="button" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="7" r="3"/><circle cx="17" cy="8" r="2.5"/><path d="M2 20v-2a6 6 0 0 1 12 0v2m2-5a5 5 0 0 1 6 5"/></svg><span>Designação</span></button>
+      <button class="tab" data-p="designacao-piloto" type="button" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M9 3h6m-5 0v7l-5 8a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-8V3M8 15h8"/></svg><span>Designações (piloto)</span></button>
       <button class="tab" data-p="figurinhas" type="button" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a10 10 0 1 0 10 10h-6a4 4 0 0 1-4-4V2Z"/><path d="M12 2a10 10 0 0 1 10 10"/><path d="M8 11v1m3 4c-1.4 1-3.4 1-4.8-.4"/></svg><span>Figurinhas</span></button>
       <button class="tab" type="button" data-p="dashboard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 4v16h16M8 16v-4m5 4V8m5 8v-6"/></svg><span>Dashboard</span></button>
       <button class="tab" type="button" data-p="admin"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s7-3 7-10V5l-7-3-7 3v7c0 7 7 10 7 10Z"/><path d="m9 12 2 2 4-4"/></svg><span>Admin</span></button>
@@ -2539,7 +2540,7 @@ const versaoUm = () => MOSTRAR_ATALHOS_TESTE && eu?.tipo === "master" && ler("an
 const usarRegistroV2 = () => !!eu && !versaoUm();
 let formularioV1 = false;
 const permitePilotoRegistros = () => eu?.tipo === "master" && navigator.onLine;
-const permitidas = () => (!convite && !redefinicao && eu && (navigator.onLine ? [...PAGINAS[eu.tipo].filter(p => p !== "agenda" || versaoUm()), ...(permitePilotoRegistros() ? ["piloto-registros"] : []), ...(permiteMural() ? ["mural"] : []), ...(permiteFig() ? ["figurinhas"] : []), ...(eu.tipo!=="master" && eu.registro_rapido && ["admin","dirigente"].includes(eu.tipo) ? ["rapido"] : [])] : (eu.tipo!=="master"?["registrar","nao-em-casa"]:["registrar"]))) || ["entrar"];
+const permitidas = () => (!convite && !redefinicao && eu && (navigator.onLine ? [...PAGINAS[eu.tipo].filter(p => p !== "agenda" || versaoUm()), ...(permitePilotoRegistros() ? ["piloto-registros","designacao-piloto"] : []), ...(permiteMural() ? ["mural"] : []), ...(permiteFig() ? ["figurinhas"] : []), ...(eu.tipo!=="master" && eu.registro_rapido && ["admin","dirigente"].includes(eu.tipo) ? ["rapido"] : [])] : (eu.tipo!=="master"?["registrar","nao-em-casa"]:["registrar"]))) || ["entrar"];
 // código anônimo deste aparelho: vai junto com cada registro enviado e alimenta "Meus registros"
 let aparelho = ler("aparelho");
 if (!aparelho) { aparelho = crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2); guardar("aparelho", aparelho); }
@@ -2581,7 +2582,7 @@ function ir(p, empilhar = false) {
   if (p === "admin" && ["admin", "dirigente"].includes(eu?.tipo)) p = "usuarios";
   if (!permitidas().includes(p)) p = permitidas()[0]; // endereço digitado não abre aba que a conta não tem
   document.documentElement.classList.toggle("anotar-telas-v2",usarRegistroV2()&&["registrar","registros","meus"].includes(p));
-  document.querySelectorAll(".page").forEach((s) => (s.hidden = s.id !== p));
+  document.querySelectorAll(".page").forEach((s) => (s.hidden = s.id !== (p === "designacao-piloto" ? "designacao" : p)));
   document.querySelectorAll(".tab").forEach((t) => (t.dataset.p === p ? t.setAttribute("aria-current", "page") : t.removeAttribute("aria-current")));
   fecharMais();
   const diretas = abasDiretas();
@@ -2602,7 +2603,7 @@ function ir(p, empilhar = false) {
   if (p !== "usuarios") window.anotarAtivacaoGrupo?.recolher();
   if (p === "treinamento") window.abrirTreinamento?.();
   if (p === "mural") window.muralAbrir?.(eu); else window.muralFechar?.();
-  if (p === "designacao") window.designacaoAbrir?.(eu); else window.designacaoFechar?.();
+  if (p === "designacao-piloto") window.designacaoPilotoAbrir?.(eu); else if (p === "designacao") window.designacaoAbrir?.(eu); else window.designacaoFechar?.();
   if (p === "figurinhas") window.figurinhasAbrir?.(eu); else window.figurinhasFechar?.();
   if (p === "admin" && eu?.tipo==="master") {window.figurinhasAdminAbrir?.(eu);window.muralAdminAbrir?.(eu);} else {window.figurinhasAdminFechar?.();window.muralAdminFechar?.();}
   if (p === "nao-em-casa") window.ncAbrir?.(eu);
@@ -2668,7 +2669,8 @@ $("#tab-mais").addEventListener("click", () => { ordenarMais(); const abrir = $(
 document.addEventListener("click", e => { if (!$("#mais-abas").contains(e.target) && !$("#tab-mais").contains(e.target)) fecharMais(); });
 document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("#mais-abas").hidden) { fecharMais(); $("#tab-mais").focus(); } });
 let abrirDesignacaoDireta = /^#\/?designacao$/.test(location.hash);
-const paginaDoHash = () => { const p = location.hash.replace(/^#\/?/, ""); return ["registros", "meus", "piloto-registros", "agenda", "dashboard", "admin", "usuarios", "programacao", "territorios", "rapido", "nao-em-casa", "treinamento", "mural", "figurinhas", "designacao"].includes(p) ? p : "registrar"; };
+let abrirPilotoDireto = /^#\/?designacao-piloto$/.test(location.hash);
+const paginaDoHash = () => { const p = location.hash.replace(/^#\/?/, ""); return ["registros", "meus", "piloto-registros", "agenda", "dashboard", "admin", "usuarios", "programacao", "territorios", "rapido", "nao-em-casa", "treinamento", "mural", "figurinhas", "designacao", "designacao-piloto"].includes(p) ? p : "registrar"; };
 window.addEventListener("popstate", () => (tokenDoLink() || tokenRedef() ? location.reload() : ir(paginaDoHash()))); // link de convite colado na aba já aberta
 
 // mesma regra do servidor: inicial maiúscula em cada palavra, exceto de/da/do/das/dos/e (o servidor ainda confere ao salvar)
@@ -3956,7 +3958,8 @@ function entrou(u) {
     if (typeof equipe !== "undefined") equipe = { contas: [], sem_acesso: [] };
   }
   guardar("eu", JSON.stringify(eu)); erro.textContent = "";
-  const destino=abrirDesignacaoDireta?"designacao":paginaDoHash();
+  const destino=abrirPilotoDireto&&eu.tipo==="master"?"designacao-piloto":abrirDesignacaoDireta?"designacao":paginaDoHash();
+  abrirPilotoDireto=false;
   if(abrirDesignacaoDireta)window.anotarDesignacaoMinha=true;
   abrirDesignacaoDireta=false;aplicarConta(destino); enviarFila();
 }
@@ -5655,9 +5658,9 @@ window.AnotarMaps=(()=>{
 })();
 </script>
 <script src="/nao-em-casa.js?v=30"></script>
-<script src="/mural.js?v=20"></script>
+<script src="/mural.js?v=21"></script>
 <script src="/figurinhas.js?v=15"></script>
-<script src="/designacao-piloto.js?v=22"></script>
+<script src="/designacao-piloto.js?v=23"></script>
 <script src="/territorio-quadras.js?v=1"></script>
 <script src="/agenda.js?v=campanha-retornos-21"></script>
 <script src="/instalar-anotar.js?v=3"></script>
@@ -5681,7 +5684,7 @@ window.AnotarMaps=(()=>{
     document.getElementById("app-iniciando").hidden=true;
     document.querySelector("nav").hidden=false;
     // Não recarrega automaticamente: pode haver uma anotação em andamento.
-    const local=168, painel=document.getElementById("app-atualizacao"), botao=document.getElementById("app-atualizar");
+    const local=169, painel=document.getElementById("app-atualizacao"), botao=document.getElementById("app-atualizar");
     let verificada=0, nova=0, conferindo=false;
     async function conferir(){
       if(convite||redefinicao||document.hidden||!navigator.onLine||conferindo||Date.now()-verificada<5000)return;

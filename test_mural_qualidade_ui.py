@@ -135,6 +135,20 @@ def run():
                     with page.expect_download() as evento:
                         page.locator("#mural-baixar").click()
                     assert evento.value.suggested_filename.endswith("-foto-2.jpg")
+                    # Simulate iOS's share sheet; saving/cancelling must never navigate away.
+                    if largura==390:
+                        page.evaluate("Object.defineProperty(navigator,'userAgent',{configurable:true,value:'Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X)'})")
+                        antes_url=page.url
+                        page.evaluate("window.compartilhado=null")
+                        page.locator("#mural-baixar").click()
+                        assert page.evaluate("window.compartilhado.nome").endswith("-foto-2.jpg")
+                        assert page.url==antes_url
+                        expect(dialog).to_be_visible()
+                        page.evaluate("window.simularCancelar=true")
+                        page.locator("#mural-baixar").click()
+                        expect(dialog).to_be_visible()
+                        assert page.url==antes_url
+                        page.evaluate("window.simularCancelar=false")
                     page.get_by_role("button",name="Fechar mídia").click()
                     expect(page.locator("#mural-viewer")).not_to_be_visible()
                     assert page.evaluate("document.documentElement.scrollWidth===innerWidth")

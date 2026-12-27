@@ -215,3 +215,35 @@
 
 .des-pend-modal .des-pend-secao{background:#fff1df;border-radius:10px;padding:.55rem}
 .des-pend-modal .des-pend-nomes{max-height:40vh;overflow:auto;min-width:0}
+
+/* Master-only progressive pilot; the real screen shares no new layout rules. */
+#designacao.des-piloto-novo [hidden]{display:none!important}
+#designacao.des-piloto-novo .des-piloto-faixa{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.25rem;padding:.55rem .7rem;border-radius:10px;background:#fff0db;font-size:.8rem;color:#804109}
+#designacao.des-piloto-novo .des-piloto-etapas{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.35rem;margin:.7rem 0}
+#designacao.des-piloto-novo .des-piloto-etapas button{display:flex;align-items:center;justify-content:center;gap:.25rem;padding:.4rem .2rem;font-size:.8rem;min-height:44px;box-shadow:none;border:1px solid #dfd0bc;background:#fff;border-radius:10px}
+#designacao.des-piloto-novo .des-piloto-etapas span{display:grid;place-items:center;width:1.25rem;height:1.25rem;border-radius:50%;background:#f6ead9;color:#784710;flex:none}
+#designacao.des-piloto-novo .des-piloto-etapas [aria-current=step]{background:#fff1df;border-color:#f58200;font-weight:800;color:#784710}
+#designacao.des-piloto-novo .des-piloto-resumo{display:grid;gap:.2rem;margin:.55rem 0 .7rem}
+#designacao.des-piloto-novo .des-piloto-resumo strong{font-size:1.3rem;line-height:1.2}
+#designacao.des-piloto-novo .des-piloto-resumo span{color:var(--muted,#746957);font-size:.9rem}
+#designacao.des-piloto-novo .des-piloto-palco{display:grid;gap:.6rem;min-width:0}
+#designacao.des-piloto-novo .des-piloto-palco>.nc-card{margin:0}
+#designacao.des-piloto-novo .des-piloto-modos{display:grid;gap:.5rem}
+#designacao.des-piloto-novo .des-piloto-modos button{display:grid;text-align:left;gap:.2rem;padding:.8rem;min-height:70px;background:#fff;border:1px solid #d9c9b4;border-radius:12px;box-shadow:none}
+#designacao.des-piloto-novo .des-piloto-modos button[aria-pressed=true]{background:#fff0dc;border:2px solid #ec8200;padding:calc(.8rem - 1px)}
+#designacao.des-piloto-novo .des-piloto-modos small{font-weight:400;color:#746957;font-size:.82rem;line-height:1.3}
+#designacao.des-piloto-novo .des-piloto-alerta{display:grid;gap:.35rem;background:#fff0dc;border-radius:12px;padding:.7rem;color:#78410b}
+#designacao.des-piloto-novo .des-piloto-acoes{display:flex;gap:.45rem;position:sticky;bottom:0;background:#fff;padding:.55rem .1rem;z-index:3;box-shadow:0 -4px 12px #fff}
+#designacao.des-piloto-novo .des-piloto-acoes button{min-width:0;min-height:48px;margin:0;flex:1}
+#designacao.des-piloto-novo .des-piloto-acoes button.ghost{flex:0 0 28%}
+#designacao.des-piloto-novo .saida-pessoa label small{font-size:.7rem;line-height:1.2}
+#designacao.des-piloto-novo .saida-lista-presentes{max-height:min(42dvh,24rem)}
+#designacao.des-piloto-novo .des-piloto-so-mapa .des-active-card,#designacao.des-piloto-novo .des-piloto-so-mapa .des-sem-grupos,#designacao.des-piloto-novo .des-piloto-ocultar{display:none!important}
+#designacao.des-piloto-novo .des-active-card{padding:.65rem;gap:.35rem;margin:.35rem 0}
+#designacao.des-piloto-novo .des-active-card>p:empty,#designacao.des-piloto-novo .des-active-card .des-atribuicoes:empty{display:none}
+#designacao.des-piloto-novo .des-piloto-grupo-acoes summary,#designacao.des-piloto-novo .des-piloto-ajustes summary,#designacao.des-piloto-novo .des-piloto-presencas summary{cursor:pointer;min-height:44px;line-height:44px;font-weight:600;font-size:.88rem}
+#designacao.des-piloto-novo .des-piloto-troca{font-size:.82rem;min-height:44px;margin:0;padding:.3rem .5rem}
+#designacao.des-piloto-novo .des-piloto-trocar .saida-previa-topo{display:none}
+#designacao.des-piloto-novo .des-piloto-trocar .saida-previa-grupo{border:0;padding:0;margin:0}
+#designacao.des-piloto-novo .des-piloto-presencas #des-presenca-lista{margin:0}
+#designacao.des-piloto-novo .des-piloto-ajustes button{margin:.25rem 0}

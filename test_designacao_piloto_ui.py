@@ -678,6 +678,40 @@ try:
   ctx.close()
   print("SIMULACAO 16 DUPLAS, DOIS MAPAS, LIMITES 4/3/2 E REDISTRIBUICAO OK")
   print("SIMULACAO_MASTER_ZERO_GRAVACOES_MAPAS_REAIS_OK")
+
+  # New Master-only progressive workflow. All operations stay in the isolated browser state.
+  for width in (320,390,1024):
+   cx=b.new_context(viewport={"width":width,"height":844},service_workers="block")
+   login(cx,"Master Designacao Teste")
+   cx.route("**/api/saidas/designacao/simulacao",lambda r:r.fulfill(json={"congregacao":1,"territorios":{"9":3,"13":8},"pessoas":ps}))
+   cx.route("**/api/territorios/dinamico",lambda r:r.fulfill(json=mapa))
+   writes_p=[];errors_p=[]
+   pp=cx.new_page();pp.on("request",lambda r:writes_p.append(r.url) if r.method!="GET" and "/api/saidas/" in r.url else None);pp.on("pageerror",lambda e:errors_p.append(str(e)))
+   pp.goto(base+"/#/designacao-piloto")
+   expect(pp.locator("#des-titulo")).to_have_text("Designações (piloto)")
+   expect(pp.locator("#des-presenca-lista")).to_be_visible();expect(pp.locator("#des-presenca-lista")).to_contain_text("0 presentes")
+   for i in range(1,9):
+    pp.locator(f'[data-pres-id="{-i}"]').check();expect(pp.locator("#des-presenca-lista")).to_contain_text(f"{i} presentes")
+   pp.get_by_role("button",name="Continuar",exact=True).click();expect(pp.locator(".des-piloto-modos")).to_be_visible()
+   pp.get_by_role("button",name="Duplas com território",exact=False).click()
+   pp.locator("#des-territorio").click();dlg=pp.locator("dialog[open].nc-territorio-modal");dlg.locator('[data-des-selecionar="9"]').click();dlg.locator('[data-des-selecionar="13"]').click();dlg.locator("[data-des-aplicar]").click()
+   expect(pp.locator('[data-des-mapa="9"]')).to_be_visible();expect(pp.locator('[data-des-mapa="13"]')).not_to_be_visible()
+   pp.locator("#des-limite").fill("3");pp.locator("#des-limite").press("Tab")
+   pp.locator('[data-des-capacidade="9:2"]').first.click();pp.locator("#des-capacidade-valor").fill("0");pp.locator("#des-capacidade-aplicar").click()
+   pp.get_by_role("button",name="Gerar designação",exact=True).click();expect(pp.locator(".des-piloto-resumo")).to_contain_text("Conferir designação")
+   expect(pp.locator(".des-active-card:visible")).to_have_count(4)
+   expect(pp.locator(".des-active-card:visible .des-atribuicao").filter(has_text="Q1")).to_have_count(3)
+   expect(pp.locator(".des-active-card:visible .des-atribuicao").filter(has_text="Q3")).to_have_count(1)
+   expect(pp.locator("#des-pares")).not_to_be_visible()
+   pp.get_by_role("button",name="Enviar designações",exact=True).click();pp.get_by_role("button",name="Enviar",exact=True).click()
+   expect(pp.locator(".des-piloto-resumo")).to_contain_text("8 designados")
+   expect(pp.locator(".des-piloto-resumo")).to_contain_text("Saída em andamento")
+   pp.get_by_text("Marcar ou retirar presença",exact=True).click();pp.locator('[data-pres-id="-9"]').check();expect(pp.locator(".des-piloto-alerta")).to_contain_text("1 presentes sem dupla")
+   assert not writes_p,writes_p
+   assert not errors_p,errors_p
+   assert pp.locator(".des-piloto-palco").evaluate("el=>el.scrollWidth<=el.clientWidth+2")
+   cx.close()
+  print("PILOTO PROGRESSIVO MASTER: 3 LARGURAS, LIMITE E ZERO, ENVIO E ATRASADOS SEM GRAVACAO OK")
   # A versão atual não deve continuar pedindo atualização após recarregar.
   import re
   v=int(re.search(r'const NOME = "anotar-publico-v(\d+)"',(Path(__file__).parent/"static"/"offline.js").read_text(encoding="utf-8")).group(1))
