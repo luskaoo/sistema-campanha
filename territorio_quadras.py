@@ -12,12 +12,7 @@ def areas_base(t,cid):
     g=shape(t["geometria"])
     if not g.is_valid or not partes(g):raise ValueError("O contorno precisa ser revisado antes de editar quadras.")
     ps=partes(g)
-    # Preserva a divisão de quatro quadras confirmada no território 09.
-    b=t["bbox"]
-    if cid==1 and t["numero"]==9 and len(ps)==3 and 286900<b[0]<286930 and 287140<b[2]<287170:
-        oeste=min(ps,key=lambda p:p.bounds[0]);a=(286912.5,1680973.8);z=(287013.6,1680947.4)
-        cortes=dividir(oeste,a,z)
-        ps=cortes+[p for p in ps if p is not oeste]
+    # Vias da malha não criam quadras; a área cadastrada é a referência.
     # Resíduos numéricos do recorte (inferiores a 1 m²) não constituem quadras.
     # Agrupa-os na quadra mais próxima, preservando rigorosamente a área total.
     reais=[p for p in ps if p.area>=1]

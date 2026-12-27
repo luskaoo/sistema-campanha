@@ -49,3 +49,17 @@ assert.deepEqual(etapa2[0],etapa1[0]);
 assert.equal(etapa2.filter(g=>g.quadras.length).length,3);
 assert.deepEqual(new Set(etapa2.slice(1).flatMap(g=>g.quadras)),new Set(["10:1","10:2"]));
 console.log("Complementação de territórios preserva designações já atribuídas.");
+
+const g16=Array.from({length:16},(_,i)=>({ids:[i*2+1,i*2+2],quadras:[]}));
+const q9=[1,2,3].map(q=>"9:"+q),q13=Array.from({length:8},(_,i)=>"13:"+(i+1)),capacity=q=>q.startsWith("9:")?8:2;
+const all16=m.distribuirPendentes(g16,[...q9,...q13],capacity,()=>0.5);
+assert.equal(all16.filter(g=>g.quadras.length).length,16);
+assert.deepEqual(new Set(all16.flatMap(g=>g.quadras.map(q=>q.split(":")[0]))),new Set(["9","13"]));
+const prior=g16.map((g,i)=>({...g,quadras:i<4?[q13[Math.floor(i/2)]]:[]}));
+const filled=m.distribuirPendentes(prior,[...q9,...q13],capacity,()=>0.5);
+assert.deepEqual(filled.slice(0,4),prior.slice(0,4));
+assert.ok(filled.every(g=>g.quadras.length));
+const rectangle=(a,b,c,d)=>[[[a,b],[c,b],[c,d],[a,d],[a,b]]];
+const map9={numero:9,bbox:[286921,1680900,287150,1681100],geometria:{type:"MultiPolygon",coordinates:[rectangle(286921,1680900,286995,1681100),rectangle(287005,1680900,287069,1681100),rectangle(287079,1680900,287150,1681100)]}};
+assert.equal(m.quadrasGeograficas(map9,1).length,3);
+console.log("16 duplas, 2 territórios, 40 vagas, complementação e T09 sem divisão artificial OK.");

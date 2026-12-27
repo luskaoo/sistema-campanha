@@ -128,3 +128,7 @@
 .saida-registros summary{cursor:pointer;padding:.2rem 0}
 .saida-registro{border-top:1px solid var(--line);padding:.45rem 0;overflow-wrap:anywhere}
 .saida-registro p,.saida-registro small{margin:.2rem 0;font-size:.85rem;color:var(--muted);display:block}
+
+#designacao .des-territorio-preview{border-top:1px solid var(--line,#dacdbb);margin-top:14px;padding-top:12px}
+
+#designacao .des-companhias{margin:.65rem 0 .85rem;padding-left:.65rem;border-left:2px solid #dacdbb}#designacao .des-companhias .nc-nota{font-size:.84rem;line-height:1.35;margin:.2rem 0}.des-companhias small{font-size:.75rem}

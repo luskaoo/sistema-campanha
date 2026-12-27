@@ -158,8 +158,9 @@ try:
    expect(pg.locator("#excluir")).not_to_be_visible()
    assert ctx.request.get(base+"/api/saidas/designacao").json()["turno"]["grupos"]==antes
    pg.locator("#des-pares [data-par-editar]").first.click()
-   pg.locator("[data-par-antigo]").select_option(str(antes[0]["ids"][0]))
+   pg.locator("[data-par-antigo]").select_option(str(antes[0]["ids"][1]))
    pg.locator("[data-par-novo]").select_option(str(antes[1]["ids"][0]))
+   expect(pg.locator("[data-par-aviso]")).to_contain_text("As duplas ficarão assim:")
    pg.get_by_role("button",name="Trocar os dois",exact=True).click()
    expect(pg.locator("#excluir")).to_be_visible()
    pg.locator("#excluir-x:visible, #excluir-voltar:visible").click()
@@ -244,6 +245,11 @@ try:
    mine=ctx2.new_page();mine.goto(base+"/#/designacao");expect(mine.locator("#designacao")).to_be_visible()
    expect(mine.locator("#des-conteudo")).to_contain_text("André Teste")
    expect(mine.locator("#des-conteudo")).to_contain_text(" | ")
+   own=ctx2.request.get(base+"/api/saidas/designacao").json()["recebida"]
+   expect(mine.locator(".des-companhias")).to_contain_text("Na mesma quadra")
+   expect(mine.locator(".des-companhias")).to_contain_text(" | ".join(own["companhias_quadra"][0]["nomes"]))
+   assert len(own["companhias_quadra"])==1 and own["companhias_quadra"][0]["quadras"]==["1:1"]
+
    expect(mine.locator("#des-gerenciar")).not_to_be_visible()
    expect(mine.locator("#des-minha")).not_to_be_visible()
    expect(mine.locator(".des-tabs")).not_to_be_visible()
@@ -397,6 +403,55 @@ try:
   pg.reload();expect(pg.locator("#des-testar")).to_be_visible()
   assert not writes,writes
   ctx.close()
+
+  # Regressão: 16 duplas, dois territórios, ambos mapas e capacidade disponível.
+  ctx=b.new_context(viewport={"width":390,"height":844},is_mobile=True,has_touch=True,service_workers="block")
+  login(ctx,"Master Designacao Teste")
+  writes=[]
+  ps=[{"id":-(i+1),"nome":f"Pessoa Teste {i+1:02}","tipo":"publicador","grupo":"M","faixa":"Adulto","vinculo":"voluntario","entra":True} for i in range(32)]
+  def rect(x,y,w,h):return [[[x,y],[x+w,y],[x+w,y+h],[x,y+h],[x,y]]]
+  def geo(n,x,contagem):
+   return {"numero":n,"bbox":[x,0,x+300,400],"rota":[-30,-51],"geometria":{"type":"MultiPolygon","coordinates":[rect(x+i*300/contagem,10,300/contagem-12,380) for i in range(contagem)]}}
+  mapa={"congregacao":1,"bbox":[0,0,650,400],"territorios":[geo(9,0,3),geo(13,350,8)],"ruas":{"Rua Teste Norte":[[30,400,280,400],[380,400,630,400]],"Rua Teste Sul":[[30,0,280,0],[380,0,630,0]]}}
+  ctx.route("**/api/saidas/**",protect);ctx.route("**/api/territorios/**",protect)
+  ctx.route("**/api/saidas/designacao/simulacao",lambda r:r.fulfill(json={"congregacao":1,"territorios":{"9":3,"13":8},"pessoas":ps}))
+  ctx.route("**/api/territorios",lambda r:r.fulfill(json={"congregacao":1,"numeros":[9,13],"inativos":[],"dinamico":True,"quadras":{"9":3,"13":8}}))
+  ctx.route("**/api/territorios/dinamico",lambda r:r.fulfill(json=mapa))
+  pg=ctx.new_page();pg.goto(base+"/#/designacao");pg.locator("#des-testar").click()
+  expect(pg.locator("#des-presenca-lista")).to_contain_text("32 presentes")
+  pg.locator("#des-sortear").click();expect(pg.locator("#des-pares article")).to_have_count(16)
+  h1=pg.locator("#des-pares h4").nth(0).inner_text().split(" | ")
+  h2=pg.locator("#des-pares h4").nth(1).inner_text().split(" | ")
+  pg.locator("#des-pares [data-par-editar]").first.click()
+  pg.get_by_label("Manter na dupla").select_option(label=h1[0])
+  pg.get_by_label("Quem entra nesta dupla?").select_option(label=h2[0]+" · Dupla 2")
+  expect(pg.locator("[data-par-aviso]")).to_contain_text(h1[0]+" | "+h2[0])
+  pg.get_by_role("button",name="Trocar os dois",exact=True).click()
+  expect(pg.locator("#excluir")).to_contain_text(h1[0]+" | "+h2[0])
+  pg.get_by_role("button",name="Trocar",exact=True).click()
+  expect(pg.locator("#des-pares h4").nth(0)).to_have_text(h1[0]+" | "+h2[0])
+  expect(pg.locator("#des-pares h4").nth(1)).to_have_text(h1[1]+" | "+h2[1])
+  pg.locator("#des-territorio").click()
+  dlg=pg.locator("dialog[open].nc-territorio-modal")
+  dlg.locator('[data-des-selecionar="9"]').click();dlg.locator('[data-des-selecionar="13"]').click();dlg.locator("[data-des-aplicar]").click()
+  expect(pg.locator("[data-des-mapa]")).to_have_count(2)
+  expect(pg.locator('[data-des-mapa="9"] .des-quadra-area')).to_have_count(3)
+  expect(pg.locator('[data-des-mapa="13"] .des-quadra-area')).to_have_count(8)
+  expect(pg.locator('[data-des-mapa="9"] .des-rua-nome').first).to_be_visible()
+  expect(pg.locator('[data-des-mapa="13"] .des-rua-nome').first).to_be_visible()
+  pg.locator('[data-des-foco="9"]').click();pg.locator("#des-limite").fill("8");pg.locator("#des-limite").dispatch_event("change")
+  expect(pg.locator("#des-territorios-card")).to_contain_text("Vagas: 40")
+  expect(pg.locator("#des-quadras-aviso")).to_contain_text("Há vagas suficientes")
+  pg.locator("#des-distribuir").click()
+  expect(pg.locator("#des-territorios-card")).to_contain_text("Sem quadras: 0")
+  expect(pg.locator("#des-quadras-aviso")).to_have_text("Todas as duplas têm quadra.")
+  assert pg.locator(".des-active-card .des-atribuicao").count()==16
+  assert pg.locator(".des-active-card .des-atribuicao").filter(has_text="T09").count()>0
+  assert pg.locator(".des-active-card .des-atribuicao").filter(has_text="T13").count()>0
+  assert not writes,writes
+  assert pg.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
+  ctx.close()
+  print("SIMULACAO 16 DUPLAS, DOIS MAPAS, 40 VAGAS, TROCA E RUAS OK")
   print("SIMULACAO_MASTER_ZERO_GRAVACOES_MAPAS_REAIS_OK")
   # A versão atual não deve continuar pedindo atualização após recarregar.
   import re

@@ -105,6 +105,10 @@ troca(cid,aid,[cid,bid],[aid,did])
 post(leader,"enviar",usuarios=[aid,bid,cid,did])
 assert get(a)["recebida"]["nomes"]==["André Real Teste","Bruno Real Teste"]
 assert get(c)["recebida"]["quadras"]==["1:1"] and get(e)["recebida"] is None
+assert get(a)["recebida"]["companhias_quadra"]==[{"nomes":["Caio Real Teste","Daniel Real Teste"],"quadras":["1:1"]}]
+assert get(c)["recebida"]["companhias_quadra"]==[{"nomes":["André Real Teste","Bruno Real Teste"],"quadras":["1:1"]}]
+assert "pessoas" not in get(a)
+
 # Only a valid group link can expose its assignment, without authentication.
 def link(ids):
     st=get(leader)

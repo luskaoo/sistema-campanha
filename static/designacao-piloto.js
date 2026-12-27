@@ -42,8 +42,15 @@ function distribuir(grupos,quadras,limite,rng=Math.random,parcial=false){
  return grupos.map((g,i)=>({...g,quadras:i<vagas.length?[vagas[i]]:[]}));
 }
 function distribuirPendentes(grupos,quadras,limite,rng=Math.random){
- const livres=embaralhar(quadras,rng).flatMap(q=>Array(Math.max(0,limiteQuadra(limite,q)-grupos.filter(g=>g.quadras.includes(q)).length)).fill(q));
- return grupos.map(g=>g.quadras.length?{...g,quadras:[...g.quadras]}:{...g,quadras:livres.length?[livres.shift()]:[]});
+ // Distribui entre os territórios escolhidos e suas quadras, sem desfazer atribuições anteriores.
+ const porTerritorio=new Map();
+ for(const q of embaralhar(quadras,rng)){
+  const n=String(q).split(":")[0],livres=Math.max(0,limiteQuadra(limite,q)-grupos.filter(g=>g.quadras.includes(q)).length);
+  if(livres){if(!porTerritorio.has(n))porTerritorio.set(n,[]);porTerritorio.get(n).push({q,livres});}
+ }
+ const vagas=[],filas=[...porTerritorio.values()];
+ while(filas.some(f=>f.length))for(const f of filas){const v=f.shift();if(!v)continue;vagas.push(v.q);if(--v.livres>0)f.push(v);}
+ return grupos.map(g=>g.quadras.length?{...g,quadras:[...g.quadras]}:{...g,quadras:vagas.length?[vagas.shift()]:[]});
 }
 function validar(grupos,pessoas,quadras,limite){
  if(!grupos.length)return "Gere as duplas antes de simular o envio.";
@@ -63,28 +70,10 @@ function trocar(grupos,pessoas,gidx,oldId,newId){
  const a=grupos[gidx].ids.map(id=>id===oldId?newId:id),b=grupos[outro].ids.map(id=>id===newId?oldId:id);if(!grupoSeguro(a,pessoas)||!grupoSeguro(b,pessoas))return false;grupos[gidx].ids=a;grupos[outro].ids=b;return true;
 }
 // A geometria existente representa as regioes dos cartoes, ainda sujeitas a revisao.
-function recortarAnel(anel,a,b,lado){
- const sinal=p=>lado*((b[0]-a[0])*(p[1]-a[1])-(b[1]-a[1])*(p[0]-a[0]));
- const pontos=anel.slice(0,-1),out=[];
- for(let i=0;i<pontos.length;i++){
-  const p=pontos[i],q=pontos[(i+1)%pontos.length],sp=sinal(p),sq=sinal(q);
-  if(sp>=0)out.push(p);
-  if((sp>=0)!==(sq>=0)){const f=sp/(sp-sq);out.push([p[0]+(q[0]-p[0])*f,p[1]+(q[1]-p[1])*f]);}
- }
- return out.length>=3?[...out,out[0]]:[];
-}
 function quadrasGeograficas(t,cid){
  const g=t?.geometria;if(!g)return [];
  const polys=g.type==="Polygon"?[g.coordinates]:g.type==="MultiPolygon"?g.coordinates:[];
- // Territorio 09 de Sarandi: quatro quadras confirmadas no piloto.
- // Avenida Setecentos Quatro atravessa a regiao oeste. Recorte indicativo
- // pela linha entre os extremos da via, sem modificar o mapa cadastrado.
- if(Number(cid)===1&&Number(t.numero)===9&&polys.length===3&&t.bbox?.[0]>286900&&t.bbox?.[0]<286930&&t.bbox?.[2]>287140&&t.bbox?.[2]<287170){
-  const oeste=polys.reduce((a,b)=>Math.min(...a[0].map(p=>p[0]))<Math.min(...b[0].map(p=>p[0]))?a:b);
-  const a=[286912.5,1680973.8],b=[287013.6,1680947.4];
-  const cortes=[-1,1].map(lado=>oeste.map(r=>recortarAnel(r,a,b,lado)).filter(r=>r.length>=4));
-  if(cortes.every(p=>p.length))return [...cortes,...polys.filter(p=>p!==oeste)];
- }
+ // Somente os contornos reais: vias da malha não criam novas quadras.
  return polys.filter(poly=>{const r=poly[0],o=r[0];return Math.abs(r.slice(0,-1).reduce((a,p,i)=>a+(p[0]-o[0])*(r[i+1][1]-o[1])-(r[i+1][0]-o[0])*(p[1]-o[1]),0))/2>=1;});
 }
 function centroQuadra(poly){
@@ -181,17 +170,20 @@ function previaDuplas(raiz,d,grupos,ui,alterar,prefix){
  const candidatos=(i,a)=>grupos.flatMap((g,j)=>j===i?[]:g.ids.map(b=>({b,j}))).filter(({b})=>{const gs=JSON.parse(JSON.stringify(grupos));return trocar(gs,nomesPresentes(d),i,a,b)&&d.turno.presentes.includes(a)&&d.turno.presentes.includes(b)});
  const ps=d.pessoas||[];
  raiz.innerHTML=grupos.length?grupos.map((g,i)=>'<article class="nc-card nc-card-gestao saida-previa-grupo"><div class="nc-top saida-previa-topo"><h4>'+esc(nomeGrupo(g,ps))+'</h4><span class="nc-contagem-lista">'+(g.ids.length===1?"Individual":g.ids.length===3?"Trio":"Dupla")+'</span>'+icon("Editar dupla",pencil,'data-par-editar="'+i+'"')+'</div>'+
- (ui.edicao===i?'<div class="saida-inset"><label>Trocar participante<select data-par-antigo>'+g.ids.map(id=>op(id,ps.find(p=>p.id===id)?.nome,"")).join("")+'</select></label><label>Trocar com participante de outra dupla<select data-par-novo></select></label><p class="nc-nota" data-par-aviso role="status"></p><button type="button" class="ghost" data-par-trocar="'+i+'">Trocar os dois</button></div>':"")+
+ (ui.edicao===i?'<div class="saida-inset"><label>'+(g.ids.length===2?"Manter na dupla":"Quem sai deste grupo?")+'<select data-par-antigo>'+g.ids.map(id=>op(id,ps.find(p=>p.id===id)?.nome,"")).join("")+'</select></label><label>Quem entra nesta dupla?<select data-par-novo></select></label><p class="nc-nota" data-par-aviso role="status"></p><button type="button" class="ghost" data-par-trocar="'+i+'">Trocar os dois</button></div>':"")+
  '</article>').join(""):'<p class="nc-nota">Marca os presentes e sugere as duplas.</p>';
  raiz.querySelectorAll("[data-par-editar]").forEach(b=>b.onclick=()=>{ui.edicao=ui.edicao===Number(b.dataset.parEditar)?null:Number(b.dataset.parEditar);previaDuplas(raiz,d,grupos,ui,alterar,prefix)});
  const antigo=raiz.querySelector("[data-par-antigo]"),novo=raiz.querySelector("[data-par-novo]"),aviso=raiz.querySelector("[data-par-aviso]"),troca=raiz.querySelector("[data-par-trocar]");
  if(antigo&&novo&&troca){
   const i=Number(troca.dataset.parTrocar);
-  function opcoes(){const cs=candidatos(i,Number(antigo.value));novo.innerHTML=op("","Selecionar","")+cs.map(({b,j})=>op(b,ps.find(p=>p.id===b)?.nome+" · Dupla "+(j+1),"")).join("");troca.disabled=true;aviso.textContent=cs.length?"Escolhe alguém de outra dupla. As duas pessoas trocarão de lugar.":"Nenhuma troca compatível com as regras de formação.";}
-  antigo.onchange=opcoes;novo.onchange=()=>{troca.disabled=!novo.value;};opcoes();
-  troca.onclick=async()=>{const a=Number(antigo.value),b=Number(novo.value),gs=JSON.parse(JSON.stringify(grupos));if(!trocar(gs,nomesPresentes(d),i,a,b)){aviso.textContent="Troca inválida: confere o acompanhamento de menores.";return;}
+  const sai=()=>grupos[i].ids.length===2?grupos[i].ids.find(id=>id!==Number(antigo.value)):Number(antigo.value);
+  const nome=id=>ps.find(p=>p.id===id)?.nome||"Participante";
+  function opcoes(){const cs=candidatos(i,sai());novo.innerHTML=op("","Selecionar","")+cs.map(({b,j})=>op(b,nome(b)+" · Dupla "+(j+1),"")).join("");troca.disabled=true;aviso.textContent=cs.length?"Sai "+nome(sai())+". Escolhe quem entra no lugar.":"Nenhuma troca compatível com as regras de formação.";}
+  function resultado(){const gs=JSON.parse(JSON.stringify(grupos)),b=Number(novo.value),j=grupos.findIndex(g=>g.ids.includes(b));return novo.value&&trocar(gs,nomesPresentes(d),i,sai(),b)?[nomeGrupo(gs[i],ps),nomeGrupo(gs[j],ps)]:null;}
+  antigo.onchange=opcoes;novo.onchange=()=>{const r=resultado();troca.disabled=!r;aviso.textContent=r?"As duplas ficarão assim: "+r.join(" • "):"Escolhe quem entra na dupla.";};opcoes();
+  troca.onclick=async()=>{const a=sai(),b=Number(novo.value),gs=JSON.parse(JSON.stringify(grupos)),r=resultado();if(!r||!trocar(gs,nomesPresentes(d),i,a,b)){aviso.textContent="Troca inválida: confere o acompanhamento de menores.";return;}
    const outro=grupos.find(g=>g.ids.includes(b)),publicadas=prefix==="des"&&[...grupos[i].ids,...outro.ids].some(id=>d.turno.recebidas?.[id]);
-   const texto=ps.find(p=>p.id===a)?.nome+" e "+ps.find(p=>p.id===b)?.nome+" trocarão de dupla. As demais duplas e quadras serão mantidas."+(publicadas?" As duas designações já enviadas serão retiradas para revisão e deverão ser reenviadas.":"");
+   const texto="As duplas ficarão assim: "+r.join(" • ")+". As demais duplas e quadras serão mantidas."+(publicadas?" As duas designações já enviadas serão retiradas para revisão e deverão ser reenviadas.":"");
    if(!await confirmarAnotar("Confirmar troca?",texto,"Trocar"))return;
    troca.disabled=true;ui.edicao=null;await alterar(gs,null,{participante:a,com:b,grupo_a:grupos[i].ids,grupo_b:outro.ids,confirmar_publicadas:!!publicadas});if(troca.isConnected)troca.disabled=false;
   };
@@ -213,12 +205,39 @@ function mapaBloco(n,qs,q){
   const areas=polys.map((poly,i)=>'<path class="des-quadra-area" data-quadra="'+(i+1)+'" d="'+poly.map(pathGeo).join(" ")+'" fill="'+(ok&&qs.includes(i+1)?"#ff8a00":"#e2e4e5")+'" fill-opacity=".75" stroke="#8b8985" stroke-width="'+tam/13+'" fill-rule="evenodd"/>').join("");
   const rotulos=ok?polys.map((poly,i)=>{const maior=poly.reduce((a,b)=>b[0].length>a[0].length?b:a),p=centroQuadra(maior);return '<g><circle cx="'+p[0]+'" cy="'+(-p[1])+'" r="'+tam+'" fill="'+(qs.includes(i+1)?"#ff8a00":"#f9f9f9")+'" stroke="#8b8985" stroke-width="'+tam/13+'"/><text x="'+p[0]+'" y="'+(-p[1]+tam*.31)+'" font-size="'+tam*.9+'" text-anchor="middle">'+(i+1)+'</text></g>'}).join(""):"";
   const ruas=Object.values(S.mapa.ruas||{}).flat().filter(l=>Math.max(l[0],l[2])>=x0-pad&&Math.min(l[0],l[2])<=x1+pad&&Math.max(l[1],l[3])>=y0-pad&&Math.min(l[1],l[3])<=y1+pad);
-  const mid="des-ruas-exteriores-"+(++seqMascaraMapa),mask='<defs><mask id="'+mid+'" maskUnits="userSpaceOnUse" maskContentUnits="userSpaceOnUse" x="'+(x0-pad)+'" y="'+(-y1-pad)+'" width="'+(w+2*pad)+'" height="'+(h+2*pad)+'"><rect x="'+(x0-pad)+'" y="'+(-y1-pad)+'" width="'+(w+2*pad)+'" height="'+(h+2*pad)+'" fill="white"/>'+polys.map(poly=>'<path d="'+poly.map(pathGeo).join(" ")+'" fill="black" fill-rule="evenodd"/>').join("")+'</mask></defs>';
+   // Rótulos da malha real; evita sobrepor os números das quadras e mantém as linhas internas ocultas.
+   const nomes=[],ocupados=[],centros=ok?polys.map(poly=>centroQuadra(poly.reduce((a,b)=>b[0].length>a[0].length?b:a))):[];
+   const fonte=Math.max(w,h)*.034;
+   for(const [nome,ls] of Object.entries(S.mapa.ruas||{})){
+    const candidatos=ls.map(l=>({l,p:[(l[0]+l[2])/2,(l[1]+l[3])/2],len:Math.hypot(l[2]-l[0],l[3]-l[1])})).filter(({p})=>p[0]>x0-pad+fonte*2&&p[0]<x1+pad-fonte*2&&p[1]>y0-pad+fonte&&p[1]<y1+pad-fonte&&!polys.some(poly=>poly.some(r=>porPonto(r[0],p)&&!r.slice(1).some(h=>porPonto(h,p)))));
+    candidatos.sort((a,b)=>b.len-a.len);
+    if(candidatos.length)nomes.push({nome,candidatos,peso:candidatos.reduce((a,b)=>a+b.len,0)});
+   }
+   const rotulosRuas=nomes.sort((a,b)=>b.peso-a.peso).map(({nome,candidatos})=>{
+    for(const {l,p} of candidatos){
+     const largura=Math.min(w*.8,Math.max(fonte*2,nome.length*fonte*.48)),altura=fonte*1.3;
+     if(p[0]-largura/2<x0-pad||p[0]+largura/2>x1+pad||centros.some(c=>Math.abs(c[0]-p[0])<largura/2+tam&&Math.abs(c[1]-p[1])<altura+tam)||ocupados.some(c=>Math.abs(c.x-p[0])<(c.w+largura)/2&&Math.abs(c.y-p[1])<altura*1.4))continue;
+     ocupados.push({x:p[0],y:p[1],w:largura});
+     return '<text class="des-rua-nome" x="'+p[0]+'" y="'+(-p[1]-fonte*.25)+'" font-size="'+fonte+'" font-weight="600" text-anchor="middle" fill="#344854" stroke="#f5f2e9" stroke-width="'+fonte*.23+'" stroke-linejoin="round" paint-order="stroke">'+esc(nome)+'</text>';
+    }return "";
+   }).join("");
+   const mid="des-ruas-exteriores-"+(++seqMascaraMapa),mask='<defs><mask id="'+mid+'" maskUnits="userSpaceOnUse" maskContentUnits="userSpaceOnUse" x="'+(x0-pad)+'" y="'+(-y1-pad)+'" width="'+(w+2*pad)+'" height="'+(h+2*pad)+'"><rect x="'+(x0-pad)+'" y="'+(-y1-pad)+'" width="'+(w+2*pad)+'" height="'+(h+2*pad)+'" fill="white"/>'+polys.map(poly=>'<path d="'+poly.map(pathGeo).join(" ")+'" fill="black" fill-rule="evenodd"/>').join("")+'</mask></defs>';
   const nota=ok?"Limites sugeridos; confere no mapa original.":Number.isInteger(q)&&q>0?""+q+" quadras cadastradas, "+polys.length+" áreas delimitadas no mapa. Confere no cartão original; rota abre o território.":"Falta cadastrar e demarcar as quadras; rota abre o território.";
-  corpo='<svg class="des-mapa-svg" role="img" aria-label="Mapa com limites sugeridos" viewBox="'+[x0-pad,-y1-pad,w+2*pad,h+2*pad].join(" ")+'">'+mask+'<rect x="'+(x0-pad)+'" y="'+(-y1-pad)+'" width="'+(w+2*pad)+'" height="'+(h+2*pad)+'" fill="#f5f2e9"/>'+areas+'<g class="des-ruas-exteriores" mask="url(#'+mid+')">'+ruas.map(l=>'<line x1="'+l[0]+'" y1="'+(-l[1])+'" x2="'+l[2]+'" y2="'+(-l[3])+'" stroke="#b9bab3" stroke-width="'+tam/7+'"/>').join("")+'</g>'+rotulos+'</svg><p class="nc-nota">'+nota+'</p>';
+  corpo='<svg class="des-mapa-svg" role="img" aria-label="Mapa com limites sugeridos" viewBox="'+[x0-pad,-y1-pad,w+2*pad,h+2*pad].join(" ")+'">'+mask+'<rect x="'+(x0-pad)+'" y="'+(-y1-pad)+'" width="'+(w+2*pad)+'" height="'+(h+2*pad)+'" fill="#f5f2e9"/>'+areas+'<g class="des-ruas-exteriores" mask="url(#'+mid+')">'+ruas.map(l=>'<line x1="'+l[0]+'" y1="'+(-l[1])+'" x2="'+l[2]+'" y2="'+(-l[3])+'" stroke="#b9bab3" stroke-width="'+tam/7+'"/>').join("")+'</g>'+rotulosRuas+rotulos+'</svg><p class="nc-nota">'+nota+'</p>';
  }
  if(S.publico&&t?.geometria)corpo+='<details><summary>Ver cartão original</summary><img class="des-mapa-foto" alt="Cartão do território" data-mapa-publico="'+n+'"></details>';
  return '<div class="des-map-head"><strong>Território '+String(n).padStart(2,"0")+'</strong>'+link+'</div>'+corpo;
+}
+function companhiasHTML(g){
+ const cs=g.companhias_quadra||[];if(!cs.length||g.revisar)return "";
+ return '<div class="des-companhias"><p class="nc-nota"><strong>Na mesma quadra</strong></p>'+cs.map(c=>'<p class="nc-nota">'+esc(c.nomes.join(" | "))+(g.quadras.length>1?' <small>('+esc(c.quadras.map(q=>"T"+q.replace(":"," Q")).join(", "))+')</small>':"")+'</p>').join("")+'</div>';
+}
+function companhiasSim(t,rr,pessoas){
+ if(!rr||rr.revisar||!rr.quadras.length)return [];
+ const grupos=new Map();
+ for(const r of Object.values(t.recebidas)){const qs=r.quadras.filter(q=>rr.quadras.includes(q));if(r.revisar||!qs.length||r.ids.some(id=>rr.ids.includes(id)||!t.presentes.includes(id)))continue;
+  const k=[...r.ids].sort((a,b)=>a-b).join(":"),g=grupos.get(k)||{nomes:r.ids.map(id=>pessoas.find(p=>p.id===id)?.nome||"Participante"),quadras:[]};g.quadras=[...new Set([...g.quadras,...qs])];grupos.set(k,g);
+ }return [...grupos.values()];
 }
 function atribuidas(g){return g.quadras.reduce((o,x)=>{const [n,q]=x.split(":").map(Number);(o[n]??=[]).push(q);return o},{});}
 function abrirMapaGeral(g){
@@ -255,7 +274,7 @@ function pendenciaDuplas(d,grupos){
 }
 function pendenciaEnvio(d,grupos,config,somente=false){
  const p=pendenciaDuplas(d,grupos);if(p)return p;
- if(somente?JSON.stringify(grupos.map(g=>g.ids))!==JSON.stringify(d.turno.grupos.map(g=>g.ids)):JSON.stringify(grupos)!==JSON.stringify(d.turno.grupos))return "Gera e salva a prévia antes de enviar.";
+ if(somente?JSON.stringify(grupos.map(g=>g.ids))!==JSON.stringify(d.turno.grupos.map(g=>g.ids)):(JSON.stringify(grupos)!==JSON.stringify(d.turno.grupos)||JSON.stringify(config)!==JSON.stringify(d.turno.config||{})))return "Gera e salva a prévia antes de enviar.";
  return "";
 }
 function parRecebido(t,g,id){const r=t.recebidas?.[id];return !!r&&!r.revisar&&JSON.stringify(r.ids)===JSON.stringify(g.ids);}
@@ -315,6 +334,15 @@ function selecionarTerritorios(){
 }
 function chaves(){return Object.entries(S.config).flatMap(([n,c])=>c.quadras.map(k=>n+":"+k))}
 function cap(q){return S.config[q.split(":")[0]]?.limite||0}
+function avisoQuadras(grupos,faltam,t){
+ if(!chaves().length)return "Nenhuma quadra selecionada. Podes enviar somente a dupla.";
+ const livres=chaves().reduce((s,k)=>s+Math.max(0,cap(k)-grupos.filter(g=>g.quadras.includes(k)).length),0);
+ if(faltam){if(livres>=faltam)return "Há vagas suficientes. Toca em Gerar prévia das quadras para completar as duplas.";
+  if(livres)return "Há "+livres+" vagas livres para "+faltam+" duplas. Gera a prévia e complementa as "+(faltam-livres)+" restantes.";
+  return "Faltam vagas para "+faltam+" dupla(s). Acrescenta outro território ou faz um ajuste manual.";
+ }
+ return JSON.stringify(S.config)!==JSON.stringify(t.config||{})?"A seleção mudou. Gera a nova prévia antes de enviar.":"Todas as duplas têm quadra.";
+}
 function salvarPrevia(grupos,alvo="des-quadras-aviso"){S.acaoPrevia=alvo;return atualizar({acao:"previa",grupos,config:S.config});}
 function render(){
  if(!S?.d||$("designacao").hidden)return;
@@ -322,16 +350,16 @@ function render(){
  const executar=j=>atualizar(j,estado);renderSimToolbar(estado);
  $("des-gerenciar").hidden=!d.gerencia;$("des-minha").hidden=!d.gerencia;$("des-minha").parentElement.hidden=!d.gerencia;$("des-minha").setAttribute("aria-pressed",String(S.aba==="minha"));$("des-gerenciar").setAttribute("aria-pressed",String(S.aba==="gestao"));$("des-gerenciar").classList.toggle("nc-primario",S.aba==="gestao");$("des-minha").classList.toggle("nc-primario",S.aba==="minha");
  if(S.aba==="minha"||!d.gerencia){
-  el.innerHTML='<article class="nc-card"><h3>Minha designação</h3>'+(d.ativa?'<p class="nc-nota">Até '+dataHora(d.expira)+'</p>'+btn("des-presenca",d.presente?"Retirar presença":"Estou presente",!d.presente)+(g?'<h4>'+esc(g.nomes.join(" | "))+'</h4>'+((g.revisar?'<p class="nc-status">O companheiro saiu. Aguarda a revisão do dirigente antes de continuar.</p>':"")+(g.quadras.length&&S.mapa?.territorios?.length?'<div class="des-map-head"><span class="nc-nota">Mapa da designação</span>'+icon("Abrir mapa geral",'<svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="m3 5 6-3 6 3 6-3v17l-6 3-6-3-6 3V5Zm6-3v17m6-14v17"/></svg>','id="des-mapa-geral"')+'</div>':'')+Object.entries(atribuidas(g)).map(([n,qs])=>'<p class="nc-nota">Quadras '+qs.join(", ")+'</p>'+mapaBloco(Number(n),qs,g.quantidades?.[n]||S.quantidades?.[n])).join("")+(g.revisar?'':g.quadras.length?'<p>Faz as anotações na página Registro.</p>':'<p class="nc-status">Dupla definida. Quadras a definir pelo dirigente.</p>')):d.presente?'<p>Aguardando designação do dirigente.</p>':"")+reciboSaida(d):'<p>Nenhuma saída ativa. Aguarda o dirigente iniciar.</p>')+'</article>';
+  el.innerHTML='<article class="nc-card"><h3>Minha designação</h3>'+(d.ativa?'<p class="nc-nota">Até '+dataHora(d.expira)+'</p>'+btn("des-presenca",d.presente?"Retirar presença":"Estou presente",!d.presente)+(g?'<h4>'+esc(g.nomes.join(" | "))+'</h4>'+companhiasHTML(g)+((g.revisar?'<p class="nc-status">O companheiro saiu. Aguarda a revisão do dirigente antes de continuar.</p>':"")+(g.quadras.length&&S.mapa?.territorios?.length?'<div class="des-map-head"><span class="nc-nota">Mapa da designação</span>'+icon("Abrir mapa geral",'<svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="m3 5 6-3 6 3 6-3v17l-6 3-6-3-6 3V5Zm6-3v17m6-14v17"/></svg>','id="des-mapa-geral"')+'</div>':'')+Object.entries(atribuidas(g)).map(([n,qs])=>'<p class="nc-nota">Quadras '+qs.join(", ")+'</p>'+mapaBloco(Number(n),qs,g.quantidades?.[n]||S.quantidades?.[n])).join("")+(g.revisar?'':g.quadras.length?'<p>Faz as anotações na página Registro.</p>':'<p class="nc-status">Dupla definida. Quadras a definir pelo dirigente.</p>')):d.presente?'<p>Aguardando designação do dirigente.</p>':"")+reciboSaida(d):'<p>Nenhuma saída ativa. Aguarda o dirigente iniciar.</p>')+'</article>';
   if(d.ativa)$("des-presenca").onclick=()=>presencaComConfirmacao("designacao",d,null,!d.presente,executar);if($("des-mapa-geral"))$("des-mapa-geral").onclick=()=>abrirMapaGeral(g);return;
  }
  if(!d.ativa){el.innerHTML='<div class="nc-card"><h3>Designações do turno</h3>'+prazo("des-prazo",8)+btn("des-iniciar","Iniciar saída",true)+'</div>';$("des-iniciar").onclick=()=>atualizar({acao:"iniciar",horas:Number($("des-prazo").value)});return;}
- const t=d.turno,Smap=d.territorios||{},n=S.config[S.territorio]?S.territorio:(S.territorio=Object.keys(S.config)[0]||""),atual=S.config[n],qs=atual?.quadras||[],grupos=S.grupos,ns=Object.keys(S.config),pendencia=pendenciaDuplas(d,grupos),envioPendente=pendenciaEnvio(d,grupos,S.config),enviados=grupos.reduce((n,g)=>n+g.ids.filter(id=>recebidaAtual(t,g,id)).length,0),nomesEnviados=grupos.reduce((n,g)=>n+g.ids.filter(id=>parRecebido(t,g,id)).length,0),faltam=grupos.filter(g=>!g.quadras.length).length;
+ const t=d.turno,Smap=d.territorios||{},n=S.config[S.territorio]?S.territorio:(S.territorio=Object.keys(S.config)[0]||""),atual=S.config[n],grupos=S.grupos,ns=Object.keys(S.config),pendencia=pendenciaDuplas(d,grupos),envioPendente=pendenciaEnvio(d,grupos,S.config),enviados=grupos.reduce((n,g)=>n+g.ids.filter(id=>recebidaAtual(t,g,id)).length,0),nomesEnviados=grupos.reduce((n,g)=>n+g.ids.filter(id=>parRecebido(t,g,id)).length,0),faltam=grupos.filter(g=>!g.quadras.length).length;
  el.innerHTML='<div class="nc-card"><h3>Designações do turno</h3><div class="nc-config"><label>Limite/quadra<input id="des-limite" type="number" min="1" max="20" value="'+(atual?.limite||S.limite||2)+'"></label><label>Território<button type="button" id="des-territorio" class="nc-territorio-abrir" aria-haspopup="dialog" aria-label="Selecionar territórios: '+esc(ns.join(", ")||"nenhum")+'">'+(ns.length===1?"T"+ns[0]:ns.length?ns.length+" territ.":"Selecionar")+'</button></label>'+prazo("des-prazo",t.horas)+'</div><p class="nc-nota">Até '+dataHora(d.expira)+'</p></div>'+
  '<div class="nc-card"><div id="des-presenca-lista"></div>'+btn("des-sortear","Sugerir duplas",true)+'<p id="des-sortear-aviso" role="status" class="nc-nota">'+esc(pendencia)+'</p></div><h3>Prévia das duplas</h3><div id="des-pares"></div><div class="nc-card">'+btn("des-apenas-pares","Designar somente pares",true)+btn("des-pares-territorio","Designar pares com território")+'</div>'+
  '<div class="nc-card" id="des-territorios-card"><h3>Territórios e quadras</h3>'+Object.entries(S.config).map(([k,c])=>'<div class="nc-top des-config-territorio"><button type="button" data-des-foco="'+k+'" aria-pressed="'+(k===n)+'">T'+k+' · '+c.quadras.length+' Q · '+c.limite+' por quadra</button><button type="button" class="saida-icone" data-des-retirar="'+k+'" aria-label="Retirar território '+k+'">×</button></div>').join("")+
- (n?(!Smap[n]?'<p class="nc-nota">Configura a quantidade de quadras em Territórios.</p>':'<div class="des-q">'+Array.from({length:Smap[n]},(_,i)=>i+1).map(q=>'<label><input type="checkbox" data-des-quadra="'+q+'" '+(qs.includes(q)?"checked":"")+'>'+q+'</label>').join("")+'</div>'+mapaBloco(Number(n),qs,Smap[n])):"")+
- btn("des-distribuir","Gerar prévia das quadras",true)+'<p class="nc-nota">Vagas: '+chaves().reduce((s,k)=>s+cap(k),0)+' · Duplas: '+grupos.length+' · Sem quadras: '+grupos.filter(g=>!g.quadras.length).length+'</p><p class="nc-nota" id="des-quadras-aviso" role="status">'+esc(pendencia||(!chaves().length?"Nenhuma quadra selecionada. Podes enviar somente a dupla.":faltam?"Acrescenta outro território para completar as duplas sem quadra.":""))+'</p></div>'+
+ Object.entries(S.config).map(([k,c])=>'<div class="des-territorio-preview" data-des-mapa="'+k+'">'+(!Smap[k]?'<p class="nc-nota">Configura a quantidade de quadras em Territórios.</p>':'<p class="nc-nota">T'+k+' · '+c.quadras.length+' quadras selecionadas · '+c.quadras.length*c.limite+' vagas · '+grupos.filter(g=>g.quadras.some(q=>q.startsWith(k+":"))).length+' grupos atribuídos</p><div class="des-q">'+Array.from({length:Smap[k]},(_,i)=>i+1).map(q=>'<label><input type="checkbox" data-des-quadra="'+q+'" data-des-territorio-num="'+k+'" '+(c.quadras.includes(q)?"checked":"")+'>'+q+'</label>').join("")+'</div>'+mapaBloco(Number(k),c.quadras,Smap[k]))+'</div>').join("")+
+ btn("des-distribuir","Gerar prévia das quadras",true)+'<p class="nc-nota">Vagas: '+chaves().reduce((s,k)=>s+cap(k),0)+' · Duplas: '+grupos.length+' · Sem quadras: '+grupos.filter(g=>!g.quadras.length).length+'</p><p class="nc-nota" id="des-quadras-aviso" role="status">'+esc(pendencia||avisoQuadras(grupos,faltam,t))+'</p></div>'+
  '<div class="nc-listas-titulo"><h3>Designações ativas</h3>'+icon("Enviar para todos",svgSend,'id="des-enviar"',!grupos.length)+'</div><p class="nc-nota" id="des-envio-aviso" role="status">'+esc(envioPendente||(enviados+" de "+grupos.flatMap(g=>g.ids).length+" participantes receberam a designação."+(nomesEnviados>enviados?" "+(nomesEnviados-enviados)+" receberam o par; falta atualizar as quadras.":"")+(faltam?" "+faltam+" dupla(s) sem quadra. Podes enviar somente os nomes para elas.":"")))+'</p>'+
  grupos.map((g,i)=>'<article class="nc-card nc-card-gestao des-active-card"><div class="nc-top"><h4>'+esc(nomeGrupo(g,d.pessoas))+'</h4><span class="nc-contagem-lista">'+g.quadras.length+(g.quadras.length===1?' quadra':' quadras')+'</span></div><p class="nc-nota">'+(g.excessos?.length?'Exceção manual autorizada · ':'')+'Até '+dataHora(d.expira)+'</p><div class="des-atribuicoes">'+Object.entries(atribuidas(g)).map(([n,qs])=>'<div class="des-atribuicao"><span><strong>T'+String(n).padStart(2,"0")+'</strong> &middot; '+qs.map(q=>"Q"+q).join(", ")+'</span>'+rotaTerritorio(n)+'</div>').join("")+'</div><details><summary>Ver e ajustar quadras</summary><div class="des-q">'+chaves().map(q=>'<label><input type="checkbox" data-des-atribuicao="'+i+'|'+q+'" '+(g.quadras.includes(q)?"checked":"")+'>T'+q.replace(":"," Q")+'</label>').join("")+'</div></details><div class="nc-rodape-lista"><div class="nc-icones">'+icon("Editar dupla",pencil,'data-des-editar="'+i+'"')+icon("Enviar pelo Anotar",svgSend,'data-des-enviar="'+i+'"')+icon("Link da designação",svgLink,'data-des-link="'+i+'"',!g.quadras.length||S.simulacao)+icon("QR Code da designação",svgQR,'data-des-qr="'+i+'"',!g.quadras.length||S.simulacao)+'</div><button type="button" class="saida-encerrar nc-encerrar-lista" data-des-encerrar="'+i+'">Encerrar</button></div><div class="des-envios">'+g.ids.map(id=>'<button type="button" class="des-individual" data-des-individual="'+id+'">'+(recebidaAtual(t,g,id)?"✓ ":parRecebido(t,g,id)?"Enviar quadras a ":"Enviar a ")+esc(d.pessoas.find(p=>p.id===id)?.nome)+'</button>').join("")+'</div></article>').join("")+
  registroSaida(d)+btn("des-atualizar","Atualizar")+btn("des-encerrar","Encerrar saída");
@@ -342,13 +370,14 @@ function render(){
  $("des-limite").onchange=e=>{const l=Number(e.target.value);if(!Number.isInteger(l)||l<1||l>20){msg("Limite entre 1 e 20.");render();return;}S.limite=l;if(atual)atual.limite=l;render()};
  el.querySelectorAll("[data-des-foco]").forEach(b=>b.onclick=()=>{S.territorio=b.dataset.desFoco;render()});
  el.querySelectorAll("[data-des-retirar]").forEach(b=>b.onclick=()=>{delete S.config[b.dataset.desRetirar];if(S.territorio===b.dataset.desRetirar)S.territorio="";S.grupos=S.grupos.map(g=>({...g,quadras:g.quadras.filter(q=>!q.startsWith(b.dataset.desRetirar+":"))}));render()});
- el.querySelectorAll("[data-des-quadra]").forEach(b=>b.onchange=()=>{const q=Number(b.dataset.desQuadra);atual.quadras=b.checked?[...qs,q]:qs.filter(k=>k!==q);S.grupos=S.grupos.map(g=>({...g,quadras:g.quadras.filter(q=>chaves().includes(q))}));render()});
+ el.querySelectorAll("[data-des-quadra]").forEach(b=>b.onchange=()=>{const q=Number(b.dataset.desQuadra),k=b.dataset.desTerritorioNum,c=S.config[k];if(!c)return;S.territorio=k;c.quadras=(b.checked?[...c.quadras,q]:c.quadras.filter(v=>v!==q)).sort((a,b)=>a-b);S.grupos=S.grupos.map(g=>({...g,quadras:g.quadras.filter(q=>chaves().includes(q))}));preservar(el,render,".saida-lista-presentes")});
  $("des-sortear").onclick=async()=>{const s=S;try{await s.ui.fila;if(S!==s)return;
  const rev=s.d.rev;
  if(s.grupos.length&&!await confirmarAnotar("Gerar as duplas novamente?","Isso reorganiza as duplas atuais e retira as quadras da prévia. As designações previamente enviadas não serão substituídas até um novo envio.","Gerar novamente"))return;
  if(S!==s)return;if(s.d.rev!==rev){msg("As presenças mudaram. Confere e confirma novamente.","des-sortear-aviso");return;}await salvarPrevia(sugerir(s.d),"des-sortear-aviso")}catch(e){msg(e.message,"des-sortear-aviso")}};
  $("des-distribuir").onclick=async()=>{const s=S;try{
  await s.ui.fila;if(S!==s)return;
+ if(s.ocupado){msg("Aguarda a atualização da saída e toca novamente.","des-quadras-aviso");return;}
  if(!await atualizar()||S!==s)return;
  const aviso=pendenciaDuplas(s.d,s.grupos);if(aviso)throw Error(aviso);
  if(!chaves().length)throw Error("Nenhuma quadra selecionada. Podes enviar apenas as duplas ou configurar outro território.");
@@ -380,7 +409,7 @@ function simVista(s){
  const d=structuredClone(s.simData),t=d.turno,id=s.simUid;
  d.simulacao=true;d.gerencia=true;d.ativa=!!t&&!t.encerrada;d.id=d.ativa?t.id:null;d.expira=d.ativa?t.expira:null;
  d.presente=!!t?.presentes.includes(id);d.recebida=d.ativa?t.recebidas[id]||null:null;
- if(d.recebida)d.recebida.nomes=d.recebida.ids.map(i=>d.pessoas.find(p=>p.id===i).nome);
+ if(d.recebida){d.recebida.nomes=d.recebida.ids.map(i=>d.pessoas.find(p=>p.id===i).nome);d.recebida.companhias_quadra=companhiasSim(t,d.recebida,d.pessoas);}
  d.em_trabalho_ids=d.ativa?Object.keys(t.recebidas).map(Number):[];d.em_trabalho=d.em_trabalho_ids.includes(id);
  d.saida_registrada=[...(t?.saidas_registradas||[])].reverse().find(r=>r.id===id&&!r.retornou)||null;
  return d;

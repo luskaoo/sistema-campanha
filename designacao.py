@@ -192,6 +192,21 @@ def retomar_designacao(s,uid,ps,mapas,aplicar=False):
         if legado:s.setdefault("saidas_registradas",[]).append(r)
     return True
 
+def companhias_quadra(s,recebida,pessoas):
+    """Só grupos com designação enviada e quadra coincidente; nunca revela a prévia."""
+    if not recebida or recebida.get("revisar") or not recebida.get("quadras"):
+        return []
+    proprios=set(recebida["ids"]);quadras=set(recebida["quadras"]);presentes=set(s["presentes"])
+    grupos={}
+    for r in s["recebidas"].values():
+        ids=r.get("ids",[]);comuns=quadras.intersection(r.get("quadras",[]))
+        if not ids or r.get("revisar") or not comuns or proprios.intersection(ids) or not all(i in presentes and i in pessoas for i in ids):continue
+        chave=chave_grupo(ids)
+        if chave not in grupos:grupos[chave]={"nomes":[pessoas[i]["nome"] for i in ids],"quadras":set()}
+        grupos[chave]["quadras"].update(comuns)
+    return [{"nomes":v["nomes"],"quadras":sorted(v["quadras"],key=lambda q:tuple(map(int,q.split(":"))))} for v in grupos.values()]
+
+
 def estado_link(c,cid,s,info,digest,ps,mapas):
     if not ativa(s) or s["id"]!=info.get("sid") or info.get("expira",0)<=time.time():return None
     ids=info.get("ids",[])
@@ -239,6 +254,7 @@ def registrar(app, db, exige, corpo, inserir_usuario, auditar, titulo_limpo, cha
                     recebida={"ids":x["ids"],"nomes":x["nomes"]};break
         if recebida:
             recebida={**recebida,"nomes":recebida.get("nomes") or [ps[i]["nome"] for i in recebida["ids"] if i in ps]}
+            if tipo=="designacao":recebida["companhias_quadra"]=companhias_quadra(s,recebida,ps)
         out={"rev":d["rev"],"ativa":a,"gerencia":modo,"presente":bool(a and uid in s["presentes"]),
              "expira":s["expira"] if a else None,"recebida":recebida,"id":s["id"] if a else None}
         if a:
