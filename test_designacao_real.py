@@ -288,3 +288,44 @@ post(leader,"ajustar_quadra",usuarios=variados[2]["ids"],quadra="2:1",marcar=Tru
 assert get(leader)["turno"]["grupos"][2]["excessos"]==["2:1"]
 post(leader,"enviar",usuarios=variados[2]["ids"])
 print("CAPACIDADE_INDIVIDUAL_VALIDACAO_ENVIO_E_EXCESSO_MANUAL_OK")
+
+# Restart is an explicit action, not a new turn: attendance, expiry, records
+# and the independent NC workflow must survive; old public links are revoked.
+post(leader,"enviar",usuarios=variados[0]["ids"])
+token_reinicio=link(variados[0]["ids"])
+post(f,"presenca",presente=False,confirmar_saida=True,observacao="Pausa antes de reiniciar")
+antes=get(leader);turno=antes["turno"]
+nc_antes=get(leader,"nc")
+post(a,"reiniciar",status=403,confirmar_reinicio=True)
+post(leader,"reiniciar",status=409)
+assert get(leader)==antes
+post(leader,"reiniciar",status=409,confirmar_reinicio=True,rev=antes["rev"]-1)
+assert get(leader)==antes
+depois=post(leader,"reiniciar",confirmar_reinicio=True)
+assert depois["ativa"] and depois["id"]==antes["id"] and depois["expira"]==antes["expira"]
+assert depois["turno"]["presentes"]==turno["presentes"]
+assert depois["turno"]["saidas_registradas"]==turno["saidas_registradas"]
+assert depois["historico"]==antes["historico"]
+assert depois["turno"]["config"]=={} and depois["turno"]["grupos"]==[] and depois["turno"]["recebidas"]=={}
+assert not depois["turno"]["links"]
+assert ext.post(url,json={"token":token_reinicio}).status_code==404
+assert all(get(cli)["recebida"] is None for cli in [a,b,c,d,f,h])
+assert get(leader,"nc")["turno"]==nc_antes["turno"]
+post(f,"presenca",presente=True)
+assert get(f)["presente"] and not get(f)["recebida"] and not get(f).get("pode_retomar")
+# Can make a fresh preview immediately, but only an explicit new send publishes.
+post(leader,"previa",grupos=[{"ids":g["ids"],"quadras":[]} for g in variados],config=cfg)
+assert all(get(cli)["recebida"] is None for cli in [a,b,c,d,f,h])
+print("REINICIO_CONFIRMACAO_PRESENCAS_HISTORICO_LINKS_NC_OK")
+
+# Zero excludes a quadra from this sortie only; neither automatic nor manual
+# assignment may select it, and the registered territory count stays intact.
+sem_q=[{"ids":g["ids"],"quadras":[]} for g in variados]
+cfg_zero={"2":{"limite":2,"quadras":[1],"limites":{"2":0}}}
+post(leader,"previa",grupos=sem_q,config=cfg_zero)
+assert get(leader)["turno"]["config"]==cfg_zero
+assert get(leader)["territorios"]["2"]==2
+post(leader,"previa",grupos=sem_q,config={"2":{"limite":2,"quadras":[1,2],"limites":{"2":0}}},status=400)
+post(leader,"ajustar_quadra",usuarios=sem_q[0]["ids"],quadra="2:2",marcar=True,exceder=True,status=400)
+assert get(leader)["turno"]["config"]==cfg_zero
+print("LIMITE_ZERO_QUADRA_EXCLUIDA_OK")

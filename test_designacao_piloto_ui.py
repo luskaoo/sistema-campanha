@@ -447,7 +447,7 @@ try:
    assert modal.evaluate("""el=>{const f=el.querySelector('#des-capacidade-valor').getBoundingClientRect(), t=el.querySelector('.des-cap-numero span').getBoundingClientRect(), c=el.querySelector('#des-capacidade-usar').getBoundingClientRect(), l=el.querySelector('.des-cap-usar span').getBoundingClientRect(), m=el.getBoundingClientRect(), cy=r=>(r.top+r.bottom)/2;return f.width>=60&&f.width<=80&&f.height>=44&&Math.abs(cy(f)-cy(t))<3&&c.width>=20&&c.width<=26&&Math.abs(cy(c)-cy(l))<3&&l.left-c.right>=4&&l.left-c.right<=14&&m.width<=350&&m.height<330&&el.scrollWidth<=el.clientWidth+1&&el.querySelector('#des-capacidade-aviso').getBoundingClientRect().height===0}"""), modal.bounding_box()
    # Invalid value remains in the modal; reset is available without committing.
    pg.locator("#des-capacidade-valor").fill("21");pg.locator("#des-capacidade-aplicar").click()
-   expect(pg.locator("#des-capacidade-aviso")).to_contain_text("1 e 20")
+   expect(pg.locator("#des-capacidade-aviso")).to_contain_text("0 e 20")
    pg.locator("#des-capacidade-padrao").click();expect(pg.locator("#des-capacidade-valor")).to_have_value("2");expect(pg.locator("#des-capacidade-aviso")).not_to_be_visible()
    if width==320:pg.keyboard.press("Escape")
    else:modal.get_by_role("button",name="Fechar",exact=True).click()
@@ -461,6 +461,33 @@ try:
    pg.locator("#des-capacidade-aplicar").click()
    expect(pg.locator("#des-capacidade-valor")).not_to_be_visible()
    expect(pg.locator(f'button[data-des-capacidade="9:{q}"]')).to_contain_text(f"{valor} dupla")
+  # Editing an excluded block does not silently reactivate it.
+  pg.locator('[data-des-mapa="9"] input[data-des-quadra="3"]').uncheck()
+  expect(pg.locator("#des-vagas-resumo")).to_contain_text("Vagas: 4")
+  pg.locator('button[data-des-capacidade="9:3"]').click()
+  expect(pg.locator("#des-capacidade-usar")).not_to_be_checked()
+  pg.locator("#des-capacidade-valor").fill("4")
+  pg.locator("#des-capacidade-aplicar").click()
+  expect(pg.locator("#des-vagas-resumo")).to_contain_text("Vagas: 4")
+  expect(pg.locator('[data-des-mapa="9"] input[data-des-quadra="3"]')).not_to_be_checked()
+  pg.locator('button[data-des-capacidade="9:3"]').click()
+  expect(pg.locator("#des-capacidade-usar")).not_to_be_checked()
+  pg.locator("#des-capacidade-usar").check()
+  pg.locator("#des-capacidade-aplicar").click()
+  expect(pg.locator("#des-vagas-resumo")).to_contain_text("Vagas: 8")
+  # Zero is a valid capacity; it excludes the block from allocation.
+  pg.locator('button[data-des-capacidade="9:3"]').click()
+  pg.locator("#des-capacidade-valor").fill("0")
+  expect(pg.locator("#des-capacidade-usar")).not_to_be_checked()
+  pg.locator("#des-capacidade-aplicar").click()
+  expect(pg.locator("#des-vagas-resumo")).to_contain_text("Vagas: 4")
+  expect(pg.locator('button[data-des-capacidade="9:3"]')).to_contain_text("0 duplas")
+  pg.locator("#des-distribuir").click()
+  expect(pg.locator("#des-vagas-resumo")).to_contain_text("Sem quadras: 12")
+  assert pg.locator('[data-des-grupo-territorio="9"] .des-atribuicao').filter(has_text="Q3").count()==0
+  pg.locator('[data-des-mapa="9"] input[data-des-quadra="3"]').check()
+  expect(pg.locator('button[data-des-capacidade="9:3"]')).to_contain_text("2 duplas")
+  expect(pg.locator("#des-vagas-resumo")).to_contain_text("Vagas: 6")
   limite_individual(1,4,True);limite_individual(2,3);limite_individual(3,2)
   # An edited default immediately resets individual limits, displays new values and keeps the preview button alive.
   pg.evaluate("window.__previewBtn=document.querySelector('#des-distribuir')")
@@ -542,6 +569,19 @@ try:
   expect(second).to_have_count(0)
   expect(pg.locator(f'[data-des-grupo-territorio="9"] [data-des-grupo="{idx}"] h4')).to_have_text(name)
   assert pg.locator(".des-active-card").count()==16
+  # Restart confirmation, cancel and start again without changing attendance.
+  pg.locator("#des-reiniciar").click()
+  pg.locator("#excluir-x:visible, #excluir-voltar:visible").click()
+  expect(pg.locator(".des-active-card")).to_have_count(16)
+  pg.locator("#des-reiniciar").click()
+  pg.get_by_role("button",name="Reiniciar",exact=True).click()
+  expect(pg.locator(".des-active-card")).to_have_count(0)
+  expect(pg.locator("#des-presenca-lista")).to_contain_text("32 presentes")
+  expect(pg.locator("#des-territorio")).to_have_text("Selecionar")
+  expect(pg.locator("#des-limite")).to_have_value("2")
+  expect(pg.locator("#des-msg")).to_contain_text("Presenças mantidas")
+  pg.locator("#des-sortear").click()
+  expect(pg.locator("#des-pares article")).to_have_count(16)
 
   assert not writes,writes
   assert pg.evaluate("document.documentElement.scrollWidth<=innerWidth+1")

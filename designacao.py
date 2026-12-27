@@ -160,7 +160,7 @@ def retomar_designacao(s,uid,ps,mapas,aplicar=False):
         anterior=next(iter(candidatos.values()))
         r={"id":uid,"quando":aviso["quando"],"retornou":time.time(),"observacao":"","autor":uid,"ids":anterior["ids"],"quadras":anterior["quadras"]}
         legado=True
-    if not r.get("retornou") or r.get("restaurada") or not r.get("quadras") and uid not in r.get("recebidos",[]):return False
+    if r.get("quando",0)<=s.get("reiniciada_em",0) or not r.get("retornou") or r.get("restaurada") or not r.get("quadras") and uid not in r.get("recebidos",[]):return False
     ids=r["ids"];qs=r["quadras"];grupo={"ids":ids,"quadras":qs}
     if not all(i in s["presentes"] and i in ps for i in ids):return False
     if "recebidos" in r and uid not in r["recebidos"]:return False
@@ -269,7 +269,7 @@ def registrar(app, db, exige, corpo, inserir_usuario, auditar, titulo_limpo, cha
             if tipo=="designacao" and uid in s["presentes"] and not recebida and (any(r["id"]==uid and r.get("retornou") and not r.get("restaurada") for r in registros) or any(r["id"]==uid for r in s.get("avisos",[]))):
                 out["pode_retomar"]=retomar_designacao(s,uid,ps,mapa(c,g.cong))
             out["saida_registrada"]=next(({k:r[k] for k in ("quando","observacao")} for r in reversed(registros) if r["id"]==uid and not r.get("retornou")),None) if uid not in s["presentes"] else None
-            out["aguardando_revisao"]=bool(uid in s["presentes"] and not recebida and any(uid in r["ids"] and r["id"]!=uid for r in registros))
+            out["aguardando_revisao"]=bool(uid in s["presentes"] and not recebida and any(uid in r["ids"] and r["id"]!=uid and r.get("quando",0)>s.get("reiniciada_em",0) for r in registros))
         if modo:
             out.update(pessoas=list(ps.values()),territorios=mapa(c,g.cong),historico=d["historico"],turno=s if a else None)
             out["em_trabalho_ids"]=list(trabalhando) if a else []
@@ -426,8 +426,9 @@ def registrar(app, db, exige, corpo, inserir_usuario, auditar, titulo_limpo, cha
                                 n=int(key);q=mapas.get(n);cap=v.get("limite");qs=v.get("quadras")
                                 if not q or type(cap) is not int or not 1<=cap<=20 or not isinstance(qs,list) or any(type(k) is not int or not 1<=k<=q for k in qs) or len(set(qs))!=len(qs):raise ValueError("Confira a quantidade de quadras cadastradas.")
                                 limites=v.get("limites",{})
-                                if key!=str(n) or not isinstance(limites,dict) or any(not isinstance(k,str) or not k.isdigit() or k!=str(int(k)) or not 1<=int(k)<=q or type(l) is not int or not 1<=l<=20 for k,l in limites.items()):
-                                    raise ValueError("Confira o limite individual das quadras (1 a 20).")
+                                if key!=str(n) or not isinstance(limites,dict) or any(not isinstance(k,str) or not k.isdigit() or k!=str(int(k)) or not 1<=int(k)<=q or type(l) is not int or not 0<=l<=20 for k,l in limites.items()):
+                                    raise ValueError("Confira o limite individual das quadras (0 a 20).")
+                                if any(limites.get(str(k),cap)==0 for k in qs):raise ValueError("Quadra com limite zero deve ficar fora da saída.")
                                 config_validada[key]={"limite":cap,"quadras":qs,**({"limites":limites} if limites else {})}
                                 capacidades.update({f"{n}:{k}":limite_quadra(config_validada[key],k) for k in qs})
                             usados={}
@@ -510,6 +511,13 @@ def registrar(app, db, exige, corpo, inserir_usuario, auditar, titulo_limpo, cha
                                 dados={"ids":gp["ids"],"quadras":[]} if somente else gp
                                 s["recebidas"][str(i)]={**dados,"revisar":False,"quantidades":{str(n):q for n,q in mapas.items() if q and any(k.startswith(str(n)+":") for k in dados["quadras"])}}
                         historico_add(d,enviadas)
+                    elif acao=="reiniciar" and tipo=="designacao":
+                        if j.get("confirmar_reinicio") is not True:return err("Confirma o reinício da designação.",409)
+                        # Keep attendance, duration, historical observations, visits and NC intact.
+                        # Prior links and received assignments must not be reused after a restart.
+                        s["reiniciada_em"]=time.time()
+                        s["grupos"]=[];s["config"]={};s["recebidas"]={};s["links"]={};s["avisos"]=[]
+                        auditar(c,"saida_reiniciar_designacao","Designação reiniciada; presenças, validade e histórico preservados.",cong=cid)
                     elif acao=="encerrar":
                         s["encerrada"]=True
                         if tipo=="nc":encerrar_nc(c,cid,s["id"])
