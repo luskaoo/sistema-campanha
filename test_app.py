@@ -1876,6 +1876,37 @@ with app.closing(app.sqlite3.connect(Path(app.DB).parent/"enderecos-poa-territor
     nome=normalizar_rua("Rua Teste Geográfico")
     c.execute("INSERT INTO pontos_endereco VALUES (?,?,?,?,?,?)",(nome,rua_curta(nome),42,"",gps_lat,gps_lon))
 assert pt.post("/api/territorios/sugerir",json={"rua":"Rua Teste Geográfico","numero":"42"}).get_json()["territorio"]==7
+
+# Classificação conservadora de pavimentos próximos e numeração de mesma via.
+def caixa_teste(n,x0,y0,x1,y1,confiavel=True):
+    return {"numero":n,"bbox":[x0,y0,x1,y1],"confiavel":confiavel,"margem_m":12,
+            "geometria":{"type":"Polygon","coordinates":[[[x0,y0],[x1,y0],[x1,y1],[x0,y1],[x0,y0]]]}}
+m1=caixa_teste(17,0,0,100,100)
+m2=caixa_teste(18,140,0,240,100)
+assert app.territorio_ponto_isolado([m1,m2],[(104,50),(99,54)],set())==17
+assert app.territorio_ponto_isolado([m1,m2],[(109,50)],set()) is None
+assert app.territorio_ponto_isolado([m1,caixa_teste(18,110,0,240,100)],[(104,50)],set()) is None
+assert app.territorio_ponto_isolado([m1,caixa_teste(18,110,0,240,100)],[(104,50)],{18}) is None
+assert app.territorio_ponto_isolado([dict(m1,confiavel=False)],[(99,50)],set()) is None
+assert app.territorio_ponto_isolado([m1,m2],[(98,50),(145,50)],set()) is None
+assert app.territorio_ponto_isolado([m1],[(99,50)],{17}) is None
+vn=[(700,(20,30)),(704,(30,30)),(717,(50,32)),(720,(60,30))]
+assert app.inferir_territorio_trecho([m1,m2],set(),"710",vn)==(17,17)
+# Sem limite superior do lado par: apenas possível candidato, nunca atribui.
+assert app.inferir_territorio_trecho([m1,m2],set(),"710",vn[:-1])==(None,17)
+assert app.inferir_territorio_trecho([m1,m2],set(),"710A",vn)==(None,None)
+assert app.inferir_territorio_trecho([m1,m2],set(),"710",[(i,p) for i,p in vn if i<710])==(None,None)
+assert app.inferir_territorio_trecho([m1,m2],set(),"710",vn+[(715,(150,30))])==(None,None)
+assert app.inferir_territorio_trecho([m1,m2],{17},"710",vn)==(None,None)
+# Pontos reais fora do limite, mas sem outro território possível.
+with app.closing(app.sqlite3.connect(Path(app.DB).parent/"enderecos-poa-territorios.sqlite3")) as c,c:
+    nome2=normalizar_rua("Rua QA Passeio")
+    near=app.coordenada_poa(x+24,y)
+    assert near
+    c.execute("INSERT INTO pontos_endereco VALUES (?,?,?,?,?,?)",(nome2,rua_curta(nome2),710,"",*near))
+rnear=pt.post("/api/territorios/sugerir",json={"rua":"Rua QA Passeio","numero":"710"}).get_json()
+assert rnear["territorio"]==7 and rnear["motivo"]=="proximidade_isolada",rnear
+
 # GPS only when requested at the visit, same nearby street, precise and inside territory.
 gps_local={"rua":"Rua Meio da Quadra","numero":"9999","gps":{"latitude":gps_lat,"longitude":gps_lon,"precisao":5},"gps_visita":True}
 rg=pt.post("/api/territorios/sugerir",json=gps_local).get_json();assert rg["territorio"]==7 and rg["fonte"]=="GPS",rg

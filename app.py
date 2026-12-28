@@ -3249,6 +3249,101 @@ def sugerir_territorio_geo(mapas, pontos, inativos, precisao=0):
             "motivo":"encontrado" if resultado else "conferir" if possiveis else "indefinido"}
 
 
+
+def territorio_ponto_isolado(mapas,pontos,inativos):
+    """Aceita pontos junto ao passeio apenas quando a área vizinha está distante."""
+    from math import isfinite
+    if not pontos or len(pontos)>100:return None
+    resultado=set()
+    for x,y in pontos:
+        if not (isfinite(x) and isfinite(y)):return None
+        dist=[]
+        for m in mapas:
+            x0,y0,x1,y1=m["bbox"]
+            if not (x0-25<=x<=x1+25 and y0-25<=y<=y1+25):continue
+            dentro,d=ponto_mapa(x,y,m["geometria"])
+            if dentro or d<=25:dist.append((m,dentro,d))
+        # Um segundo território próximo, mesmo inativo ou preliminar, impede a inferência.
+        if len(dist)!=1:return None
+        m,dentro,d=dist[0]
+        if m["numero"] in inativos or not m["confiavel"] or (not dentro and d>8):return None
+        resultado.add(m["numero"])
+    return next(iter(resultado)) if len(resultado)==1 else None
+
+
+def vizinhos_endereco_territorio(rua,numero,c):
+    """Somente número simples, mesma via não ambígua, vizinhança curta."""
+    from nao_em_casa import normalizar_rua,rua_curta
+    from math import isfinite
+    nome=normalizar_rua(rua)
+    if not nome or not re.fullmatch(r"[0-9]{1,8}",str(numero or "").strip()):return []
+    n=int(numero)
+    if n<=0:return []
+    registros=c.execute("SELECT rua,numero,lat,lon FROM pontos_endereco WHERE rua=? AND numero BETWEEN ? AND ? AND mod='' LIMIT 201",(nome,n-35,n+35)).fetchall()
+    if not registros:
+        # Não aceitar dois logradouros homônimos, inclusive fora da faixa.
+        nomes=c.execute("SELECT DISTINCT rua FROM pontos_endereco WHERE curta=? LIMIT 2",(rua_curta(nome),)).fetchall()
+        if len(nomes)!=1:return []
+        registros=c.execute("SELECT rua,numero,lat,lon FROM pontos_endereco WHERE rua=? AND numero BETWEEN ? AND ? AND mod='' LIMIT 201",(nomes[0][0],n-35,n+35)).fetchall()
+    if len(registros)>200 or any(a is None or b is None or not isfinite(a) or not isfinite(b) for _,_,a,b in registros):return []
+    return [(i,projetar_poa(a,b)) for _,i,a,b in registros if type(i) is int and i>0 and i!=n]
+
+
+def inferir_territorio_trecho(mapas,inativos,numero,vizinhos):
+    """Exige concordância dos números próximos e continuidade física.
+    Sem números que cercam o alvo do mesmo lado, informa só candidato.
+    """
+    from math import hypot
+    if not re.fullmatch(r"[0-9]{1,8}",str(numero or "").strip()):return None,None
+    n=int(numero)
+    if not n:return None,None
+    por_n={}
+    for i,p in vizinhos:por_n.setdefault(i,[]).append(p)
+    baixos=sorted((i for i in por_n if i<n),reverse=True)
+    altos=sorted(i for i in por_n if i>n)
+    if not baixos or not altos:return None,None
+    lado_b=[i for i in baixos if i%2==n%2]
+    lado_a=[i for i in altos if i%2==n%2]
+    auto=bool(lado_b and lado_a)
+    lo,hi=(lado_b[0],lado_a[0]) if auto else (baixos[0],altos[0])
+    if max(n-lo,hi-n)>30 or hi-lo>50:return None,None
+    # Inclui os dois lados da via e um número adicional de cada extremo,
+    # quando disponível: se houver outra área, a ambiguidade é preservada.
+    proximos={i for i in por_n if lo<=i<=hi}
+    proximos.update(baixos[:2]+altos[:2])
+    if len(proximos)<3:return None,None
+    pts=[p for i in proximos for p in por_n[i]]
+    t=territorio_ponto_isolado(mapas,pts,inativos)
+    if t is None:return None,None
+    if any(hypot(x-u,y-v)>120 for x,y in pts for u,v in pts):return None,None
+    # Cada par extremo deve seguir dentro ou junto de uma única área;
+    # não interpolar através de uma lacuna, praça ou outro território.
+    for x,y in por_n[lo]:
+        for u,v in por_n[hi]:
+            if hypot(x-u,y-v)>90:return None,None
+            amostras=[(x+(u-x)*k/10,y+(v-y)*k/10) for k in range(11)]
+            if territorio_ponto_isolado(mapas,amostras,inativos)!=t:return None,None
+    return (t,t) if auto else (None,t)
+
+
+def sugestao_pontos_territorio(mapas,inativos,rua,numero,pontos,base):
+    from pathlib import Path
+    if pontos:
+        r=sugerir_territorio_geo(mapas,pontos,inativos)
+        if not r["territorio"]:
+            t=territorio_ponto_isolado(mapas,pontos,inativos)
+            if t is not None:
+                return {"territorio":t,"candidatos":[t],"motivo":"proximidade_isolada","fonte":"IBGE proximidade","provisorio":True,"pontos":pontos}
+        return {**r,"fonte":"IBGE","provisorio":True,"pontos":pontos}
+    vazio={"territorio":None,"candidatos":[],"motivo":"endereco_nao_encontrado","pontos":[]}
+    if not re.fullmatch(r"[0-9]{1,8}",str(numero or "").strip()) or not Path(base).is_file():return vazio
+    with closing(sqlite3.connect(Path(base).as_uri()+"?mode=ro&immutable=1",uri=True)) as c:
+        vizinhos=vizinhos_endereco_territorio(rua,numero,c)
+    t,candidato=inferir_territorio_trecho(mapas,inativos,numero,vizinhos)
+    if candidato is None:return vazio
+    return {**vazio,"territorio":t,"candidatos":[candidato],"motivo":"trecho_numeracao" if t else "trecho_a_conferir","fonte":"IBGE trecho","provisorio":True}
+
+
 def chave_confirmacao_territorio(cid, rua, numero):
     """Uma confirmação vale apenas para este endereço exato na congregação."""
     from nao_em_casa import normalizar_rua
@@ -3359,10 +3454,8 @@ def sugestao_territorio_endereco(cid, rua, numero):
                 previa=sugerir_territorio_geo(mapas,pontos_rua,inativos)
                 return {**vazio,"candidatos":previa["candidatos"],"motivo":"previa_rua","fonte":"IBGE","provisorio":True}
             return {**vazio,"motivo":"rua_sem_referencia"}
-        if not pontos:
-            return {**vazio,"motivo":"endereco_nao_encontrado","pontos":[]}
-        r=sugerir_territorio_geo(mapas,pontos,inativos)
-        return {**r,"fonte":"IBGE","provisorio":True,"pontos":pontos}
+        return sugestao_pontos_territorio(mapas,inativos,rua,numero,pontos,
+                 os.path.join(os.path.dirname(os.path.abspath(DB)),"enderecos-poa-territorios.sqlite3"))
     except (OSError,ValueError,KeyError,TypeError,sqlite3.Error):
         return vazio
 
