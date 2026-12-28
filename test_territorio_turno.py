@@ -89,8 +89,15 @@ if "--ui" in __import__("sys").argv:
                 expect(linha).to_be_visible()
                 medidas=linha.evaluate("""row=>{const list=row.parentElement,ck=row.querySelector('input'),label=row.querySelector('span'),r=row.getBoundingClientRect(),b=ck.getBoundingClientRect(),t=label.getBoundingClientRect();return {width:b.width,height:b.height,rowHeight:r.height,textWidth:t.width,textHeight:t.height,contained:t.right<=r.right+1,overflow:list.scrollWidth>list.clientWidth+1}}""")
                 assert 20<=medidas["width"]<=24 and 20<=medidas["height"]<=24 and medidas["rowHeight"]<=90 and medidas["textWidth"]>=80 and medidas["textHeight"]<=64 and medidas["contained"] and not medidas["overflow"], (largura,medidas)
+                # Os botões ficam em linhas separadas, com largura útil e alvos de toque.
+                rodape=dlg.locator(".v2-editar-rodape")
+                botoes=rodape.evaluate("""el=>{const buttons=[...el.querySelectorAll('button')], [a,b]=buttons.map(x=>x.getBoundingClientRect()), r=el.getBoundingClientRect(), list=el.parentElement.querySelector('.v2-turno-selecao').getBoundingClientRect();return {gap:b.top-a.bottom,space:a.top-list.bottom,ha:a.height,hb:b.height,wa:a.width,wb:b.width,full:r.width,al:a.left,bl:b.left,overflow:el.scrollWidth>el.clientWidth+1}}""")
+                assert botoes["gap"]>=10 and botoes["space"]>=20 and min(botoes["ha"],botoes["hb"])>=47 and abs(botoes["al"]-botoes["bl"])<=1 and abs(botoes["wa"]-botoes["full"])<=2 and abs(botoes["wb"]-botoes["full"])<=2 and not botoes["overflow"], (largura,botoes)
+                if largura in (320,390,933):
+                    pg.screenshot(path=f".qa-venv/territorio-turno-botoes-{largura}.png")
             pg.set_viewport_size({"width":390,"height":844})
             dlg.get_by_role("button",name="Somente este endereço").click()
+            expect(dlg).not_to_be_visible();expect(alvo).to_contain_text("Terr. 12")
             with closing(app.db()) as c:assert c.execute("SELECT territorio FROM visitas WHERE id=?",(outro_novo,)).fetchone()[0]==""
             alvo.get_by_role("button",name="Editar endereço").click();dlg.locator(".v2-editor-terr-abrir").click();dlg.locator('#v2-ed-territorios button').filter(has_text=__import__('re').compile('^12$')).click();dlg.get_by_role("button",name="Salvar endereço",exact=True).click();expect(dlg).to_contain_text("Conferir outros endereços");dlg.locator(".v2-turno-row").filter(has_text="Rua Teste, 11").locator("input").check();dlg.get_by_role("button",name="Corrigir selecionados (1)").click();expect(manha.locator(".v2-card-registro").filter(has=pg.get_by_text("Rua Teste, 11",exact=True))).to_contain_text("Terr. 12")
             with closing(app.db()) as c:assert c.execute("SELECT territorio FROM visitas WHERE id=?",(outro_novo,)).fetchone()[0]=="12"

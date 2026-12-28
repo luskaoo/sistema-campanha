@@ -1434,8 +1434,9 @@ html.anotar-ios-app #anotar-estrutura > nav {
 #ficha .v2-turno-row input[type=checkbox]{width:22px;height:22px;min-width:22px;min-height:0;margin:0;padding:0;box-shadow:none;accent-color:#b86a0d}
 #ficha .v2-turno-row span{min-width:0;overflow-wrap:anywhere;line-height:1.35;color:var(--ink)}
 #ficha .v2-turno-row:has(input:checked){background:var(--soft);border-radius:.5rem}
-#ficha .v2-turno-selecao ~ .v2-editar-rodape{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr));gap:.5rem}
-#ficha .v2-turno-selecao ~ .v2-editar-rodape button{min-width:0;width:100%;margin:0;min-height:44px;white-space:normal;line-height:1.25}
+#ficha .v2-turno-selecao ~ .msg:empty{display:none}
+#ficha .v2-turno-selecao ~ .v2-editar-rodape{display:grid;grid-template-columns:minmax(0,1fr);gap:.75rem;margin-top:1rem;padding-top:.85rem;border-top:1px solid var(--line)}
+#ficha .v2-turno-selecao ~ .v2-editar-rodape button{min-width:0;width:100%;margin:0;min-height:48px;padding:.7rem 1rem;white-space:normal;line-height:1.25;text-align:center}
 </style>
 </head>
 <body>
@@ -5762,7 +5763,7 @@ window.AnotarMaps=(()=>{
     document.getElementById("app-iniciando").hidden=true;
     document.querySelector("nav").hidden=false;
     // Não recarrega automaticamente: pode haver uma anotação em andamento.
-    const local=181, painel=document.getElementById("app-atualizacao"), botao=document.getElementById("app-atualizar");
+    const local=182, painel=document.getElementById("app-atualizacao"), botao=document.getElementById("app-atualizar");
     let verificada=0, nova=0, conferindo=false;
     async function conferir(){
       if(convite||redefinicao||document.hidden||!navigator.onLine||conferindo||Date.now()-verificada<5000)return;
