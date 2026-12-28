@@ -66,3 +66,46 @@
 
 :is(#ncp-app,.nc-fluxo) details .nc-previa-resumo{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:.4rem}
 :is(#ncp-app,.nc-fluxo) details .nc-previa-resumo::before{content:none}
+
+
+/* Official NC: common edges, deliberate spacing, one primary action per step. */
+#nao-em-casa .nc-cabecalho{display:flex;align-items:center;justify-content:space-between;gap:.75rem;margin:1.25rem 0 .85rem;min-width:0}
+#nao-em-casa .nc-cabecalho h2{margin:0;min-width:0;font-size:1.4rem;line-height:1.2}
+#nao-em-casa .nc-cabecalho .nc-modo-teste{margin:0;flex:none}
+#nao-em-casa .nc-cabecalho .nc-modo-teste button{padding:.4rem .7rem;min-height:44px;border-radius:.7rem;box-shadow:none;white-space:nowrap}
+#nc-app .nc-visoes{margin:0 0 .75rem;gap:.5rem}
+#nc-app .nc-visoes button{min-height:48px;margin:0;box-shadow:none;background:#fff;border-color:var(--line);line-height:1.2}
+#nc-app .nc-visoes .nc-primario{background:var(--orange);border-color:#a35400}
+#nc-app .nc-gestao-shell{display:grid;gap:1.1rem;min-width:0}
+#nc-app .nc-gestao-shell>.nc-status:empty{display:none}
+#nc-app .nc-gestao-shell>.nc-status{margin:0}
+#nc-app .nc-fluxo{gap:.75rem}
+#nc-app .nc-fluxo .ncp-etapas{gap:.4rem}
+#nc-app .nc-fluxo .ncp-etapas button{min-width:0;min-height:44px;font-size:clamp(.74rem,3.4vw,.9rem);padding:.3rem .15rem;gap:.25rem;margin:0;box-shadow:none;background:#fff;border:1px solid var(--line);border-radius:.65rem}
+#nc-app .nc-fluxo .ncp-etapas button[aria-current=step]{background:#fff1df;color:#784710;border-color:#f58200;opacity:1}
+#nc-app .ncp-resumo{align-items:center;gap:.35rem .5rem}
+#nc-app .ncp-resumo strong{font-size:1.1rem;min-width:0}
+#nc-app .ncp-resumo .nc-nota{font-size:.8rem;white-space:normal;text-align:right}
+#nc-app .nc-fluxo .nc-presenca-legenda{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+#nc-app .nc-fluxo .nc-presentes{display:grid;gap:.5rem;min-width:0}
+#nc-app .nc-fluxo .nc-filtro-presentes{margin:0!important;gap:.5rem!important}
+#nc-app .nc-fluxo .nc-lista-presentes{max-height:min(36dvh,18rem)}
+#nc-app .nc-fluxo .nc-lista-presentes label{padding:.45rem .55rem;gap:.55rem;min-height:44px}
+#nc-app .nc-fluxo .nc-lista-presentes input[type=checkbox]{width:24px;min-width:24px;height:24px;min-height:0;flex:none;margin:0;padding:0;box-shadow:none;accent-color:#b86a0d}
+#nc-app .nc-fluxo .nc-presentes-contagem{margin:0;font-size:.85rem}
+#nc-app .nc-fluxo .nc-presenca-abrir{width:100%;margin:0;background:#fff;border-color:var(--line);box-shadow:none;line-height:1.25}
+#nc-app .nc-fluxo .ncp-acoes{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:.55rem}
+#nc-app .nc-fluxo .ncp-acoes>button{width:100%;margin:0;min-height:48px}
+#nc-app .nc-fluxo .ncp-acoes>button:only-child{grid-column:1/-1}
+#nc-app .nc-listas-gestao{display:grid;gap:.75rem;min-width:0}
+#nc-app .nc-listas-gestao .nc-listas-titulo{margin:0;min-width:0}
+#nc-app .nc-listas-gestao .nc-listas-titulo h3{font-size:1.15rem;line-height:1.2;min-width:0}
+#nc-app .nc-listas-gestao .nc-listas-titulo .nc-icones{flex:none;gap:.2rem}
+#nc-app .nc-listas-ferramentas{display:grid;grid-template-columns:minmax(0,1fr);gap:.5rem;align-items:stretch;min-width:0}
+#nc-app .nc-listas-ferramentas>*{width:100%;min-width:0;margin:0;min-height:44px}
+#nc-app .nc-listas-ferramentas>button{background:#fff;border-color:var(--line);box-shadow:none}
+#nc-app .nc-listas-corpo{display:grid;gap:.55rem;min-width:0}
+#nc-app .nc-listas-corpo>.nc-nota,#nc-app .nc-listas-corpo>.nc-card{margin:0}
+#nc-app .nc-listas-gestao .nc-encerradas{margin:0}
+@media(min-width:600px){#nc-app .nc-listas-ferramentas{grid-template-columns:minmax(0,1fr) minmax(0,auto)}}
+@media(max-width:360px){#nao-em-casa .nc-cabecalho h2{font-size:1.2rem}#nao-em-casa .nc-cabecalho .nc-modo-teste button{font-size:.78rem;padding-inline:.5rem}#nc-app .ncp-resumo .nc-nota{font-size:.76rem}}

@@ -70,11 +70,34 @@ with TemporaryDirectory(prefix="anotar-nc-oficial-") as tmp:
                     pg.goto(base);pg.locator('#tabs [data-p="nao-em-casa"]').click()
                     expect(pg.get_by_text("Quem está presente?",exact=True).first).to_be_visible()
                     expect(pg.locator("#nc-teste-abrir")).to_be_visible()
+                    # The master-only action shares the heading row; no floating orphan controls.
+                    assert pg.evaluate("""() => {
+                        const r=s=>document.querySelector(s).getBoundingClientRect();
+                        const h=r('#nc-titulo'), t=r('#nc-teste-abrir'), x=r('.nc-cabecalho');
+                        const steps=[...document.querySelectorAll('#nc-app .ncp-etapas button')].map(b=>b.getBoundingClientRect());
+                        const actions=[...document.querySelectorAll('#nc-app .ncp-acoes>button')].map(b=>b.getBoundingClientRect());
+                        const card=r('#nc-app .nc-fluxo-palco>.nc-card'), f=r('.nc-listas-ferramentas');
+                        const search=r('.nc-listas-ferramentas input'), view=r('.nc-listas-ferramentas button');
+                        const ck=r('.nc-lista-presentes input[type=checkbox]');
+                        return Math.abs((h.top+h.bottom)-(t.top+t.bottom))<3 && t.right<=x.right+1 &&
+                            steps.length===3 && steps.every(b=>b.width>=44&&b.height>=44&&Math.abs(b.top-steps[0].top)<1) &&
+                            actions.length===2 && actions[0].right+6<=actions[1].left &&
+                            Math.abs(actions[0].top-actions[1].top)<1 && Math.abs(actions[0].left-card.left)<2 &&
+                            Math.abs(actions[1].right-card.right)<2 && Math.abs(f.left-card.left)<2 &&
+                            (innerWidth<600 ? view.top>=search.bottom+6&&Math.abs(view.right-search.right)<2 : view.left>=search.right+6) &&
+                            ck.width<=25&&ck.height<=25 && document.documentElement.scrollWidth<=innerWidth+1;
+                    }""")
+                    pg.screenshot(path=f".qa-venv/nc-presenca-{w}.png",full_page=True)
                     pg.locator("#tab-mais").click()
                     expect(pg.locator('[data-p="nc-piloto"]')).not_to_be_visible()
                     expect(pg.locator('[data-p="designacao-piloto"]')).not_to_be_visible()
                     pg.locator("#tab-mais").click()
-                    for n in ("Ana","Bia"):pg.locator(".nc-lista-presentes label").filter(has_text="Pessoa "+n+" NC").locator("input").check()
+                    pg.locator(".nc-lista-presentes label").filter(has_text="Pessoa Ana NC").locator("input").check()
+                    expect(pg.get_by_text("1 presente sem lista",exact=True)).to_be_visible()
+                    pg.get_by_role("button",name="Atualizar",exact=True).click()
+                    expect(pg.get_by_text("Listas atualizadas.",exact=True)).to_be_visible()
+                    expect(pg.locator(".nc-lista-presentes label").filter(has_text="Pessoa Ana NC").locator("input")).to_be_checked()
+                    pg.locator(".nc-lista-presentes label").filter(has_text="Pessoa Bia NC").locator("input").check()
                     pg.get_by_role("button",name="Continuar",exact=True).click()
                     expect(pg.get_by_text("Como vamos trabalhar?",exact=True)).to_be_visible()
                     pg.locator("#nc-fluxo-limite").fill("2")

@@ -412,15 +412,16 @@ function metrica(rotulo,n){
   const el=E("div","","nc-metrica");el.append(E("strong",String(n)),E("span",rotulo));return el;
 }
 function painel(container){
-  const status=E("p","","nc-status"), form=E("div","","nc-fluxo"), listas=E("div"), previa=E("div"), presentes=E("fieldset","","nc-presentes");
+  const status=E("p","","nc-status"), form=E("div","","nc-fluxo"), listas=E("section","","nc-listas-gestao"), previa=E("div"), presentes=E("fieldset","","nc-presentes");
   let etapa=1,modo="duplas",inicial=true;
   const etapas=E("div","","ncp-etapas"), resumo=E("div","","ncp-resumo"), palco=E("div","","nc-fluxo-palco"), modos=E("div","","ncp-modos");
-  const configCard=E("div","","nc-card ncp-config"), painelAcoes=E("div","","ncp-acoes"), consulta=E("div","","nc-acoes");
+  const configCard=E("div","","nc-card ncp-config"), painelAcoes=E("div","","ncp-acoes");
   let gruposLocais=[], reqAtual=null;
   function ir(n){etapa=n;montarEtapa();form.scrollIntoView({block:"start"});}
   function ocupados(){return new Set((estado.listas||[]).filter(l=>l.ativa).flatMap(l=>l.dupla||[l.usuario]));}
   function idsMarcados(){return [...presentes.querySelectorAll("input:checked")].map(x=>Number(x.value));}
   function pendentes(){const o=ocupados();return (turno?.ativa?turno.turno.presentes:idsMarcados()).filter(i=>!o.has(i));}
+  function rotuloPendentes(){const n=pendentes().length;return n===1?"1 presente sem lista":n+" presentes sem lista";}
   function montarEtapa(){
     if(!container.isConnected)return;
     etapas.replaceChildren();
@@ -428,14 +429,14 @@ function painel(container){
       const b=B("",()=>{if(i+1<etapa){previa.replaceChildren();reqAtual=null;ir(i+1);}});
       b.append(E("span",String(i+1)),E("span",nome));b.disabled=i+1>=etapa||etapa===4;b.setAttribute("aria-current",i+1===etapa?"step":"false");etapas.append(b);
     });
-    etapas.hidden=etapa===4;listas.hidden=consulta.hidden=etapa===2||etapa===3;
-    resumo.replaceChildren(E("strong",["","Quem está presente?","Como vamos trabalhar?","Conferir listas","Saída em andamento"][etapa]),E("span",pendentes().length+" presentes sem lista","nc-nota"));
+    etapas.hidden=etapa===4;listas.hidden=etapa===2||etapa===3;
+    resumo.replaceChildren(E("strong",["","Quem está presente?","Como vamos trabalhar?","Conferir listas","Saída em andamento"][etapa]),E("span",rotuloPendentes(),"nc-nota"));
     palco.replaceChildren();painelAcoes.replaceChildren();
     if(etapa===1){
       const c=E("div","","nc-card");c.append(turno?.ativa?turnoPresenca:presentes);
-      if(!turno?.ativa){const b=B("Abrir presença para publicadores",()=>acao(b,async()=>{await iniciarSaida();montarEtapa();}),"ghost");c.append(b);}
+      if(!turno?.ativa){const b=B("Abrir presença para publicadores",()=>acao(b,async()=>{await iniciarSaida();montarEtapa();}),"ghost");b.classList.add("nc-presenca-abrir");c.append(b);}
       palco.append(c);
-      painelAcoes.append(B("Continuar",()=>{if(!pendentes().length){status.textContent="Marca ao menos uma pessoa sem lista ativa.";return;}ir(2);},"nc-primario"));
+      painelAcoes.append(atualiza,B("Continuar",()=>{if(!pendentes().length){status.textContent="Marca ao menos uma pessoa sem lista ativa.";return;}ir(2);},"nc-primario"));
     }else if(etapa===2){
       modos.replaceChildren();
       for(const [v,n,desc] of [["duplas","Listas para duplas","Uma lista compartilhada pelo grupo."],["individual","Listas individuais","Uma lista para cada participante."]]){
@@ -449,7 +450,7 @@ function painel(container){
       painelAcoes.append(B("Voltar",()=>{previa.replaceChildren();reqAtual=null;ir(2);},"ghost"));
     }else{
       palco.append(E("p","Consulta as listas abaixo. Os participantes já atendidos não serão reorganizados.","nc-nota"));
-      const b=B("Gerar listas para presentes sem lista",()=>ir(1),"nc-primario");palco.append(b);
+      const b=B("Gerar listas para presentes sem lista",()=>ir(1),"nc-primario");palco.append(b);painelAcoes.append(atualiza);
       if(turno?.ativa){const d=E("details","","nc-card");d.append(E("summary","Ações da saída"),turnoTopo,turnoDuplas);palco.append(d);}
     }
     if(etapa!==4&&turno?.ativa){const d=E("details","","nc-card");d.append(E("summary","Ações da saída"),turnoTopo,turnoDuplas);palco.append(d);}
@@ -568,10 +569,9 @@ function painel(container){
     atualiza.textContent="Atualizando…";
     try{await carregar();status.textContent="Listas atualizadas.";}
     finally{atualiza.textContent="Atualizar";}
-  }));
-  consulta.append(atualiza);
+  }),"ghost");
   form.append(etapas,resumo,palco);
-  container.replaceChildren(status,form,consulta,listas);
+  container.classList.add("nc-gestao-shell");container.replaceChildren(status,form,listas);
   let estado={listas:[]}, links=new Map(), detalhesAbertos=new Map();
   let operando=false;
   async function acao(b,fn){
@@ -736,7 +736,8 @@ function painel(container){
       }
       sel.onchange=mostrar;box.append(E("p","Apenas consulta. Nenhum resultado é alterado.","nc-nota"),campo("Publicador",sel),alvo);modal("Ver como publicador",box,[]);
     },"ghost");
-    listas.append(topAtivas,busca,visualizar,ativos,arq);
+    const ferramentas=E("div","","nc-listas-ferramentas");ferramentas.append(busca,visualizar);
+    ativos.classList.add("nc-listas-corpo");listas.append(topAtivas,ferramentas,ativos,arq);
     if(!ativas.length)ativos.append(E("p","Nenhuma lista ativa.","nc-nota"));
     function operar(l,j){return api("/listas/"+l.id,j).then(carregar)}
     for(const l of estado.listas){
@@ -883,8 +884,8 @@ function painel(container){
     const n=opcoesPresentes.querySelectorAll("input:checked").length;
     contagem.textContent=n===1?"1 pessoa selecionada":n+" pessoas selecionadas";
   }
-  opcoesPresentes.addEventListener("change",()=>{contarPresentes();resumo.lastElementChild.textContent=pendentes().length+" presentes sem lista";});
-  presentes.append(E("legend","Quem está presente?"),filtroNC,opcoesPresentes,contagem);
+  opcoesPresentes.addEventListener("change",()=>{contarPresentes();resumo.lastElementChild.textContent=rotuloPendentes();});
+  presentes.append(E("legend","Quem está presente?","nc-presenca-legenda"),filtroNC,opcoesPresentes,contagem);
   function desenharPresentes(reiniciar=false){
     if(!Array.isArray(estado.usuarios))return;
     const topo=opcoesPresentes.scrollTop;
