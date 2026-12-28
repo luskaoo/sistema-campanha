@@ -115,8 +115,20 @@ with Image.open(io.BytesIO(wp_res)) as wp:
  assert wp.n_frames==3
  for idx in range(wp.n_frames):
   wp.seek(idx);wp.load();assert wp.convert("RGBA").getpixel((4,4))[3]==0
-  assert wp.info["duration"]==200
+  assert wp.info["duration"]==130
 
+
+# The provider may emit uneven or excessively long delays: bound them without dropping frames.
+anim_lento=io.BytesIO()
+res_frames[0].save(anim_lento,"GIF",save_all=True,append_images=res_frames[1:],duration=[300,1200,100],loop=0,disposal=2)
+_,wp_lento=fig.preparar_arquivos(anim_lento.getvalue(),"animada")
+with Image.open(io.BytesIO(wp_lento)) as wp:
+ assert wp.n_frames==3 and wp.info["loop"]==0
+ tempos=[]
+ for idx in range(wp.n_frames):
+  wp.seek(idx);wp.load();tempos.append(wp.info["duration"])
+ assert tempos==[130,150,120],tempos
+ assert fig.validar_transparencia_webp(wp_lento,True)
 
 # Simulate an actual multi-frame response with independently moving elements.
 anim=io.BytesIO();frames=[]
@@ -266,7 +278,7 @@ duracoes_webp=[]
 for k in range(im.n_frames):
  im.seek(k);im.load();assert im.convert("RGBA").getchannel("A").getextrema()[0]==0
  duracoes_webp.append(im.info["duration"])
-assert duracoes_webp==[200]*im.n_frames,duracoes_webp
+assert duracoes_webp==[120]*im.n_frames,duracoes_webp
 assert b.post(f"{BASE}/{j}/salvar",json={}).status_code==200
 # Only inline WebP preview remains; alternate download and export routes are unavailable.
 assert a.get(f"{BASE}/{j}/imagem?formato=gif").status_code==404

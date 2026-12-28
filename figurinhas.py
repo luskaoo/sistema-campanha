@@ -760,10 +760,12 @@ def preparar_arquivos(dados,tipo="estatica",expressao=""):
                 raise ValueError("A imagem gerada não está no formato esperado.")
             originais=[];duracoes=[];caixas=[]
             for frame in ImageSequence.Iterator(im):
-                duracao=max(300 if animado else 20,int(frame.info.get("duration",300)))
-                # 300 ms da origem viram 200 ms (antes, 250 ms): 25% mais rápido,
-                # preservando a sequência e os quadros originais.
-                duracoes.append(max(20,round(duracao/1.5)) if animado else duracao)
+                # Read the actual frame timing (animated WebP exposes it after load).
+                frame.load()
+                duracao=max(20,int(frame.info.get("duration",300)))
+                # Keep motion brisk even if the provider returns long frame delays.
+                # 300 ms -> 130 ms; preserve every original frame, bounded at 120-150 ms.
+                duracoes.append(max(120,min(150,round(duracao*130/300))) if animado else duracao)
                 img=frame.convert("RGBA")
                 img=sem_fundo_uniforme(img)
                 minimo,maximo=img.getchannel("A").getextrema()
