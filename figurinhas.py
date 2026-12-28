@@ -116,6 +116,12 @@ def conectar(base):
         except sqlite3.OperationalError:
             if "gerador" not in {x["name"] for x in c.execute("PRAGMA table_info(itens)")}:raise
     c.execute("CREATE TABLE IF NOT EXISTS transferencias_fig(id INTEGER PRIMARY KEY AUTOINCREMENT,item INTEGER NOT NULL,de INTEGER NOT NULL,para INTEGER NOT NULL,master INTEGER NOT NULL,quando REAL NOT NULL)")
+    # Compartilhamento mantém o mesmo item/arquivo, sem mudar o dono nem o custo.
+    c.execute("""CREATE TABLE IF NOT EXISTS compartilhamentos_fig(
+        item INTEGER NOT NULL, dono INTEGER NOT NULL, destinatario INTEGER NOT NULL,
+        congregacao INTEGER NOT NULL, quando REAL NOT NULL,
+        PRIMARY KEY(item,destinatario))""")
+    c.execute("CREATE INDEX IF NOT EXISTS compartilhamentos_fig_dest ON compartilhamentos_fig(destinatario,congregacao,item)")
     c.execute("CREATE INDEX IF NOT EXISTS itens_fila ON itens(estado,executando,id)")
     c.execute("CREATE TABLE IF NOT EXISTS orcamento(id INTEGER PRIMARY KEY CHECK(id=1),centavos INTEGER NOT NULL)")
     c.execute("CREATE TABLE IF NOT EXISTS gastos(item_id INTEGER PRIMARY KEY,reserva INTEGER NOT NULL,custo INTEGER)")
@@ -123,6 +129,37 @@ def conectar(base):
     c.execute("CREATE INDEX IF NOT EXISTS itens_dia ON itens(dia,usuario)")
     c.commit()
     return c
+
+def destinatarios_compartilhamento(db_path,cid,dono):
+    """A lista é restrita a contas ativas, habilitadas a entrar na mesma congregação."""
+    with closing(sqlite3.connect(db_path)) as contas:
+        return [{"id":uid,"nome":nome} for uid,nome in contas.execute(
+            "SELECT id,nome FROM usuarios WHERE ativo=1 AND congregacao_id=? AND id<>? AND senha<>'' ORDER BY nome COLLATE NOCASE,id",(cid,dono))]
+
+
+def donos_compartilhamento(db_path,cid):
+    with closing(sqlite3.connect(db_path)) as contas:
+        return [r[0] for r in contas.execute("SELECT id FROM usuarios WHERE ativo=1 AND (congregacao_id=? OR tipo='master')",(cid,))]
+
+
+def pode_ver_compartilhada(c,r,uid,cid,db_path):
+    if not r or not r["salvo"] or r["estado"]!="pronto" or r["removido"] is not None or r["congregacao"]!=cid or r["usuario"]==uid:return False
+    if not c.execute("SELECT 1 FROM compartilhamentos_fig WHERE item=? AND dono=? AND destinatario=? AND congregacao=?",(r["id"],r["usuario"],uid,cid)).fetchone():return False
+    return r["usuario"] in donos_compartilhamento(db_path,cid)
+
+
+def item_recebivel(c,ident,uid,cid,db_path):
+    r=c.execute("SELECT * FROM itens WHERE id=? AND salvo=1 AND estado='pronto' AND removido IS NULL",(ident,)).fetchone()
+    return r if r and (r["usuario"]==uid or pode_ver_compartilhada(c,r,uid,cid,db_path)) else None
+
+
+def compartilhamentos_ids(c,r):
+    return [x[0] for x in c.execute("SELECT destinatario FROM compartilhamentos_fig WHERE item=? AND dono=? AND congregacao=? ORDER BY destinatario",(r["id"],r["usuario"],r["congregacao"]))]
+
+
+def revisao_compartilhamento(c,r):
+    return hashlib.sha256(json.dumps([r["usuario"],r["congregacao"],compartilhamentos_ids(c,r)],separators=(",",":")).encode()).hexdigest()
+
 
 def config(c):
     r = c.execute("SELECT * FROM config WHERE id=1").fetchone()
@@ -1030,10 +1067,14 @@ def registrar(app, exige, db_path):
             return json_priv({"visivel":visivel(config(c))})
     def permitido(cfg):
         return bool(cfg["ativo"] and (cfg["acesso"]=="todos" or g.eu["tipo"]=="master") and api_key(base(),cfg))
-    def dados_item(c,r, master=False):
+    def dados_item(c,r, master=False, compartilhada=False):
         d={k:r[k] for k in ("id","estado","criado","erro","tipo","salvo")}
         d["meu"]=r["usuario"]==g.eu["id"]
         if master:d.update(autor=r["nome"],proprietario=r["usuario"])
+        if compartilhada:d.update(compartilhada=True,autor=r["nome"])
+        if d["meu"] and r["salvo"] and r["estado"]=="pronto" and r["congregacao"]==g.cong:
+            d["pode_compartilhar"]=True
+            d["compartilhamentos"]=len(compartilhamentos_ids(c,r))
         if r["estado"]=="fila":
             # Clientes que ainda usam a interface anterior continuam aguardando uma geração.
             d.update(estado="processando",em_fila=True,posicao_fila=posicao_fila(c,r["id"]))
@@ -1164,12 +1205,18 @@ def registrar(app, exige, db_path):
     @exige()
     def figurinhas_galeria():
         master=g.eu["tipo"]=="master";todas=master and request.args.get("escopo")=="todas"
+        compartilhadas=request.args.get("escopo")=="compartilhadas"
         antes=request.args.get("antes","")
         if antes and not re.fullmatch(r"[0-9]{1,15}",antes):return erro("Página inválida.")
         usuario=request.args.get("usuario","") if todas else ""
         if usuario and not re.fullmatch(r"[0-9]{1,15}",usuario):return erro("Usuário inválido.")
         filtros=["removido IS NULL","salvo=1"];args=[]
-        if not todas:filtros.append("usuario=?");args.append(g.eu["id"])
+        if compartilhadas:
+            donos=donos_compartilhamento(db_path(),g.cong)
+            filtros.extend(["estado='pronto'","congregacao=?","usuario<>?","usuario IN ("+(",".join("?" for _ in donos) or "NULL")+")",
+                "EXISTS(SELECT 1 FROM compartilhamentos_fig q WHERE q.item=itens.id AND q.dono=itens.usuario AND q.congregacao=itens.congregacao AND q.destinatario=?)"])
+            args.extend([g.cong,g.eu["id"],*donos,g.eu["id"]])
+        elif not todas:filtros.append("usuario=?");args.append(g.eu["id"])
         elif usuario:filtros.append("usuario=?");args.append(int(usuario))
         with closing(conectar(base())) as c,c:
             if not visivel(config(c)):return erro("Figurinhas indisponíveis para tua conta.",403)
@@ -1184,20 +1231,22 @@ def registrar(app, exige, db_path):
                 dados["total_geral"]=sum(r["total"] for r in donos)
             if antes:filtros.append("id<?");args.append(int(antes))
             rows=c.execute("SELECT * FROM itens WHERE "+" AND ".join(filtros)+" ORDER BY id DESC LIMIT 21",args).fetchall()
-            dados.update(itens=[dados_item(c,r,master) for r in rows[:20]],proximo=rows[19]["id"] if len(rows)>20 else None)
+            dados.update(itens=[dados_item(c,r,master,compartilhadas) for r in rows[:20]],proximo=rows[19]["id"] if len(rows)>20 else None)
             return json_priv(dados)
-    def achar(c,ident):
+    def achar(c,ident,receber=False):
         if not visivel(config(c)):return None
         r=c.execute("SELECT * FROM itens WHERE id=? AND removido IS NULL",(ident,)).fetchone()
         if r and (r["usuario"]==g.eu["id"] or (g.eu["tipo"]=="master" and r["salvo"])):return r
+        if receber and pode_ver_compartilhada(c,r,g.eu["id"],g.cong,db_path()):return r
         return None
     @app.get(BASE+"/<int:ident>")
     @exige()
     def figurinhas_estado(ident):
         with closing(conectar(base())) as c,c:
-            estagnados(c);expirar_rascunhos(base(),c);r=achar(c,ident)
+            estagnados(c);expirar_rascunhos(base(),c);r=achar(c,ident,receber=True)
             if not r:return erro("Figurinha não encontrada.",404)
-            return json_priv(dados_item(c,r,g.eu["tipo"]=="master"))
+            compartilhada=g.eu["tipo"]!="master" and r["usuario"]!=g.eu["id"]
+            return json_priv(dados_item(c,r,g.eu["tipo"]=="master",compartilhada))
     @app.post(BASE+"/<int:ident>/salvar")
     @exige()
     def figurinhas_salvar(ident):
@@ -1226,7 +1275,7 @@ def registrar(app, exige, db_path):
     def figurinhas_imagem(ident):
         pasta=base()
         with closing(conectar(pasta)) as c:
-            r=achar(c,ident)
+            r=achar(c,ident,receber=True)
             if not r or r["estado"]!="pronto":return erro("Figurinha não encontrada.",404)
             if request.args.get("formato","webp")!="webp" or request.args.get("baixar"):
                 return erro("Recebe tua figurinha original pelo WhatsApp.",400)
@@ -1235,6 +1284,39 @@ def registrar(app, exige, db_path):
         return privado(send_file(io.BytesIO(conteudo),mimetype="image/webp",as_attachment=False,max_age=0,conditional=False))
     def elegivel_transferencia(r):
         return r and r["salvo"] and r["estado"]=="pronto" and not r["executando"]
+    @app.route(BASE+"/<int:ident>/compartilhar",methods=["GET","POST"])
+    @exige()
+    def figurinhas_compartilhar(ident):
+        with closing(conectar(base())) as c,c:
+            if request.method=="POST":c.execute("BEGIN IMMEDIATE")
+            r=achar(c,ident)
+            if not elegivel_transferencia(r) or r["usuario"]!=g.eu["id"] or r["congregacao"]!=g.cong:
+                return erro("Somente o dono pode compartilhar uma figurinha salva nesta congregação.",404)
+            usuarios=destinatarios_compartilhamento(db_path(),g.cong,g.eu["id"])
+            disponiveis={u["id"] for u in usuarios}
+            anteriores=set(compartilhamentos_ids(c,r))
+            revisao=revisao_compartilhamento(c,r)
+            if request.method=="GET":return json_priv({"usuarios":usuarios,"selecionados":sorted(anteriores&disponiveis),"revisao":revisao})
+            j=request.get_json(silent=True)
+            if not isinstance(j,dict) or j.get("confirmar") is not True:return erro("Confirme o compartilhamento.")
+            if j.get("revisao")!=revisao:return erro("O compartilhamento mudou. Abra novamente.",409)
+            modo=j.get("modo")
+            if modo=="todos":novos=disponiveis
+            elif modo=="usuarios":
+                ns=j.get("usuarios")
+                if not isinstance(ns,list) or len(ns)>len(disponiveis) or any(type(n) is not int or n not in disponiveis for n in ns) or len(set(ns))!=len(ns):
+                    return erro("Escolha apenas usuários ativos da mesma congregação.")
+                novos=set(ns)
+            else:return erro("Escolha os destinatários.")
+            if novos-anteriores and j.get("consentimento") is not True:return erro("Confirme a autorização das pessoas retratadas.")
+            retirados=anteriores-novos
+            c.executemany("DELETE FROM compartilhamentos_fig WHERE item=? AND destinatario=?",[(ident,n) for n in retirados])
+            c.executemany("INSERT INTO compartilhamentos_fig(item,dono,destinatario,congregacao,quando) VALUES(?,?,?,?,?)",
+                          [(ident,r["usuario"],n,g.cong,time.time()) for n in novos-anteriores])
+            if retirados and c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='wa_pedido'").fetchone():
+                c.executemany("UPDATE wa_pedido SET estado='cancelado' WHERE item=? AND uid=? AND estado='pendente'",[(ident,n) for n in retirados])
+            return json_priv({"ok":True,"total":len(novos)})
+
     @app.get(BASE+"/<int:ident>/destinatarios")
     @exige("master")
     def figurinhas_destinatarios(ident):
@@ -1261,6 +1343,8 @@ def registrar(app, exige, db_path):
             if c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='wa_pedido'").fetchone():
                 if c.execute("SELECT 1 FROM wa_pedido WHERE item=? AND estado='enviando'",(ident,)).fetchone():return erro("Aguarda o envio pelo WhatsApp terminar.",409)
                 c.execute("UPDATE wa_pedido SET estado='cancelado' WHERE item=? AND estado='pendente'",(ident,))
+            # Consentimento anterior pertencia ao antigo dono; não transferir permissões.
+            c.execute("DELETE FROM compartilhamentos_fig WHERE item=?",(ident,))
             c.execute("UPDATE itens SET gerador=COALESCE(gerador,usuario),usuario=?,nome=? WHERE id=?",(dest[0],dest[1],ident))
             c.execute("INSERT INTO transferencias_fig(item,de,para,master,quando) VALUES(?,?,?,?,?)",(ident,r["usuario"],dest[0],g.eu["id"],time.time()))
         return json_priv({"ok":True,"destinatario":dest[1]})
@@ -1274,6 +1358,7 @@ def registrar(app, exige, db_path):
             c.execute("BEGIN IMMEDIATE");r=achar(c,ident)
             if not r:return erro("Figurinha não encontrada.",404)
             if r["estado"] in ("processando","fila"):return erro("Aguarda a geração terminar.",409)
+            c.execute("DELETE FROM compartilhamentos_fig WHERE item=?",(ident,))
             c.execute("UPDATE itens SET removido=? WHERE id=?",(time.time(),ident))
         apagar_arquivos(pasta,ident)
         return json_priv({"ok":True})

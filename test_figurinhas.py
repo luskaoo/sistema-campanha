@@ -315,12 +315,44 @@ assert all(set(x)=={'id','nome'} for x in dest['usuarios'])
 assert trans(m,i,ida,idc).status_code==400 and trans(m,i,ida,ida).status_code==400 and trans(m,i,ida,idb,False).status_code==400
 assert trans(m,i,idb,ida).status_code==409
 original=a.get(f"{BASE}/{i}/imagem").data
+# Compartilhar não gera outra imagem, não transfere titularidade e não aumenta cotas.
+comp=f"{BASE}/{i}/compartilhar"
+assert b.get(comp).status_code==404 and m.get(comp).status_code==404
+assert a.get(BASE+"?escopo=compartilhadas").json["total"]==0
+def compartilhar(cli,modo="usuarios",usuarios=None,consent=True,revisao=None):
+    rev=cli.get(comp).json.get("revisao") if revisao is None else revisao
+    return cli.post(comp,json={"modo":modo,"usuarios":usuarios or [],"confirmar":True,"consentimento":consent,"revisao":rev})
+dados=a.get(comp).json
+assert idb in {u["id"] for u in dados["usuarios"]} and idc not in {u["id"] for u in dados["usuarios"]}
+assert compartilhar(a,usuarios=[idc]).status_code==400
+assert compartilhar(a,usuarios=[idb],consent=False).status_code==400
+assert compartilhar(a,usuarios=[idb]).status_code==200
+assert compartilhar(a,usuarios=[],revisao=dados["revisao"]).status_code==409
+assert b.get(BASE).json["total"]==1
+comp_b=b.get(BASE+"?escopo=compartilhadas").json
+assert comp_b["total"]==1 and comp_b["itens"][0]["id"]==i and comp_b["itens"][0]["compartilhada"] and not comp_b["itens"][0]["meu"]
+assert comp_b["itens"][0]["autor"].casefold()=="publicador a qa"
+assert b.get(f"{BASE}/{i}/imagem").data==original
+assert b.post(f"{BASE}/{i}/excluir",json={"confirmar":True}).status_code==404
+assert b.post(f"{BASE}/{i}/salvar",json={}).status_code==404
+assert b.post(comp,json={"modo":"todos","confirmar":True,"consentimento":True}).status_code==404
+assert c.get(BASE+"?escopo=compartilhadas").json["total"]==0 and c.get(f"{BASE}/{i}/imagem").status_code==404
+assert m.get(BASE+"?escopo=todas").json["total"]==2
+assert compartilhar(a,usuarios=[],consent=False).status_code==200
+assert b.get(BASE+"?escopo=compartilhadas").json["total"]==0 and b.get(f"{BASE}/{i}/imagem").status_code==404
+assert compartilhar(a,modo="todos").status_code==200
+assert d.get(BASE+"?escopo=compartilhadas").json["total"]==1
+assert c.get(BASE+"?escopo=compartilhadas").json["total"]==0
+with closing(fig.conectar(root)) as con:
+    assert con.execute("SELECT COUNT(*) FROM itens WHERE id=?",(i,)).fetchone()[0]==1
+    assert fig.contagem(con,ida)[0]==1
 import whatsapp_fig as wa
 with closing(wa.abrir(root)) as con,con:
     con.execute("INSERT INTO wa_pedido(codigo,uid,item,cong,telefone,criado,rev,estado) VALUES(?,?,?,?,?,?,?,?)",('teste-transferencia',ida,i,1,b'',time.time(),'qa','enviando'))
 assert trans(m,i,ida,idb).status_code==409
 with closing(wa.abrir(root)) as con,con:con.execute("UPDATE wa_pedido SET estado='pendente' WHERE codigo='teste-transferencia'")
 assert trans(m,i,ida,idb).status_code==200
+assert not d.get(BASE+"?escopo=compartilhadas").json["itens"] and not b.get(BASE+"?escopo=compartilhadas").json["itens"]
 assert a.get(f"{BASE}/{i}/imagem").status_code==404 and a.get(BASE).json['itens']==[]
 assert b.get(f"{BASE}/{i}/imagem").data==original and {x['id'] for x in b.get(BASE).json['itens']}=={i,j}
 assert a.get(BASE).json["total"]==0 and b.get(BASE).json["total"]==2

@@ -156,10 +156,10 @@ try:
   expect(pg.locator(".fig-item")).to_have_count(1)
   expect(pg.locator("#fig-galeria-total")).to_have_text("Total: 1 figurinha")
   assert pg.get_by_role("button",name="Enviar pelo WhatsApp").is_visible()
-  assert pg.locator(".fig-item .fig-acoes button").count()==3
+  assert pg.locator(".fig-item .fig-acoes button").count()==4
   assert not pg.locator(".fig-acao-baixar").count()
   assert pg.get_by_role("button",name="Publicar no Mural").is_visible()
-  assert len(set(round(e["y"],1) for e in pg.locator(".fig-item .fig-acoes button").evaluate_all("xs=>xs.map(x=>x.getBoundingClientRect().toJSON())")))==1
+  assert all(e["width"]>=43 and e["height"]>=43 for e in pg.locator(".fig-item .fig-acoes button").evaluate_all("xs=>xs.map(x=>x.getBoundingClientRect().toJSON())"))
   c.route("**/api/figurinhas/whatsapp/perfil",lambda route:route.fulfill(json={"disponivel":True,"telefone":"5551999999999","bloqueado":True}))
   pg.get_by_role("button",name="Enviar pelo WhatsApp").click();expect(pg.locator("#fig-exportar")).to_be_visible()
   expect(pg.locator("#fig-whatsapp-numero")).to_have_value("+5551999999999")
@@ -179,6 +179,18 @@ try:
   if _ffmpeg():
    copia=c.request.get(base+posts[0]["midia"]+"?compartilhar=1");assert copia.ok and copia.headers["content-type"].startswith("video/mp4") and copia.body()[4:8]==b"ftyp"
   expect(pg.locator(".fig-acao-status")).to_contain_text("enviada para o Mural")
+  pg.get_by_role("button",name="Compartilhar figurinha").click()
+  expect(pg.locator("#fig-exportar")).to_be_visible()
+  expect(pg.get_by_role("button",name="Compartilhar com todos",exact=True)).to_be_visible()
+  pg.get_by_role("button",name="Compartilhar com todos",exact=True).click()
+  expect(pg.locator(".fig-share-list input[type=checkbox]:checked")).not_to_have_count(0)
+  pg.get_by_role("button",name="Desmarcar todos",exact=True).click()
+  pg.get_by_role("searchbox",name="Buscar usuário para compartilhar").fill("Fig B")
+  pg.locator(".fig-share-person input[type=checkbox]").check()
+  pg.locator(".fig-share-consent input").check()
+  pg.get_by_role("button",name="Salvar compartilhamento",exact=True).click()
+  expect(pg.locator("#fig-exportar")).not_to_be_visible()
+  expect(pg.locator(".fig-compartilhada-meta")).to_have_text("Compartilhada com 1 pessoa")
   pg.locator(".fig-item").scroll_into_view_if_needed();pg.screenshot(path=".qa-venv/fig-acoes-galeria-390.png")
 
   assert not pg.evaluate("sessionStorage.getItem('anotar-figurinha-rascunho-v1')")
@@ -190,7 +202,16 @@ try:
   assert not errs,errs
   c.close()
   c,pg,errs=abrir("Publicador Fig B",320);ir(pg,"figurinhas");expect(pg.locator("#fig-form")).to_be_visible()
-  assert pg.locator(".fig-item").count()==0
+  expect(pg.locator("[data-fig-aba=compartilhadas]")).to_be_visible()
+  expect(pg.locator(".fig-item")).to_have_count(0)
+  pg.locator("[data-fig-aba=compartilhadas]").click()
+  expect(pg.locator(".fig-item")).to_have_count(1)
+  expect(pg.locator(".fig-item p")).to_contain_text("Compartilhada por Publicador Fig A")
+  expect(pg.get_by_role("button",name="Enviar pelo WhatsApp")).to_be_visible()
+  assert pg.get_by_role("button",name="Excluir figurinha").count()==0 and pg.get_by_role("button",name="Compartilhar figurinha").count()==0
+  assert pg.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
+  pg.locator("[data-fig-aba=minhas]").click()
+  expect(pg.locator(".fig-item")).to_have_count(0)
   assert pg.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
   c.close()
   for w in (320,390,430):
@@ -233,7 +254,7 @@ try:
   expect(pg.locator("#fig-galeria-total")).to_have_text("Total: 1 figurinha de 1")
   pg.locator("#fig-usuario").select_option("")
   expect(pg.locator("#fig-galeria-total")).to_have_text("Total: 1 figurinha")
-  pg.locator("#fig-escopo").select_option("minhas")
+  pg.locator("[data-fig-aba=minhas]").click()
   expect(pg.locator("#fig-galeria-filtro")).not_to_be_visible()
   expect(pg.locator("#fig-galeria-total")).to_have_text("Total: 0 figurinhas")
   ir(pg,"admin");ir(pg,"figurinhas")
@@ -246,6 +267,10 @@ try:
   expect(bp.locator("#fig-galeria-total")).to_have_text("Total: 1 figurinha")
   expect(bp.locator("#fig-galeria-filtro")).not_to_be_visible()
   assert bp.get_by_role("button",name="Transferir figurinha").count()==0
+  bp.locator("[data-fig-aba=compartilhadas]").click()
+  expect(bp.locator("#fig-galeria-total")).to_have_text("Total: 0 figurinhas")
+  bp.locator("[data-fig-aba=minhas]").click()
+  expect(bp.locator(".fig-item")).to_have_count(1)
   assert bp.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
   assert not be,be
   bc.close()

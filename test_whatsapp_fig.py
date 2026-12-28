@@ -100,7 +100,7 @@ assert a.post(P+"/solicitar",json={"item":0,"confirmar":True}).status_code==403
 with closing(app.db()) as c:
  ids={str(row[0]).casefold():row[1] for row in c.execute("SELECT nome,id FROM usuarios").fetchall()}
 with closing(fig.conectar(root)) as c,c:
- i=c.execute("INSERT INTO itens(usuario,congregacao,nome,local,tipo,chave,criado,dia,salvo,estado) VALUES(?,?,?,?,?,?,?,?,?,?)",(ids["publicador wa qa"],1,"Publicador WA QA","sem","animada","teste-123456789",time.time(),fig.dia(),1,"pronto")).lastrowid
+ i=c.execute("INSERT INTO itens(usuario,congregacao,nome,local,tipo,chave,criado,dia,salvo,executando,estado) VALUES(?,?,?,?,?,?,?,?,?,?,?)",(ids["publicador wa qa"],1,"Publicador WA QA","sem","animada","teste-123456789",time.time(),fig.dia(),1,0,"pronto")).lastrowid
  fig.gravar_privado(fig.arquivo(root,i,"webp"),wa.amostra())
 assert b.post(P+"/perfil",json={"telefone":"51923456789","confirmar":True}).status_code==403
 assert b.post(P+"/perfil",json={"telefone":"51934567890","confirmar":True}).status_code==200
@@ -110,6 +110,26 @@ msg=parse_qs(urlparse(r.json["url"]).query)["text"][0]
 assert webhook(msg,"5551923456789").status_code==200
 assert esperar(a,r.json["pedido"])=="aceito"
 assert json.loads(calls[-1][1])["to"]=="5551923456789"
+# A figurinha compartilhada só vai ao telefone próprio do destinatário; a revogação cancela pendentes.
+comp=f"{fig.BASE}/{i}/compartilhar"
+def dar_acesso(usuarios):
+    r=a.get(comp);assert r.status_code==200,r.json
+    return a.post(comp,json={"modo":"usuarios","usuarios":usuarios,"revisao":r.json["revisao"],"confirmar":True,"consentimento":True})
+assert dar_acesso([ids["novo wa qa"]]).status_code==200
+r=b.post(P+"/solicitar",json={"item":i,"confirmar":True});assert r.status_code==200 and r.json["estado"]=="pendente",r.json
+token_pedido=r.json["pedido"];msg2=parse_qs(urlparse(r.json["url"]).query)["text"][0]
+assert dar_acesso([]).status_code==200
+antes=len(calls)
+assert webhook(msg2,"5551934567890").status_code==200 and b.get(P+"/pedido/"+token_pedido).json["estado"]=="cancelado"
+assert len(calls)==antes and b.post(P+"/solicitar",json={"item":i,"confirmar":True}).status_code==404
+assert dar_acesso([ids["novo wa qa"]]).status_code==200
+r=b.post(P+"/solicitar",json={"item":i,"confirmar":True});assert r.status_code==200 and r.json["estado"]=="pendente",r.json
+msg2=parse_qs(urlparse(r.json["url"]).query)["text"][0]
+assert webhook(msg2,"5551934567890").status_code==200
+assert esperar(b,r.json["pedido"])=="aceito"
+assert json.loads(calls[-1][1])["to"]=="5551934567890"
+assert dar_acesso([]).status_code==200
+assert b.post(P+"/solicitar",json={"item":i,"confirmar":True}).status_code==404
 # Erro do envio fica visível somente para quem fez o pedido e não revela resposta bruta.
 erro_envio=True
 r=a.post(P+"/solicitar",json={"item":i,"confirmar":True})

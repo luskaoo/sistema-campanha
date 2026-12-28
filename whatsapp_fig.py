@@ -5,7 +5,7 @@ from pathlib import Path
 from flask import g,request,Response
 from PIL import Image,ImageDraw
 from cryptography.fernet import InvalidToken
-from figurinhas import conectar,cifra,config,json_priv,erro,arquivo,validar_transparencia_webp,BASE
+from figurinhas import conectar,cifra,config,json_priv,erro,arquivo,validar_transparencia_webp,BASE,item_recebivel
 
 PREFIX=BASE+"/whatsapp"
 VERSAO="v27.0"
@@ -138,7 +138,7 @@ def registrar(app,exige,db_path):
         return pronto(base(),r,u["tipo"]) and (u["tipo"]=="master" or f["ativo"] and f["acesso"]=="todos")
     def midia(c,p):
         if not p["item"]:return amostra()
-        row=c.execute("SELECT * FROM itens WHERE id=? AND usuario=? AND salvo=1 AND estado='pronto' AND removido IS NULL",(p["item"],p["uid"])).fetchone()
+        row=item_recebivel(c,p["item"],p["uid"],p["cong"],db_path())
         if not row:raise ValueError("Figurinha indisponível.")
         dados=arquivo(base(),p["item"],"webp").read_bytes()
         if len(dados)>(500 if row["tipo"]=="animada" else 100)*1024 or not validar_transparencia_webp(dados,row["tipo"]=="animada"):raise ValueError("Figurinha inválida.")
@@ -249,7 +249,7 @@ def registrar(app,exige,db_path):
         with closing(abrir(base())) as c,c:
             c.execute("BEGIN IMMEDIATE");r=cfg(c)
             if not permitido(c,r,u) or (item==0 and u["tipo"]!="master"):return erro("Envio oficial ainda não liberado.",403)
-            if item and not c.execute("SELECT 1 FROM itens WHERE id=? AND usuario=? AND salvo=1 AND estado='pronto' AND removido IS NULL",(item,uid)).fetchone():return erro("Figurinha não encontrada.",404)
+            if item and not item_recebivel(c,item,uid,g.cong,db_path()):return erro("Figurinha não encontrada.",404)
             perfil=c.execute("SELECT * FROM wa_perfil WHERE uid=?",(uid,)).fetchone()
             if not perfil or not autoriza_tel(u,perfil,dec(base(),perfil["telefone"])):return erro("Confirma o telefone do teu próprio cadastro antes.",400)
             agora=time.time()

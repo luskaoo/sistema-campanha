@@ -137,6 +137,7 @@ function linkImagem(id){return BASE+"/"+Number(id)+"/imagem";}
 const iconesGaleria={
  whats:'<path d="M20.5 11.8a8.6 8.6 0 0 1-8.7 8.6 8.8 8.8 0 0 1-4.1-1L3 21l1.6-4.4A8.6 8.6 0 1 1 20.5 11.8Z"/><path d="M8.3 7.8c.4-.3.7-.2 1 .1l1.2 1.9c.3.4.1.6-.3 1l-.4.4c.8 1.6 1.7 2.5 3.3 3.2l.5-.5c.3-.3.6-.4.9-.2l1.8 1.1c.4.3.3.5.2.9-.2 1-.9 1.5-2 1.4-3.8-.4-7.5-4-7.8-7.4-.1-.9.3-1.5.9-1.9Z"/>',
  mural:'<path d="M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Z"/><path d="M3 16l5-5 4 4 3-3 6 6M18 2v6m-3-3h6"/><circle cx="8" cy="8" r="1"/>',
+ compartilhar:'<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.7 10.5 6.6-4m-6.6 7 6.6 4"/>',
  transferir:'<path d="M4 7h14m-4-4 4 4-4 4M20 17H6m4-4-4 4 4 4"/>',
  excluir:'<path d="M3 6h18M8 6V3h8v3m3 0-1 15H6L5 6m3 4v7m4-7v7m4-7v7"/>'
 };
@@ -186,7 +187,7 @@ function receberOficial(item,p,vez){
  });
 }
 async function abrirEnvioWhatsApp(r){
- if(exportDlg.open||!r.meu)return;
+ if(exportDlg.open||(!r.meu&&!r.compartilhada))return;
  const vez=++exportVez;
  texto("fig-exportar-titulo","Quer receber tua figurinha do Anotar?");
  texto("fig-exportar-texto","A FGC Tecnologia envia a figurinha original ao WhatsApp do teu próprio cadastro.");
@@ -233,15 +234,62 @@ async function transferirFigurinha(r){
   });
  }catch(err){if(atual())texto("fig-exportar-status",err.message);}
 }
+async function compartilharFigurinha(r){
+ if(!ativo||!r.meu||!r.pode_compartilhar||exportDlg.open)return;
+ const vez=++exportVez,sessao=geracao;
+ const atual=()=>ativo&&sessao===geracao&&vez===exportVez&&exportDlg.open;
+ texto("fig-exportar-titulo","Compartilhar figurinha");
+ texto("fig-exportar-texto","Escolhe quem pode receber esta figurinha. Ela continua na tua galeria e pode ser retirada a qualquer momento; cópias já recebidas no WhatsApp não são apagadas.");
+ texto("fig-exportar-status","Carregando usuários…");exportOpcoes.replaceChildren();exportDlg.showModal();
+ try{
+  const d=await api("/"+r.id+"/compartilhar");if(!atual())return;
+  const iniciais=new Set(d.selecionados),selecionados=new Set(d.selecionados),f=node("form",null,"field");
+  const busca=node("input");busca.type="search";busca.placeholder="Buscar por nome";busca.setAttribute("aria-label","Buscar usuário para compartilhar");
+  const lista=node("div",null,"fig-share-list"),estado=node("p",null,"resumo"),botoes=node("div",null,"fig-abas");
+  const todos=botao("Compartilhar com todos",()=>{for(const u of d.usuarios)selecionados.add(u.id);render();});
+  const limpar=botao("Desmarcar todos",()=>{selecionados.clear();render();});
+  botoes.append(todos,limpar);
+  const consentir=node("label",null,"fig-share-consent"),check=node("input");check.type="checkbox";
+  consentir.append(check,node("span","Confirmo que as pessoas retratadas autorizaram compartilhar com os usuários selecionados, que poderão receber a figurinha no WhatsApp."));
+  const salvar=node("button","Salvar compartilhamento","send");salvar.type="submit";
+  const normalizar=t=>t.normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase();
+  function render(){
+   lista.replaceChildren();
+   for(const u of d.usuarios.filter(u=>normalizar(u.nome).includes(normalizar(busca.value)))){
+    const l=node("label",null,"fig-share-person"),cb=node("input");cb.type="checkbox";cb.checked=selecionados.has(u.id);cb.value=u.id;
+    cb.onchange=()=>{if(cb.checked)selecionados.add(u.id);else selecionados.delete(u.id);resumo();};
+    l.append(cb,node("span",u.nome));lista.append(l);
+   }
+   if(!lista.childElementCount)lista.append(node("p","Nenhum usuário encontrado.","resumo"));
+   resumo();
+  }
+  function resumo(){
+   const n=selecionados.size,novos=[...selecionados].some(id=>!iniciais.has(id));
+   estado.textContent=n+(n===1?" pessoa selecionada":" pessoas selecionadas");
+   consentir.hidden=!novos;check.required=novos;
+   salvar.textContent=n?"Salvar compartilhamento":"Retirar compartilhamento";
+   todos.disabled=!d.usuarios.length||n===d.usuarios.length;limpar.disabled=!n;
+  }
+  busca.oninput=render;f.append(botoes,busca,lista,estado,consentir,salvar);exportOpcoes.append(f);render();texto("fig-exportar-status","");
+  f.addEventListener("submit",async e=>{
+   e.preventDefault();if(!atual()||salvar.disabled)return;salvar.disabled=true;
+   try{
+    const r2=await post("/"+r.id+"/compartilhar",{modo:"usuarios",usuarios:[...selecionados],revisao:d.revisao,confirmar:true,consentimento:check.checked});
+    if(!atual())return;exportDlg.close();await carregarGaleria();if(ativo&&sessao===geracao)texto("fig-galeria-status",r2.total?"Compartilhamento salvo.":"Compartilhamento retirado.");
+   }catch(err){if(atual()){texto("fig-exportar-status",err.message);salvar.disabled=false;}}
+  });
+ }catch(err){if(atual())texto("fig-exportar-status",err.message);}
+}
 function cartao(r){
  const c=node("article",null,"fig-item"),a=node("div",null,"fig-acoes");
  if(r.estado==="pronto"){
   const im=node("img");im.src=linkImagem(r.id);im.alt="Figurinha";im.loading="lazy";c.append(im);
-  if(r.autor)c.append(node("p",r.autor));
-  if(r.meu){a.append(acaoGaleria("whats","Enviar pelo WhatsApp",()=>abrirEnvioWhatsApp(r)));const mural=acaoGaleria("mural","Publicar no Mural",()=>publicarMural(r,mural));a.append(mural);}
-  if(conta?.tipo==="master"&&r.salvo&&r.proprietario)a.append(acaoGaleria("transferir","Transferir figurinha",()=>transferirFigurinha(r)));
+  if(r.autor)c.append(node("p",r.compartilhada?"Compartilhada por "+r.autor:r.autor));
+  if(r.meu||r.compartilhada)a.append(acaoGaleria("whats","Enviar pelo WhatsApp",()=>abrirEnvioWhatsApp(r)));
+  if(r.meu){const mural=acaoGaleria("mural","Publicar no Mural",()=>publicarMural(r,mural));a.append(mural);if(r.pode_compartilhar){a.append(acaoGaleria("compartilhar","Compartilhar figurinha",()=>compartilharFigurinha(r)));if(r.compartilhamentos)c.append(node("small","Compartilhada com "+r.compartilhamentos+(r.compartilhamentos===1?" pessoa":" pessoas"),"fig-compartilhada-meta"));}}
+  if(!r.compartilhada&&conta?.tipo==="master"&&r.salvo&&r.proprietario)a.append(acaoGaleria("transferir","Transferir figurinha",()=>transferirFigurinha(r)));
  }else{c.append(node("p",aguardandoGeracao(r)?(r.em_fila?"Na fila · posição "+(r.posicao_fila||1):"Criando tua figurinha."):r.erro||"Geração não concluída."));if(r.autor)c.append(node("p",r.autor));}
- if(!aguardandoGeracao(r)){
+ if(!r.compartilhada&&!aguardandoGeracao(r)){
   a.append(acaoGaleria("excluir","Excluir figurinha",async()=>{
    if(!await (window.confirmarAnotar?window.confirmarAnotar("Excluir figurinha?","A figurinha será removida da galeria. Uma cópia publicada no Mural permanece lá.","Excluir"):Promise.resolve(confirm("Excluir figurinha?"))))return;
    try{await post("/"+r.id+"/excluir",{confirmar:true});carregarGaleria();carregarConfig(geracao);}
@@ -263,9 +311,9 @@ function limparGaleriaFiltro(){
 }
 async function carregarGaleria(mais=false){
  if(!ativo||mais&&!proximo)return;clearTimeout(timer);const vez=geracao,ordem=++pedido;
- const todas=conta?.tipo==="master"&&escopo.value==="todas",usuario=todas?filtroUsuario.value:"";
+ const todas=conta?.tipo==="master"&&escopo.value==="todas",compartilhadas=escopo.value==="compartilhadas",usuario=todas?filtroUsuario.value:"";
  try{
-  const q=new URLSearchParams({escopo:todas?"todas":"minhas"});
+  const q=new URLSearchParams({escopo:todas?"todas":compartilhadas?"compartilhadas":"minhas"});
   if(usuario)q.set("usuario",usuario);
   if(mais&&proximo)q.set("antes",String(proximo));
   const r=await api("?"+q);if(!ativo||vez!==geracao||ordem!==pedido)return;
@@ -275,7 +323,7 @@ async function carregarGaleria(mais=false){
   if(todas&&Array.isArray(r.usuarios))atualizarFiltroUsuarios(r.usuarios,usuario);
   const total=Number.isSafeInteger(r.total)?r.total:null;
   texto("fig-galeria-total",total===null?"":"Total: "+total+(total===1?" figurinha":" figurinhas")+(usuario&&Number.isSafeInteger(r.total_geral)?" de "+r.total_geral:""));
-  texto("fig-galeria-status",galeria.childElementCount?"":"Ainda não há figurinhas.");
+  texto("fig-galeria-status",galeria.childElementCount?"":compartilhadas?"Ainda não há figurinhas compartilhadas contigo.":"Ainda não há figurinhas.");
   if((r.itens||[]).some(aguardandoGeracao)){
    timer=setTimeout(()=>{carregarGaleria();carregarConfig(geracao);},3500);
   }
@@ -283,18 +331,24 @@ async function carregarGaleria(mais=false){
 }
 $("fig-mais").addEventListener("click",()=>carregarGaleria(true));
 $("fig-atualizar").addEventListener("click",()=>{carregarConfig(geracao);carregarGaleria();});
-escopo.addEventListener("change",()=>{
- const todas=conta?.tipo==="master"&&escopo.value==="todas";
- document.querySelector(".fig-galeria-head h3").textContent=todas?"Todas as figurinhas":"Minha galeria";
- blocoFiltro.hidden=!todas;filtroUsuario.replaceChildren(new Option("Todos os usuários",""));
+function mostrarAbas(){
+ const master=conta?.tipo==="master",todas=master&&escopo.value==="todas";
+ for(const b of document.querySelectorAll("[data-fig-aba]")){b.hidden=b.dataset.figAba==="todas"&&!master;b.setAttribute("aria-pressed",String(b.dataset.figAba===escopo.value));}
+ document.querySelector(".fig-galeria-head h3").textContent=todas?"Todas as figurinhas":escopo.value==="compartilhadas"?"Compartilhadas comigo":"Minhas figurinhas";
+ blocoFiltro.hidden=!todas;
+}
+function mudarAba(aba){
+ if(aba==="todas"&&conta?.tipo!=="master")return;
+ escopo.value=aba;mostrarAbas();filtroUsuario.replaceChildren(new Option("Todos os usuários",""));
  limparGaleriaFiltro();carregarGaleria();
-});
+}
+escopo.addEventListener("change",()=>mudarAba(escopo.value));
+for(const b of document.querySelectorAll("[data-fig-aba]"))b.onclick=()=>mudarAba(b.dataset.figAba);
 filtroUsuario.addEventListener("change",()=>{limparGaleriaFiltro();carregarGaleria();});
 window.figurinhasAbrir=eu=>{
  conta=eu;ativo=true;geracao++;pedido++;form.hidden=true;config=null;form.reset();selecionarEstilo("3d");limparFoto();mostrarRascunho(null);
  const master=eu?.tipo==="master";
- limparGaleriaFiltro();escopo.hidden=!master;escopo.value=master?"todas":"minhas";blocoFiltro.hidden=!master;filtroUsuario.replaceChildren(new Option("Todos os usuários",""));
- document.querySelector(".fig-galeria-head h3").textContent=master?"Todas as figurinhas":"Minha galeria";
+ limparGaleriaFiltro();escopo.hidden=true;escopo.value=master?"todas":"minhas";mostrarAbas();filtroUsuario.replaceChildren(new Option("Todos os usuários",""));
  texto("fig-disponibilidade","Carregando…");texto("fig-gerar-status","");texto("fig-galeria-status","");
  carregarConfig(geracao);carregarGaleria();
 };
