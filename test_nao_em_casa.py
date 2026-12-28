@@ -301,6 +301,7 @@ def testar_interface_voltas():
             }''')
             for largura in (320,375,390,430):
                 page.set_viewport_size({"width":largura,"height":844})
+                page.evaluate("()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))")
                 assert page.evaluate('''() => {
                   const rows=[...document.querySelectorAll("#nc-app .nc-casa:has(>button)")];
                   const measure=r=>[...r.querySelectorAll(":scope > button")].map(b=>b.getBoundingClientRect());
@@ -508,7 +509,9 @@ def testar_correcao_e_master():
             page=ctx.new_page();page.set_default_timeout(8000)
             assert page.request.post(url+"/api/entrar",data={"nome":"Master NC","senha":"senha123"}).ok
             page.goto(url);page.locator('#tabs [data-p="nao-em-casa"]').click()
+            page.get_by_role("button",name="Gerar listas para presentes sem lista").click()
             expect(page.locator(".nc-lista-presentes label").filter(has_text="Master NC")).to_be_visible()
+            expect(page.locator(".nc-lista-presentes label").filter(has_text="Master NC").locator("input")).to_be_disabled()
             page.get_by_role("button",name="Minhas listas",exact=True).click()
             row=lambda num:page.locator("#nc-app .nc-casa").filter(has_text=num)
             dlg=page.locator("dialog.nc-modal[open]")

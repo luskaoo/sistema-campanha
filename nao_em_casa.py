@@ -449,7 +449,32 @@ def registrar(app, db, exige, corpo, resumo, candidatos, gravar, corrigir_visita
         with closing(db()) as c,c:
             c.execute("BEGIN IMMEDIATE" if j.get("listas") is not None else "BEGIN")
             users=membros(c)
-            try:pareamento=saidas.verificar_nc(c,g.cong,j,ids)
+            # Novo fluxo: planeja apenas presentes sem lista ativa, sem tocar nas listas anteriores.
+            novos=j.get("grupos_novos")
+            try:
+                if novos is None:
+                    pareamento=saidas.verificar_nc(c,g.cong,j,ids)
+                else:
+                    d=saidas.estado(c,g.cong); turno=d["nc"]; ps=saidas.membros(c,g.cong,d)
+                    if not saidas.ativa(turno) or j.get("saida_id")!=turno["id"] or j.get("saida_rev")!=d["rev"]:
+                        raise ValueError("A presença mudou. Atualize antes de gerar as listas.")
+                    ocupados=set()
+                    for l in c.execute("SELECT * FROM nc_listas WHERE cong=? AND fechada IS NULL AND expira>?",(g.cong,agora)):
+                        ocupados.update(autores_lista(c,l))
+                    if not isinstance(novos,list) or not 1<=len(novos)<=80 or any(not isinstance(gp,dict) or not isinstance(gp.get("ids"),list) or not 1<=len(gp["ids"])<=3 for gp in novos):
+                        raise ValueError("Confira os grupos.")
+                    participantes=[i for gp in novos for i in gp["ids"]]
+                    if any(not inteiro(i) or i not in turno["presentes"] or i not in users or i in ocupados for i in participantes) or len(set(participantes))!=len(participantes):
+                        raise ValueError("Use apenas presentes que ainda não têm lista ativa.")
+                    if j.get("modo_nc")=="individual":
+                        if any(len(gp["ids"])!=1 for gp in novos):raise ValueError("Confira as listas individuais.")
+                    elif j.get("modo_nc")=="duplas":
+                        saidas.validar_grupos(novos,participantes,ps)
+                    else:raise ValueError("Confira o modo de trabalho.")
+                    grupos={gp["ids"][0]:gp["ids"] for gp in novos}
+                    if set(grupos)!=set(ids):raise ValueError("Confira os titulares das listas.")
+                    if horas!=turno["horas"]:raise ValueError("A validade mudou. Atualize a saída.")
+                    pareamento=(d,turno,grupos,ps)
             except ValueError as e:return erro(str(e),409)
             if any(u not in users for u in ids):
                 return erro("Escolha usuários ativos da congregação.")
@@ -497,7 +522,13 @@ def registrar(app, db, exige, corpo, resumo, candidatos, gravar, corrigir_visita
                             gravar_casa(c,lid,fila[v["local"]],agora)
                         listas.append(lid)
                 if pareamento:
-                    saidas.historico_add(pareamento[0],[{"ids":pareamento[2][u]} for u in ids if confirmadas[str(u)]])
+                    efetivos=[{"ids":pareamento[2][u],"quadras":[]} for u in ids if confirmadas[str(u)]]
+                    if novos is not None:
+                        # Só substitui rascunhos dos participantes recém-atendidos.
+                        usados_ids={i for gp in efetivos for i in gp["ids"]}
+                        pareamento[1]["grupos"]=[gp for gp in pareamento[1]["grupos"] if not usados_ids.intersection(gp["ids"])]+efetivos
+                    if novos is None or j.get("modo_nc")=="duplas":
+                        saidas.historico_add(pareamento[0],efetivos)
                     saidas.gravar_estado(c,g.cong,pareamento[0])
         return resp({"ok":True,"listas":listas},201)
 

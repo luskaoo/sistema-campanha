@@ -106,7 +106,7 @@ with TemporaryDirectory(prefix="nc-piloto-") as tmp:
                 pg.reload();expect(pg.locator("#ncp-app .ncp-presentes")).to_be_visible()
                 expect(pg.locator("#ncp-app input:checked")).to_have_count(0)
                 pg.locator("#tabs button[data-p=nao-em-casa]").click()
-                expect(pg.get_by_text("Listas do turno",exact=True)).to_be_visible()
+                expect(pg.get_by_text("Quem está presente?",exact=True).first).to_be_visible()
                 assert not writes,writes
                 assert not errs,errs
                 ctx.close()

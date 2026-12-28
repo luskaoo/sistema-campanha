@@ -1,0 +1,115 @@
+"""Official NC wizard, add-only safety and isolated Master test switch."""
+import os, sys, time, re
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from contextlib import closing
+from datetime import datetime,timedelta,timezone
+from threading import Thread
+from werkzeug.serving import make_server
+with TemporaryDirectory(prefix="anotar-nc-oficial-") as tmp:
+    os.environ["DB_PATH"]=str(Path(tmp)/"teste.db")
+    import app,designacao
+    def conta(nome,tipo="publicador"):
+        u=app.salvar_usuario(nome,"","1234",tipo,1)
+        c=app.app.test_client()
+        assert c.post("/api/entrar",json={"nome":nome,"senha":"1234"}).status_code==200
+        return c,u["id"]
+    master,mid=conta("Master Oficial NC","master")
+    lider,lid=conta("Dirigente Oficial NC","dirigente")
+    pessoas=[conta("Pessoa "+n+" NC") for n in ["Ana","Bia","Clara","Dora","Eva","Flora","Gabi","Helena"]]
+    ids=[u for _,u in pessoas]
+    with closing(app.db()) as c,c:
+        for i in ids:designacao.salvar(c,"saida_classificacao:"+str(i),{"grupo":"M","faixa":"Adulto"})
+        dia=datetime.now(timezone(timedelta(hours=-3)))-timedelta(hours=1)
+        for n in range(1,41):
+            c.execute("""INSERT INTO visitas(data,hora,nome,endereco,numero,resultado,falou,territorio,visita,usuario_id,congregacao_id)
+                VALUES(?,?,'Teste','Rua Ficticia',?,'nc',0,?,1,?,1)""",(dia.date().isoformat(),dia.strftime("%H:%M"),str(100+n),1 if n<=20 else 2,ids[n%len(ids)]))
+    saida="/api/saidas/nc"; rota="/api/nao-em-casa"
+    def estado():return master.get(saida).json
+    def agir(**kw):
+        d=estado();r=master.post(saida,json={"id":d["id"],"rev":d["rev"],**kw});assert r.status_code==200,r.json;return r.json
+    def req(grupos,modo="duplas"):
+        d=estado()
+        return dict(usuarios=[g[0] for g in grupos],limite=2,territorio=[1,2],horas=8,saida_id=d["id"],saida_rev=d["rev"],grupos_novos=[{"ids":g} for g in grupos],modo_nc=modo)
+    def gerar(r):
+        v=master.post(rota+"/gerar",json=r);assert v.status_code==200,v.json;return v.json
+    def salvar(r,v):
+        return master.post(rota+"/gerar",json={**r,"listas":{str(l["usuario"]):[{"local":a["local"],"origem":a["origem"]} for a in l["casas"]] for l in v["listas"]}})
+    agir(acao="iniciar",horas=8)
+    for i in ids[:4]:agir(acao="presenca",usuario=i,presente=True)
+    r=req([ids[:2]]); v=gerar(r); assert not master.get(rota+"/gestao").json["listas"]
+    assert salvar(r,v).status_code==201
+    a=master.get(rota+"/gestao").json["listas"][0]
+    assert a["dupla"]==ids[:2]
+    assert master.post(rota+"/gerar",json=req([[ids[1],ids[2]]])).status_code==409
+    r=req([ids[2:4]]);v=gerar(r);assert salvar(r,v).status_code==201
+    ls=master.get(rota+"/gestao").json["listas"]
+    assert len(ls)==2 and next(l for l in ls if l["id"]==a["id"])==a
+    assert len({c["local"] for l in ls for c in l["casas"]})==4
+    for i in ids[4:6]:agir(acao="presenca",usuario=i,presente=True)
+    r=req([[ids[4]],[ids[5]]],"individual");v=gerar(r);assert salvar(r,v).status_code==201
+    assert salvar(r,v).status_code==409
+    ls=master.get(rota+"/gestao").json["listas"]
+    assert len(ls)==4 and next(l for l in ls if l["id"]==a["id"])==a
+    assert master.post(rota+"/listas/enviar-anotar",json={"listas":[a["id"]],"confirmar":True}).status_code==200
+    for cl,_ in pessoas[:2]:
+        assert cl.get(rota+"/minhas").json["listas"][0]["id"]==a["id"]
+    agir(acao="encerrar")
+    print("NC_OFICIAL_ADITIVO_INDIVIDUAL_DUPLAS_PRESERVA_LISTAS_OK")
+    if "--ui" in sys.argv:
+        from playwright.sync_api import sync_playwright,expect
+        server=make_server("127.0.0.1",0,app.app,threaded=True)
+        Thread(target=server.serve_forever,daemon=True).start();base=f"http://127.0.0.1:{server.server_port}"
+        try:
+            with sync_playwright() as pw:
+                br=pw.chromium.launch(channel="msedge",headless=True)
+                for w in (320,390,1024):
+                    cx=br.new_context(viewport={"width":w,"height":850},service_workers="block",is_mobile=w<400,has_touch=w<400)
+                    pg=cx.new_page();pg.set_default_timeout(12000);errs=[];pg.on("pageerror",lambda e:errs.append(str(e)))
+                    assert cx.request.post(base+"/api/entrar",data={"nome":"Master Oficial NC","senha":"1234"}).ok
+                    pg.goto(base);pg.locator('#tabs [data-p="nao-em-casa"]').click()
+                    expect(pg.get_by_text("Quem está presente?",exact=True).first).to_be_visible()
+                    expect(pg.locator("#nc-teste-abrir")).to_be_visible()
+                    pg.locator("#tab-mais").click()
+                    expect(pg.locator('[data-p="nc-piloto"]')).not_to_be_visible()
+                    expect(pg.locator('[data-p="designacao-piloto"]')).not_to_be_visible()
+                    pg.locator("#tab-mais").click()
+                    for n in ("Ana","Bia"):pg.locator(".nc-lista-presentes label").filter(has_text="Pessoa "+n+" NC").locator("input").check()
+                    pg.get_by_role("button",name="Continuar",exact=True).click()
+                    expect(pg.get_by_text("Como vamos trabalhar?",exact=True)).to_be_visible()
+                    pg.locator("#nc-fluxo-limite").fill("2")
+                    assert pg.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
+                    pg.screenshot(path=f".qa-venv/nc-oficial-{w}.png")
+                    pg.get_by_role("button",name="Gerar listas",exact=True).click()
+                    expect(pg.get_by_text("Prévia das listas",exact=True)).to_be_visible()
+                    expect(pg.locator(".nc-previa-pessoa")).to_have_count(1)
+                    assert "pessoa ana nc" in pg.locator(".nc-previa-pessoa").inner_text().lower()
+                    pg.get_by_role("button",name="Salvar listas",exact=True).click()
+                    expect(pg.get_by_text("Saída em andamento",exact=True)).to_be_visible()
+                    atual=[l for l in master.get(rota+"/gestao").json["listas"] if l["ativa"]]
+                    assert len(atual)==1 and len(atual[0]["casas"])==2,atual
+                    pg.locator("#nc-teste-abrir").click()
+                    expect(pg.locator("#ncp-app .ncp-presentes")).to_be_visible()
+                    pg.locator("#ncp-app input[type=checkbox]").first.check()
+                    pg.locator("#nc-teste-sair").click()
+                    expect(pg.get_by_text("Saída em andamento",exact=True)).to_be_visible()
+                    assert [l for l in master.get(rota+"/gestao").json["listas"] if l["ativa"]]==atual
+                    pg.locator("#tab-mais").click();pg.locator('#mais-abas [data-p="designacao"]').click()
+                    expect(pg.locator("#des-teste-alternar")).to_have_text("Modo de teste")
+                    pg.locator("#des-teste-alternar").click()
+                    expect(pg.locator("#des-titulo")).to_have_text("Designações (piloto)")
+                    expect(pg.locator("#des-teste-alternar")).to_have_text("Sair do teste")
+                    pg.locator("#des-teste-alternar").click()
+                    expect(pg.locator("#des-titulo")).to_have_text("Designação")
+                    assert [l for l in master.get(rota+"/gestao").json["listas"] if l["ativa"]]==atual
+                    assert not errs,errs
+                    cx.close();agir(acao="encerrar")
+                cx=br.new_context(viewport={"width":390,"height":850},service_workers="block")
+                pg=cx.new_page();assert cx.request.post(base+"/api/entrar",data={"nome":"Dirigente Oficial NC","senha":"1234"}).ok
+                pg.goto(base);pg.locator('#tabs [data-p="nao-em-casa"]').click();expect(pg.locator("#nc-teste-abrir")).not_to_be_visible()
+                pg.get_by_role("button",name="Gerenciar listas",exact=True).click()
+                expect(pg.get_by_text("Quem está presente?",exact=True).first).to_be_visible()
+                pg.locator("#tab-mais").click();pg.locator('#mais-abas [data-p="designacao"]').click();expect(pg.locator("#des-teste-alternar")).not_to_be_visible()
+                cx.close();br.close()
+            print("NC_OFICIAL_UI_320_390_1024_TESTE_MASTER_OK")
+        finally:server.shutdown()

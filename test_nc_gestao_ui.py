@@ -27,6 +27,7 @@ def run():
         lider,uid_lider=conta("Dirigente Nome Bem Comprido Para Testar","dirigente")
         pub,uid_pub=conta("Ana NC","publicador")
         admin,uid_admin=conta("Admin NC","admin")
+        extra,uid_extra=conta("Extra NC","publicador")
         fora,uid_fora=conta("Outro NC","dirigente",beta)
         with closing(app.db()) as c,c:
             pendente=app.inserir_usuario(c,"Convidado Pendente NC","","","publicador","",1)["id"]
@@ -91,8 +92,11 @@ def run():
                         expect(reorg).to_have_count(0)
                         expect(cards).to_have_count(3)
                         assert p.evaluate("document.documentElement.scrollWidth<=innerWidth")
-                    p.locator(".nc-lista-presentes label").filter(has_text="Ana NC").locator("input").check()
-                    p.locator(".nc-lista-presentes label").filter(has_text="Dirigente Nome").locator("input").check()
+                    p.get_by_role("button",name="Gerar listas para presentes sem lista").click()
+                    p.locator(".nc-lista-presentes label").filter(has_text="Admin Nc").locator("input").check()
+                    p.locator(".nc-lista-presentes label").filter(has_text="Extra Nc").locator("input").check()
+                    p.get_by_role("button",name="Continuar",exact=True).click()
+                    p.get_by_role("button",name="Listas individuais").click()
                     seletor=p.locator(".nc-territorio-abrir")
                     seletor.click()
                     filtro=p.locator("dialog.nc-territorio-modal[open]")
@@ -110,11 +114,12 @@ def run():
                     filtro.get_by_role("button",name="Aplicar").click()
                     expect(seletor).to_have_text("2 territ.")
                     with p.expect_response(lambda r:r.url.endswith("/gerar") and r.request.method=="POST") as resp:
-                        p.get_by_role("button",name="Gerar prévia").click()
+                        p.get_by_role("button",name="Gerar listas",exact=True).click()
                     assert resp.value.request.post_data_json["territorio"]==[2,3]
                     dados=resp.value.json()
                     assert dados["total"]==4
                     assert {a["territorio"] for l in dados["listas"] for a in l["casas"]}=={2,3}
+                    p.get_by_role("button",name="Voltar",exact=True).click()
                     seletor.click()
                     expect(t2).to_have_attribute("aria-pressed","true")
                     t2.click()
@@ -132,22 +137,26 @@ def run():
                         d["disponiveis"]-=d["territorios"].pop("3")
                         route.fulfill(response=resposta,json=d)
                     p.route("**/api/nao-em-casa/gestao",sem_t3)
+                    p.get_by_role("button",name="Voltar",exact=True).click()
                     p.get_by_role("button",name="Atualizar",exact=True).click()
                     expect(p.get_by_text("Listas atualizadas.",exact=True)).to_be_visible()
+                    p.get_by_role("button",name="Continuar",exact=True).click()
                     expect(seletor).to_have_text("T3")
                     seletor.click()
                     expect(filtro.get_by_role("button",name="Território 3 (0 disponíveis)")).to_have_attribute("aria-pressed","true")
                     expect(filtro.get_by_role("status")).to_contain_text("0 disponíveis")
                     filtro.get_by_role("button",name="Fechar").click()
                     p.unroute("**/api/nao-em-casa/gestao")
+                    p.get_by_role("button",name="Voltar",exact=True).click()
                     p.get_by_role("button",name="Atualizar",exact=True).click()
                     expect(p.get_by_text("Listas atualizadas.",exact=True)).to_be_visible()
+                    p.get_by_role("button",name="Continuar",exact=True).click()
                     seletor.click()
                     filtro.get_by_role("button",name="Todos",exact=True).click()
                     filtro.get_by_role("button",name="Aplicar").click()
                     expect(seletor).to_have_text("Todos")
                     with p.expect_response(lambda r:r.url.endswith("/gerar") and r.request.method=="POST") as resp:
-                        p.get_by_role("button",name="Gerar prévia").click()
+                        p.get_by_role("button",name="Gerar listas",exact=True).click()
                     assert resp.value.request.post_data_json["territorio"] is None
                     assert resp.value.json()["total"]==5
                     pessoas=p.locator(".nc-previa-pessoa")
@@ -160,6 +169,8 @@ def run():
                     pessoas.first.locator("summary").click()
                     expect(pessoas.first).to_have_js_property("open",True)
                     expect(pessoas.last).to_have_js_property("open",False)
+                    p.get_by_role("button",name="Voltar",exact=True).click()
+                    p.get_by_role("button",name="Voltar",exact=True).click()
                     if w==1024:
                         p.get_by_role("button",name="Enviar todas pelo Anotar").click()
                         dlg=p.locator("dialog.nc-modal[open]")
@@ -170,6 +181,8 @@ def run():
                         expect(cards.locator(".nc-app-enviado")).to_have_count(2)
                         expect(p.get_by_role("button",name="Enviar todas pelo Anotar")).to_be_disabled()
                     ctx.close()
+                    turno=master.get("/api/saidas/nc").json
+                    assert master.post("/api/saidas/nc",json={"acao":"encerrar","id":turno["id"],"rev":turno["rev"]}).status_code==200
 
                 # O dirigente recebe no modo pessoal e alterna sem misturar a gestão.
                 ctx=browser.new_context(viewport={"width":390,"height":850},is_mobile=True,has_touch=True,service_workers="block")
@@ -178,9 +191,9 @@ def run():
                 p.goto(url);p.locator('#tabs [data-p="nao-em-casa"]').click()
                 expect(p.get_by_role("button",name="Minhas listas",exact=True)).to_have_attribute("aria-pressed","true")
                 expect(p.get_by_role("heading",name="Minha lista",exact=True)).to_be_visible()
-                expect(p.get_by_role("heading",name="Listas do turno")).to_have_count(0)
+                expect(p.locator(".nc-fluxo")).to_have_count(0)
                 p.get_by_role("button",name="Gerenciar listas").click()
-                expect(p.get_by_role("heading",name="Listas do turno")).to_be_visible()
+                expect(p.locator(".nc-fluxo")).to_be_visible()
                 expect(p.get_by_role("heading",name="Minha lista",exact=True)).to_have_count(0)
                 p.get_by_role("button",name="Minhas listas",exact=True).click()
                 expect(p.get_by_role("heading",name="Minha lista",exact=True)).to_be_visible()

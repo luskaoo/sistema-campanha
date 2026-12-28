@@ -1,9 +1,9 @@
 /* NC pilot only; mirrors the Designação steps without using its live state. */
 #nc-piloto [hidden]{display:none!important}
-#ncp-app{display:grid;gap:.65rem;min-width:0}
-#ncp-app .nc-card{margin:0;display:grid;gap:.55rem;min-width:0;overflow-wrap:anywhere}
-#ncp-app button,.ncp-modal button{min-height:44px;min-width:0;white-space:normal}
-#ncp-app input:not([type=checkbox]),#ncp-app select,.ncp-modal select{min-width:0;width:100%;min-height:44px;font-size:16px}
+:is(#ncp-app,.nc-fluxo){display:grid;gap:.65rem;min-width:0}
+:is(#ncp-app,.nc-fluxo) .nc-card{margin:0;display:grid;gap:.55rem;min-width:0;overflow-wrap:anywhere}
+:is(#ncp-app,.nc-fluxo) button,.ncp-modal button{min-height:44px;min-width:0;white-space:normal}
+:is(#ncp-app,.nc-fluxo) input:not([type=checkbox]),:is(#ncp-app,.nc-fluxo) select,.ncp-modal select{min-width:0;width:100%;min-height:44px;font-size:16px}
 .ncp-faixa,.ncp-alerta{padding:.65rem .75rem;background:#fff0db;border-radius:10px;color:#804109;font-size:.88rem;display:grid;gap:.35rem;margin:0}
 .ncp-msg:empty{display:none}
 .ncp-etapas{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.35rem}
@@ -15,35 +15,54 @@
 .ncp-presentes label{display:flex;gap:.55rem;align-items:center;min-height:44px;margin:0;padding:.35rem;border-bottom:1px solid var(--line)}
 .ncp-presentes input{flex:none;width:22px;min-width:22px;height:22px;min-height:22px;margin:0;padding:0;accent-color:#b96109}.ncp-presentes small{display:block;font-size:.72rem;color:var(--muted)}
 .ncp-modos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem}
-#ncp-app .ncp-modos button{display:grid;align-content:start;gap:.28rem;text-align:left;padding:.65rem .65rem;min-height:82px;border:1px solid var(--line);border-radius:.75rem;background:#fff;box-shadow:none;line-height:1.2;font-weight:700}
-#ncp-app .ncp-modos button[aria-pressed=true]{background:#fff1df;border:2px solid #f58200;color:#784710;padding:calc(.65rem - 1px)}
+:is(#ncp-app,.nc-fluxo) .ncp-modos button{display:grid;align-content:start;gap:.28rem;text-align:left;padding:.65rem .65rem;min-height:82px;border:1px solid var(--line);border-radius:.75rem;background:#fff;box-shadow:none;line-height:1.2;font-weight:700}
+:is(#ncp-app,.nc-fluxo) .ncp-modos button[aria-pressed=true]{background:#fff1df;border:2px solid #f58200;color:#784710;padding:calc(.65rem - 1px)}
 .ncp-modos strong{font-size:.95rem}.ncp-modos small{font-weight:400;color:#746957;font-size:.78rem;line-height:1.27}
-#ncp-app .ncp-config{padding:.75rem;gap:.65rem}
+:is(#ncp-app,.nc-fluxo) .ncp-config{padding:.75rem;gap:.65rem}
 .ncp-config .ncp-campo{display:grid;grid-template-columns:minmax(0,1fr) minmax(104px,40%);align-items:center;gap:.5rem;padding-top:.55rem;border-top:1px solid #eee5d8;min-width:0}
 .ncp-campo label,.ncp-campo>span{font-weight:650;font-size:.9rem;line-height:1.25;margin:0;overflow-wrap:anywhere}
-#ncp-app .ncp-config .ncp-campo input,#ncp-app .ncp-config .ncp-campo select,#ncp-app .ncp-config .ncp-campo button{margin:0;width:100%;min-height:44px;max-width:100%;padding:.45rem .6rem;border:1px solid #cdbfae;border-radius:.65rem;box-shadow:none;font-size:16px}
-#ncp-app .ncp-config .ncp-campo input{width:5.75rem;justify-self:end;text-align:center}
-#ncp-app .ncp-config .ncp-campo button{text-align:center;background:#fff1df;color:#784710;font-weight:700;overflow-wrap:anywhere}
+:is(#ncp-app,.nc-fluxo) .ncp-config .ncp-campo input,:is(#ncp-app,.nc-fluxo) .ncp-config .ncp-campo select,:is(#ncp-app,.nc-fluxo) .ncp-config .ncp-campo button{margin:0;width:100%;min-height:44px;max-width:100%;padding:.45rem .6rem;border:1px solid #cdbfae;border-radius:.65rem;box-shadow:none;font-size:16px}
+:is(#ncp-app,.nc-fluxo) .ncp-config .ncp-campo input{width:5.75rem;justify-self:end;text-align:center}
+:is(#ncp-app,.nc-fluxo) .ncp-config .ncp-campo button{text-align:center;background:#fff1df;color:#784710;font-weight:700;overflow-wrap:anywhere}
 .ncp-totais{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem}
 .ncp-total{display:flex;flex-wrap:wrap;align-items:baseline;gap:.1rem .35rem;padding:.55rem .65rem;background:#fff1df;border-radius:.65rem;min-width:0}
 .ncp-total strong{font-size:1.2rem;line-height:1.1;color:#784710;font-variant-numeric:tabular-nums}
 .ncp-total small{font-size:.75rem;line-height:1.2;color:#665849;font-weight:650}
 .ncp-acoes{display:flex;gap:.55rem;align-items:stretch}.ncp-acoes button{flex:1;min-height:48px;min-width:0}
-#ncp-app .ncp-acoes button{font-weight:700;border:1px solid #cdbfae;border-radius:.75rem;box-shadow:none;padding:.55rem .75rem;line-height:1.2}
-#ncp-app .ncp-acoes .nc-primario,#ncp-app button.nc-primario,.ncp-modal button.nc-primario{background:var(--orange,#ff8200);border-color:#a35400;color:#22160a;font-weight:750;box-shadow:none}
-#ncp-app .ncp-acoes .nc-primario{flex:1.5}
-#ncp-app .ncp-acoes .ghost{background:#fff;color:var(--ink)}
-#ncp-app .ncp-piloto-ajustes{padding:.6rem .75rem}
+:is(#ncp-app,.nc-fluxo) .ncp-acoes button{font-weight:700;border:1px solid #cdbfae;border-radius:.75rem;box-shadow:none;padding:.55rem .75rem;line-height:1.2}
+:is(#ncp-app,.nc-fluxo) .ncp-acoes .nc-primario,:is(#ncp-app,.nc-fluxo) button.nc-primario,.ncp-modal button.nc-primario{background:var(--orange,#ff8200);border-color:#a35400;color:#22160a;font-weight:750;box-shadow:none}
+:is(#ncp-app,.nc-fluxo) .ncp-acoes .nc-primario{flex:1.5}
+:is(#ncp-app,.nc-fluxo) .ncp-acoes .ghost{background:#fff;color:var(--ink)}
+:is(#ncp-app,.nc-fluxo) .ncp-piloto-ajustes{padding:.6rem .75rem}
 @media(max-width:360px){.ncp-modos strong{font-size:.88rem}.ncp-modos small{font-size:.73rem}.ncp-campo label,.ncp-campo>span{font-size:.82rem}.ncp-etapas button{font-size:.73rem;gap:.18rem}}
 .ncp-lista-head{display:flex;align-items:flex-start;justify-content:space-between;gap:.45rem}.ncp-lista-head strong{overflow-wrap:anywhere;min-width:0}
 .ncp-lista-head span{flex:none;font-size:.78rem}
 .ncp-listas{display:grid;gap:.55rem}
 .ncp-endereco{display:flex;gap:.4rem;align-items:center;justify-content:space-between;border-top:1px solid var(--line);padding:.4rem 0}
 .ncp-endereco span{min-width:0;overflow-wrap:anywhere}.ncp-endereco button{flex:none;font-size:.82rem}
-#ncp-app details summary,.ncp-modal details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;gap:.3rem;font-weight:600}
-#ncp-app details summary::-webkit-details-marker,.ncp-modal details summary::-webkit-details-marker{display:none}
-#ncp-app details summary::before,.ncp-modal details summary::before{content:"▸"}#ncp-app details[open] summary::before,.ncp-modal details[open] summary::before{content:"▾"}
-#ncp-app progress,.ncp-modal progress{width:100%;accent-color:var(--orange)}
+:is(#ncp-app,.nc-fluxo) details summary,.ncp-modal details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;gap:.3rem;font-weight:600}
+:is(#ncp-app,.nc-fluxo) details summary::-webkit-details-marker,.ncp-modal details summary::-webkit-details-marker{display:none}
+:is(#ncp-app,.nc-fluxo) details summary::before,.ncp-modal details summary::before{content:"▸"}:is(#ncp-app,.nc-fluxo) details[open] summary::before,.ncp-modal details[open] summary::before{content:"▾"}
+:is(#ncp-app,.nc-fluxo) progress,.ncp-modal progress{width:100%;accent-color:var(--orange)}
 .ncp-modal{width:min(94vw,520px);max-height:90dvh;overflow:auto}.ncp-modal .nc-card{margin:.5rem 0;display:grid;gap:.45rem}
 .ncp-confirmada{color:#276b3d}.ncp-modal .nc-casa{min-width:0}.ncp-modal .nc-casa button{min-width:0;padding:.4rem .2rem;font-size:.77rem}
 .ncp-modal .nc-outro{grid-column:2/4}
+
+/* Official wizard reuses the approved pilot layout, with real list actions. */
+.nc-modo-teste{display:flex;justify-content:flex-end;margin:0 0 .6rem}
+.nc-modo-teste[hidden],.nc-fluxo [hidden],#nc-app [hidden]{display:none!important}
+.nc-modo-teste button{min-height:44px;font-size:.85rem}
+.nc-fluxo-palco{display:grid;gap:.65rem;min-width:0}
+.nc-fluxo .nc-card.nc-presentes,.nc-fluxo .nc-presentes{min-width:0;margin:0;padding:0;border:0}
+.nc-fluxo .ncp-totais .nc-metrica{min-width:0;background:#fff1df;box-shadow:none;border:none;border-radius:.65rem;padding:.55rem .65rem}
+.nc-fluxo .ncp-totais .nc-metrica strong{color:#784710}
+.nc-fluxo .nc-lista-presentes{max-height:min(42dvh,24rem);overflow:auto}
+.nc-fluxo .nc-status:empty{display:none}
+.nc-minha-progresso{width:100%;accent-color:var(--orange,#ff8200)}
+
+.nc-fluxo .ncp-etapas button{background:#fff;border:1px solid var(--line)}
+.nc-fluxo .ncp-etapas [aria-current=step]{background:#fff1df;border:1px solid #f58200;color:#784710}
+.nc-fluxo .ncp-etapas button:disabled:not([aria-current=step]){opacity:.7}
+
+:is(#ncp-app,.nc-fluxo) details .nc-previa-resumo{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:.4rem}
+:is(#ncp-app,.nc-fluxo) details .nc-previa-resumo::before{content:none}
