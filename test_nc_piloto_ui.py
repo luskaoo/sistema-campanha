@@ -64,6 +64,9 @@ with TemporaryDirectory(prefix="nc-piloto-") as tmp:
                 for n in ["Ana","Bia","Clara","Dora"]:
                     pg.get_by_role("checkbox",name=re.compile("Pessoa "+n,re.I)).check()
                 pg.get_by_role("button",name="Continuar").click()
+                expect(pg.locator(".ncp-config")).to_be_visible()
+                assert pg.evaluate("""()=>{let c=[...document.querySelectorAll('.ncp-config .ncp-campo')];let r=c.map(x=>x.lastElementChild.getBoundingClientRect());let modos=[...document.querySelectorAll('.ncp-modos button')].map(x=>x.getBoundingClientRect());let p=document.querySelector('.ncp-acoes .nc-primario');return c.length===3&&Math.max(...r.map(x=>x.right))-Math.min(...r.map(x=>x.right))<2&&r[0].width<=105&&r.every(x=>x.height>=43)&&Math.abs(modos[0].top-modos[1].top)<2&&getComputedStyle(p).backgroundColor!=='rgba(0, 0, 0, 0)'&&p.getBoundingClientRect().width>document.querySelector('.ncp-acoes .ghost').getBoundingClientRect().width&&document.documentElement.scrollWidth<=innerWidth+1}""")
+                pg.screenshot(path=f".qa-venv/ncp-organizar-{w}.png")
                 pg.locator("#ncp-app input[type=number]").fill("2")
                 pg.locator("#ncp-app button").filter(has_text=re.compile("^Todos$")).click()
                 modal=pg.locator("dialog.ncp-modal[open]")

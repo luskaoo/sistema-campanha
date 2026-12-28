@@ -173,11 +173,14 @@ function render(){
   const c=card();listaPresenca(c);root.append(c,barra(B("Continuar",()=>{if(!s.presentes.size){msg("Seleciona pelo menos uma pessoa.");return;}ir(2);},true)));
  }else if(s.etapa===2){
   const modos=E("div","","ncp-modos");for(const [v,n,desc] of [["duplas","Listas para duplas","Uma lista compartilhada pelo grupo."],["individual","Listas individuais","Uma lista para cada participante."]]){const b=B("",()=>{s.modo=v;render();});b.append(E("strong",n),E("small",desc));b.setAttribute("aria-pressed",String(s.modo===v));modos.append(b);}
-  const c=card(),tot=E("div","","ncp-totais");tot.append(E("strong",s.estoque.total+" Não em casa"),E("strong",s.estoque.disponiveis+" disponíveis"));
-  const lim=E("input");lim.type="number";lim.min="1";lim.max="80";lim.value=s.limite;lim.oninput=()=>s.limite=Number(lim.value);
+  const c=card(),tot=E("div","","ncp-totais");c.classList.add("ncp-config");
+  for(const [valor,rotulo] of [[s.estoque.total,"Não em casa"],[s.estoque.disponiveis,"disponíveis"]]){const qtd=E("div","","ncp-total");qtd.append(E("strong",String(valor)),E("small",rotulo));tot.append(qtd);}
+  const linhaConfig=(rotulo,controle,id)=>{const linha=E("div","","ncp-campo");controle.id=id;const titulo=E(controle.tagName==="BUTTON"?"span":"label",rotulo);if(titulo.tagName==="LABEL")titulo.htmlFor=id;linha.append(titulo,controle);return linha;};
+  const lim=E("input");lim.type="number";lim.inputMode="numeric";lim.min="1";lim.max="80";lim.value=s.limite;lim.oninput=()=>s.limite=Number(lim.value);
   const h=E("select");h.append(...[2,4,8,12].map(n=>option(n+" horas",n)));h.value=String(s.horas);h.onchange=()=>s.horas=Number(h.value);
-  const tb=B(s.territorios===null?"Todos":s.territorios.map(n=>"T"+n).join(", "),territorioPicker);
-  c.append(tot,ctrl("Máximo de casas por "+(s.modo==="duplas"?"grupo":"pessoa"),lim),ctrl("Territórios",tb),ctrl("Validade",h));
+  const selecionados=s.territorios===null?"Todos":s.territorios.map(n=>"T"+n).join(", ");
+  const tb=B(s.territorios!==null&&s.territorios.length>3?s.territorios.length+" territórios":selecionados,territorioPicker);tb.title=selecionados;
+  c.append(tot,linhaConfig("Máximo de casas por "+(s.modo==="duplas"?"grupo":"pessoa"),lim,"ncp-limite"),linhaConfig("Territórios",tb,"ncp-territorios"),linhaConfig("Validade",h,"ncp-validade"));
   root.append(modos,c,barra(B("Voltar",()=>ir(1)),acao("Gerar listas",async st=>{if(!Number.isInteger(st.limite)||st.limite<1||st.limite>80)throw Error("Informe um limite de 1 a 80 casas.");await planejar()(st);})));
  }else if(s.etapa===3){
   const casas=s.rascunho.reduce((n,g)=>n+g.casas.length,0),sem=s.rascunho.filter(g=>!g.casas.length);
@@ -200,7 +203,7 @@ function render(){
   function desenhar(){listas.replaceChildren();for(const [i,g] of s.publicadas.filter(g=>norm(nomes(g)).includes(norm(busca.value))).entries())listas.append(listaCard(g,i,true));}busca.oninput=desenhar;desenhar();
   root.append(busca,listas,B("Ver como publicador",()=>vista()));
  }
- const ajustes=E("details","","nc-card");ajustes.append(E("summary","Ações do piloto"),B("Reiniciar teste",async()=>{if(await confirmar("Reiniciar o piloto?","Descarta a simulação atual, sem alterar o sistema real.","Reiniciar"))window.ncPilotoAbrir(s.eu);}));
+ const ajustes=E("details","","nc-card ncp-piloto-ajustes");ajustes.append(E("summary","Ações do piloto"),B("Reiniciar teste",async()=>{if(await confirmar("Reiniciar o piloto?","Descarta a simulação atual, sem alterar o sistema real.","Reiniciar"))window.ncPilotoAbrir(s.eu);}));
  root.append(ajustes);
 }
 window.ncPilotoFechar=()=>{S=null;root.replaceChildren();};
