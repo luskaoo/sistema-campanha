@@ -10,6 +10,7 @@ import secrets
 import sqlite3
 import re
 from contextlib import closing
+from datetime import datetime, timezone, timedelta
 from flask import g, jsonify, request, send_file
 
 TIPOS=("designacao","nc")
@@ -236,6 +237,12 @@ def estado_link(c,cid,s,info,digest,ps,mapas):
     if any(int(k.split(":")[0]) not in mapas or not mapas[int(k.split(":")[0])] or int(k.split(":")[1])>mapas[int(k.split(":")[0])] for k in gp["quadras"]):return None
     return gp
 
+def territorios_enviados(s):
+    return sorted(set(s.get("territorios_enviados",[])) | {
+        int(q.split(":")[0]) for r in s.get("recebidas",{}).values() for q in r.get("quadras",[])
+    })
+
+
 def historico_add(d,grupos):
     d["historico"]=(d["historico"]+[list(grupo["ids"]) for grupo in grupos])[-300:]
 
@@ -254,7 +261,7 @@ def verificar_nc(c,cid,j,ids):
         if ativos:raise ValueError("Já há listas ativas desta saída. Encerre ou reorganize antes de gerar novas.")
     return d,s,grupos,ps
 
-def registrar(app, db, exige, corpo, inserir_usuario, auditar, titulo_limpo, chave_nome, pasta_mapas, quadras_salvas, tipo_mapa, mapa_max, mapa_publico):
+def registrar(app, db, exige, corpo, inserir_usuario, auditar, titulo_limpo, chave_nome, pasta_mapas, quadras_salvas, tipo_mapa, mapa_max, mapa_publico, confirmar_trabalho):
     def resp(x,status=200):
         r=jsonify(x);r.status_code=status;r.headers["Cache-Control"]="private, no-store";return r
     def err(t,status=400):return resp({"erro":t},status)
@@ -419,6 +426,8 @@ def registrar(app, db, exige, corpo, inserir_usuario, auditar, titulo_limpo, cha
                         if acao in ("previa","trocar_dupla","ajustar_quadra","prazo","encerrar_grupo") and j.get("confirmar_edicao") is not True:
                             return err("Designação em consulta. Toca em Alterar designação antes de editar.",409)
                         s.setdefault("publicada_em",time.time())
+                    if tipo=="designacao":
+                        s["territorios_enviados"]=territorios_enviados(s)
                     if acao=="presenca":
                         alvo=j.get("usuario",uid);pres=j.get("presente")
                         if type(alvo) is not int or alvo not in ps or type(pres) is not bool:raise ValueError("Confira o participante.")
@@ -618,6 +627,13 @@ def registrar(app, db, exige, corpo, inserir_usuario, auditar, titulo_limpo, cha
                         s["grupos"]=[];s["config"]={};s["recebidas"]={};s["links"]={};s["avisos"]=[];s.pop("modo_designacao",None);s.pop("publicada_em",None)
                         auditar(c,"saida_reiniciar_designacao","Designação reiniciada; presenças, validade e histórico preservados.",cong=cid)
                     elif acao=="encerrar":
+                        if tipo=="designacao" and "territorios_trabalhados" in j:
+                            escolhidos=j["territorios_trabalhados"]
+                            if not isinstance(escolhidos,list) or any(type(n) is not int or n not in territorios_enviados(s) for n in escolhidos):
+                                raise ValueError("Confirme apenas territórios enviados nesta saída.")
+                            if escolhidos:
+                                dia=datetime.fromtimestamp(s["inicio"],timezone(timedelta(hours=-3))).date().isoformat()
+                                confirmar_trabalho(c,cid,escolhidos,dia,somente_mais_recente=True)
                         s["encerrada"]=True
                         if tipo=="nc":encerrar_nc(c,cid,s["id"])
                     elif acao=="encerrar_grupo" and tipo=="designacao":
@@ -632,6 +648,7 @@ def registrar(app, db, exige, corpo, inserir_usuario, auditar, titulo_limpo, cha
                         info=ler(c,"saida_des_link:"+digest,{})
                         if estado_link(c,cid,s,info,digest,ps,mapa(c,cid)) is None:
                             s["links"].pop(chave,None)
+                if s and tipo=="designacao":s["territorios_enviados"]=territorios_enviados(s)
                 gravar_estado(c,cid,d)
                 return resp(vista(c,d,tipo))
         except ValueError as e:return err(str(e))

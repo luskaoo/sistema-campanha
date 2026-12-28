@@ -2428,6 +2428,8 @@ for cid in (1,beta_calor):
     os.makedirs(app.pasta_mapas(cid),exist_ok=True)
     for n in range(1,9):
         with open(os.path.join(app.pasta_mapas(cid),f"{n}.img"),"wb") as f:f.write(mini_png)
+hoje_real_calor=app.hoje_pt
+app.hoje_pt=lambda:app.ATE_LEGADO_TRABALHO
 hoje_calor=app.date.fromisoformat(app.hoje_pt())
 def dia_calor(d):return (hoje_calor-app.timedelta(days=d)).isoformat()
 with app.closing(app.db()) as c,c:
@@ -2478,6 +2480,27 @@ for cli in (master_calor,pub_calor):
 r=beta_cli.get("/api/territorios?atividade=1").get_json()["atividade"]
 assert r["4"]==0 and all(v is None for n,v in r.items() if n!="4"),r
 assert app.app.test_client().get("/api/territorios?atividade=1").status_code==401
+# An explicit leader confirmation wins over later isolated visits and corrections.
+url_trabalho="/api/territorios/trabalho"
+payload={"congregacao":1,"numeros":[1],"data":dia_calor(6)}
+assert pub_calor.post(url_trabalho,json=payload).status_code==403
+assert beta_cli.post(url_trabalho,json=payload).status_code==403
+assert master_calor.post(url_trabalho,json={**payload,"numeros":[1,999]}).status_code==400
+assert master_calor.post(url_trabalho,json={**payload,"data":dia_calor(-1)}).status_code==400
+assert master_calor.get("/api/territorios?atividade=1").json["trabalho_confirmado"]=={}
+assert master_calor.post(url_trabalho,json=payload).status_code==200
+assert pub_calor.get("/api/territorios?atividade=1").json["atividade"]["1"]==6
+assert master_calor.get("/api/territorios?atividade=1").json["trabalho_confirmado"]=={"1":dia_calor(6)}
+assert beta_cli.get("/api/territorios?atividade=1").json["trabalho_confirmado"]=={}
+# The next day: new visits in both a confirmed and an unconfirmed territory
+# cannot reset the last work date; old estimates remain labelled unconfirmed.
+app.hoje_pt=lambda:dia_calor(-1)
+with app.closing(app.db()) as c,c:
+    visita_calor(1,-1);visita_calor(4,-1)
+    assert c.execute("SELECT COUNT(*) FROM auditoria WHERE acao='territorio_trabalho'").fetchone()[0]==1
+dados=master_calor.get("/api/territorios?atividade=1").json
+assert dados["atividade"]["1"]==7 and dados["atividade"]["4"] is None and dados["atividade"]["2"]==9,dados
+app.hoje_pt=hoje_real_calor
 print("PAINEL_CALOR_OK",flush=True)
 
 # Cada publicação deve manter a versão anunciada idêntica à versão da página.

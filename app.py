@@ -2770,9 +2770,55 @@ def mapa_dinamico_previa():
         conflitos=d["conflitos_sem_atribuicao"],contorno=d["contorno_indicativo"],ruas=ruas))
 
 
+# A data anterior a esta versão é apenas estimativa histórica, não confirmação de saída.
+# Registros posteriores nunca mudam o relógio do território.
+ATE_LEGADO_TRABALHO = "2026-12-27"
+
+def data_trabalho_territorio(c, cid, numero):
+    r=c.execute("SELECT valor FROM marcos WHERE chave=?", (f"territorio_trabalho:{cid}:{numero}",)).fetchone()
+    if not r:return None
+    try:
+        dia=json.loads(r[0])["data"]
+        return dia if date.fromisoformat(dia).isoformat()==dia and dia<=hoje_pt() else None
+    except (ValueError,TypeError,KeyError):return None
+
+
+def confirmar_trabalho_territorios(c,cid,numeros,dia,autor=None,*,somente_mais_recente=False):
+    if not isinstance(numeros,list) or not 1<=len(numeros)<=999 or any(type(n) is not int or not 1<=n<=999 for n in numeros) or len(set(numeros))!=len(numeros):
+        raise ValueError("Selecione os territórios trabalhados.")
+    if not isinstance(dia,str) or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}",dia):
+        raise ValueError("Informe a data do trabalho.")
+    try:valida=date.fromisoformat(dia)
+    except ValueError:raise ValueError("Informe uma data válida.")
+    if valida.year<1900 or dia>hoje_pt():raise ValueError("Informe uma data até hoje.")
+    pasta=pasta_mapas(cid)
+    if any(not os.path.isfile(os.path.join(pasta,f"{n}.img")) or os.path.isfile(os.path.join(pasta,f"{n}.inativo")) for n in numeros):
+        raise ValueError("Selecione apenas territórios ativos desta congregação.")
+    for n in numeros:
+        anterior=data_trabalho_territorio(c,cid,n)
+        if anterior==dia or (somente_mais_recente and anterior and anterior>dia):continue
+        c.execute("INSERT INTO marcos(chave,valor) VALUES(?,?) ON CONFLICT(chave) DO UPDATE SET valor=excluded.valor",
+                  (f"territorio_trabalho:{cid}:{n}",json.dumps({"data":dia},separators=(",",":"))))
+        auditar(c,"territorio_trabalho",f"T{n}: {anterior or 'sem confirmação'} → {dia}.",cong=cid,autor=autor)
+
+
+@app.post("/api/territorios/trabalho")
+@exige(*PAPEIS_MAPA)
+def confirmar_trabalho_mapa():
+    j=corpo()
+    if j.get("congregacao")!=g.cong:return mapa_privado(jsonify(erro="Congregação não encontrada.")),404
+    try:
+        with closing(db()) as c,c:
+            c.execute("BEGIN IMMEDIATE")
+            confirmar_trabalho_territorios(c,g.cong,j.get("numeros"),j.get("data"))
+        return mapa_privado(jsonify(ok=True))
+    except ValueError as e:return mapa_privado(jsonify(erro=str(e))),400
+
+
 def atividade_painel_territorios(c, numeros):
-    """Somente novas anotações em Registro/RR; não aquecer pelo retorno de uma lista ou ficha."""
+    """Histórico legado estimado, limitado à data de transição; separado da confirmação."""
     hoje=hoje_pt()
+    limite=min(hoje,ATE_LEGADO_TRABALHO)
     dias={}
     def receber(rows):
         for n,d in rows:
@@ -2789,7 +2835,7 @@ def atividade_painel_territorios(c, numeros):
                           UNION SELECT visita FROM nc_voltas WHERE visita IS NOT NULL)
           AND NOT EXISTS(SELECT 1 FROM marcos m WHERE m.chave='nc_pessoal:'||v.id)
         GROUP BY v.territorio
-        """,(hoje,)))
+        """,(limite,)))
     receber(c.execute("""
         SELECT CASE WHEN a.lote IS NULL THEN rt.numero ELSE a.territorio END,MAX(date(v.anotado,'unixepoch','-3 hours'))
         FROM rapido_links t JOIN rapido_lotes b ON b.link_id=t.id
@@ -2800,7 +2846,7 @@ def atividade_painel_territorios(c, numeros):
           AND NOT EXISTS(SELECT 1 FROM rapido_exclusoes e WHERE (e.link_id,e.lote,e.ordem)=(v.link_id,v.lote,v.ordem))
           AND NOT EXISTS(SELECT 1 FROM rapido_transferencias e WHERE (e.link_id,e.lote,e.ordem)=(v.link_id,v.lote,v.ordem))
         GROUP BY CASE WHEN a.lote IS NULL THEN rt.numero ELSE a.territorio END
-        """,(g.cong,hoje)))
+        """,(g.cong,limite)))
     return {str(n):dias.get(n) for n in numeros}
 
 
@@ -2822,6 +2868,13 @@ def listar_mapas():
     if request.args.get("atividade")=="1":
         with closing(db()) as c:
             resposta["atividade"]=atividade_painel_territorios(c,set(numeros))
+            resposta["trabalho_confirmado"]={}
+            resposta["hoje"]=hoje_pt()
+            for n in numeros:
+                dia=data_trabalho_territorio(c,g.cong,n)
+                if dia:
+                    resposta["trabalho_confirmado"][str(n)]=dia
+                    resposta["atividade"][str(n)]=(date.fromisoformat(resposta["hoje"])-date.fromisoformat(dia)).days
     previa=rascunho_mapa_dinamico(g.cong)
     if previa:
         resposta["dinamico"]=True
@@ -4969,7 +5022,7 @@ def mapa_designacao_publica(cid,numeros):
     return {"territorios":[{"numero":t["numero"],"geometria":t["geometria"],"bbox":t["bbox"],"rota":rota_territorio(t,ruas),**({"quadras_geo":t["quadras_geo"]} if "quadras_geo" in t else {})} for t in ts],"ruas":ruas}
 
 from designacao import registrar as registrar_saidas, autoriza_nc
-registrar_saidas(app,db,exige,corpo,inserir_usuario,auditar,titulo_limpo,chave_nome,pasta_mapas,quantidade_quadras_salva,tipo_mapa,MAPA_MAX,mapa_designacao_publica)
+registrar_saidas(app,db,exige,corpo,inserir_usuario,auditar,titulo_limpo,chave_nome,pasta_mapas,quantidade_quadras_salva,tipo_mapa,MAPA_MAX,mapa_designacao_publica,confirmar_trabalho_territorios)
 registrar_nc(app,db,exige,corpo,resumo,casas_nao_em_casa,registrar_tentativa_nc,corrigir_tentativa_nc,base_ruas_poa,projetar_poa,coordenadas_navegacao)
 
 registrar_treino(app, db, exige, corpo, buscar_ruas_por_gps, sugerir_ruas_rapido)

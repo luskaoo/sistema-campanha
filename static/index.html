@@ -2075,6 +2075,8 @@ html.anotar-ios-app #anotar-estrutura > nav {
         <div class="mapas-legenda" id="mapas-legenda" hidden aria-label="Tempo desde o último trabalho">
           <span><i class="frio"></i>15+ dias ou sem registro</span><span><i class="morno"></i>8–14 dias</span><span><i class="quente"></i>0–7 dias</span><span><i></i>Inativo</span><span><i class="rever"></i>Limite do mapa a confirmar</span><span>Q = quadras · —Q = não cadastradas</span>
         </div>
+        <button class="ghost" id="mapas-trabalho" type="button" hidden style="width:100%;margin:0 0 .75rem">Confirmar data de trabalho</button>
+        <p class="data" id="mapas-estimativa" hidden>* Data estimada pelo histórico anterior. Confirme a data real do trabalho.</p>
         <div id="mapas-lista" class="mapas-grade"></div>
       </div>
       <div class="card" id="mapas-upload">
@@ -4449,10 +4451,39 @@ window.addEventListener("anotar-quadras-alteradas",e=>{
   if(b&&Number(mapasOriginais.get(n)?.cid)===Number(cid))rodapeTerritorio(b,quantidade);
   else if(!$("#territorios").hidden)carregarMapas();
 });
+let mapasDadosTrabalho=null;
+function selecionarTrabalhoTerritorios(numeros,dia,encerrar=false){
+  return new Promise(resolve=>{
+    const dlg=document.createElement("dialog");dlg.id="territorio-trabalho-dialogo";dlg.style.cssText="width:min(92vw,420px);max-height:85dvh;overflow:auto";
+    const titulo=document.createElement("h3");titulo.textContent=encerrar?"Encerrar saída":"Confirmar trabalho";
+    const fechar=botaoFecharModal(dlg,()=>dlg.close());dlg.append(topoModalX(titulo,fechar));
+    const nota=document.createElement("p");nota.className="data";nota.textContent=encerrar?"Marca somente os territórios efetivamente trabalhados nesta saída. Os demais ficam como estão.":"Selecione os territórios e informe a data em que foram trabalhados. Isso não altera as visitas.";dlg.append(nota);
+    const label=document.createElement("label");label.textContent="Data do trabalho";
+    const data=document.createElement("input");data.type="date";data.value=dia;data.max=new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Sao_Paulo"}).format(new Date());data.required=true;data.disabled=encerrar;label.append(data);dlg.append(label);
+    const grade=document.createElement("div");grade.className="mapas-trabalho-grade";grade.style.cssText="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.45rem;margin:.7rem 0";
+    const checks=[];
+    for(const n of numeros){const l=document.createElement("label");l.style.cssText="display:flex;align-items:center;gap:.35rem;border:1px solid #d6cabb;border-radius:.55rem;padding:.6rem .4rem;min-width:0";const b=document.createElement("input");b.type="checkbox";b.value=n;b.style.cssText="width:20px;min-width:20px;height:20px;min-height:20px;padding:0;margin:0;flex:none;accent-color:#b9620c";l.append(b,document.createTextNode(String(n).padStart(2,"0")));grade.append(l);checks.push(b);}
+    dlg.append(grade);
+    const aviso=document.createElement("p");aviso.setAttribute("role","status");aviso.className="data";dlg.append(aviso);
+    const salvar=document.createElement("button");salvar.type="button";salvar.textContent=encerrar?"Confirmar e encerrar":"Salvar data";salvar.style.width="100%";salvar.onclick=()=>{const ns=checks.filter(b=>b.checked).map(b=>Number(b.value));if(!ns.length){aviso.textContent="Escolhe pelo menos um território.";return}if(!data.value||data.value>data.max){aviso.textContent="Informe uma data válida até hoje.";return}resultado={numeros:ns,data:data.value};dlg.close();};dlg.append(salvar);
+    let resultado=null;
+    if(encerrar){const p=document.createElement("button");p.className="ghost";p.type="button";p.textContent="Encerrar sem confirmar trabalho";p.style.cssText="width:100%;margin-top:.5rem";p.onclick=()=>{resultado={numeros:[],data:dia};dlg.close();};dlg.append(p);}
+    dlg.addEventListener("close",()=>{dlg.remove();resolve(resultado);},{once:true});document.body.append(dlg);dlg.showModal();
+  });
+}
+window.selecionarTrabalhoTerritorios=selecionarTrabalhoTerritorios;
+$("#mapas-trabalho").onclick=async()=>{
+  const d=mapasDadosTrabalho;if(!d||d.congregacao!==mapasCid())return;
+  const sel=await selecionarTrabalhoTerritorios(d.numeros.filter(n=>!d.inativos.includes(n)),d.hoje);
+  if(!sel||d.congregacao!==mapasCid())return;
+  const r=await chamar("POST","/api/territorios/trabalho",{...sel,congregacao:d.congregacao});
+  if(!r.ok){$("#mapas-status").textContent=r.erro||"Sem conexão. A data não foi salva.";return}
+  await carregarMapas();$("#mapas-status").textContent="Data de trabalho confirmada.";
+};
 async function carregarMapas() {
   const versao = ++mapasVersao, cid = mapasCid();
   const lista = $("#mapas-lista"), status = $("#mapas-status");
-  lista.replaceChildren(); mapasOriginais = new Map(); $("#mapas-geral").hidden=true; $("#mapas-legenda").hidden=true;
+  lista.replaceChildren(); mapasOriginais = new Map(); $("#mapas-geral").hidden=true; $("#mapas-legenda").hidden=true; $("#mapas-trabalho").hidden=true; $("#mapas-estimativa").hidden=true; mapasDadosTrabalho=null;
   $("#mapas-upload").hidden=eu?.tipo==="publicador";
   $("#mapas-cong").textContent = eu?.congregacao?.nome || "";
   status.textContent = "Carregando mapas…";
@@ -4464,6 +4495,11 @@ async function carregarMapas() {
     if (dados.congregacao !== cid) throw Error();
     status.textContent = dados.numeros.length ? "" : "Nenhum mapa enviado para esta congregação.";
     const inativos = new Set(dados.inativos || []);
+    if(dados.hoje){
+      mapasDadosTrabalho={...dados,inativos:[...inativos]};
+      $("#mapas-trabalho").hidden=!["master","admin","dirigente"].includes(eu?.tipo)||!dados.numeros.some(n=>!inativos.has(n));
+      $("#mapas-estimativa").hidden=!dados.numeros.some(n=>!inativos.has(n)&&Number.isInteger(dados.atividade?.[n])&&!dados.trabalho_confirmado?.[n]);
+    }
     const previa=dados.dinamico===true;
     const revisao=new Map((previa?dados.previa_territorios||[]:[]).map(t=>[Number(t.numero),!!t.revisar]));
     $("#mapas-geral").hidden=!previa;
@@ -4475,7 +4511,7 @@ async function carregarMapas() {
       const numero=document.createElement("span");numero.className="mapa-numero";numero.textContent=String(n).padStart(2,"0");b.append(numero);
       const inativo = inativos.has(n),idade=dados.atividade?.[n],q=dados.quadras?.[n];
       const tempo=idade===null?"Sem registro":!Number.isInteger(idade)?"Sem dados":idade===0?"Hoje":idade===1?"1 dia":idade+" dias";
-      b.dataset.tempo=tempo;
+      b.dataset.tempo=tempo+(dados.hoje&&Number.isInteger(idade)&&!dados.trabalho_confirmado?.[n]?"*":"");
       const detalhe=document.createElement("small");detalhe.className="mapa-detalhe";b.append(detalhe);
       if (inativo) {
         b.classList.add("mapa-inativo");
@@ -5687,7 +5723,7 @@ window.AnotarMaps=(()=>{
 <script src="/nao-em-casa.js?v=30"></script>
 <script src="/mural.js?v=24"></script>
 <script src="/figurinhas.js?v=17"></script>
-<script src="/designacao-piloto.js?v=25"></script>
+<script src="/designacao-piloto.js?v=26"></script>
 <script src="/nc-piloto.js?v=1"></script>
 <script src="/territorio-quadras.js?v=1"></script>
 <script src="/agenda.js?v=campanha-retornos-21"></script>
@@ -5712,7 +5748,7 @@ window.AnotarMaps=(()=>{
     document.getElementById("app-iniciando").hidden=true;
     document.querySelector("nav").hidden=false;
     // Não recarrega automaticamente: pode haver uma anotação em andamento.
-    const local=177, painel=document.getElementById("app-atualizacao"), botao=document.getElementById("app-atualizar");
+    const local=178, painel=document.getElementById("app-atualizacao"), botao=document.getElementById("app-atualizar");
     let verificada=0, nova=0, conferindo=false;
     async function conferir(){
       if(convite||redefinicao||document.hidden||!navigator.onLine||conferindo||Date.now()-verificada<5000)return;

@@ -78,7 +78,12 @@ post(a,"presenca",presente=False,confirmar_saida=True,observacao="Pausa")
 post(a,"presenca",presente=True)
 assert get(a)["recebida"]["ids"]==[aid] and get(a)["recebida"]["quadras"]==["1:1"]
 assert get(leader)["turno"]["saidas_registradas"][-1]["restaurada"]
-post(leader,"encerrar")
+# Sending or editing the assignment alone is not confirmation of work.
+assert leader.get("/api/territorios?atividade=1").json["trabalho_confirmado"]=={}
+post(leader,"encerrar",territorios_trabalhados=[999],status=400)
+assert get(leader)["ativa"]
+post(leader,"encerrar",territorios_trabalhados=[1])
+assert leader.get("/api/territorios?atividade=1").json["trabalho_confirmado"]=={"1":app.hoje_pt()}
 post(leader,"iniciar")
 
 for cli in [a,b,c,d]:

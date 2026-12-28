@@ -674,7 +674,14 @@ function render(){
  el.querySelectorAll("[data-des-localizar]").forEach(b=>b.onclick=()=>{const i=Number(b.dataset.desLocalizar),gp=S.grupos[i];S.ui.buscaDupla="";const n=gp?.quadras[0]?.split(":")[0];S.ui.verSemQuadra=!n;if(n)S.territorio=n;render();const card=el.querySelector('.des-territorio-grupo:not([hidden]) .des-active-card[data-des-grupo="'+i+'"]');if(card){if(!emConsulta(S))card.querySelector("details").open=true;card.scrollIntoView({block:"center"});}});
  if($("des-enviar-pendentes"))$("des-enviar-pendentes").onclick=()=>{const somente=!modoTerritorio(S.d.turno,S.config);enviar(idsParaEnviar(S.d.turno,S.grupos,somente),somente);};
  $("des-atualizar").onclick=()=>atualizar();
- $("des-encerrar").onclick=()=>{confirmar({titulo:"Encerrar saída?",rotulo:"Encerrar",texto:"As designações deixarão de aparecer. O histórico permanece.",acao:async()=>atualizar({acao:"encerrar"})})};
+ $("des-encerrar").onclick=async()=>{
+  const s=S,t=s.d.turno,nums=[...new Set([...(t.territorios_enviados||[]),...Object.values(t.recebidas||{}).flatMap(r=>(r.quadras||[]).map(q=>Number(q.split(":")[0])))])].filter(n=>s.d.territorios?.[n]).sort((a,b)=>a-b);
+  if(!s.simulacao&&nums.length&&window.selecionarTrabalhoTerritorios){
+    const dia=new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Sao_Paulo"}).format(new Date(t.inicio*1000));
+    const sel=await window.selecionarTrabalhoTerritorios(nums,dia,true);if(!sel||S!==s)return;
+    await atualizar({acao:"encerrar",territorios_trabalhados:sel.numeros});
+  }else if(await confirmarAnotar("Encerrar saída?","As designações deixarão de aparecer. O histórico permanece.","Encerrar")&&S===s)await atualizar({acao:"encerrar"});
+ };
  if(estado.piloto||estado.novoFluxo)organizarPiloto(estado,el);
 }
 

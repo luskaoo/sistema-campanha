@@ -35,7 +35,14 @@ try:
    c.route("**/api/territorios?atividade=1",atividade)
    pg.goto(url);pg.locator('#tab-mais').click();pg.locator('#mais-abas [data-p=territorios]').click()
    tile=pg.locator('#mapas-lista [data-numero="7"]')
-   expect(tile.locator(".mapa-detalhe")).to_have_text("15 dias | 4Q")
+   expect(tile.locator(".mapa-detalhe")).to_have_text("15 dias* | 4Q")
+   pg.locator('#mapas-trabalho').click();dlg=pg.locator('#territorio-trabalho-dialogo');expect(dlg).to_be_visible()
+   assert dlg.evaluate("el=>el.scrollWidth<=el.clientWidth+1")
+   expect(dlg.locator('input[type=checkbox]:checked')).to_have_count(0)
+   dlg.locator('input[value="7"]').check()
+   expect(dlg.locator('input[value="7"]')).to_be_checked()
+   dlg.get_by_role('button',name='Fechar').click();expect(dlg).to_have_count(0)
+   assert c.request.get(url+'/api/territorios?atividade=1').json()['trabalho_confirmado']=={}
    expect(tile).to_have_attribute("data-revisar","1")
    expect(pg.locator('#mapas-lista [data-numero="8"] .mapa-detalhe')).to_have_text("Sem registro | —Q")
    assert tile.evaluate("el=>{const r=el.getBoundingClientRect(),c=getComputedStyle(el),f=el.querySelector('.mapa-detalhe').getBoundingClientRect();return Math.abs(r.width-r.height)<2 && parseFloat(c.borderTopLeftRadius)>4 && parseFloat(c.borderTopLeftRadius)<r.width/2 && f.bottom<=r.bottom && el.scrollWidth<=el.clientWidth+1 && c.outlineStyle==='dashed'}")
@@ -76,7 +83,7 @@ try:
    cfg.get_by_role("button",name="Editar quantidade de quadras").click()
    cfg.get_by_label("Quantidade de quadras",exact=True).fill("5")
    cfg.get_by_role("button",name="Salvar",exact=True).click()
-   expect(tile.locator(".mapa-detalhe")).to_have_text("15 dias | 5Q")
+   expect(tile.locator(".mapa-detalhe")).to_have_text("15 dias* | 5Q")
    expect(tile).to_have_attribute("aria-label",__import__("re").compile("5 quadras"))
    expect(tile).to_have_attribute("data-revisar","1")
    assert c.request.get(url+"/api/territorios/1/7/quadras").json()["quantidade"]==5
@@ -89,7 +96,7 @@ try:
    cfg.get_by_role("button",name="Editar quantidade de quadras").click()
    cfg.get_by_label("Quantidade de quadras",exact=True).fill("4")
    cfg.get_by_role("button",name="Salvar",exact=True).click()
-   expect(tile.locator(".mapa-detalhe")).to_have_text("15 dias | 4Q")
+   expect(tile.locator(".mapa-detalhe")).to_have_text("15 dias* | 4Q")
    assert mapa_visivel()
    for selector in ('#mapa-menos','#mapa-mais','#mapa-girar','#mapa-ajustar','#mapa-compartilhar','#mapa-situacao','#mapa-rota','.mapa-barra form button'):
     control=pg.locator(selector);expect(control).to_be_visible();assert control.locator('svg').count()==1 and control.get_attribute('aria-label')
@@ -109,10 +116,10 @@ try:
    for xxx in (x-15,x+15):
     pos=ed.locator('#geo-editor-svg').evaluate('(el,p)=>{const a=new DOMPoint(p[0],-p[1]).matrixTransform(el.getScreenCTM());const r=el.getBoundingClientRect();return {x:a.x-r.left,y:a.y-r.top}}',[xxx,y]);ed.locator('#geo-editor-svg').click(position=pos)
    expect(ed.locator('[data-editor-quadra]')).to_have_count(2);assert c.request.get(url+"/api/territorios/1/7/quadras").json()["quantidade"]==4
-   ed.get_by_role('button',name='Salvar quadras',exact=True).click();pg.locator('#excluir-ok').click();expect(ed).not_to_be_visible();expect(tile.locator('.mapa-detalhe')).to_have_text('15 dias | 2Q')
+   ed.get_by_role('button',name='Salvar quadras',exact=True).click();pg.locator('#excluir-ok').click();expect(ed).not_to_be_visible();expect(tile.locator('.mapa-detalhe')).to_have_text('15 dias* | 2Q')
    pg.locator('#geo-editar-quadras').click();expect(ed.locator('[data-editor-quadra]')).to_have_count(2)
    ed.get_by_role('button',name='Unir',exact=True).click();ed.locator('[data-editor-quadra="1"]').click();ed.locator('[data-editor-quadra="2"]').click();ed.get_by_role('button',name='Unir',exact=True).click();expect(ed.locator('[data-editor-quadra]')).to_have_count(1)
-   ed.get_by_role('button',name='Salvar quadras',exact=True).click();pg.locator('#excluir-ok').click();expect(ed).not_to_be_visible();expect(tile.locator('.mapa-detalhe')).to_have_text('15 dias | 1Q')
+   ed.get_by_role('button',name='Salvar quadras',exact=True).click();pg.locator('#excluir-ok').click();expect(ed).not_to_be_visible();expect(tile.locator('.mapa-detalhe')).to_have_text('15 dias* | 1Q')
    assert c.request.put(url+"/api/territorios/1/7/quadras",data={"quantidade":4,"anterior":1}).ok
    assert not errors,errors;c.close()
   b.close()
