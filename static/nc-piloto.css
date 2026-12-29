@@ -210,6 +210,17 @@
 .saida-previa-acoes{display:grid;gap:.5rem;margin:.5rem 0;min-width:0}
 .saida-previa-conferencia{margin:.75rem 0;min-width:0}
 .saida-previa-conferencia h3{margin:.25rem 0}
+#nc-app .nc-previa-unificada .nc-previa-pessoa{border:1px solid var(--line);border-radius:.8rem;padding:.3rem .55rem;margin:.5rem 0;min-width:0}
+#nc-app .nc-previa-unificada .nc-previa-com-lapis{grid-template-columns:auto minmax(0,1fr) auto 44px;gap:.35rem;min-height:52px}
+#nc-app .nc-previa-unificada summary.nc-previa-resumo{list-style:none!important}
+#nc-app .nc-previa-unificada summary.nc-previa-resumo::before{content:none!important;display:none!important}
+#nc-app .nc-previa-unificada summary.nc-previa-resumo::marker{content:""}
+#nc-app .nc-previa-unificada summary.nc-previa-resumo::-webkit-details-marker{display:none}
+#nc-app .nc-previa-unificada .nc-previa-lapis{width:44px;min-height:44px;display:grid;place-items:center;background:transparent;border:0;box-shadow:none;padding:0;color:var(--ink)}
+.nc-previa-unificada .nc-previa-quantidade{min-width:2.5rem;text-align:center;display:grid;line-height:1.1;gap:.15rem}
+.nc-previa-unidade{font-size:.65rem;font-weight:550;color:var(--muted,#756957)}
+.nc-previa-editor .saida-previa-grupo{margin:0;border:0;padding:0}
+.nc-bloco-rota{font-weight:700;margin:.55rem 0 .2rem;padding-top:.4rem;border-top:1px solid var(--line)}
 .saida-previa-conferencia > div{display:grid;gap:.45rem;min-width:0}
 .saida-previa-conferencia .saida-previa-grupo{margin:0}
 .saida-previa-conferencia .saida-previa-topo button{color:var(--ink,#211a13)}

@@ -120,7 +120,7 @@ function listaCard(g,i,publicada=false){
  if(publicada){
   const feitos=g.casas.filter(a=>a.resultado).length,prog=E("progress");prog.max=g.casas.length||1;prog.value=feitos;
   c.append(E("p",(g.encerrada?"Encerrada · ":"Enviada (simulada) · ")+feitos+"/"+g.casas.length+" trabalhadas","nc-nota"),prog,E("small",g.encerrada?"Encerrada":"Até o dirigente encerrar","nc-nota"));
- }else{c.append(E("p",forma(g)+(g.casas.length?" · "+(g.distancia_conferida?"Percurso até "+g.distancia_m+" m":"Confira as ruas sem coordenadas"):" · Sem endereços disponíveis"),"nc-nota"));if(S.modo==="duplas"&&S.rascunho.length>1)c.append(B("Trocar participante",()=>trocarModal(i)));}
+ }else{c.append(E("p",forma(g)+(g.casas.length?" · "+(g.blocos?g.blocos+" bloco(s)"+(g.distancia_conferida?" · Até "+g.distancia_m+" m dentro de um bloco":" · Confira as ruas sem coordenadas"):g.distancia_conferida?"Percurso até "+g.distancia_m+" m":"Confira as ruas sem coordenadas"):" · Sem endereços disponíveis"),"nc-nota"));if(S.modo==="duplas"&&S.rascunho.length>1)c.append(B("Trocar participante",()=>trocarModal(i)));}
  const d=E("details"),sum=E("summary","Ver endereços ("+g.casas.length+")");d.append(sum);
  for(const a of g.casas){const row=E("div","","ncp-endereco");row.append(E("span",addr(a)+" · T"+a.territorio));if(!publicada)row.append(B("Alterar",()=>mover(a,i)));else row.append(E("small",a.resultado?statusNome[a.resultado]:"Pendente","nc-nota"));d.append(row);}
  c.append(d);

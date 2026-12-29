@@ -51,17 +51,36 @@ with tempfile.TemporaryDirectory() as td:
      pg.get_by_role("button",name="Continuar",exact=True).click()
      if tipo=="nc":pg.locator("#nc-fluxo-limite").fill("1")
      pg.get_by_role("button",name=gerar,exact=True).click()
-     sec=pg.locator(".page:not([hidden]) .saida-previa-conferencia");expect(sec).to_be_visible();expect(sec.get_by_role("heading",name="Prévia das duplas",exact=True)).to_be_visible()
-     cards=sec.locator(".saida-previa-grupo");expect(cards).to_have_count(2)
+     sec=pg.locator(".page:not([hidden]) "+(".saida-previa-conferencia" if tipo=="designacao" else ".nc-previa-unificada"));expect(sec).to_be_visible();expect(sec.get_by_role("heading",name="Prévia das duplas" if tipo=="designacao" else "Prévia das listas",exact=True)).to_be_visible()
+     cards=sec.locator(".saida-previa-grupo" if tipo=="designacao" else ".nc-previa-pessoa");expect(cards).to_have_count(2)
      expect(cards.first).to_be_visible();expect(cards.last).to_be_visible()
-     antes=cards.locator("h4").all_text_contents()
-     if w==390 and Path(".qa-venv").is_dir():sec.screenshot(path=f".qa-venv/v199-{tipo}-previa.png")
-     cards.first.locator("[data-par-editar]").click()
-     novo=sec.locator("[data-par-novo]");expect(novo).to_be_visible();assert novo.locator("option").count()>1
-     novo.select_option(index=1);sec.get_by_role("button",name="Trocar os dois").click()
-     pg.locator("dialog[open]").get_by_role("button",name="Trocar",exact=True).click()
-     expect(cards.first.locator("h4")).not_to_have_text(antes[0])
-     depois=cards.locator("h4").all_text_contents();assert depois!=antes and set(" | ".join(depois).split(" | "))==set(" | ".join(antes).split(" | "))
+     antes=cards.locator("h4" if tipo=="designacao" else ".nc-previa-nome").all_text_contents()
+     if tipo=="nc":
+      assert pg.locator("#nc-app .saida-previa-conferencia").count()==0
+      for c in cards.all():
+       expect(c.locator(".nc-previa-quantidade")).to_have_attribute("aria-label","1 casa")
+       assert c.locator("summary").evaluate("e=>{const a=e.querySelector('.nc-previa-nome').getBoundingClientRect(),b=e.querySelector('.nc-previa-quantidade').getBoundingClientRect(),p=e.querySelector('button').getBoundingClientRect();return a.right<=b.left+1&&b.right<=p.left+1&&p.width>=44&&p.height>=44}")
+      cards.first.locator("summary").click();assert cards.first.evaluate("e=>e.open")
+      r=cards.first.locator("select").first;r.select_option("retirar")
+      expect(cards.first.locator(".nc-previa-quantidade")).to_have_attribute("aria-label","0 casas")
+      expect(sec.locator('select[aria-label^="Devolver"]')).to_have_count(1)
+      assert cards.first.locator("summary").evaluate("e=>{const b=e.querySelector('button').getBoundingClientRect(),n=e.querySelector('.nc-previa-nome').getBoundingClientRect();return Math.abs(b.top+b.height/2-n.top-n.height/2)<8}")
+     if w==390 and Path(".qa-venv").is_dir():sec.screenshot(path=f".qa-venv/v202-{tipo}-previa.png")
+     cards.first.locator("[data-par-editar]" if tipo=="designacao" else "[data-nc-editar-dupla]").click()
+     editor=sec if tipo=="designacao" else pg.get_by_role("dialog",name="Editar dupla");novo=editor.locator("[data-par-novo]");expect(novo).to_be_visible();assert novo.locator("option").count()>1
+     novo.select_option(index=1);editor.get_by_role("button",name="Trocar os dois").click()
+     conf=pg.get_by_role("dialog",name="Confirmar troca?")
+     if tipo=="nc":
+      expect(conf).to_contain_text("endereços movidos ou retirados manualmente")
+      conf.get_by_role("button",name="Fechar").click();expect(conf).not_to_be_visible()
+      expect(cards.first.locator(".nc-previa-quantidade")).to_have_attribute("aria-label","0 casas")
+      expect(sec.locator('select[aria-label^="Devolver"]')).to_have_count(1)
+      editor.get_by_role("button",name="Trocar os dois").click();expect(conf).to_contain_text("endereços movidos ou retirados manualmente")
+     conf.get_by_role("button",name="Trocar",exact=True).click()
+     if tipo=="nc":
+      expect(editor).not_to_be_visible();expect(sec.locator('select[aria-label^="Devolver"]')).to_have_count(0)
+     expect(cards.first.locator("h4" if tipo=="designacao" else ".nc-previa-nome")).not_to_have_text(antes[0])
+     depois=cards.locator("h4" if tipo=="designacao" else ".nc-previa-nome").all_text_contents();assert depois!=antes and set(" | ".join(depois).split(" | "))==set(" | ".join(antes).split(" | "))
      assert not estado(tipo)["turno"].get("recebidas")
      if tipo=="designacao":
       assert len(estado(tipo)["turno"]["grupos"])==2

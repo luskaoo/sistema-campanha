@@ -395,7 +395,7 @@ function montarPresenca(raiz,tipo,ler,executar,ui){
 function previaDuplas(raiz,d,grupos,ui,alterar,prefix){
  const candidatos=(i,a)=>grupos.flatMap((g,j)=>j===i?[]:g.ids.map(b=>({b,j}))).filter(({b})=>{const gs=JSON.parse(JSON.stringify(grupos));return trocar(gs,nomesPresentes(d),i,a,b)&&d.turno.presentes.includes(a)&&d.turno.presentes.includes(b)});
  const ps=d.pessoas||[];
- raiz.innerHTML=grupos.length?grupos.map((g,i)=>'<article class="nc-card nc-card-gestao saida-previa-grupo"><div class="nc-top saida-previa-topo"><h4>'+esc(nomeGrupo(g,ps))+'</h4><span class="nc-contagem-lista">'+(g.ids.length===1?"Individual":g.ids.length===3?"Trio":"Dupla")+'</span>'+icon("Editar dupla",pencil,'data-par-editar="'+i+'"')+'</div>'+
+ raiz.innerHTML=grupos.length?grupos.map((g,i)=>ui.somente!=null&&ui.somente!==i?"":'<article class="nc-card nc-card-gestao saida-previa-grupo"><div class="nc-top saida-previa-topo"><h4>'+esc(nomeGrupo(g,ps))+'</h4><span class="nc-contagem-lista">'+(g.ids.length===1?"Individual":g.ids.length===3?"Trio":"Dupla")+'</span>'+(ui.somente==null?icon("Editar dupla",pencil,'data-par-editar="'+i+'"'):"")+'</div>'+
  (ui.edicao===i?'<div class="saida-inset"><label>'+(g.ids.length===2?"Manter na dupla":"Quem sai deste grupo?")+'<select data-par-antigo>'+g.ids.map(id=>op(id,ps.find(p=>p.id===id)?.nome,"")).join("")+'</select></label><label>Quem entra nesta dupla?<select data-par-novo></select></label><p class="nc-nota" data-par-aviso role="status"></p><button type="button" class="ghost" data-par-trocar="'+i+'">Trocar os dois</button></div>':"")+
  '</article>').join(""):'<p class="nc-nota">Marca os presentes e sugere as duplas.</p>';
  raiz.querySelectorAll("[data-par-editar]").forEach(b=>b.onclick=()=>{ui.edicao=ui.edicao===Number(b.dataset.parEditar)?null:Number(b.dataset.parEditar);previaDuplas(raiz,d,grupos,ui,alterar,prefix)});
@@ -410,7 +410,7 @@ function previaDuplas(raiz,d,grupos,ui,alterar,prefix){
   antigo.onchange=opcoes;novo.onchange=()=>{const r=resultado();troca.disabled=!r;aviso.textContent=r?"As duplas ficarão assim: "+r.join(" • "):"Escolhe quem entra na dupla.";};opcoes();
   troca.onclick=async()=>{const a=sai(),b=Number(novo.value),gs=JSON.parse(JSON.stringify(grupos)),r=resultado();if(!r||!trocar(gs,nomesPresentes(d),i,a,b)){aviso.textContent="Troca inválida: confere o acompanhamento de menores.";return;}
    const outro=grupos.find(g=>g.ids.includes(b)),publicadas=prefix==="des"&&[...grupos[i].ids,...outro.ids].some(id=>d.turno.recebidas?.[id]);
-   const texto="As duplas ficarão assim: "+r.join(" • ")+(prefix==="nc"?". Os endereços da prévia serão recalculados. Nenhuma lista será enviada.":". As demais duplas e quadras serão mantidas.")+(publicadas?" As duas designações já enviadas serão retiradas para revisão e deverão ser reenviadas.":"");
+   const texto="As duplas ficarão assim: "+r.join(" • ")+(prefix==="nc"?". Os endereços da prévia serão recalculados."+(ui.enderecosAlterados?.()?" Atenção: os endereços movidos ou retirados manualmente podem voltar à lista ou perder os ajustes.":"")+" Nenhuma lista será enviada.":". As demais duplas e quadras serão mantidas.")+(publicadas?" As duas designações já enviadas serão retiradas para revisão e deverão ser reenviadas.":"");
    if(!await confirmarAnotar("Confirmar troca?",texto,"Trocar"))return;
    troca.disabled=true;ui.edicao=null;await alterar(gs,null,{participante:a,com:b,grupo_a:grupos[i].ids,grupo_b:outro.ids,confirmar_publicadas:!!publicadas});if(troca.isConnected)troca.disabled=false;
   };

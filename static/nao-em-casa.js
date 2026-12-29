@@ -202,13 +202,13 @@ function filaTela(container,usuario,chavePublica=null,digest="",demo=null){
       if(!demo&&l.casas.some(a=>!marcada(a))&&Date.now()<l.expira*1000)
         topoRota.append(rotaMaisProxima(l,()=>l.casas.filter(a=>!marcada(a)),"Google Maps: casa pendente mais próxima da lista"));
       for(const a of [...l.casas.filter(a=>!marcada(a)),...l.casas.filter(marcada)]){
-        const titulo=a.rua+" · Território "+a.territorio;
+        const titulo=(l.blocos>1&&a.bloco?"Bloco "+a.bloco+" · ":"")+a.rua+" · Território "+a.territorio;
         const alvo=marcada(a)?det:pendentes;
         if(ruas.get(alvo)!==titulo){
           ruas.set(alvo,titulo);
           const cabRua=E("div","","nc-rota-cab");cabRua.append(E("h4",titulo));
           if(!demo&&!marcada(a)&&Date.now()<l.expira*1000)cabRua.append(rotaMaisProxima(l,
-            ()=>l.casas.filter(x=>!marcada(x)&&x.rua===a.rua&&x.territorio===a.territorio),
+            ()=>l.casas.filter(x=>!marcada(x)&&x.rua===a.rua&&x.territorio===a.territorio&&x.bloco===a.bloco),
             "Google Maps: primeira casa pendente em "+a.rua));
           alvo.append(cabRua);
         }
@@ -638,16 +638,16 @@ function painel(container){
   container.classList.add("nc-gestao-shell");container.replaceChildren(status,form,listas);
   let estado={listas:[]}, links=new Map(), detalhesAbertos=new Map();
   let operando=false;
-  async function acao(b,fn,local=false){
-    if(operando)return;
+  async function acao(b,fn,local=false,erroModal=null){
+    if(operando)return false;
     operando=true;estadoTopo();b.disabled=true;status.textContent="";
     if(local)window.AnotarSaidas.mostrarErroAcao(erroGeracao,"",false);
-    try{await fn()}catch(e){if(local&&erroGeracao.isConnected)window.AnotarSaidas.mostrarErroAcao(erroGeracao,e.message||"Não foi possível concluir. Tenta novamente.");else status.textContent=e.message}
+    try{await fn();return true}catch(e){if(erroModal?.isConnected)window.AnotarSaidas.mostrarErroAcao(erroModal,e.message||"Não foi possível concluir. Tenta novamente.",false);else if(local&&erroGeracao.isConnected)window.AnotarSaidas.mostrarErroAcao(erroGeracao,e.message||"Não foi possível concluir. Tenta novamente.");else status.textContent=e.message;return false}
     finally{b.disabled=false;operando=false;estadoTopo();}
   }
   function mostrarPrevia(d,req){
     previa.replaceChildren();
-    const card=E("article","","nc-card"), area=E("div"), totais=E("div","","nc-totais previa"),avisoSem=E("p","","ncp-alerta");
+    const card=E("article","","nc-card nc-previa-unificada"), area=E("div","","nc-previa-lista-unificada"), totais=E("div","","nc-totais previa"),avisoSem=E("p","","ncp-alerta");
     const originais=d.listas.flatMap(l=>l.casas);
     const get=l=>d.listas.find(x=>x.usuario===l);
     const editar=()=>{
@@ -657,15 +657,38 @@ function painel(container){
         det.ontoggle=()=>{l.aberto=det.open};
         const resumo=E("summary","","nc-previa-resumo");
         const seta=E("span",">","nc-previa-seta");seta.setAttribute("aria-hidden","true");
-        resumo.append(seta,E("span",l.nome,"nc-previa-nome"),E("strong",String(l.casas.length),"nc-previa-quantidade"));
+        const qtd=E("strong",String(l.casas.length),"nc-previa-quantidade");const unidade=l.casas.length===1?"casa":"casas";qtd.setAttribute("aria-label",l.casas.length+" "+unidade);qtd.append(E("small",unidade,"nc-previa-unidade"));
+        resumo.append(seta,E("span",l.nome,"nc-previa-nome"),qtd);
+        if(req.modo_nc==="duplas"){
+          const i=gruposLocais.findIndex(g=>g.ids[0]===l.usuario);
+          if(i>=0){
+            const lapis=icone("editar","Editar dupla "+l.nome,async e=>{
+              e.preventDefault();e.stopPropagation();if(operando)return;
+              const id=turno?.id,rev=turno?.rev,box=E("div"),erro=window.AnotarSaidas.avisoAcao("nc-troca-modal-erro"),alvo=E("div","","nc-previa-editor");
+              box.append(alvo,erro);const dlg=modal("Editar dupla",box,[]);
+              const dLocal={...turno,turno:{...turno.turno,presentes:gruposLocais.flatMap(g=>g.ids)}},ui={somente:i,edicao:i,enderecosAlterados:()=>d.listas.some(x=>x.alterada)};
+              let trocando=false;dlg.addEventListener("cancel",ev=>{if(trocando)ev.preventDefault();});
+              window.AnotarSaidas.previaDuplas(alvo,dLocal,gruposLocais,ui,async(gs,erroTroca)=>{
+                if(!gs){window.AnotarSaidas.mostrarErroAcao(erro,erroTroca,false);return;}
+                if(!container.isConnected||turno?.id!==id||turno?.rev!==rev||reqAtual!==req){window.AnotarSaidas.mostrarErroAcao(erro,"A prévia mudou. Fecha e abre novamente.",false);return;}
+                trocando=true;const x=dlg.querySelector(".modal-fechar-x");x.disabled=true;
+                try{if(await acao(lapis,()=>planejar(gs),true,erro)&&dlg.open)dlg.close();}
+                finally{trocando=false;x.disabled=false;}
+              },"nc");
+            });
+            lapis.classList.add("nc-previa-lapis");lapis.dataset.ncEditarDupla=String(i);resumo.classList.add("nc-previa-com-lapis");resumo.append(lapis);
+          }
+        }
         det.append(resumo);
         if(l.casas.length){
-          const nota=l.alterada?"Prévia alterada: o percurso será conferido ao salvar.":
-            l.distancia_conferida?"Maior distância estimada: "+l.distancia_m+" m (limite 500 m).":
-            "Sem localização confirmada em parte da lista: confira a rua e os números próximos.";
+          const nota=l.alterada?"Prévia alterada: os blocos serão conferidos ao salvar.":
+            l.blocos?(l.blocos===1?"1 bloco próximo":l.blocos+" blocos próximos; pode haver deslocamento maior entre blocos")+(l.distancia_conferida?" · Maior distância dentro de um bloco: "+l.distancia_m+" m.":" · Alguns endereços sem coordenada confirmada; confere as ruas e números."):
+            l.distancia_conferida?"Maior distância estimada: "+l.distancia_m+" m.":"Sem localização confirmada em parte da lista: confira a rua e os números próximos.";
           det.append(E("p",nota,"nc-nota nc-distancia-previa"));
         }
+        let ultimoBloco=null;
         for(const a of l.casas){
+          if(!l.alterada&&l.blocos>1&&a.bloco!==ultimoBloco){ultimoBloco=a.bloco;det.append(E("p","Bloco "+a.bloco+" · Território "+a.territorio,"nc-nota nc-bloco-rota"));}
           const linha=E("div","","nc-linha"), sel=E("select");
           sel.setAttribute("aria-label","Mover "+casaTexto(a));
           sel.append(opt("Mover ou retirar",""),opt("Retirar da lista","retirar"),...d.listas.filter(x=>x!==l).map(x=>opt(x.nome,x.usuario)));
@@ -697,13 +720,6 @@ function painel(container){
       await api("/gerar",{...req,listas:dados});
       previa.replaceChildren();reqAtual=null;etapa=4;uiTurno.aberto=false;uiTurno.previaAberta=false;if(req.saida_id)await acaoTurno();await carregar();montarEtapa();status.textContent="Listas salvas. Agora envia pelo Anotar, link ou QR Code.";
     },true),"nc-primario");
-    const grupos=E("div");
-    if(req.modo_nc==="duplas"&&gruposLocais.length){
-      const det=E("section","","saida-previa-conferencia");det.append(E("h3","Prévia das duplas"),E("p","Toca no lápis ao lado de uma dupla para trocar participantes antes de salvar.","nc-nota"),grupos);
-      const dLocal={...turno,turno:{...turno.turno,presentes:gruposLocais.flatMap(g=>g.ids)}};
-      window.AnotarSaidas.previaDuplas(grupos,dLocal,gruposLocais,{},(gs,erro)=>gs?acao(gerar,()=>planejar(gs),true):window.AnotarSaidas.mostrarErroAcao(erroGeracao,erro),"nc");
-      previa.append(det);
-    }
     const idsCobertos=new Set(req.grupos_novos.flatMap(g=>g.ids)),semGrupo=pendentes().filter(i=>!idsCobertos.has(i));
     if(req.modo_nc==="duplas"&&semGrupo.length){
       const pend=E("section","","saida-previa-pendentes"),acoes=E("div","","saida-previa-acoes");
@@ -724,7 +740,7 @@ function painel(container){
       });},"ghost");
       acoes.append(sugerir,incluir);pend.append(acoes);previa.append(pend);
     }
-    card.prepend(E("h3","Prévia das listas"),E("p","Endereços agrupados por rua, número e percurso estimado de até 500 m. Sem coordenadas, confira as faixas de numeração. Não completamos listas com casas distantes.","nc-nota"),totais,avisoSem);
+    card.prepend(E("h3","Prévia das listas"),E("p",req.modo_nc==="duplas"?"Toca no lápis para alterar a dupla e no nome para conferir os endereços. Até "+req.limite+(req.limite===1?" casa":" casas")+" por grupo, em quantidades equilibradas. Priorizamos o mesmo território e blocos próximos de até 500 m.":"Até "+req.limite+(req.limite===1?" casa":" casas")+" por pessoa, em quantidades equilibradas. Priorizamos o mesmo território e blocos próximos.","nc-nota"),totais,avisoSem);
     botaoSalvar=salvarListas;
     card.append(area);
     previa.append(card);editar();
@@ -759,7 +775,7 @@ function painel(container){
       det.open=dados.listas.length===1;
       det.append(E("summary",l.nome+" · "+l.pendentes_antes+" → "+l.pendentes_depois+" pendentes"));
       det.append(E("p",l.trabalhados+" trabalhados preservados · "+l.mantidos+" pendentes mantidos · "+l.retirados+" retirados · "+l.novos+" novos","nc-nota"));
-      if(l.pendentes_depois)det.append(E("p",l.distancia_conferida?"Maior percurso estimado: "+l.distancia_m+" m":"Endereços sem coordenada confirmada: confira as ruas e números.","nc-nota"));
+      if(l.pendentes_depois)det.append(E("p",l.blocos?(l.blocos+" bloco(s)"+(l.distancia_conferida?" · Maior distância dentro de um bloco: "+l.distancia_m+" m":" · Confere os endereços sem coordenada.")):l.distancia_conferida?"Maior percurso estimado: "+l.distancia_m+" m":"Endereços sem coordenada confirmada: confira as ruas e números.","nc-nota"));
       for(const a of l.casas)det.append(E("p",casaTexto(a)+" · T"+a.territorio,"nc-nota"));
       box.append(det);
     }

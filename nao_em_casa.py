@@ -230,6 +230,95 @@ def plano_proximo(fila,ids,limite,geo,pos,sementes=None):
     return alocadas
 
 
+def plano_blocos(fila,ids,limite,geo,pos,ancora=None,sementes=None):
+    """Equilibra quantidade, prioriza um território e acrescenta blocos compactos.
+    O limite de 500 m vale dentro de cada bloco, não entre blocos.
+    A proximidade entre blocos usa a coordenada conhecida (distância em linha reta).
+    Sem coordenada, prioriza mesma rua e número; nunca supõe metros desconhecidos.
+    """
+    saida={u:[] for u in ids}
+    if not ids or not fila:return saida
+    total=min(len(fila),len(ids)*limite);base,extra=divmod(total,len(ids))
+    pools=defaultdict(set);ruas=defaultdict(set);grade=defaultdict(set)
+    for k,r in fila.items():
+        t=r.get("territorio");rua=normalizar_rua(r["rua"]);p=pos[k]
+        pools[t].add(k);ruas[(t,rua)].add(k)
+        if p is not None:grade[(t,int(p[0]//500),int(p[1]//500))].add(k)
+    pre={}
+    def vizinhos(k):
+        if k in pre:return pre[k]
+        r=fila[k];t=r.get("territorio");rua=normalizar_rua(r["rua"]);p=pos[k]
+        ns=set(ruas[(t,rua)])
+        if p is not None:
+            x,y=int(p[0]//500),int(p[1]//500)
+            for dx in (-1,0,1):
+                for dy in (-1,0,1):ns.update(grade.get((t,x+dx,y+dy),()))
+        def perto(z):
+            if z==k:return True
+            q=pos[z];b=fila[z]
+            if p is not None and q is not None:return math.hypot(p[0]-q[0],p[1]-q[1])<=DISTANCIA_NC
+            na,nb=numero_nc(r["numero"]),numero_nc(b["numero"])
+            return bool(rua and rua==normalizar_rua(b["rua"]) and na and nb and abs(na[0]-nb[0])<=FAIXA_SEM_GPS)
+        pre[k]={z for z in ns if perto(z)}
+        return pre[k]
+    def custo(a,k):
+        b=fila[k];p=pos.get(a["local"]);q=pos[k]
+        if p is not None and q is not None:return (0,math.hypot(p[0]-q[0],p[1]-q[1]))
+        na,nb=numero_nc(a["numero"]),numero_nc(b["numero"])
+        if na and nb and normalizar_rua(a["rua"])==normalizar_rua(b["rua"]):return (1,abs(na[0]-nb[0]))
+        return (2,math.inf)
+    for i,uid in enumerate(ids):
+        alvo=base+int(i<extra)
+        ultimo=ancora if i==0 else None
+        terr=object()
+        while len(saida[uid])<alvo:
+            faltam=alvo-len(saida[uid]);disps=[t for t,v in pools.items() if v]
+            if not disps:break
+            if terr not in disps:
+                if ultimo and ultimo.get("territorio") in disps:terr=ultimo["territorio"]
+                elif ultimo:
+                    terr=min(disps,key=lambda t:(min(custo(ultimo,k) for k in pools[t]),t in (None,0),-len(pools[t]),str(t)))
+                else:
+                    ts=[t for t in disps if sementes and pools[t].intersection(sementes)]
+                    terr=min(ts or disps,key=lambda t:(t in (None,0),len(pools[t])<faltam,abs(len(pools[t])-faltam),str(t)))
+            pool=pools[terr]
+            if ultimo:
+                k=min(pool,key=lambda z:(custo(ultimo,z),fila[z]["usuario"]!=uid,chave_endereco(fila[z])))
+            else:
+                opcoes=pool.intersection(sementes or ()) or pool
+                k=min(opcoes,key=lambda z:(-min(faltam,len(vizinhos(z)&pool)),fila[z]["usuario"]!=uid,chave_endereco(fila[z])))
+            a=fila[k];bloco=[a];pool.remove(k)
+            for z in sorted(vizinhos(k)&pool,key=lambda z:(custo(a,z),fila[z]["usuario"]!=uid,chave_endereco(fila[z]))):
+                if len(bloco)>=faltam:break
+                b=fila[z]
+                if all(par_proximo(c,b,geo,pos)[0] for c in bloco):
+                    bloco.append(b);pool.remove(z)
+            # Caminhar por vizinhos conhecidos dentro do bloco, em vez de alternar ruas.
+            ordenado=[bloco[0]];resto=bloco[1:]
+            while resto:
+                b=min(resto,key=lambda b:(custo(ordenado[-1],b["local"]),chave_endereco(b)))
+                ordenado.append(b);resto.remove(b)
+            saida[uid].extend(ordenado);ultimo=ordenado[-1]
+    return saida
+
+
+def descrever_blocos(casas,geo,pos):
+    """Reconfere a ordem apresentada/salva; inicia outro bloco quando necessário.
+    Os blocos são locais ao território; intervalos não são declarados como metros.
+    """
+    linhas=[];bloco=[];n=0;maior=0.;sem=False
+    for a in casas:
+        testes=[par_proximo(a,b,geo,pos) for b in bloco] if bloco and a.get("territorio")==bloco[0].get("territorio") else []
+        novo=not bloco or a.get("territorio")!=bloco[0].get("territorio") or any(not vale for vale,_ in testes)
+        if novo:n+=1;bloco=[]
+        else:
+            for _,d in testes:
+                if d is not None:maior=max(maior,d)
+        bloco.append(a);sem=sem or pos.get(a["local"]) is None
+        linhas.append({**a,"bloco":n})
+    return linhas,{"blocos":n,"distancia_m":None if sem else math.ceil(maior),"distancia_conferida":not sem}
+
+
 def registrar(app, db, exige, corpo, resumo, candidatos, gravar, corrigir_visita, base_ruas=None, projetar=None, navegar=None):
     def resp(d, status=200):
         r=jsonify(d)
@@ -264,8 +353,15 @@ def registrar(app, db, exige, corpo, resumo, candidatos, gravar, corrigir_visita
             limite=min(limite,lst["link_criado"]+saidas.VALIDADE_LINK)
         return limite
 
+    def roteiro_lista(c,lid):
+        r=saidas.ler(c,"nc_roteiro:"+str(lid),None)
+        return r if isinstance(r,dict) and r.get("versao")==1 else None
+
+    def salvar_roteiro(c,lid,pares,territorios):
+        saidas.salvar(c,"nc_roteiro:"+str(lid),{"versao":1,"ordem":[i for i,_ in pares],"blocos":{str(i):n for i,n in pares},"territorios":sorted(territorios) if territorios is not None else None})
+
     def resumo_lista(c,lst,agora,gestao=False,validas=None,por_link=False):
-        casas=[]
+        casas=[];roteiro=roteiro_lista(c,lst["id"])
         for csa in c.execute("""SELECT a.*,r.estado,r.resultado,r.quando,r.recebido,r.por_link,(SELECT COUNT(*) FROM nc_voltas v WHERE v.casa=a.id) AS anteriores FROM nc_casas a LEFT JOIN nc_retornos r ON r.casa=a.id
             WHERE a.lista=? AND (a.retirada IS NULL OR r.estado='revisar') ORDER BY a.rua COLLATE NOCASE,CAST(a.numero AS INTEGER),a.numero COLLATE NOCASE,a.unidade,a.id""",(lst["id"],)):
             if not gestao and csa["retirada"] is not None:
@@ -279,8 +375,13 @@ def registrar(app, db, exige, corpo, resumo, candidatos, gravar, corrigir_visita
                 item.update(quando=csa["quando"]*1000,versao=csa["recebido"],pode_corrigir=True)
             if gestao:
                 item["local"]=csa["local"]
+            if roteiro:item["bloco"]=roteiro["blocos"].get(str(csa["id"]),max(roteiro["blocos"].values(),default=0)+1)
             casas.append(item)
+        if roteiro:
+            ordem={i:k for k,i in enumerate(roteiro["ordem"])}
+            casas.sort(key=lambda a:(ordem.get(a["id"],len(ordem)),a["id"]))
         d={k:lst[k] for k in ("id","nome","no_app","limite")}
+        if roteiro:d["blocos"]=len({a["bloco"] for a in casas})
         vinc=saidas.vinculo_nc(c,lst)
         if vinc:
             d["nome"]=" | ".join(vinc["nomes"])
@@ -324,8 +425,8 @@ def registrar(app, db, exige, corpo, resumo, candidatos, gravar, corrigir_visita
         return c.execute("SELECT * FROM nc_listas WHERE id=? AND cong=?",(ident,g.cong)).fetchone()
 
     def gravar_casa(c,lid,r,agora):
-        c.execute("""INSERT INTO nc_casas(lista,local,origem,rua,numero,unidade,territorio,designada)
-          VALUES (?,?,?,?,?,?,?,?)""",(lid,r["local"],r["origem"],r["rua"],r["numero"],r["unidade"],r["territorio"],agora))
+        return c.execute("""INSERT INTO nc_casas(lista,local,origem,rua,numero,unidade,territorio,designada)
+          VALUES (?,?,?,?,?,?,?,?)""",(lid,r["local"],r["origem"],r["rua"],r["numero"],r["unidade"],r["territorio"],agora)).lastrowid
 
     @app.get("/api/nao-em-casa/gestao")
     @exige("master", "admin", "dirigente")
@@ -422,12 +523,12 @@ def registrar(app, db, exige, corpo, resumo, candidatos, gravar, corrigir_visita
                 except ValueError as e:return erro(str(e))
             excl=set(excluir)
             fila={k:v for k,v in fila.items() if (terr is None or v["territorio"] in terr) and piloto_chave(v) not in excl}
-            def casa(r):return {**{k:r[k] for k in ("rua","numero","unidade","territorio")},"chave":piloto_chave(r)}
+            def casa(r):return {**{k:r[k] for k in ("rua","numero","unidade","territorio","bloco")},"chave":piloto_chave(r)}
             titulares=[-gr["ids"][0] for gr in grupos]
             with GeoNC(base_ruas() if base_ruas else None,projetar) as geo:
                 pos={k:geo.posicao(r) for k,r in fila.items()}
                 if j.get("listas") is None:
-                    plano=plano_proximo(fila,titulares,limite,geo,pos)
+                    plano=plano_blocos(fila,titulares,limite,geo,pos)
                 else:
                     drafts=j["listas"];por_chave={piloto_chave(r):r for r in fila.values()}
                     if not isinstance(drafts,list) or len(drafts)!=len(grupos):return erro("Confira as listas.")
@@ -436,10 +537,9 @@ def registrar(app, db, exige, corpo, resumo, candidatos, gravar, corrigir_visita
                         if not isinstance(cs,list) or len(cs)>limite or any(not isinstance(k,str) or k in usadas or k not in por_chave for k in cs) or len(set(cs))!=len(cs):
                             return erro("O endereço não está disponível ou o limite foi excedido. Gere nova prévia.",409)
                         usadas.update(cs);plano[u]=[por_chave[k] for k in cs]
-                        if resumo_proximidade(plano[u],geo,pos) is None:
-                            return erro("Uma lista contém endereços distantes (limite de 500 m).",409)
+                descritos={u:descrever_blocos(plano[u],geo,pos) for u in titulares}
                 return resp(dict(simulacao=True,total=len(fila),restantes=len(fila)-sum(len(v) for v in plano.values()),
-                    listas=[dict(ids=gr["ids"],casas=[casa(r) for r in plano[u]],**(resumo_proximidade(plano[u],geo,pos) or {}))
+                    listas=[dict(ids=gr["ids"],casas=[casa(r) for r in descritos[u][0]],**descritos[u][1])
                             for gr,u in zip(grupos,titulares)]))
 
     @app.post("/api/nao-em-casa/gerar")
@@ -502,14 +602,15 @@ def registrar(app, db, exige, corpo, resumo, candidatos, gravar, corrigir_visita
             with GeoNC(base_ruas() if base_ruas else None,projetar) as geo:
                 pos={k:geo.posicao(r) for k,r in fila.items()}
                 if confirmadas is None:
-                    sugeridas=plano_proximo(fila,ids,limite,geo,pos)
-                    return resp(dict(listas=[dict(usuario=u,nome=" | ".join(pareamento[3][i]["nome"] for i in pareamento[2][u]) if pareamento else users[u]["nome"],casas=sugeridas[u],
-                        **(resumo_proximidade(sugeridas[u],geo,pos) or {})) for u in ids],
+                    sugeridas=plano_blocos(fila,ids,limite,geo,pos)
+                    descritas={u:descrever_blocos(sugeridas[u],geo,pos) for u in ids}
+                    return resp(dict(listas=[dict(usuario=u,nome=" | ".join(pareamento[3][i]["nome"] for i in pareamento[2][u]) if pareamento else users[u]["nome"],casas=descritas[u][0],
+                        **descritas[u][1]) for u in ids],
                         total=len(fila),restantes=len(fila)-sum(map(len,sugeridas.values())),
                         limite_m=500,sem_coordenadas=sum(p is None for p in pos.values())))
                 if not isinstance(confirmadas,dict) or set(confirmadas)!=set(map(str,ids)):
                     return erro("Confira a distribuição.")
-                usadas=set()
+                usadas=set();planos_confirmados={}
                 for u in ids:
                     casas=confirmadas[str(u)]
                     if not isinstance(casas,list) or len(casas)>limite:
@@ -522,8 +623,7 @@ def registrar(app, db, exige, corpo, resumo, candidatos, gravar, corrigir_visita
                         if not atual or atual["origem"]!=v.get("origem"):
                             return erro("Uma casa mudou de situação. Gere novamente a prévia.",409)
                         usadas.add(v["local"]);escolhidas.append(atual)
-                    if resumo_proximidade(escolhidas,geo,pos) is None:
-                        return erro("Os endereços de "+users[u]["nome"]+" estão distantes. Gere nova prévia ou retire a casa distante (limite de 500 m).",409)
+                    planos_confirmados[u]=descrever_blocos(escolhidas,geo,pos)[0]
                 if not usadas:
                     return erro("Não há endereços para distribuir.")
                 listas=[]
@@ -535,8 +635,8 @@ def registrar(app, db, exige, corpo, resumo, candidatos, gravar, corrigir_visita
                         if pareamento:
                             d,turno,duplas,ps=pareamento
                             saidas.salvar(c,"saida_nc_lista:"+str(lid),{"cong":g.cong,"saida":turno["id"],"ids":duplas[u],"nomes":[ps[i]["nome"] for i in duplas[u]]})
-                        for v in casas:
-                            gravar_casa(c,lid,fila[v["local"]],agora)
+                        pares=[(gravar_casa(c,lid,r,agora),r["bloco"]) for r in planos_confirmados[u]]
+                        salvar_roteiro(c,lid,pares,territorios)
                         listas.append(lid)
                 if pareamento:
                     efetivos=[{"ids":pareamento[2][u],"quadras":[]} for u in ids if confirmadas[str(u)]]
@@ -588,7 +688,7 @@ def registrar(app, db, exige, corpo, resumo, candidatos, gravar, corrigir_visita
                     atual=todas.get(k)
                     if atual and atual["origem"]==r["origem"] and k not in bloqueadas:fila[k]=atual
             disponiveis_novas=dict(fila)
-            propostas=[];planos={}
+            propostas=[];planos={};roteiros_novos={}
             with GeoNC(base_ruas() if base_ruas else None,projetar) as geo:
                 pos={k:geo.posicao(r) for k,r in fila.items()}
                 # Listas com trabalho registrado são priorizadas para manter o publicador perto da última casa.
@@ -599,20 +699,24 @@ def registrar(app, db, exige, corpo, resumo, candidatos, gravar, corrigir_visita
                     lid=l["id"];feitas=trabalhadas(l)
                     cap=max(0,l["limite"]-len(feitas))
                     opcoes={k:r for k,r in disponiveis_novas.items() if k not in ja_retiradas[lid]}
-                    ancora=None
+                    roteiro=roteiro_lista(c,lid);ancora=None
+                    if roteiro and roteiro["territorios"] is not None:opcoes={k:r for k,r in opcoes.items() if r["territorio"] in roteiro["territorios"]}
                     if feitas:
                         ancora=dict(max(feitas,key=lambda r:(r["quando"] or 0,r["id"])))
                         ancora["local"]="ref:"+str(lid)
                         pos[ancora["local"]]=geo.posicao(ancora)
-                        opcoes={k:r for k,r in opcoes.items() if par_proximo(ancora,r,geo,pos)[0]}
+                        if not roteiro:opcoes={k:r for k,r in opcoes.items() if par_proximo(ancora,r,geo,pos)[0]}
                     # Sem visitas registradas, partir de um endereço já atribuído
                     # sempre que possível, evitando mudar a pessoa para outro bairro.
                     sementes=set(originais[lid])&set(opcoes) if not ancora else None
-                    novas=plano_proximo(opcoes,[l["usuario"]],cap,geo,pos,sementes=sementes)[l["usuario"]] if cap and opcoes else []
+                    novas=(plano_blocos(opcoes,[l["usuario"]],cap,geo,pos,ancora=ancora,sementes=sementes) if roteiro else plano_proximo(opcoes,[l["usuario"]],cap,geo,pos,sementes=sementes))[l["usuario"]] if cap and opcoes else []
                     for r in novas:disponiveis_novas.pop(r["local"],None)
                     antigos=set(originais[lid]);novos={r["local"] for r in novas}
                     planos[lid]=novas
-                    meta=resumo_proximidade(novas+([ancora] if ancora else []),geo,pos) or {"distancia_conferida":False,"distancia_m":None}
+                    if roteiro:
+                        descritas,meta=descrever_blocos(novas,geo,pos)
+                        roteiros_novos[lid]=(roteiro,descritas)
+                    else:meta=resumo_proximidade(novas+([ancora] if ancora else []),geo,pos) or {"distancia_conferida":False,"distancia_m":None}
                     propostas.append(dict(id=lid,nome=l["nome"],trabalhados=len(feitas),pendentes_antes=len(antigos),
                         pendentes_depois=len(novos),mantidos=len(antigos&novos),retirados=len(antigos-novos),novos=len(novos-antigos),
                         casas=[{k:r[k] for k in ("rua","numero","unidade","territorio")} for r in novas],**meta))
@@ -643,6 +747,17 @@ def registrar(app, db, exige, corpo, resumo, candidatos, gravar, corrigir_visita
                 for r in planos[lid]:
                     if r["local"] not in originais[lid]:
                         gravar_casa(c,lid,r,momento);incluidas+=1
+                if lid in roteiros_novos:
+                    roteiro,descritas=roteiros_novos[lid]
+                    ativos={r["local"]:r["id"] for r in c.execute("SELECT id,local FROM nc_casas WHERE lista=? AND retirada IS NULL",(lid,))}
+                    pend_ids={ativos[r["local"]] for r in descritas if r["local"] in ativos}
+                    ativos_ids=set(ativos.values())
+                    feitas_ids=[i for i in roteiro["ordem"] if i in ativos_ids and i not in pend_ids]
+                    feitas_ids.extend(sorted(ativos_ids-pend_ids-set(feitas_ids)))
+                    pares=[(i,roteiro["blocos"].get(str(i),1)) for i in feitas_ids]
+                    offset=max((n for _,n in pares),default=0)
+                    pares.extend((ativos[r["local"]],offset+r["bloco"]) for r in descritas if r["local"] in ativos)
+                    salvar_roteiro(c,lid,pares,roteiro["territorios"])
             return resp(dict(ok=True,retirados=removidas,novos=incluidas,listas=len(listas)))
 
     @app.post("/api/nao-em-casa/listas/enviar-anotar")
@@ -737,14 +852,24 @@ def registrar(app, db, exige, corpo, resumo, candidatos, gravar, corrigir_visita
                 if not r or r["origem"]!=csa["origem"]:
                     return erro("O endereço mudou de situação. Confira em Registros.",409)
                 # Manter as listas próximas também na movimentação manual.
-                escolhidas=[dict(local=x["local"],rua=x["rua"],numero=x["numero"],unidade=x["unidade"])
-                    for x in c.execute("SELECT local,rua,numero,unidade FROM nc_casas WHERE lista=? AND retirada IS NULL",(alvo,))]
+                roteiro=roteiro_lista(c,alvo)
+                escolhidas=[dict(x) for x in c.execute("SELECT id,local,rua,numero,unidade,territorio FROM nc_casas WHERE lista=? AND retirada IS NULL",(alvo,))]
+                if roteiro:
+                    permitidos=roteiro["territorios"]
+                    if permitidos is not None and r["territorio"] not in permitidos:
+                        return erro("Este endereço está fora dos territórios escolhidos para a lista.",409)
+                    ordem={i:k for k,i in enumerate(roteiro["ordem"])}
+                    escolhidas.sort(key=lambda a:(ordem.get(a["id"],len(ordem)),a["id"]))
                 escolhidas.append(r)
                 with GeoNC(base_ruas() if base_ruas else None,projetar) as geo:
                     pos={v["local"]:geo.posicao(v) for v in escolhidas}
-                    if resumo_proximidade(escolhidas,geo,pos) is None:
+                    if not roteiro and resumo_proximidade(escolhidas,geo,pos) is None:
                         return erro("O endereço fica distante da outra lista (limite de 500 m). Escolha uma lista próxima.",409)
-                gravar_casa(c,alvo,r,agora)
+                    novo_id=gravar_casa(c,alvo,r,agora)
+                    if roteiro:
+                        descritas,_=descrever_blocos(escolhidas,geo,pos)
+                        pares=[(novo_id if a["local"]==r["local"] else a["id"],a["bloco"]) for a in descritas]
+                        salvar_roteiro(c,alvo,pares,roteiro["territorios"])
             c.execute("UPDATE nc_casas SET retirada=? WHERE id=?",(agora,csa["id"]))
         return resp({"ok":True})
 
