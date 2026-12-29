@@ -462,6 +462,16 @@ function painel(container){
     }
     if(etapa<=3&&painelAcoes.lastElementChild){painelAcoes.lastElementChild.setAttribute("aria-describedby",erroGeracao.id);painelAcoes.append(erroGeracao);}
     palco.append(painelAcoes);
+    if(modo==="duplas"&&etapa!==3){
+      const c=window.AnotarSaidas.avisoClassificacao(()=>container.isConnected?turno:null,()=>pendentes(),async j=>{
+        if(consultaTurno)await consultaTurno;
+        if(!container.isConnected||!turno?.ativa)throw Error("A saída mudou. Abre novamente.");
+        const req={acao:"classificar_lote",classificacoes:[{usuario:j.usuario,grupo:j.grupo,faixa:j.faixa}]};
+        if(!await acaoTurno(req)){montarEtapa();throw Error(status.textContent||"Aguarda a atualização e tenta novamente.");}
+        gruposLocais=[];window.AnotarSaidas.mostrarErroAcao(erroGeracao,"",false);montarEtapa();
+      });
+      if(c)painelAcoes.append(c);
+    }
     if(turno?.ativa){palco.append(turnoTopo);if(turnoDuplas.childElementCount)palco.append(turnoDuplas);}
   }
   status.setAttribute("role","status");

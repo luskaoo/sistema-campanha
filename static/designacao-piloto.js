@@ -285,7 +285,46 @@ function motivoSemGrupo(ps){
  if(presentes.some(menor))return prefixo+"Cada criança precisa de dois adultos e cada adolescente de um, do mesmo grupo e com vínculo compatível.";
  return prefixo+"Confere o grupo e os vínculos. Convidados podem trabalhar entre si ou com voluntários A2, não com publicadores sem A2.";
 }
-function sugerir(d){const ps=nomesPresentes(d);if(ps.some(p=>p.selecionado&&(!["H","M"].includes(p.grupo)||!faixas.includes(p.faixa))))throw Error("Classifica os presentes antes de sugerir duplas.");const gs=duplas(ps,Math.random,d.historico||[],ps.some(p=>p.selecionado&&!aprovadoA2(p)));if(!gs.length)throw Error(motivoSemGrupo(ps));return gs;}
+function faltamClassificar(d,ids=d?.turno?.presentes||[]){
+ const selecionados=new Set(ids);return (d?.pessoas||[]).filter(p=>selecionados.has(p.id)&&(!["H","M"].includes(p.grupo)||!faixas.includes(p.faixa)));
+}
+function avisoClassificacao(ler,ids,salvar){
+ const pendentes=faltamClassificar(ler(),ids());if(!pendentes.length)return null;
+ const box=document.createElement("section");box.className="saida-classificar-pendentes";
+ const titulo=document.createElement("strong");titulo.textContent=pendentes.length===1?"1 presente sem classificação":pendentes.length+" presentes sem classificação";
+ const lista=document.createElement("ul");for(const p of pendentes){const li=document.createElement("li");li.textContent=p.nome;lista.append(li);}
+ const b=document.createElement("button");b.type="button";b.className="ghost saida-largo";b.textContent="Editar classificação";b.setAttribute("aria-haspopup","dialog");
+ b.onclick=()=>modalClassificarPresentes(ler,ids,salvar);box.append(titulo,lista,b);return box;
+}
+function modalClassificarPresentes(ler,ids,salvar){
+ const base=ler();if(!base)return;const pendentes=faltamClassificar(base,ids());if(!pendentes.length)return;
+ const dlg=document.createElement("dialog");dlg.className="nc-modal saida-classificar-modal";
+ dlg.innerHTML='<div class="u-modal-topo modal-topo-x"><h3 id="saida-classificar-titulo">Classificar presentes</h3><button type="button" class="modal-fechar-x" aria-label="Fechar">×</button></div><p class="nc-nota">Confere o grupo e a faixa etária de cada pessoa. A presença e as listas já enviadas serão preservadas.</p><div class="saida-classificar-lista"></div><p role="status" class="nc-nota" data-classificar-status></p>';
+ dlg.setAttribute("aria-labelledby","saida-classificar-titulo");
+ const lista=dlg.querySelector(".saida-classificar-lista"),nota=dlg.querySelector("[data-classificar-status]"),x=dlg.querySelector(".modal-fechar-x");
+ let ocupado=false;
+ const atualizar=()=>{const falta=faltamClassificar(ler(),ids());nota.textContent=falta.length?falta.length+" presente(s) ainda sem classificação.":"Tudo certo! Fecha e continua a geração.";if(!falta.length)for(const row of lista.children)row.hidden=true;};
+ for(const p of pendentes){
+  const row=document.createElement("section");row.className="saida-classificar-item";row.dataset.classificarId=p.id;
+  row.innerHTML='<strong>'+esc(p.nome)+'</strong><div class="saida-classificar-campos"><label>Grupo<select data-classificar-grupo>'+op("","Selecionar",p.grupo)+op("H","Homem",p.grupo)+op("M","Mulher",p.grupo)+'</select></label><label>Faixa etária<select data-classificar-faixa>'+op("","Selecionar",p.faixa)+faixas.map(f=>op(f,f,p.faixa)).join("")+'</select></label></div><p class="saida-erro-acao" role="alert" hidden></p><button type="button" class="nc-primario saida-largo">Salvar classificação</button>';
+  const g=row.querySelector("[data-classificar-grupo]"),f=row.querySelector("[data-classificar-faixa]"),b=row.querySelector("button"),aviso=row.querySelector("[role=alert]");
+  b.onclick=async()=>{
+   if(ocupado)return;
+   mostrarErroAcao(aviso,"",false);
+   if(!["H","M"].includes(g.value)||!faixas.includes(f.value)){mostrarErroAcao(aviso,"Seleciona o grupo e a faixa etária.",false);return;}
+   const agora=ler();
+   if(!agora||agora.id!==base.id||!faltamClassificar(agora,ids()).some(q=>q.id===p.id)){mostrarErroAcao(aviso,"O cadastro ou a presença mudou. Fecha e abre novamente.",false);return;}
+   ocupado=true;for(const bt of lista.querySelectorAll("button"))bt.disabled=true;x.disabled=true;
+   try{await salvar({acao:"classificar",usuario:p.id,grupo:g.value,faixa:f.value});row.remove();atualizar();}
+   catch(e){if(ler()?.id===base.id&&!faltamClassificar(ler(),ids()).some(q=>q.id===p.id)){row.remove();atualizar();nota.textContent="Cadastro atualizado em outra tela. "+nota.textContent;}else mostrarErroAcao(aviso,e.message||"Não foi possível salvar. Tenta novamente.",false);}
+   finally{ocupado=false;for(const bt of lista.querySelectorAll("button"))bt.disabled=false;x.disabled=false;}
+  };
+  lista.append(row);
+ }
+ x.onclick=()=>{if(!ocupado)dlg.close();};dlg.addEventListener("cancel",e=>{if(ocupado)e.preventDefault();});dlg.addEventListener("close",()=>dlg.remove(),{once:true});
+ document.body.append(dlg);atualizar();dlg.showModal();
+}
+function sugerir(d){const ps=nomesPresentes(d),faltam=faltamClassificar(d);if(faltam.length)throw Error("Classifica antes de sugerir duplas: "+faltam.map(p=>p.nome).join(", ")+".");const gs=duplas(ps,Math.random,d.historico||[],ps.some(p=>p.selecionado&&!aprovadoA2(p)));if(!gs.length)throw Error(motivoSemGrupo(ps));return gs;}
 function modalRetirada(nome){
  return new Promise(resolve=>{
   const dlg=document.createElement("dialog");dlg.className="nc-modal saida-retirada";
@@ -502,7 +541,7 @@ async function atualizar(j=null,esperado=S){
  if(j&&acoesEdicao.includes(j.acao)){if(emConsulta(s)){msg("Toca em Alterar designação antes de editar.");return false;}if(s.ui.editando)j={...j,confirmar_edicao:true};}
  const pedir=dados=>s.simulacao?Promise.resolve(simularAcao(s,dados)):api("designacao",dados);
  if(s.ocupado)return false;s.ocupado=true;
- try{let d=await pedir(j?{...j,id:s.d?.id,rev:s.d?.rev}:null);if(S!==s)return false;if(!j&&!s.suprimirRetomar&&d.pode_retomar&&!d.recebida){try{d=await pedir({acao:"retomar",id:d.id,rev:d.rev})}catch{}if(S!==s)return false} s.suprimirRetomar=false;if(j?.acao==="reiniciar"){if(s.piloto||s.novoFluxo){s.ui.etapa=1;s.ui.modo="pares";s.ui.aberto=true;}s.limite=2;s.territorio="";s.ui.verSemQuadra=false;}if(["enviar","reiniciar","encerrar"].includes(j?.acao)){s.ui.editando=false;s.ui.edicao=null;}sincronizarDesignacao(s,d,!j||["presenca","classificar","novo","prazo","trocar_dupla","enviar","incluir_pendentes","sugerir_pendentes"].includes(j.acao));render();if(j)msg(s.simulacao?(j.acao==="enviar"?"Envio simulado. Nada foi enviado.":"Teste atualizado. Nada foi salvo."):["iniciar","encerrar"].includes(j.acao)?"":"Atualizado.");return true;}
+ try{let d=await pedir(j?{...j,id:s.d?.id,rev:s.d?.rev}:null);if(S!==s)return false;if(!j&&!s.suprimirRetomar&&d.pode_retomar&&!d.recebida){try{d=await pedir({acao:"retomar",id:d.id,rev:d.rev})}catch{}if(S!==s)return false} s.suprimirRetomar=false;if(j?.acao==="reiniciar"){if(s.piloto||s.novoFluxo){s.ui.etapa=1;s.ui.modo="pares";s.ui.aberto=true;}s.limite=2;s.territorio="";s.ui.verSemQuadra=false;}if(["enviar","reiniciar","encerrar"].includes(j?.acao)){s.ui.editando=false;s.ui.edicao=null;}sincronizarDesignacao(s,d,!j||["presenca","classificar","classificar_lote","novo","prazo","trocar_dupla","enviar","incluir_pendentes","sugerir_pendentes"].includes(j.acao));render();if(j)msg(s.simulacao?(j.acao==="enviar"?"Envio simulado. Nada foi enviado.":"Teste atualizado. Nada foi salvo."):["iniciar","encerrar"].includes(j.acao)?"":"Atualizado.");return true;}
  catch(e){if(S===s){if(e.status===409){try{const d=await pedir(null);if(S!==s)return false;sincronizarDesignacao(s,d,true);render();}catch{}}
  const alvo=j?.acao==="enviar"?"des-envio-aviso":j?.acao==="previa"?(s.acaoPrevia||"des-quadras-aviso"):j?.acao==="ajustar_quadra"?"des-envio-aviso":j?.acao==="trocar_dupla"?"des-sortear-aviso":null;
  const texto=e.status===409&&j?.acao==="previa"&&alvo!=="des-gerar-erro"?"A saída mudou enquanto preparavas a prévia. Confere os presentes e tenta novamente.":e.message;
@@ -995,6 +1034,12 @@ function organizarPiloto(s,el){
   else acoes.append(botao("Voltar",()=>irEtapa(2),false),botao("Enviar designações",()=>{if(modo==="pares")$el("des-apenas-pares").click();else $el("des-enviar").click();}));
  }
  if(acoes.childElementCount){if(etapa===1||etapa===2){acoes.lastElementChild.setAttribute("aria-describedby",erroGeracao.id);acoes.append(erroGeracao);}palco.append(acoes);}
+ const idsClassificar=()=>publicada?pendentesDesignacao(s.d,s.grupos).map(p=>p.id):s.d.turno?.presentes||[];
+ const classificar=avisoClassificacao(()=>S===s?s.d:null,idsClassificar,async j=>{
+  if(S!==s||!s.d.ativa)throw Error("A saída mudou. Abre novamente.");
+  s.ui.erroGeracao="";const req=s.simulacao?j:{acao:"classificar_lote",classificacoes:[{usuario:j.usuario,grupo:j.grupo,faixa:j.faixa}]};if(!await atualizar(req,s))throw Error($("des-msg")?.textContent||"Aguarda a atualização e tenta novamente.");
+ });
+ if(classificar){if(etapa===1||etapa===2)acoes.append(classificar);else palco.prepend(classificar);}
 
 }
 
@@ -1161,7 +1206,7 @@ async function atualizarAtalho(eu){
 }
 window.designacaoAtalho=atualizarAtalho;window.designacaoFecharAtalho=()=>{++atalhoSeq;clearInterval(atalhoTimer);if($("des-atalho-registro"))$("des-atalho-registro").hidden=true;};
 window.designacaoAbrir=abrir;window.designacaoFechar=fechar;window.designacaoPilotoAbrir=abrirPilotoNovo;
-window.AnotarSaidas={rotuloA2,api,montarPresenca,previaDuplas,sugerir,trocar,btn,esc,dataHora,presencaComConfirmacao,registroSaida,reciboSaida,rotuloPresenca,statusSaida,textoPresentes,botaoListaPresenca,atualizarBotaoListaPresenca,botaoTurno,presencaFechadaHTML,avisoAcao,mostrarErroAcao};
+window.AnotarSaidas={rotuloA2,api,montarPresenca,previaDuplas,sugerir,trocar,btn,esc,dataHora,presencaComConfirmacao,registroSaida,reciboSaida,rotuloPresenca,statusSaida,textoPresentes,botaoListaPresenca,atualizarBotaoListaPresenca,botaoTurno,presencaFechadaHTML,avisoAcao,mostrarErroAcao,faltamClassificar,avisoClassificacao};
 async function abrirPublica(){
  const alvo=$("des-publico");if(!alvo)return;
  const token=location.hash.slice(1);let urls=[],timer=null,ocupado=false,versao="";
