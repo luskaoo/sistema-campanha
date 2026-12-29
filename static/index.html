@@ -1425,7 +1425,7 @@ html.anotar-ios-app #anotar-estrutura > nav {
 #figurinhas .fig-mascotes>small{display:block;margin-top:.3rem;color:#746957}
 </style>
 <link rel="stylesheet" href="/designacao-piloto.css?v=18">
-<link rel="stylesheet" href="/nc-piloto.css?v=18">
+<link rel="stylesheet" href="/nc-piloto.css?v=19">
 <style>
 #ficha .v2-turno-selecao{width:100%;min-width:0;max-height:min(42dvh,24rem);overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;display:flex;flex-direction:column;gap:.25rem}
 #ficha .v2-turno-row{display:grid;grid-template-columns:22px minmax(0,1fr);flex:0 0 auto;align-items:center;gap:.65rem;min-width:0;padding:.5rem;border-bottom:1px solid var(--line);min-height:44px;font-size:.9rem;cursor:pointer}
@@ -1925,7 +1925,7 @@ html.anotar-ios-app #anotar-estrutura > nav {
       <button class="ghost mural-mais" id="mural-mais" type="button" hidden>Ver mais publicações</button>
     </section>
     <section class="page" id="designacao" aria-labelledby="des-titulo" hidden>
-      <div class="des-cabecalho"><h2 id="des-titulo">Designação</h2><div class="des-topo-acoes" role="group" aria-label="Ações da designação">
+      <div class="des-cabecalho"><h2 id="des-titulo">Campo</h2><div class="des-topo-acoes" role="group" aria-label="Ações de Campo">
 
         <span id="des-teste-barra" hidden><button type="button" class="saida-icone" id="des-teste-alternar" title="Modo de teste" aria-label="Modo de teste" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3h6M10 3v7L4.5 19a1.3 1.3 0 0 0 1.1 2h12.8a1.3 1.3 0 0 0 1.1-2L14 10V3M7 15h10"/><path d="M10 18h.01m5-1h.01"/></svg></button></span>
         <button type="button" class="saida-icone" id="des-reiniciar" title="Reiniciar designação" aria-label="Reiniciar designação" hidden disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 2.7-6.4L3 8m0-5v5h5"/></svg></button>
@@ -2210,7 +2210,7 @@ html.anotar-ios-app #anotar-estrutura > nav {
       <button class="tab" data-p="meus" type="button" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 4h14v16H5zM9 9h6M9 13h6M9 17h3"/></svg><span>Meus registros</span></button>
       <button class="tab" data-p="nao-em-casa" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10 12 3l9 7M5 9v11h14V9M9 14h6"/></svg><span>Não em Casa</span></button>
       <button class="tab" type="button" data-p="agenda"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18M8 15h2m4 0h2"/></svg><span>Agenda</span></button>
-      <button class="tab" data-p="designacao" type="button" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="7" r="3"/><circle cx="17" cy="8" r="2.5"/><path d="M2 20v-2a6 6 0 0 1 12 0v2m2-5a5 5 0 0 1 6 5"/></svg><span>Designação</span></button>
+      <button class="tab" data-p="designacao" type="button" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="7" r="3"/><circle cx="17" cy="8" r="2.5"/><path d="M2 20v-2a6 6 0 0 1 12 0v2m2-5a5 5 0 0 1 6 5"/></svg><span>Campo</span></button>
       <button class="tab" data-p="nc-piloto" type="button" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M9 3h6m-5 0v7l-5 8a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-8V3M8 15h8"/></svg><span>Não em Casa (piloto)</span></button>
       <button class="tab" data-p="designacao-piloto" type="button" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M9 3h6m-5 0v7l-5 8a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-8V3M8 15h8"/></svg><span>Designações (piloto)</span></button>
       <button class="tab" data-p="figurinhas" type="button" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a10 10 0 1 0 10 10h-6a4 4 0 0 1-4-4V2Z"/><path d="M12 2a10 10 0 0 1 10 10"/><path d="M8 11v1m3 4c-1.4 1-3.4 1-4.8-.4"/></svg><span>Figurinhas</span></button>
@@ -2235,7 +2235,7 @@ html.anotar-ios-app #anotar-estrutura > nav {
       <span id="registro-rotulo">Registrar</span>
     </button>
     <button class="tab" data-p="nao-em-casa"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10 12 3l9 7M5 9v11h14V9M9 14h6"/></svg>Não em Casa</button>
-    <button class="tab" data-p="designacao" type="button" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="7" r="3"/><circle cx="17" cy="8" r="2.5"/><path d="M2 20v-2a6 6 0 0 1 12 0v2m2-5a5 5 0 0 1 6 5"/></svg><span>Designação</span></button>
+    <button class="tab" data-p="designacao" type="button" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="7" r="3"/><circle cx="17" cy="8" r="2.5"/><path d="M2 20v-2a6 6 0 0 1 12 0v2m2-5a5 5 0 0 1 6 5"/></svg><span>Campo</span></button>
     <button class="tab" data-p="registros">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10"/></svg>
       Registros
@@ -5827,11 +5827,11 @@ window.AnotarMaps=(()=>{
   return {url,link,proxima,escolher,cidadeSarandi};
 })();
 </script>
-<script src="/nao-em-casa.js?v=51"></script>
+<script src="/nao-em-casa.js?v=52"></script>
 <script src="/mural.js?v=24"></script>
 <script src="/figurinhas.js?v=18"></script>
-<script src="/designacao-piloto.js?v=46"></script>
-<script src="/nc-piloto.js?v=11"></script>
+<script src="/designacao-piloto.js?v=47"></script>
+<script src="/nc-piloto.js?v=12"></script>
 <script src="/territorio-quadras.js?v=1"></script>
 <script src="/agenda.js?v=campanha-retornos-21"></script>
 <script src="/instalar-anotar.js?v=3"></script>
@@ -5855,7 +5855,7 @@ window.AnotarMaps=(()=>{
     document.getElementById("app-iniciando").hidden=true;
     document.querySelector("nav").hidden=false;
     // Não recarrega automaticamente: pode haver uma anotação em andamento.
-    const local=207, painel=document.getElementById("app-atualizacao"), botao=document.getElementById("app-atualizar");
+    const local=208, painel=document.getElementById("app-atualizacao"), botao=document.getElementById("app-atualizar");
     let verificada=0, nova=0, conferindo=false;
     async function conferir(){
       if(convite||redefinicao||document.hidden||!navigator.onLine||conferindo||Date.now()-verificada<5000)return;

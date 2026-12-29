@@ -58,8 +58,7 @@ try:
             pg.goto(url)
             pg.locator("#tab-mais").click()
             pg.locator('#tabs [data-p="nao-em-casa"]').click()
-            pg.get_by_role("button",name="Gerar listas para presentes sem lista").click()
-            pg.get_by_role("button",name="Continuar",exact=True).click()
+            pg.locator("[data-nc-gerar-atrasados]").click()
             metrics=pg.locator("#nc-app .nc-metrica-detalhes strong")
             expect(metrics).to_have_text(["9","8"])
             sel=pg.locator(".nc-territorio-abrir");sel.click()
@@ -87,7 +86,7 @@ try:
                 with pg.expect_response(lambda q:q.url.endswith("/api/saidas/nc") and q.request.method=="POST"):
                     pg.locator(f"[data-pres-id='{i}']").check()
                 expect(pg.locator(f"[data-pres-id='{i}']")).to_be_checked()
-            pg.get_by_role("button",name="Continuar",exact=True).click()
+            pg.get_by_role("button",name="Gerar listas para 4 presentes",exact=True).click()
             sel.click();dlg.get_by_role("button",name="Territ\u00f3rio 12 (2 dispon\u00edveis)").click();dlg.get_by_role("button",name="Aplicar").click()
             with pg.expect_response(lambda q:q.url.endswith("/gerar") and q.request.method=="POST") as resp:
                 pg.get_by_role("button",name="Gerar listas",exact=True).click()

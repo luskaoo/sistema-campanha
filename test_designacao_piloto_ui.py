@@ -689,7 +689,7 @@ try:
    writes_p=[];errors_p=[]
    pp=cx.new_page();pp.on("request",lambda r:writes_p.append(r.url) if r.method!="GET" and "/api/saidas/" in r.url else None);pp.on("pageerror",lambda e:errors_p.append(str(e)))
    pp.goto(base+"/#/designacao-piloto")
-   expect(pp.locator("#des-titulo")).to_have_text("Designações (piloto)")
+   expect(pp.locator("#des-titulo")).to_have_text("Campo (teste)")
    expect(pp.locator("#des-presenca-lista")).to_be_visible();expect(pp.locator("#des-presenca-lista")).to_contain_text("0 presentes")
    for i in range(1,9):
     pp.locator(f'[data-pres-id="{-i}"]').check();expect(pp.locator("#des-presenca-lista")).to_contain_text(f"{i} presente" if i==1 else f"{i} presentes")

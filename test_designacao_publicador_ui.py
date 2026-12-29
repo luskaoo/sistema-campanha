@@ -87,7 +87,7 @@ try:
         # Master pilot still separated from real state entirely.
         cx=b.new_context(viewport={"width":390,"height":844},service_workers="block");login(cx,"Master Teste");mapas(cx)
         before=cx.request.get(base+"/api/saidas/designacao").json()["rev"]
-        p=cx.new_page();p.goto(base+"/#/designacao-piloto");expect(p.locator("#des-titulo")).to_have_text("Designações (piloto)")
+        p=cx.new_page();p.goto(base+"/#/designacao-piloto");expect(p.locator("#des-titulo")).to_have_text("Campo (teste)")
         expect(p.locator("#des-presenca-lista")).to_contain_text("0 presentes")
         assert cx.request.get(base+"/api/saidas/designacao").json()["rev"]==before
         cx.close();b.close()

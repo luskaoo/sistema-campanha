@@ -269,3 +269,19 @@
 .saida-ajudantes-lista label+label{border-top:1px solid var(--line)}
 .saida-ajudantes-lista input[type=checkbox]{width:24px;height:24px;min-width:24px;min-height:0;flex:none;margin:0;padding:0;accent-color:#b86a0d}
 .saida-ajudantes-lista span{overflow-wrap:anywhere}
+
+/* Saida em andamento: keep location visible and prioritize the next action. */
+:is(#designacao.des-piloto-novo,#nc-app,#ncp-app) .saida-quatro-etapas{grid-template-columns:repeat(4,minmax(0,1fr));gap:.3rem}
+:is(#designacao.des-piloto-novo,#nc-app,#ncp-app) .saida-quatro-etapas button{flex-direction:column;gap:.15rem;padding:.35rem .12rem;font-size:clamp(.68rem,2.8vw,.82rem);min-height:54px;line-height:1.1;white-space:normal;text-align:center}
+:is(#designacao.des-piloto-novo,#nc-app,#ncp-app) .saida-quatro-etapas button span:last-child{font-size:inherit;line-height:1.1;overflow-wrap:normal}
+:is(#designacao,#nc-app,#ncp-app) .saida-presenca-compacta{justify-content:space-between;min-height:44px;width:100%}
+:is(#designacao,#nc-app) .saida-opcoes{border:1px solid var(--line);border-radius:.65rem;padding:.45rem .65rem;margin:0;min-width:0}
+:is(#designacao,#nc-app) .saida-opcoes summary{min-height:36px;display:flex;align-items:center;gap:.45rem;cursor:pointer;font-weight:650;color:var(--muted)}
+:is(#designacao,#nc-app) .saida-opcoes summary::before{content:"\25B8";color:var(--muted)}
+:is(#designacao,#nc-app) .saida-opcoes[open] summary::before{content:"\25BE"}
+:is(#designacao,#nc-app) .saida-opcoes[open]>:not(summary){margin-top:.45rem;width:100%}
+:is(#designacao,#nc-app) .saida-opcoes:not([open])>:not(summary){display:none!important}
+:is(#designacao,#nc-app) .saida-largo[data-nc-gerar-atrasados],:is(#designacao,#nc-app) .saida-largo[data-nc-enviar-pendentes]{width:100%;min-height:48px;margin:0}
+
+:is(#designacao,#nc-app) .saida-listas-ferramentas.saida-ferramentas-compactas{grid-template-columns:minmax(0,1fr) 44px;align-items:center;gap:.45rem}
+:is(#designacao,#nc-app) .saida-ferramentas-compactas .saida-consultar{display:grid;place-items:center;min-width:44px;width:44px;min-height:44px;padding:0;margin:0}

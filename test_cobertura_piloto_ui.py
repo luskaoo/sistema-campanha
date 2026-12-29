@@ -90,7 +90,7 @@ try:
             pg.locator("#excluir-x:visible, #excluir-voltar:visible").click()
             assert ctx.request.get(base+"/api/saidas/designacao").json()["rev"]==real["rev"]
             pg.locator("#des-teste-alternar").click()
-            expect(pg.locator("#des-titulo")).to_have_text("Designações (piloto)")
+            expect(pg.locator("#des-titulo")).to_have_text("Campo (teste)")
             conferir_topo(["des-teste-alternar","des-reiniciar"])
             expect(pg.locator("#des-iniciar")).to_have_text("Encerrar designação")
             expect(pg.locator("#des-presenca-lista")).to_contain_text("0 presentes")

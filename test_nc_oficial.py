@@ -125,7 +125,7 @@ with TemporaryDirectory(prefix="anotar-nc-oficial-") as tmp:
                             actions.length===2 && actions[0].right+6<=actions[1].left &&
                             Math.abs(actions[0].top-actions[1].top)<1 && Math.abs(actions[0].left-card.left)<2 &&
                             Math.abs(actions[1].right-card.right)<2 && Math.abs(f.left-card.left)<2 &&
-                            (innerWidth<600 ? view.top>=search.bottom+6&&Math.abs(view.right-search.right)<2 : view.left>=search.right+6) &&
+                            (view.left>=search.right+5&&Math.abs(view.top-search.top)<8) &&
                             ck.width<=25&&ck.height<=25 && document.documentElement.scrollWidth<=innerWidth+1;
                     }""")
                     pg.screenshot(path=f".qa-venv/nc-presenca-{w}.png",full_page=True)
@@ -216,10 +216,10 @@ with TemporaryDirectory(prefix="anotar-nc-oficial-") as tmp:
                     pg.get_by_role("button",name="Encerrar",exact=True).click()
                     expect(pg.locator("#des-iniciar")).to_have_text("Iniciar")
                     pg.locator("#des-teste-alternar").click()
-                    expect(pg.locator("#des-titulo")).to_have_text("Designações (piloto)")
+                    expect(pg.locator("#des-titulo")).to_have_text("Campo (teste)")
                     expect(pg.locator("#des-teste-alternar")).to_have_attribute("aria-label","Sair do teste")
                     pg.get_by_role("link",name="Sair do teste").click()
-                    expect(pg.locator("#des-titulo")).to_have_text("Designação")
+                    expect(pg.locator("#des-titulo")).to_have_text("Campo")
                     assert [l for l in master.get(rota+"/gestao").json["listas"] if l["ativa"]]==atual
                     assert not errs,errs
                     (pg.locator('#tabs [data-p="nao-em-casa"]').click() if pg.locator('#tabs [data-p="nao-em-casa"]').is_visible() else (pg.locator("#tab-mais").click(),pg.locator('#mais-abas [data-p="nao-em-casa"]').click()))

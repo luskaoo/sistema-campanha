@@ -443,7 +443,7 @@ function montarPresenca(raiz,tipo,ler,executar,ui){
  (ui.editar===p.id?'<div class="saida-inset"><label>Grupo<select data-pres-grupo>'+op("","Selecionar",p.grupo)+op("H","Homem",p.grupo)+op("M","Mulher",p.grupo)+'</select></label><label>Faixa etária<select data-pres-faixa>'+op("","Selecionar",p.faixa)+faixas.map(f=>op(f,f,p.faixa)).join("")+'</select></label><button class="nc-primario" type="button" data-pres-classificar="'+p.id+'">Salvar classificação</button></div>':"")).join("")+'</div><button type="button" class="ghost saida-largo" data-pres-novo>+ Novo participante</button>'+
  (ui.novo?'<div class="saida-inset"><label>Nome<input data-pres-nome maxlength="80"></label><label>Vínculo<select data-pres-vinculo>'+op("publicador","Publicador (sem A2)","publicador")+(ui.piloto||(typeof eu!=="undefined"&&eu?.tipo==="master")?op("sarandi","Voluntário (A2 Aprovada)","publicador"):"")+op("fora","Convidado (Fora)","publicador")+'</select></label><button type="button" class="nc-primario" data-pres-cadastrar>Cadastrar convite pendente</button></div>':"")+'</div>':"");
  const redraw=()=>montarPresenca(raiz,tipo,ler,executar,ui);
- const alternar=raiz.querySelector("[data-pres-toggle]");atualizarBotaoListaPresenca(alternar,n,aberto);alternar.onclick=()=>{ui.aberto=!aberto;redraw();raiz.querySelector("[data-pres-toggle]")?.focus({preventScroll:true});};
+ const alternar=raiz.querySelector("[data-pres-toggle]");atualizarBotaoListaPresenca(alternar,n,aberto);if(ui.compacto){alternar.setAttribute("aria-label",aberto?"Recolher presença":"Editar presença");alternar.innerHTML='<span>'+(aberto?"Recolher presença":"Editar presença")+'</span>'+arrow;alternar.classList.add("saida-presenca-compacta");}alternar.onclick=()=>{ui.aberto=!aberto;redraw();raiz.querySelector("[data-pres-toggle]")?.focus({preventScroll:true});};
  if(!aberto)return;
  const buscar=raiz.querySelector("[data-pres-busca]");
  if(ui.calendarioPresenca)buscar.after(ui.calendarioPresenca);buscar.oninput=()=>{ui.busca=buscar.value;const pos=buscar.selectionStart;redraw();const b=raiz.querySelector("[data-pres-busca]");b.focus({preventScroll:true});b.setSelectionRange(pos,pos)};
@@ -948,7 +948,7 @@ function render(){
  (agrupamento.sem.length?'<div class="des-territorio-grupo" data-des-grupo-territorio="sem"><h3>Duplas sem quadra</h3>'+agrupamento.sem.map(i=>cardGrupo(i,"")).join("")+'</div>':"")+
 
  registroSaida(d)+btn("des-atualizar","Atualizar");
- montarPresenca($("des-presenca-lista"),"designacao",()=>estado.d,executar,S.ui);
+ S.ui.compacto=!!estado.novoFluxo;montarPresenca($("des-presenca-lista"),"designacao",()=>estado.d,executar,S.ui);
  previaDuplas($("des-pares"),d,grupos,S.ui,(gs,erro,troca)=>troca?executar({acao:"trocar_dupla",...troca}):msg(erro,"des-sortear-aviso"),"des");
  if(bloqueada){for(const id of ["des-limite","des-territorio","des-sortear","des-distribuir"])$(id).disabled=true;el.querySelectorAll("[data-des-quadra],[data-des-atribuicao],[data-des-retirar],[data-des-editar],[data-par-editar],[data-des-encerrar]").forEach(b=>b.disabled=true);}
  if($("des-modo-edicao"))$("des-modo-edicao").onclick=async()=>{const s=S;if(emConsulta(s)){s.ui.editando=true;render();return;}const alterou=JSON.stringify(s.config)!==JSON.stringify(s.d.turno.config||{})||JSON.stringify(s.grupos)!==JSON.stringify(s.d.turno.grupos||[]);if(alterou){if(!await confirmarAnotar("Descartar alterações não salvas?","Gera a prévia antes de concluir se quiseres manter as alterações.","Descartar"))return;if(S!==s)return;sincronizarDesignacao(s,s.d,false);}s.ui.editando=false;s.ui.edicao=null;render();};
@@ -1043,7 +1043,7 @@ function render(){
 // Novo fluxo somente para o ambiente de teste Master. Usa as mesmas operações de simulação.
 async function abrirPilotoNovo(eu){
  if(eu?.tipo!=="master")return;
- fechar();const pagina=$("designacao");pagina.classList.add("des-piloto-novo");$("des-titulo").textContent="Designações (piloto)";$("des-minha").parentElement.hidden=true;
+ fechar();const pagina=$("designacao");pagina.classList.add("des-piloto-novo");$("des-titulo").textContent="Campo (teste)";$("des-minha").parentElement.hidden=true;
  const s=S={piloto:true,simulacao:true,tipo:"master",cid:eu.congregacao?.id,eu,aba:"gestao",ui:{piloto:true,etapa:1,aberto:true},config:{},grupos:[],limite:2};
  $("des-conteudo").textContent="Carregando ambiente de teste…";msg("");renderSimToolbar(s);
  try{
@@ -1060,11 +1060,11 @@ function organizarPiloto(s,el){
  const pendencia=$el("des-pendencias"),presenca=$el("des-presenca-lista").parentElement,config=$el("des-limite").closest(".nc-card"),territorios=$el("des-territorios-card"),previa=$el("des-pares"),tituloPrevia=$el("des-titulo-previa"),envio=$el("des-envio-aviso"),mapas=[...el.querySelectorAll(".des-territorio-grupo")],registro=el.querySelector(".saida-registros");
  const botao=(texto,fn,prim=true)=>{const b=make("button",prim?"nc-primario saida-largo":"ghost saida-largo");b.type="button";b.textContent=texto;b.onclick=fn;return b;};
  const irEtapa=n=>{s.ui.etapa=n;s.ui.erroGeracao="";s.ui.buscaDupla="";s.ui.edicao=null;render();$("des-titulo").scrollIntoView({block:"start"});};
- const etapas=make("div","des-piloto-etapas saida-etapas");["Presença","Organizar","Conferir"].forEach((nome,i)=>{const b=make("button","",'<span>'+(i+1)+'</span><span>'+nome+'</span>');b.type="button";b.disabled=publicada||i+1>etapa;b.setAttribute("aria-current",i+1===etapa?"step":"false");b.onclick=()=>irEtapa(i+1);etapas.append(b);});
+ const etapas=make("div","des-piloto-etapas saida-etapas"+(publicada?" saida-quatro-etapas":""));(publicada?["Presença","Organizar","Conferir","Em andamento"]:["Presença","Organizar","Conferir"]).forEach((nome,i)=>{const b=make("button","",'<span>'+(i+1)+'</span><span>'+nome+'</span>');b.type="button";b.disabled=publicada?(i===1&&!sem):i+1>etapa;b.setAttribute("aria-current",i+1===etapa?"step":"false");b.onclick=()=>{if(!publicada){irEtapa(i+1);return;}if(i===0){$el("des-marcar-atrasados").click();return;}if(i===1){$el("des-sortear-pendentes")?.click();return;}if(i===2){el.querySelector(".saida-listas-ferramentas")?.scrollIntoView({block:"start"});return;}el.scrollIntoView({block:"start"});};etapas.append(b);});
  const palco=make("div","des-piloto-palco"),resumo=make("div","des-piloto-resumo saida-resumo",'<strong>'+(publicada?"Saída em andamento":etapa===1?"Quem está presente?":etapa===2?"Como vamos trabalhar?":"Conferir designação")+'</strong>');
- resumo.append(botaoCardPresentes(()=>S===s?s.d:null,()=>[grupos.length?grupos.length+(grupos.length===1?" grupo":" grupos"):"",publicada?recebidos+" designados":""].filter(Boolean).join(" · ")));
- const stash=make("div","des-piloto-oculto");stash.hidden=true;for(const c of [...el.children])stash.append(c);el.append(etapas,resumo,palco,stash);etapas.hidden=publicada;
- const ajuda=cardAjudantes(()=>S===s?s.d:null,j=>atualizar(j,s));if(ajuda)resumo.after(ajuda);
+ resumo.append(botaoCardPresentes(()=>S===s?s.d:null,()=>publicada?(sem?sem+(sem===1?" presente sem dupla":" presentes sem dupla"):recebidos+" designados"):(grupos.length?grupos.length+(grupos.length===1?" grupo":" grupos"):"")));
+ const stash=make("div","des-piloto-oculto");stash.hidden=true;for(const c of [...el.children])stash.append(c);el.append(etapas,resumo,palco,stash);etapas.hidden=false;
+ const ajuda=cardAjudantes(()=>S===s?s.d:null,j=>atualizar(j,s));if(ajuda&&!publicada)resumo.after(ajuda);
  const acoes=make("div","des-piloto-acoes saida-proximos"),erroGeracao=avisoAcao("des-gerar-erro",s.ui.erroGeracao||"");
  const mostrarPresenca=()=>{palco.append(presenca);$el("des-sortear").hidden=true;$el("des-sortear-aviso").hidden=true;};
  const mostrarConfiguracao=(comMapas)=>{
@@ -1092,15 +1092,18 @@ function organizarPiloto(s,el){
  }else{
   const busca=pendencia.querySelector(".des-busca-grupo"),buscaResumo=$el("des-busca-resumo");
   if(publicada){
-   if(sem){const alerta=make("div","des-piloto-alerta",'<strong>'+sem+' presentes sem dupla</strong>');const b=$el("des-sortear-pendentes");if(b){b.textContent="Sugerir duplas para os "+sem+" presentes";alerta.append(b);}const incluir=$el("des-incluir-atrasados");if(incluir)alerta.append(incluir);palco.append(alerta);}
+   const send=$el("des-enviar-pendentes");if(send){send.textContent="Enviar designações pendentes";palco.append(send);}
+   if(sem){const b=$el("des-sortear-pendentes");if(b){b.textContent="Designar "+sem+(sem===1?" presente":" presentes");b.classList.add("saida-largo");palco.append(b);}}
    const marcar=$el("des-marcar-atrasados");palco.append(presenca);$el("des-sortear").hidden=true;$el("des-sortear-aviso").hidden=true;marcar.hidden=true;
-   const ajustes=make("div","des-saida-ajustes");ajustes.append($el("des-modo-edicao"),$el("des-atualizar"));palco.append(ajustes);
+   const opcoes=make("details","saida-opcoes","<summary>Outras opções</summary>");opcoes.open=!!s.ui.opcoes||!!edicao;opcoes.ontoggle=()=>{s.ui.opcoes=opcoes.open;};if(ajuda)opcoes.append(ajuda);
+   const incluir=$el("des-incluir-atrasados");if(incluir)opcoes.append(incluir);
+   opcoes.append($el("des-atualizar"));palco.append(opcoes);const ajustes=make("div","des-saida-ajustes");ajustes.append($el("des-modo-edicao"));palco.append(ajustes);
    if(edicao)mostrarConfiguracao(false);
-   if(!edicao){palco.append(territorios);$el("des-distribuir").hidden=true;$el("des-vagas-resumo").hidden=true;$el("des-quadras-aviso").hidden=true;}
+   if(!edicao){if(modoTerritorio(t,s.config))palco.append(territorios);else mapas.forEach(m=>{if(m.dataset.desGrupoTerritorio==="sem")m.querySelector("h3").textContent="Duplas designadas";});$el("des-distribuir").hidden=true;$el("des-vagas-resumo").hidden=true;$el("des-quadras-aviso").hidden=true;}
   }else{if(modo==="territorio"&&semQ){const aviso=make("div","des-piloto-alerta",'<strong>'+semQ+' grupo(s) sem quadra</strong><span>Acrescenta território ou envia somente os nomes para esses grupos.</span>');aviso.append(botao("Ajustar territórios",()=>irEtapa(2),false));palco.append(aviso);}territorios.querySelector("h3").textContent="Conferir grupos";palco.append(territorios);$el("des-distribuir").hidden=modo!=="territorio";$el("des-vagas-resumo").hidden=modo!=="territorio";$el("des-quadras-aviso").hidden=modo!=="territorio";}
   if(!publicada&&sem){const faltando=pendentesDesignacao(s.d,grupos);const aviso=make("div","des-piloto-alerta","<strong>"+sem+" presente(s) sem dupla</strong><span>Os grupos anteriores ficam preservados. Sugere novos grupos ou inclui os presentes manualmente.</span>");aviso.append(make("span","",esc(faltando.map(p=>p.nome).join(", "))),botao("Sugerir duplas dos pendentes",()=>sugerirAtrasados(),true),botao("Incluir presentes sem dupla",()=>abrirPendentes(),false));palco.append(aviso);}
   if(!publicada&&modo==="pares")territorios.hidden=true;
-  const ferramentas=make("div","saida-listas-ferramentas");ferramentas.append(busca,botao("Ver como publicador",()=>visualizarPublicador(s),false));palco.append(ferramentas,buscaResumo,envio);if(!publicada)envio.textContent=pendenciaEnvio(s.d,s.grupos,s.config,modo==="pares")||"Confere os nomes e as quadras antes de enviar. Nada foi enviado.";
+  const ferramentas=make("div","saida-listas-ferramentas saida-ferramentas-compactas");const consultar=botao("Ver como publicador",()=>visualizarPublicador(s),false);consultar.setAttribute("aria-label","Ver como publicador");consultar.title="Ver como publicador";consultar.classList.add("saida-consultar");consultar.innerHTML='<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6z"/><circle cx="12" cy="12" r="2.5"/></svg>';ferramentas.append(busca,consultar);palco.append(ferramentas,buscaResumo,envio);if(!publicada)envio.textContent=pendenciaEnvio(s.d,s.grupos,s.config,modo==="pares")||"Confere os nomes e as quadras antes de enviar. Nada foi enviado.";else if(!modoTerritorio(t,s.config))envio.textContent="";
   if(!publicada){
    const sec=make("section","saida-previa-conferencia");sec.append(tituloPrevia,make("p","nc-nota","Toca no lápis ao lado de uma dupla para trocar participantes antes de enviar."),previa);
    const erroTroca=avisoAcao("des-previa-troca-erro");sec.append(erroTroca);
@@ -1120,8 +1123,7 @@ function organizarPiloto(s,el){
    }}
   if(publicada&&s.ui.edicao!=null&&!emConsulta(s)){const i=s.ui.edicao,card=[...el.querySelectorAll('.des-active-card[data-des-grupo="'+i+'"]')].find(c=>!c.closest(".des-territorio-grupo").hidden);if(card){previa.classList.add("des-piloto-trocar");previa.style.setProperty("--editar",String(i));[...previa.children].forEach((c,k)=>c.hidden=k!==i);card.append(previa);}}
   if(registro)palco.append(registro);
-  if(publicada){const send=$el("des-enviar-pendentes");if(send){send.textContent="Enviar designações pendentes";acoes.append(send);}}
-  else acoes.append(botao("Voltar",()=>irEtapa(2),false),botao("Enviar designações",()=>{if(modo==="pares")$el("des-apenas-pares").click();else $el("des-enviar").click();}));
+  if(!publicada)acoes.append(botao("Voltar",()=>irEtapa(2),false),botao("Enviar designações",()=>{if(modo==="pares")$el("des-apenas-pares").click();else $el("des-enviar").click();}));
  }
  if(acoes.childElementCount){if(etapa===1||etapa===2){acoes.lastElementChild.setAttribute("aria-describedby",erroGeracao.id);acoes.append(erroGeracao);}palco.append(acoes);}
  const idsClassificar=()=>publicada?pendentesDesignacao(s.d,s.grupos).map(p=>p.id):s.d.turno?.presentes||[];
@@ -1234,13 +1236,13 @@ function renderSimToolbar(s){
  if(s.piloto){box.innerHTML='<div class="des-piloto-faixa"><strong>AMBIENTE DE TESTE</strong><span>Nada é salvo ou enviado.</span><a class="saida-sair-teste" href="#/designacao">Sair do teste</a></div>';box.querySelector('a').onclick=e=>{e.preventDefault();window.ir?.('designacao',true);};return;}
  if(!s.simulacao&&s.novoFluxo){box.hidden=true;box.replaceChildren();return;}
   if(!s.simulacao){box.innerHTML=btn("des-testar","Ambiente de teste (Master)");$("des-testar").onclick=()=>iniciarSimulacao(s);return;}
- box.innerHTML='<div class="nc-card" style="background:#fff0dc"><strong>SIMULAÇÃO · somente Master</strong><p class="nc-nota">Nomes, classificações e mapas reais em uma cópia temporária. Presenças, alterações e envios são apenas testes. Ao sair, tudo é descartado.</p>'+btn("des-reiniciar-teste","Reiniciar teste")+btn("des-sair-teste","Voltar à Designação real")+(s.aba==="minha"?'<label>Visualizar como participante<select id="des-sim-usuario">'+s.d.pessoas.map(p=>op(p.id,p.nome,s.simUid)).join("")+'</select></label>':"")+'</div>';
+ box.innerHTML='<div class="nc-card" style="background:#fff0dc"><strong>SIMULAÇÃO · somente Master</strong><p class="nc-nota">Nomes, classificações e mapas reais em uma cópia temporária. Presenças, alterações e envios são apenas testes. Ao sair, tudo é descartado.</p>'+btn("des-reiniciar-teste","Reiniciar teste")+btn("des-sair-teste","Voltar ao Campo")+(s.aba==="minha"?'<label>Visualizar como participante<select id="des-sim-usuario">'+s.d.pessoas.map(p=>op(p.id,p.nome,s.simUid)).join("")+'</select></label>':"")+'</div>';
  $("des-reiniciar-teste").onclick=async()=>{if(await confirmarAnotar("Reiniciar teste?","Somente os dados fictícios deste teste serão descartados.","Reiniciar")&&S===s){novoTeste(s,s.baseSim);msg("");render();}};
  $("des-sair-teste").onclick=()=>abrir(s.eu,true);if($("des-sim-usuario"))$("des-sim-usuario").onchange=e=>{s.simUid=Number(e.target.value);s.d=simVista(s);render();};
 }
 async function abrir(eu,suprimirRetomar=false){
 
- limparAcoesTopo();clearInterval(timer);$("designacao").classList.remove("des-piloto-novo");$("des-titulo").textContent="Designação";const novoFluxo=["master","admin","dirigente"].includes(eu.tipo);$("designacao").classList.toggle("des-piloto-novo",novoFluxo);const s=S={novoFluxo,aba:!window.anotarDesignacaoMinha&&["master","admin","dirigente"].includes(eu.tipo)?"gestao":"minha",ui:{},cid:eu.congregacao?.id,tipo:eu.tipo,eu,suprimirRetomar,config:{},grupos:[],limite:2};seq++;window.anotarDesignacaoMinha=false;
+ limparAcoesTopo();clearInterval(timer);$("designacao").classList.remove("des-piloto-novo");$("des-titulo").textContent="Campo";const novoFluxo=["master","admin","dirigente"].includes(eu.tipo);$("designacao").classList.toggle("des-piloto-novo",novoFluxo);const s=S={novoFluxo,aba:!window.anotarDesignacaoMinha&&["master","admin","dirigente"].includes(eu.tipo)?"gestao":"minha",ui:{},cid:eu.congregacao?.id,tipo:eu.tipo,eu,suprimirRetomar,config:{},grupos:[],limite:2};seq++;window.anotarDesignacaoMinha=false;
  ligarAbas(s);if($("des-simulacao")){$("des-simulacao").hidden=true;$("des-simulacao").replaceChildren();}
  $("des-conteudo").textContent="Carregando…";msg("");
  await atualizar();if(S!==s)return;

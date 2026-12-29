@@ -52,22 +52,22 @@ function listaPresenca(alvo,pendentes=false){
  const cont=E("p","","nc-nota"),lista=E("div","","ncp-presentes nc-lista-presentes");
  const ocupados=new Set(enviados().flatMap(g=>g.ids));
  const s=S;const corpo=E("div","","saida-presenca-corpo");s.presAberta??=!pendentes;
- const alternar=window.AnotarSaidas.botaoListaPresenca(s.presentes.size,s.presAberta,()=>{s.presAberta=!s.presAberta;corpo.hidden=!s.presAberta;window.AnotarSaidas.atualizarBotaoListaPresenca(alternar,s.presentes.size,s.presAberta);});
+ const rotular=()=>{alternar.setAttribute("aria-expanded",String(s.presAberta));alternar.textContent=s.presAberta?"Recolher presença":"Editar presença";};const alternar=window.AnotarSaidas.botaoListaPresenca(s.presentes.size,s.presAberta,()=>{s.presAberta=!s.presAberta;corpo.hidden=!s.presAberta;rotular();});alternar.classList.add("saida-presenca-compacta");rotular();
  corpo.hidden=!s.presAberta;
  function desenhar(){
-  cont.textContent=window.AnotarSaidas.textoPresentes(S.presentes.size);window.AnotarSaidas.atualizarBotaoListaPresenca(alternar,S.presentes.size,s.presAberta);
+  cont.textContent="";rotular();
   lista.replaceChildren();
   for(const p of S.pessoas.filter(p=>norm(p.nome).includes(norm(busca.value)))){
    const l=E("label"),c=E("input");c.type="checkbox";c.checked=S.presentes.has(p.id);c.disabled=pendentes&&ocupados.has(p.id);c.setAttribute("aria-label",p.nome);
    const t=E("span",p.nome+(p.entra?"":" · Convite pendente"));t.append(E("small",window.AnotarSaidas.rotuloA2(p.vinculo)));if(!p.grupo||!p.faixa)t.append(E("small","Classificação pendente"));
-   l.append(c,t);c.onchange=()=>{if(c.checked)S.presentes.add(p.id);else S.presentes.delete(p.id);cont.textContent=window.AnotarSaidas.textoPresentes(S.presentes.size);window.AnotarSaidas.atualizarBotaoListaPresenca(alternar,S.presentes.size,s.presAberta);s.cardPresentes?.atualizar();if(pendentes)atualizarAlerta();};
+   l.append(c,t);c.onchange=()=>{if(c.checked)S.presentes.add(p.id);else S.presentes.delete(p.id);rotular();s.cardPresentes?.atualizar();if(pendentes)atualizarAlerta();};
    lista.append(l);
   }
   if(!lista.children.length)lista.append(E("p","Nenhum participante encontrado.","nc-nota"));
  }
  busca.oninput=desenhar;desenhar();corpo.append(busca,lista,cont);alvo.append(alternar,corpo);
 }
-function atualizarAlerta(){const el=root.querySelector("[data-ncp-sem]");if(el)el.textContent=semLista().length+" presentes sem lista";}
+function atualizarAlerta(){const el=root.querySelector("[data-ncp-gerar-atrasados]"),n=semLista().length;if(el){el.textContent="Gerar listas para "+n+(n===1?" presente":" presentes");el.hidden=!n;}S.cardPresentes?.atualizar();}
 function territorioPicker(){
  const box=E("div"),g=E("div","","nc-territorio-grade ncp-territorios"),res=E("p","","nc-nota");
  let sel=S.territorios===null?null:new Set(S.territorios);
@@ -80,12 +80,12 @@ function territorioPicker(){
  box.append(todos,g,res);const d=dialog("Selecionar territórios",box,[aplicar]);desenhar();
 }
 function etapas(){
- const e=E("div","","ncp-etapas saida-etapas");
- ["Presença","Organizar","Conferir"].forEach((n,i)=>{const b=B("",()=>ir(i+1));b.append(E("span",String(i+1)),E("span",n));b.disabled=i+1>S.etapa||S.etapa===4;b.setAttribute("aria-current",i+1===S.etapa?"step":"false");e.append(b);});
+ const tem=S.publicadas.length>0||S.etapa===4,e=E("div","","ncp-etapas saida-etapas"+(tem?" saida-quatro-etapas":""));
+ (tem?["Presença","Organizar","Conferir","Em andamento"]:["Presença","Organizar","Conferir"]).forEach((n,i)=>{const b=B("",()=>{if(i===0)S.presAberta=true;if(i===1&&tem)S.aditivo=true;ir(i+1);});b.append(E("span",String(i+1)),E("span",n));b.disabled=i===2&&S.etapa!==3||i===1&&(S.etapa===1||S.etapa===4&&!semLista().length);b.setAttribute("aria-current",i+1===S.etapa?"step":"false");e.append(b);});
  return e;
 }
 function barra(...bs){const a=E("div","","ncp-acoes saida-proximos");a.append(...bs);if(bs.some(b=>b.getAttribute("aria-describedby")==="ncp-erro-geracao"))a.append(window.AnotarSaidas.avisoAcao("ncp-erro-geracao",S.erroGeracao));return a;}
-function resumo(){const g=S.rascunho||[];return g.length?g.length+(g.length===1?" grupo":" grupos"):"";}
+function resumo(){const g=S.rascunho||[],n=semLista().length;return S.etapa===4?n+(n===1?" presente sem lista":" presentes sem lista"):g.length?g.length+(g.length===1?" grupo":" grupos"):"";}
 function planejar(soPendentes=false){
  return async s=>{
   const ids=soPendentes?semLista():[...s.presentes];
@@ -171,10 +171,10 @@ function vista(id){
 function render(){
  const s=S;if(!s)return;root.replaceChildren();
  const topo=E("div","","ncp-faixa");topo.append(E("strong","AMBIENTE DE TESTE"),E("span","Nada será gravado ou enviado."));const sair=E("a","Sair do teste","saida-sair-teste");sair.href="#/nao-em-casa";sair.onclick=e=>{e.preventDefault();window.ir?.("nao-em-casa",true);};topo.append(sair);const m=E("p",s.msg||"","nc-status ncp-msg");m.setAttribute("role","status");root.append(topo,m);
- if(s.etapa!==4)root.append(etapas());
+ root.append(etapas());
  const t=E("div","","ncp-resumo saida-resumo");t.append(E("strong",s.etapa===1?"Quem está presente?":s.etapa===2?"Como vamos trabalhar?":s.etapa===3?"Conferir listas":"Saída em andamento"),s.cardPresentes=window.AnotarSaidas.botaoCardPresentes(()=>S===s?{pessoas:s.pessoas,turno:{presentes:[...s.presentes]}}:null,resumo));root.append(t);
  if(s.etapa===1){
-  const c=card();listaPresenca(c);root.append(c,barra(B("Continuar",()=>{if(!s.presentes.size){msg("Seleciona pelo menos uma pessoa.");return;}ir(2);},true)));
+  const c=card();listaPresenca(c,s.publicadas.length>0);root.append(c,barra(B("Continuar",()=>{if(!s.presentes.size){msg("Seleciona pelo menos uma pessoa.");return;}s.aditivo=s.publicadas.length>0;ir(2);},true)));
  }else if(s.etapa===2){
   const modos=E("div","","ncp-modos saida-modos");for(const [v,n,desc] of [["duplas","Listas para duplas","Uma lista compartilhada pelo grupo."],["individual","Listas individuais","Uma lista para cada participante."]]){const b=B("",()=>{s.modo=v;render();});b.append(E("strong",n),E("small",desc));b.setAttribute("aria-pressed",String(s.modo===v));modos.append(b);}
   const c=card(),tot=E("div","","ncp-totais");c.classList.add("ncp-config");
@@ -185,7 +185,7 @@ function render(){
   const selecionados=s.territorios===null?"Todos":s.territorios.map(n=>"T"+n).join(", ");
   const tb=B(s.territorios!==null&&s.territorios.length>3?s.territorios.length+" territórios":selecionados,territorioPicker);tb.title=selecionados;
   c.append(tot,linhaConfig("Máximo de casas por "+(s.modo==="duplas"?"grupo":"pessoa"),lim,"ncp-limite"),linhaConfig("Territórios",tb,"ncp-territorios"));
-  root.append(modos,c,barra(B("Voltar",()=>ir(1)),acao("Gerar listas",async st=>{if(!Number.isInteger(st.limite)||st.limite<1||st.limite>80)throw Error("Informe um limite de 1 a 80 casas.");await planejar()(st);},true,true)));
+  root.append(modos,c,barra(B("Voltar",()=>ir(1)),acao("Gerar listas",async st=>{if(!Number.isInteger(st.limite)||st.limite<1||st.limite>80)throw Error("Informe um limite de 1 a 80 casas.");await planejar(st.publicadas.length>0)(st);},true,true)));
  }else if(s.etapa===3){
   const casas=s.rascunho.reduce((n,g)=>n+g.casas.length,0),sem=s.rascunho.filter(g=>!g.casas.length);
   root.append(E("p",casas+" casas na prévia · "+Math.max(0,s.total-casas)+" sem lista","ncp-faixa"));
@@ -201,7 +201,7 @@ function render(){
    const novas=r.listas.filter(g=>g.casas.length);st.publicadas.push(...novas.map(g=>({...g,limite:st.limite})));st.historico.push(...novas.map(g=>g.ids));st.rascunho=[];st.retiradas=[];st.etapa=4;st.presAberta=false;render();msg("Envio simulado. Nenhum registro real foi criado.");
   })),B("Ver como publicador",()=>vista()));
  }else{
-  const alerta=E("div","","ncp-alerta");const sem=E("strong");sem.dataset.ncpSem="";alerta.append(sem,acao("Gerar listas para presentes sem lista",planejar(true),true,true),window.AnotarSaidas.avisoAcao("ncp-erro-geracao",s.erroGeracao));root.append(alerta);atualizarAlerta();
+  const gerar=B("",()=>{s.aditivo=true;ir(2);},true);gerar.dataset.ncpGerarAtrasados="";root.append(gerar);atualizarAlerta();
   const pres=E("div","","nc-card");listaPresenca(pres,true);root.append(pres);
   const busca=E("input");busca.type="search";busca.placeholder="Buscar dupla ou participante";busca.setAttribute("aria-label","Buscar listas");
   const listas=E("div","","ncp-listas");
