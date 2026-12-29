@@ -447,16 +447,6 @@ function painel(container){
       const c=E("div","","nc-card");
       c.append(turnoPresenca);
       palco.append(c);
-      palco.append(window.AnotarSaidas.previaPresenca(turno,gruposLocais,pendentes(),uiTurno,{
-        sugerir:async()=>{await uiTurno.fila;if(consultaTurno)await consultaTurno;if(!container.isConnected||!turno?.ativa)throw Error("A saída mudou.");
-          limparGruposLocais();const ids=pendentes(),ocup=new Set(gruposLocais.flatMap(g=>g.ids)),falt=window.AnotarSaidas.faltamClassificar(turno,ids.filter(i=>!ocup.has(i)));if(falt.length)throw Error("Classifica primeiro: "+falt.map(p=>p.nome).join(", ")+".");
-          const novos=gruposLocais.length?window.AnotarSaidas.proporPendentes(turno.pessoas,gruposLocais,ids,{},turno.historico||[],false).novos:window.AnotarSaidas.sugerir({...turno,turno:{...turno.turno,presentes:ids}});
-          if(!novos.length)throw Error("Nenhuma nova dupla compatível. Escolhe Incluir presentes sem dupla.");
-          gruposLocais=[...gruposLocais,...novos];montarEtapa();
-        },
-        incluir:()=>{const id=turno.id,rev=turno.rev;window.AnotarSaidas.incluirPendentesLocal(turno,gruposLocais,pendentes(),async gs=>{if(!container.isConnected||turno.id!==id||turno.rev!==rev)throw Error("A presença mudou. Fecha e abre novamente.");gruposLocais=gs;montarEtapa();});},
-        trocar:async(gs)=>{if(!container.isConnected||!turno?.ativa||gs.some(g=>!g.ids.every(i=>pendentes().includes(i))||!window.AnotarSaidas.grupoSeguro(g.ids,turno.pessoas)))throw Error("A presença mudou. Confere novamente.");gruposLocais=gs;montarEtapa();}
-      },"nc"));
       painelAcoes.append(atualiza,B("Continuar",()=>{if(!pendentes().length){window.AnotarSaidas.mostrarErroAcao(erroGeracao,"Marca ao menos uma pessoa sem lista ativa.");return;}ir(2);},"nc-primario"));
     }else if(etapa===2){
       modos.replaceChildren();
@@ -628,7 +618,7 @@ function painel(container){
     if(!gs){
       const anteriores=(turno.turno.grupos||[]).filter(g=>g.ids.every(i=>ids.includes(i)));
       if(modo==="individual")gs=ids.map(i=>({ids:[i],quadras:[]}));
-      else if(gruposLocais.length){limparGruposLocais();if(gruposLocais.length){gs=gruposLocais;const usados=new Set(gs.flatMap(g=>g.ids));if(ids.some(i=>!usados.has(i))&&!await window.confirmarAnotar("Há presentes sem dupla","Os grupos escolhidos serão mantidos. Podes voltar à Presença para incluir quem chegou ou continuar apenas com os grupos prontos.","Continuar com os grupos prontos"))return;}else gs=window.AnotarSaidas.sugerir({...turno,turno:{...turno.turno,presentes:ids}});}
+      else if(gruposLocais.length){limparGruposLocais();gs=gruposLocais.length?gruposLocais:window.AnotarSaidas.sugerir({...turno,turno:{...turno.turno,presentes:ids}});}
       else if(anteriores.length&&anteriores.flatMap(g=>g.ids).sort().join()===ids.slice().sort().join())gs=anteriores;
       else gs=window.AnotarSaidas.sugerir({...turno,turno:{...turno.turno,presentes:ids}});
     }
@@ -714,7 +704,26 @@ function painel(container){
       window.AnotarSaidas.previaDuplas(grupos,dLocal,gruposLocais,{},(gs,erro)=>gs?acao(gerar,()=>planejar(gs),true):window.AnotarSaidas.mostrarErroAcao(erroGeracao,erro),"nc");
       previa.append(det);
     }
-    const idsCobertos=new Set(req.grupos_novos.flatMap(g=>g.ids)),semGrupo=pendentes().filter(i=>!idsCobertos.has(i));if(req.modo_nc==="duplas"&&semGrupo.length)card.append(E("p",semGrupo.length+" presente(s) sem dupla compatível; ficam pendentes. Confere a companhia compatível e os vínculos: "+semGrupo.map(id=>turno.pessoas.find(p=>p.id===id)?.nome||"Participante").join(", "),"ncp-alerta"));
+    const idsCobertos=new Set(req.grupos_novos.flatMap(g=>g.ids)),semGrupo=pendentes().filter(i=>!idsCobertos.has(i));
+    if(req.modo_nc==="duplas"&&semGrupo.length){
+      const pend=E("section","","saida-previa-pendentes"),acoes=E("div","","saida-previa-acoes");
+      pend.append(E("strong",semGrupo.length+" presente(s) sem dupla"),E("p",semGrupo.map(id=>turno.pessoas.find(p=>p.id===id)?.nome||"Participante").join(", "),"nc-nota"),E("p","Os grupos existentes ficam preservados. Os endereços da prévia serão recalculados ao incluir novos participantes.","nc-nota"));
+      const sugerir=B("Sugerir duplas dos pendentes",()=>acao(sugerir,async()=>{
+        if(!container.isConnected||!turno?.ativa)throw Error("A saída mudou.");
+        const ids=pendentes(),ocup=new Set(gruposLocais.flatMap(g=>g.ids)),falt=window.AnotarSaidas.faltamClassificar(turno,ids.filter(i=>!ocup.has(i)));
+        if(falt.length)throw Error("Classifica primeiro: "+falt.map(p=>p.nome).join(", ")+". Volta à Presença.");
+        const novos=window.AnotarSaidas.proporPendentes(turno.pessoas,gruposLocais,ids,{},turno.historico||[],false).novos;
+        if(!novos.length)throw Error("Nenhuma nova dupla compatível. Escolhe Incluir presentes sem dupla.");
+        if(d.listas.some(l=>l.alterada)&&!await window.confirmarAnotar("Recalcular endereços?","Os endereços ajustados manualmente na prévia poderão mudar.","Recalcular"))return;
+        await planejar([...gruposLocais,...novos]);
+      },true),"nc-primario");
+      const incluir=B("Incluir presentes sem dupla",()=>{const id=turno.id,rev=turno.rev;window.AnotarSaidas.incluirPendentesLocal(turno,gruposLocais,pendentes(),async gs=>{
+        if(!container.isConnected||turno.id!==id||turno.rev!==rev)throw Error("A presença mudou. Fecha e abre novamente.");
+        if(d.listas.some(l=>l.alterada)&&!await window.confirmarAnotar("Recalcular endereços?","Os endereços ajustados manualmente na prévia poderão mudar.","Recalcular"))return;
+        await planejar(gs);
+      });},"ghost");
+      acoes.append(sugerir,incluir);pend.append(acoes);previa.append(pend);
+    }
     card.prepend(E("h3","Prévia das listas"),E("p","Endereços agrupados por rua, número e percurso estimado de até 500 m. Sem coordenadas, confira as faixas de numeração. Não completamos listas com casas distantes.","nc-nota"),totais,avisoSem);
     botaoSalvar=salvarListas;
     card.append(area);

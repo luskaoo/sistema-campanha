@@ -205,9 +205,6 @@
 /* Erro no contexto da ação, inclusive telas estreitas e modo de teste. */
 .saida-erro-acao{grid-column:1/-1;display:block;width:100%;margin:.2rem 0 0;padding:.65rem .8rem;background:#fff1f1;border:1px solid #ca8c91;border-radius:.65rem;color:#8d202b;font-size:.9rem;font-weight:650;line-height:1.4;overflow-wrap:anywhere;scroll-margin-bottom:calc(100px + env(safe-area-inset-bottom))}
 .saida-erro-acao[hidden]{display:none!important}
-.saida-previa-presenca{width:100%;min-width:0;margin:.25rem 0}
-.saida-previa-presenca summary{cursor:pointer;list-style-position:inside;font-weight:750;min-height:44px;align-content:center}
-.saida-pendencia-chip{display:inline-block;margin-inline-start:.4rem;color:#75450c;background:#fff1da;padding:.2rem .4rem;border-radius:.6rem;font-size:.8rem}
 .saida-previa-pendentes{border:1px solid #dfc5a4;background:#fff6e9;border-radius:.65rem;padding:.6rem;overflow-wrap:anywhere}
 .saida-previa-pendentes ul{margin:.3rem 0 0;padding-left:1.3rem}
 .saida-previa-acoes{display:grid;gap:.5rem;margin:.5rem 0;min-width:0}
