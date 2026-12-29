@@ -434,7 +434,7 @@ function painel(container,semGerencia=()=>{}){
   function montarEtapa(){
     if(!container.isConnected)return;
     atualizarTopo();etapas.replaceChildren();
-    if(!turno?.ativa){etapas.hidden=resumo.hidden=true;listas.hidden=false;palco.innerHTML=window.AnotarSaidas.presencaFechadaHTML();painelAcoes.replaceChildren();if(estado.listas.some(l=>l.ativa)){painelAcoes.append(atualiza);palco.append(painelAcoes);}return;}
+    if(!turno?.ativa){etapas.hidden=resumo.hidden=true;listas.hidden=false;palco.innerHTML=window.AnotarSaidas.presencaFechadaHTML(turno);painelAcoes.replaceChildren();if(estado.listas.some(l=>l.ativa)){painelAcoes.append(atualiza);palco.append(painelAcoes);}return;}
     limparGruposLocais();resumo.hidden=false;
     ["Presença","Organizar","Conferir"].forEach((nome,i)=>{
       const b=B("",()=>{if(i+1<etapa){previa.replaceChildren();reqAtual=null;ir(i+1);}});
@@ -552,8 +552,8 @@ function painel(container,semGerencia=()=>{}){
   function atualizarTopo(){
     const reiniciar=document.getElementById("nc-reiniciar"),abrir=document.getElementById("nc-abrir-presenca");
     if(!reiniciar||!abrir||!container.isConnected)return;
-    if(turno?.ajudante){limparNCAcoes();return;}
-    if(reiniciar.hidden)reiniciar.hidden=false;
+    if(turno?.pode_encerrar===false){limparNCAcoes();return;}
+    reiniciar.hidden=!!turno?.ajudante;
     const ok=()=>container.isConnected&&!container.closest(".page")?.hidden&&!turnoOcupado&&!operando;
     window.AnotarSaidas.botaoTurno(abrir,!!turno?.ativa,"Encerrar lista",async()=>{
       const ativaEsperada=!!turno?.ativa,idEsperado=turno?.id;
@@ -561,18 +561,18 @@ function painel(container,semGerencia=()=>{}){
       await uiTurno.fila;if(consultaTurno)await consultaTurno;
       if(!ok()){status.textContent="Aguarda a atualização da saída e tenta novamente.";return;}
       if(ativaEsperada!==!!turno?.ativa||idEsperado!==turno?.id){status.textContent="A saída mudou. Confere e tenta novamente.";return;}
-      if(!turno?.ativa){await acao(abrir,async()=>{await iniciarSaida();uiTurno.aberto=true;etapa=1;montarTurno();montarEtapa();});return;}
+      if(!turno?.ativa){if(turno?.ajudante)return;await acao(abrir,async()=>{await iniciarSaida();uiTurno.aberto=true;etapa=1;montarTurno();montarEtapa();});return;}
       encerrarSaida();
     },turnoMutacao||operando);
     estadoTopo();
-    reiniciar.onclick=async()=>{if(consultaTurno)await consultaTurno;if(!ok())return;confirmar("Reiniciar preparação?","Limpa somente a prévia e os ajustes desta preparação. Presenças, listas já enviadas e registros permanecem.","Reiniciar",async()=>{
+    reiniciar.onclick=async()=>{if(consultaTurno)await consultaTurno;if(!ok()||turno?.ajudante)return;confirmar("Reiniciar preparação?","Limpa somente a prévia e os ajustes desta preparação. Presenças, listas já enviadas e registros permanecem.","Reiniciar",async()=>{
       if(consultaTurno)await consultaTurno;
       if(!ok())throw Error("Aguarda a atualização da saída e tenta novamente.");
       previa.replaceChildren();reqAtual=null;gruposLocais=[];modo="duplas";limite.value=20;territoriosSelecionados=null;atualizarTerritorio();status.textContent="Preparação reiniciada. Listas existentes preservadas.";ir(1);
     });};
-    function encerrarSaida(){if(!ok()||!turno?.ativa)return;const id=turno.id,rev=turno.rev;confirmar("Encerrar listas desta saída?","As listas vinculadas à saída serão encerradas; registros e retornos serão preservados.","Encerrar",async()=>{
+    function encerrarSaida(){if(!ok()||!turno?.ativa||turno?.pode_encerrar===false)return;const id=turno.id,rev=turno.rev;confirmar("Encerrar listas desta saída?","As listas vinculadas à saída serão encerradas; registros e retornos serão preservados.","Encerrar",async()=>{
       if(consultaTurno)await consultaTurno;
-      if(!ok()||!turno?.ativa||turno.id!==id||turno.rev!==rev)throw Error("A saída mudou. Confere e tenta novamente.");
+      if(!ok()||!turno?.ativa||turno?.pode_encerrar===false||turno.id!==id||turno.rev!==rev)throw Error("A saída mudou. Confere e tenta novamente.");
       if(!await acaoTurno({acao:"encerrar"}))throw Error(status.textContent||"Não foi possível encerrar.");
       await carregar();etapa=1;montarEtapa();
     });}

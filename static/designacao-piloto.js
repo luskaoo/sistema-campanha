@@ -383,7 +383,7 @@ function cardAjudantes(ler,salvar){
   const escolhidos=new Set(base.turno?.ajudantes||[]),pessoas=(base.pessoas||[]).filter(p=>p.entra&&p.tipo!=="master"&&p.id!==base.turno.dirigente).sort((a,b)=>a.nome.localeCompare(b.nome,"pt-BR"));
   for(const id of escolhidos)if(!pessoas.some(p=>p.id===id))escolhidos.delete(id);
   const dlg=document.createElement("dialog");dlg.className="nc-modal saida-ajudantes-modal";dlg.setAttribute("aria-labelledby","saida-ajudantes-titulo");
-  dlg.innerHTML='<div class="u-modal-topo modal-topo-x"><h3 id="saida-ajudantes-titulo">Ajudantes da saída</h3><button type="button" class="modal-fechar-x" aria-label="Fechar">&times;</button></div><p class="nc-nota">Seleciona quem pode ajudar a organizar e distribuir nesta saída. Somente o responsável e o Master podem compartilhar a gestão, reiniciar ou encerrar a saída. A autorização termina com a saída.</p><input type="search" placeholder="Buscar por nome" aria-label="Buscar ajudante"><p class="saida-ajudantes-total" role="status"></p><div class="saida-ajudantes-lista"></div><p class="saida-erro-acao" role="alert" hidden></p><button type="button" class="nc-primario saida-largo">Salvar ajudantes</button>';
+  dlg.innerHTML='<div class="u-modal-topo modal-topo-x"><h3 id="saida-ajudantes-titulo">Ajudantes da saída</h3><button type="button" class="modal-fechar-x" aria-label="Fechar">&times;</button></div><p class="nc-nota">Seleciona quem pode ajudar a organizar e distribuir nesta saída. O responsável, os ajudantes autorizados e o Master podem encerrar a saída. Somente o responsável e o Master podem compartilhar a gestão ou reiniciar. A autorização termina com a saída.</p><input type="search" placeholder="Buscar por nome" aria-label="Buscar ajudante"><p class="saida-ajudantes-total" role="status"></p><div class="saida-ajudantes-lista"></div><p class="saida-erro-acao" role="alert" hidden></p><button type="button" class="nc-primario saida-largo">Salvar ajudantes</button>';
   const busca=dlg.querySelector("input"),lista=dlg.querySelector(".saida-ajudantes-lista"),total=dlg.querySelector(".saida-ajudantes-total"),erro=dlg.querySelector("[role=alert]"),bt=dlg.querySelector(".nc-primario"),x=dlg.querySelector(".modal-fechar-x");let enviando=false;
   const atualizarTotal=()=>{total.textContent=escolhidos.size+(escolhidos.size===1?" ajudante selecionado":" ajudantes selecionados");};
   const desenhar=()=>{lista.replaceChildren();for(const p of pessoas.filter(p=>normalizarBusca(p.nome).includes(normalizarBusca(busca.value)))){
@@ -434,7 +434,7 @@ function botaoTurno(b,ativa,encerrar,fn,desabilitado=false){
  if(b.classList.contains("saida-turno-ativa")!==!!ativa)b.classList.toggle("saida-turno-ativa",!!ativa);
  b.onclick=fn;
 }
-function presencaFechadaHTML(){return '<div class="nc-card saida-presenca-fechada"><h3>Presença fechada</h3><p class="nc-nota">Toca em Iniciar para abrir a presença aos publicadores. A saída fica aberta até encerrares.</p></div>';}
+function presencaFechadaHTML(d){const fim=d?.ultimo_encerramento;return '<div class="nc-card saida-presenca-fechada"><h3>Presença fechada</h3><p class="nc-nota">Toca em Iniciar para abrir a presença aos publicadores. A saída fica aberta até encerrares.</p>'+(fim?'<p class="nc-nota saida-ultimo-encerramento">Última saída encerrada por <strong>'+esc(fim.nome)+'</strong> · '+esc(dataHora(fim.quando))+'</p>':"")+'</div>';}
 function montarPresenca(raiz,tipo,ler,executar,ui){
  const d=ler(),ps=nomesPresentes(d),aberto=ui.aberto??false,n=ps.filter(p=>p.selecionado).length;
  const lista=ps.filter(p=>p.selecionado||!ui.filtroPresenca||ui.filtroPresenca(p)).filter(p=>ui.piloto?normalizarBusca(p.nome).includes(normalizarBusca(ui.busca||"")):(p.selecionado||p.nome.toLocaleLowerCase("pt-BR").includes((ui.busca||"").toLocaleLowerCase("pt-BR"))));
@@ -918,11 +918,11 @@ function render(){
  const gerencia=S.d.gerencia&&S.aba==="gestao";
  const reiniciar=$("des-reiniciar");
  if(gerencia&&S.d.pode_encerrar!==false){
-  if(reiniciar.hidden)reiniciar.hidden=false;
-  if(reiniciar.disabled===!!S.d.ativa)reiniciar.disabled=!S.d.ativa;
+  reiniciar.hidden=!!S.d.ajudante;
+  reiniciar.disabled=!!S.d.ajudante||!S.d.ativa;
   const s=S;botaoTurno($("des-iniciar"),s.d.ativa,"Encerrar designação",async()=>{
    await s.ui.fila;if(S!==s||s.aba!=="gestao")return;if(s.ocupado||s.gerandoPrevia){msg("Aguarda a atualização e tenta novamente.");return;}
-   if(!s.d.ativa){if(s.piloto&&s.simData){novoTeste(s,s.baseSim,true);render();return;}await atualizar({acao:"iniciar"},s);return;}
+   if(!s.d.ativa){if(s.d.ajudante)return;if(s.piloto&&s.simData){novoTeste(s,s.baseSim,true);render();return;}await atualizar({acao:"iniciar"},s);return;}
    await encerrarDesignacao();
   });
  }else limparAcoesTopo();
@@ -932,7 +932,7 @@ function render(){
  if(S.aba==="minha"||!d.gerencia){
   renderPublicador(el,d,executar,false);return;
  }
- if(!d.ativa){if(estado.piloto&&estado.simData){renderCoberturaEncerrada(estado,el);return;}if(estado.piloto){el.innerHTML='<div class="nc-card"><h3>Teste encerrado</h3><p>Nenhuma saída real foi alterada.</p></div>';return;}el.innerHTML=presencaFechadaHTML();return;}
+ if(!d.ativa){if(estado.piloto&&estado.simData){renderCoberturaEncerrada(estado,el);return;}if(estado.piloto){el.innerHTML='<div class="nc-card"><h3>Teste encerrado</h3><p>Nenhuma saída real foi alterada.</p></div>';return;}el.innerHTML=presencaFechadaHTML(d);return;}
  const t=d.turno,Smap=d.territorios||{},n=S.config[S.territorio]?S.territorio:(S.territorio=Object.keys(S.config)[0]||""),atual=S.config[n],grupos=S.grupos,ns=Object.keys(S.config),pendencia=pendenciaDuplas(d,grupos),envioPendente=pendenciaEnvio(d,grupos,S.config),enviados=grupos.reduce((n,g)=>n+g.ids.filter(id=>recebidaAtual(t,g,id)).length,0),nomesEnviados=grupos.reduce((n,g)=>n+g.ids.filter(id=>parRecebido(t,g,id)).length,0),faltam=grupos.filter(g=>!g.quadras.length).length;
  const agrupamento=gruposPorTerritorio(S.config,grupos),bloqueada=emConsulta(S);
  if(!agrupamento.sem.length)S.ui.verSemQuadra=false;
@@ -954,7 +954,7 @@ function render(){
  if($("des-modo-edicao"))$("des-modo-edicao").onclick=async()=>{const s=S;if(emConsulta(s)){s.ui.editando=true;render();return;}const alterou=JSON.stringify(s.config)!==JSON.stringify(s.d.turno.config||{})||JSON.stringify(s.grupos)!==JSON.stringify(s.d.turno.grupos||[]);if(alterou){if(!await confirmarAnotar("Descartar alterações não salvas?","Gera a prévia antes de concluir se quiseres manter as alterações.","Descartar"))return;if(S!==s)return;sincronizarDesignacao(s,s.d,false);}s.ui.editando=false;s.ui.edicao=null;render();};
  $("des-territorio").onclick=selecionarTerritorios;
  $("des-reiniciar").onclick=async()=>{const s=S;try{
-  await s.ui.fila;if(S!==s||s.ocupado||s.gerandoPrevia||!s.d.ativa||!s.d.gerencia||s.aba!=="gestao")return;
+  await s.ui.fila;if(S!==s||s.ocupado||s.gerandoPrevia||!s.d.ativa||!s.d.gerencia||s.d.ajudante||s.aba!=="gestao")return;
   const rev=s.d.rev,id=s.d.id;
   if(!await confirmarAnotar("Reiniciar designação?","As duplas, territórios e quadras desta saída serão limpos. As designações já enviadas e seus links deixarão de valer. Presenças, saída aberta, anotações e histórico serão mantidos. Não em Casa não será alterado.","Reiniciar"))return;
   if(S!==s||s.d.id!==id||s.d.rev!==rev){msg("A saída mudou. Confere e tenta novamente.");return;}
@@ -1030,7 +1030,7 @@ function render(){
  if($("des-enviar-pendentes"))$("des-enviar-pendentes").onclick=()=>{const somente=!modoTerritorio(S.d.turno,S.config);enviar(idsParaEnviar(S.d.turno,S.grupos,somente),somente);};
  $("des-atualizar").onclick=()=>atualizar();
  async function encerrarDesignacao(){
-  const s=S;await s.ui.fila;if(S!==s||s.ocupado||s.gerandoPrevia||!s.d.ativa||!s.d.gerencia||s.aba!=="gestao")return;const t=s.d.turno,rev=s.d.rev,id=s.d.id;if(s.piloto&&s.simulacao&&fecharSaidaTeste(s))return;const mesmaSaida=()=>{if(S===s&&s.d.ativa&&s.d.id===id&&s.d.rev===rev)return true;if(S===s)msg("A saída mudou. Confere e tenta novamente.");return false;};const nums=[...new Set([...(t.territorios_enviados||[]),...Object.values(t.recebidas||{}).flatMap(r=>(r.quadras||[]).map(q=>Number(q.split(":")[0])))])].filter(n=>s.d.territorios?.[n]).sort((a,b)=>a-b);
+  const s=S;await s.ui.fila;if(S!==s||s.ocupado||s.gerandoPrevia||!s.d.ativa||!s.d.gerencia||s.d.pode_encerrar===false||s.aba!=="gestao")return;const t=s.d.turno,rev=s.d.rev,id=s.d.id;if(s.piloto&&s.simulacao&&fecharSaidaTeste(s))return;const mesmaSaida=()=>{if(S===s&&s.d.ativa&&s.d.id===id&&s.d.rev===rev)return true;if(S===s)msg("A saída mudou. Confere e tenta novamente.");return false;};const nums=[...new Set([...(t.territorios_enviados||[]),...Object.values(t.recebidas||{}).flatMap(r=>(r.quadras||[]).map(q=>Number(q.split(":")[0])))])].filter(n=>s.d.territorios?.[n]).sort((a,b)=>a-b);
   if(!s.simulacao&&nums.length&&window.selecionarTrabalhoTerritorios){
     const dia=new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Sao_Paulo"}).format(new Date(t.inicio*1000));
     const sel=await window.selecionarTrabalhoTerritorios(nums,dia,true);if(!sel||!mesmaSaida())return;

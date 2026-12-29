@@ -42,13 +42,15 @@ with TemporaryDirectory(prefix="anotar-ajudantes-") as tmp:
  assert agir(owner,st,acao="ajudantes",usuarios=[mid]).status_code==400
  assert agir(owner,st,acao="ajudantes",usuarios=[oid]).status_code==400
  assert agir(outro,st,acao="ajudantes",usuarios=[ouid]).status_code==403
+ assert agir(outro,st,acao="encerrar").status_code==403
+ assert agir(a,st,acao="encerrar").status_code==403
  ok(owner,st,acao="ajudantes",usuarios=idsaux+[ouid])
  assert agir(owner,st,acao="ajudantes",usuarios=[],anterior=[]).status_code==409
  assert a.get(st).json["gerencia"] and a.get(st).json["ajudante"]
- assert not a.get(st).json["pode_compartilhar"] and not a.get(st).json["pode_encerrar"]
+ assert not a.get(st).json["pode_compartilhar"] and a.get(st).json["pode_encerrar"]
  assert not a.get(des).json["gerencia"]
  assert a.get(nc+"/gestao").status_code==200
- for acao in ("encerrar","reiniciar","ajudantes","novo","casal","prazo"):
+ for acao in ("reiniciar","ajudantes","novo","casal","prazo"):
   assert agir(a,st,acao=acao,usuarios=[]).status_code==403
  # Adjacent units in same territory remain unchanged when helper generates late pairs.
  def gerar(cl,grupos):
@@ -96,13 +98,21 @@ with TemporaryDirectory(prefix="anotar-ajudantes-") as tmp:
  ok(master,st,acao="ajudantes",usuarios=idsaux[1:])
  assert not a.get(st).json["gerencia"] and a.get(nc+"/gestao").status_code==403
  assert agir(a,st,acao="presenca",usuario=ids[6],presente=True).status_code==403
- ok(owner,st,acao="encerrar")
+ assert agir(a,st,acao="encerrar").status_code==403
+ ok(aux[1][0],st,acao="encerrar")
+ with closing(app.db()) as c:
+  s=designacao.estado(c,1)["nc"];assert s["encerrada_por"]==idsaux[1] and s["encerrada_em"]>s["inicio"]
+  assert c.execute("SELECT autor_id FROM auditoria WHERE acao='saida_encerrar_nc' ORDER BY id DESC LIMIT 1").fetchone()[0]==idsaux[1]
+ assert owner.get(st).json["ultimo_encerramento"]["nome"]=="Ajudante B"
+ assert "ultimo_encerramento" not in aux[1][0].get(st).json
  assert not aux[1][0].get(st).json["gerencia"]
  assert not ps[2][0].get(nc+"/minhas").json["listas"]
  # Designação: assistant in same sortie can generate/extend existing groups.
  ok(owner,des,acao="iniciar")
+ assert agir(outro,des,acao="encerrar").status_code==403
+ assert agir(a,des,acao="encerrar").status_code==403
  ok(owner,des,acao="ajudantes",usuarios=[aid,ouid])
- assert a.get(des).json["gerencia"] and not a.get(des).json["pode_encerrar"]
+ assert a.get(des).json["gerencia"] and a.get(des).json["pode_encerrar"]
  for i in ids[:2]:ok(a,des,acao="presenca",usuario=i,presente=True)
  ok(a,des,acao="previa",grupos=[{"ids":ids[:2],"quadras":[]}],config={})
  ok(a,des,acao="enviar",usuarios=ids[:2],somente_pares=True)
@@ -112,9 +122,16 @@ with TemporaryDirectory(prefix="anotar-ajudantes-") as tmp:
  ok(a,des,acao="enviar",usuarios=ids[6:],somente_pares=True)
  assert ps[0][0].get(des).json["recebida"]==entregue
  assert ps[6][0].get(des).json["recebida"]["ids"]==ids[6:]
- assert agir(a,des,acao="encerrar").status_code==403
- ok(owner,des,acao="encerrar")
+ ok(a,des,acao="encerrar")
+ with closing(app.db()) as c:
+  s=designacao.estado(c,1)["designacao"];assert s["encerrada_por"]==aid and s["encerrada_em"]>s["inicio"]
+  assert c.execute("SELECT autor_id FROM auditoria WHERE acao='saida_encerrar_designacao' ORDER BY id DESC LIMIT 1").fetchone()[0]==aid
+ assert owner.get(des).json["ultimo_encerramento"]["nome"]=="Ajudante A"
+ assert "ultimo_encerramento" not in a.get(des).json
  assert not a.get(des).json["gerencia"]
+ for rota in (st,des):
+  for cl in (owner,master):
+   ok(owner,rota,acao="iniciar");ok(cl,rota,acao="encerrar")
  print("AJUDANTES_PER_SAIDA_ATRASADOS_RETIRADA_INDIVIDUAL_OK")
 
  if "--ui" in __import__("sys").argv:
@@ -152,17 +169,25 @@ with TemporaryDirectory(prefix="anotar-ajudantes-") as tmp:
      pg=cx.new_page();pg.set_default_timeout(15000);pg.goto(url)
      pg.locator('#tabs [data-p="nao-em-casa"]').click()
      expect(pg.locator(".page:not([hidden])").get_by_text("Ajudante nesta saída",exact=False)).to_be_visible()
-     expect(pg.locator("#nc-abrir-presenca")).not_to_be_visible()
+     expect(pg.locator("#nc-abrir-presenca")).to_be_visible()
+     expect(pg.locator("#nc-abrir-presenca")).to_have_text("Encerrar lista")
      expect(pg.locator("#nc-reiniciar")).not_to_be_visible()
      expect(pg.locator(".page:not([hidden]) [data-ajudantes]")).not_to_be_visible()
      pg.locator('#tabs [data-p="designacao"]').click()
      expect(pg.locator("#des-gerenciar")).to_be_visible();pg.locator("#des-gerenciar").click()
      expect(pg.locator(".page:not([hidden])").get_by_text("Ajudante nesta saída",exact=False)).to_be_visible()
-     expect(pg.locator("#des-iniciar")).not_to_be_visible()
+     expect(pg.locator("#des-iniciar")).to_be_visible()
+     expect(pg.locator("#des-iniciar")).to_have_text("Encerrar designação")
      expect(pg.locator("#des-reiniciar")).not_to_be_visible()
      cx.close()
      ok(owner,st,acao="ajudantes",usuarios=[]);ok(owner,des,acao="ajudantes",usuarios=[])
-    br.close()
+    ok(owner,st,acao="encerrar");ok(owner,des,acao="encerrar")
+    cx=br.new_context(viewport={"width":390,"height":850},service_workers="block")
+    assert cx.request.post(url+"/api/entrar",data={"nome":"Dirigente Dono","senha":"1234"}).ok
+    pg=cx.new_page();pg.goto(url)
+    for caminho in ("nao-em-casa","designacao"):
+     pg.locator('#tabs [data-p="'+caminho+'"]').click()
+     expect(pg.locator(".page:not([hidden]) .saida-ultimo-encerramento")).to_contain_text("Dirigente Dono")
+    cx.close();br.close()
   finally:srv.shutdown()
-  ok(owner,st,acao="encerrar");ok(owner,des,acao="encerrar")
   print("AJUDANTES_MODAL_GESTAO_TEMPORARIA_NC_DES_320_390_1024_OK")

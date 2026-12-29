@@ -348,7 +348,7 @@ def registrar(app, db, exige, corpo, inserir_usuario, auditar, titulo_limpo, cha
                 recebida["companhias_quadra"]=companhias_quadra(s,recebida,ps)
                 recebida["grupos_territorio"]=grupos_territorio_publicador(s,recebida,ps)
                 recebida["modo_saida"]=s.get("modo_designacao") or ("territorio" if s.get("config") else "pares")
-        out={"rev":d["rev"],"ativa":a,"gerencia":modo,"pode_compartilhar":bool(modo and a and responsavel_saida(s,g.eu)),"pode_encerrar":bool(modo and responsavel_saida(s,g.eu)),"ajudante":bool(modo and ajudante_saida(s,g.eu)),"presente":bool(a and uid in s["presentes"]),
+        out={"rev":d["rev"],"ativa":a,"gerencia":modo,"pode_compartilhar":bool(modo and a and responsavel_saida(s,g.eu)),"pode_encerrar":bool(modo and gerencia_saida(s,g.eu)),"ajudante":bool(modo and ajudante_saida(s,g.eu)),"presente":bool(a and uid in s["presentes"]),
              "expira":s["expira"] if a else None,"encerramento_manual":bool(a and manual(s)),"recebida":recebida,"id":s["id"] if a else None}
         if a:
             registros=s.get("saidas_registradas",[])
@@ -361,6 +361,8 @@ def registrar(app, db, exige, corpo, inserir_usuario, auditar, titulo_limpo, cha
         if modo:
             out.update(pessoas=list(ps.values()),territorios=mapa(c,g.cong),historico=d["historico"],turno=s if a else None,responsavel=ps.get(s.get("dirigente"),{}).get("nome") if a else None)
             out["em_trabalho_ids"]=list(trabalhando) if a else []
+            if s and not a and s.get("encerrada_nome") and s.get("encerrada_em"):
+                out["ultimo_encerramento"]={"nome":s["encerrada_nome"],"quando":s["encerrada_em"]}
         return out
     @app.get("/api/saidas/designacao/visualizar-publicador/<int:uid>")
     @exige()
@@ -455,7 +457,7 @@ def registrar(app, db, exige, corpo, inserir_usuario, auditar, titulo_limpo, cha
                 gestor=gerencia_saida(s,g.eu)
                 if not gestor and (acao not in ("presenca","retomar") or acao=="presenca" and j.get("usuario",uid)!=uid):
                     return err("Somente o responsável, seus ajudantes ou o Master podem gerenciar.",403)
-                if ajudante_saida(s,g.eu) and acao in ("iniciar","encerrar","reiniciar","ajudantes","casal","novo","prazo"):
+                if ajudante_saida(s,g.eu) and acao in ("iniciar","reiniciar","ajudantes","casal","novo","prazo"):
                     return err("Esta ação é exclusiva do responsável ou do Master.",403)
                 if acao=="ajudantes":
                     if not ativa(s) or not responsavel_saida(s,g.eu) or j.get("id")!=s["id"] or j.get("rev")!=d["rev"]:
@@ -805,7 +807,9 @@ def registrar(app, db, exige, corpo, inserir_usuario, auditar, titulo_limpo, cha
                                 dia=datetime.fromtimestamp(s["inicio"],timezone(timedelta(hours=-3))).date().isoformat()
                                 confirmar_trabalho(c,cid,escolhidos,dia,somente_mais_recente=True)
                         s["encerrada"]=True
+                        s["encerrada_por"]=uid;s["encerrada_em"]=time.time();s["encerrada_nome"]=g.eu["nome"]
                         if tipo=="nc":encerrar_nc(c,cid,s["id"])
+                        auditar(c,"saida_encerrar_"+tipo,"Saida encerrada: "+s["id"],cong=cid)
                     elif acao=="encerrar_grupo" and tipo=="designacao":
                         ids=j.get("usuarios")
                         if not isinstance(ids,list) or not any(set(x["ids"])==set(ids) for x in s["grupos"]):raise ValueError("Dupla não encontrada.")
