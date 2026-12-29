@@ -313,6 +313,13 @@ def registrar(app, db, exige, corpo, resumo, candidatos, gravar, corrigir_visita
           AND (r.estado='revisar' OR (a.retirada IS NULL AND l.fechada IS NULL AND l.expira>?))""",(g.cong,agora))}
         return {k:v for k,v in todas.items() if k not in ocupadas}
 
+    def totais_territorios(casas):
+        cont={}
+        for r in casas.values():
+            n=r["territorio"]
+            cont[n]=cont.get(n,0)+1
+        return cont
+
     def escopo_lista(c, ident):
         return c.execute("SELECT * FROM nc_listas WHERE id=? AND cong=?",(ident,g.cong)).fetchone()
 
@@ -328,10 +335,8 @@ def registrar(app, db, exige, corpo, resumo, candidatos, gravar, corrigir_visita
             usuarios_atuais=membros(c)
             todas=candidatos(c)
             fila=disponiveis(c,todas,agora)
-            cont={}
-            for r in fila.values():
-                n=r["territorio"]
-                cont[n]=cont.get(n,0)+1
+            cont=totais_territorios(fila)
+            cont_total=totais_territorios(todas)
             # Se chegar uma tentativa offline depois da exclusão visual, ela volta à gestão
             # só para revisão; nada muda nas visitas, nos endereços ou na validade original da lista.
             listas=[dict(resumo_lista(c,l,agora,True),
@@ -346,7 +351,7 @@ def registrar(app, db, exige, corpo, resumo, candidatos, gravar, corrigir_visita
                     WHERE l.cong=? AND (p.lista IS NOT NULL OR (o.lista IS NULL AND COALESCE(l.fechada,l.expira)>?))
                     ORDER BY (l.fechada IS NULL AND l.expira>?) DESC,l.id DESC LIMIT 160""",
                     (g.cong,g.cong,agora-14*86400,agora))]
-        return resp(dict(usuarios=list(usuarios_atuais.values()),territorios=cont,total=len(todas),disponiveis=len(fila),listas=listas))
+        return resp(dict(usuarios=list(usuarios_atuais.values()),territorios=cont,territorios_total=cont_total,total=len(todas),disponiveis=len(fila),listas=listas))
 
     @app.get("/api/nao-em-casa/gestao/detalhes")
     @exige("master", "admin", "dirigente")
@@ -355,6 +360,10 @@ def registrar(app, db, exige, corpo, resumo, candidatos, gravar, corrigir_visita
         pos=request.args.get("offset", "0")
         if grupo not in ("total","disponiveis") or not re.fullmatch(r"[0-9]{1,9}",pos):
             return erro("Confira os detalhes solicitados.")
+        filtro=request.args.get("territorios")
+        if filtro is not None and not re.fullmatch(r"[1-9][0-9]{0,2}(?:,[1-9][0-9]{0,2}){0,998}",filtro):
+            return erro("Confira os territórios solicitados.")
+        selecionados=set(map(int,filtro.split(","))) if filtro is not None else None
         offset=int(pos)
         passo=50
         with closing(db()) as c, c:
@@ -362,6 +371,8 @@ def registrar(app, db, exige, corpo, resumo, candidatos, gravar, corrigir_visita
             todas=candidatos(c)
             fila=disponiveis(c,todas,time.time())
             origem=todas if grupo=="total" else fila
+            if selecionados is not None:
+                origem={k:r for k,r in origem.items() if r["territorio"] in selecionados}
             ordenadas=sorted(origem.items(),key=lambda x:(
                 x[1]["territorio"],x[1]["rua"].casefold(),numero_para_ordenar(x[1]["numero"]),x[1]["unidade"],x[0]))
             casas=[dict({campo:r[campo] for campo in ("rua","numero","unidade","territorio")},disponivel=k in fila)
@@ -370,10 +381,9 @@ def registrar(app, db, exige, corpo, resumo, candidatos, gravar, corrigir_visita
 
     # Master-only simulation, independent of both live outing states. Never reserve or write a home.
     def piloto_pessoas(c):
-        return {-r["id"]:{**dict(r),"id":-r["id"],**saidas.ler(c,"saida_classificacao:"+str(r["id"]),{"grupo":"","faixa":""})}
-                for r in c.execute("""SELECT id,nome,senha<>'' AS entra,vinculo,chegada,saida FROM usuarios
-                   WHERE ativo=1 AND (congregacao_id=? AND tipo IN ('publicador','dirigente','admin') OR id=?)
-                   ORDER BY chave_nome,id""",(g.cong,g.eu["id"]))}
+        ps=saidas.membros(c,g.cong,{})
+        return {-i:{**{k:p[k] for k in ("nome","entra","vinculo","chegada","saida","grupo","faixa")},"id":-i,"conjuge":-p["conjuge"] if p["conjuge"] in ps and (ps[p["conjuge"]]["tipo"]!="master" or p["conjuge"]==g.eu["id"]) else None}
+                for i,p in ps.items() if p["tipo"]!="master" or i==g.eu["id"]}
 
     def piloto_chave(r):
         return hashlib.sha256((r["local"]+"|"+str(r["origem"])).encode()).hexdigest()
@@ -387,11 +397,9 @@ def registrar(app, db, exige, corpo, resumo, candidatos, gravar, corrigir_visita
             pessoas=piloto_pessoas(c)
             todas=candidatos(c)
             fila=disponiveis(c,todas,time.time())
-            cont={}
-            for r in fila.values():
-                n=r["territorio"];cont[n]=cont.get(n,0)+1
+            cont=totais_territorios(fila)
             if request.method=="GET":
-                return resp(dict(simulacao=True,pessoas=list(pessoas.values()),territorios=cont,
+                return resp(dict(simulacao=True,pessoas=list(pessoas.values()),territorios=cont,territorios_total=totais_territorios(todas),
                                  total=len(todas),disponiveis=len(fila)))
             j=corpo();grupos=j.get("grupos");modo=j.get("modo");limite=j.get("limite");terr=j.get("territorios")
             excluir=j.get("excluir",[])

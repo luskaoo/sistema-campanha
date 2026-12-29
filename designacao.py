@@ -44,9 +44,14 @@ def ativa(s,agora=None):
 
 def membros(c,cid,d):
     # Masters são globais; os outros usuários são estritamente da congregação, e todos precisam estar ativos.
-    return {r["id"]:{**dict(r),**ler(c,"saida_classificacao:"+str(r["id"]),{"grupo":"","faixa":""})}
+    ps={r["id"]:{**dict(r),**ler(c,"saida_classificacao:"+str(r["id"]),{"grupo":"","faixa":""})}
             for r in c.execute("""SELECT id,nome,tipo,vinculo,senha<>'' AS entra,chegada,saida
                 FROM usuarios WHERE ativo=1 AND (congregacao_id=? OR tipo='master') ORDER BY chave_nome""",(cid,))}
+    rel={i:ler(c,"saida_conjuge:"+str(i),None) for i in ps}
+    for i,p in ps.items():
+        outro=rel[i]
+        p["conjuge"]=outro if type(outro) is int and outro!=i and rel.get(outro)==i else None
+    return ps
 
 def nova(horas,uid):
     agora=time.time()
@@ -62,16 +67,24 @@ def chave_grupo(ids):
     return ":".join(map(str,sorted(ids)))
 
 # O vínculo histórico "sarandi" identifica o voluntário local aprovado.
-# Convidados são uma categoria própria: trabalham exclusivamente com voluntários.
+# Convidados podem trabalhar entre si ou com voluntários; nunca com publicador sem A2.
 def aprovado_a2(p):
     return p.get("vinculo") == "sarandi"
 
 def validar_a2(ps):
     if any(p.get("vinculo") not in ("sarandi","publicador","fora") for p in ps):
         raise ValueError("Confirme o vínculo dos participantes antes de designar.")
-    convidados=sum(p.get("vinculo")=="fora" for p in ps)
-    if convidados and (convidados!=1 or len(ps)<2 or any(not aprovado_a2(p) and p.get("vinculo")!="fora" for p in ps)):
-        raise ValueError("Convidado só pode trabalhar com voluntário com A2 aprovada.")
+    convidados=any(p.get("vinculo")=="fora" for p in ps)
+    if convidados and any(p.get("vinculo")=="publicador" for p in ps):
+        raise ValueError("Convidado não pode trabalhar com publicador sem A2 aprovada.")
+    if convidados and len(ps)<2:
+        raise ValueError("Convidado precisa de companhia: outro convidado ou voluntário com A2 aprovada.")
+
+def casal_confirmado(ids,ps):
+    return (len(ids)==2 and set(p.get("grupo") for p in ps)=={"H","M"}
+            and all(p.get("faixa") in ("Adulto","Jovem adulto") for p in ps)
+            and ps[0].get("conjuge")==ids[1] and ps[1].get("conjuge")==ids[0])
+
 
 def validar_grupos(grupos, presentes, pessoas):
     if not isinstance(grupos,list) or not 1<=len(grupos)<=160:
@@ -85,8 +98,8 @@ def validar_grupos(grupos, presentes, pessoas):
         menores=[p for p in ps if p["faixa"] in ("Adolescente","Criança")]
         if any(p["grupo"] not in ("H","M") or p["faixa"] not in FAIXAS for p in ps):
             raise ValueError("Confirme grupo e faixa etária de todas as pessoas presentes.")
-        if len({p["grupo"] for p in ps})!=1 or len(menores)>1 or (menores and (len(ids)==1 or menores[0]["faixa"]=="Criança" and len(ids)!=3)):
-            raise ValueError("Duplas do mesmo grupo; adolescente com adulto e criança com dois adultos.")
+        if (len({p["grupo"] for p in ps})!=1 and not casal_confirmado(ids,ps)) or len(menores)>1 or (menores and (len(ids)==1 or menores[0]["faixa"]=="Criança" and len(ids)!=3)):
+            raise ValueError("Duplas do mesmo grupo ou casal cadastrado; adolescente com adulto e criança com dois adultos.")
         validar_a2(ps)
         todos+=ids
     if len(todos)!=len(set(todos)) or set(todos)!=set(presentes):
@@ -333,8 +346,10 @@ def registrar(app, db, exige, corpo, inserir_usuario, auditar, titulo_limpo, cha
         # Read-only name/classification snapshot, with synthetic negative IDs so
         # even an erroneous mutation cannot address any real participant.
         with closing(db()) as c:
-            pessoas=[{"id":-i,"nome":p["nome"],"tipo":p["tipo"],"vinculo":p["vinculo"],"grupo":p["grupo"],"faixa":p["faixa"],"entra":bool(p["entra"])}
-                     for i,p in enumerate(membros(c,g.cong,{}).values(),1)]
+            base=membros(c,g.cong,{})
+            neg={uid:-i for i,uid in enumerate(base,1)}
+            pessoas=[{"id":neg[uid],"nome":p["nome"],"tipo":p["tipo"],"vinculo":p["vinculo"],"grupo":p["grupo"],"faixa":p["faixa"],"entra":bool(p["entra"]),"conjuge":neg.get(p["conjuge"])}
+                     for uid,p in base.items()]
             return resp({"territorios":mapa(c,g.cong),"congregacao":g.cong,"pessoas":pessoas})
 
     @app.get("/api/saidas/<tipo>")
@@ -420,6 +435,9 @@ def registrar(app, db, exige, corpo, inserir_usuario, auditar, titulo_limpo, cha
                         alvo=item.get("usuario");grupo=item.get("grupo");faixa=item.get("faixa")
                         if type(alvo) is not int or alvo not in ps or alvo in vistos or grupo not in ("H","M") or faixa not in FAIXAS:raise ValueError("Confira o participante e a classificação.")
                         vistos.add(alvo)
+                        outro=ps[alvo].get("conjuge")
+                        if outro and (grupo==ps[outro]["grupo"] or faixa not in ("Adulto","Jovem adulto")):
+                            return err("Retire o vínculo de cônjuge antes de mudar esta classificação.",409)
                         if acao=="classificar_lote":
                             papel=g.eu["tipo"];perfil=ps[alvo]["tipo"]
                             if (perfil=="master" and alvo!=uid) or (papel=="dirigente" and perfil!="publicador") or (papel=="admin" and perfil not in ("publicador","dirigente") and alvo!=uid):
@@ -435,6 +453,46 @@ def registrar(app, db, exige, corpo, inserir_usuario, auditar, titulo_limpo, cha
                         for t in TIPOS:
                             if ativa(d[t]):d[t]["grupos"]=[gp for gp in d[t]["grupos"] if alvo not in gp["ids"]]
                         auditar(c,"classificacao_saida","Classificação de participante #"+str(alvo),cong=cid)
+                elif acao=="casal":
+                    alvo=j.get("usuario");outro=j.get("conjuge")
+                    if type(alvo) is not int or alvo not in ps or (outro is not None and (type(outro) is not int or outro not in ps or outro==alvo)):
+                        raise ValueError("Escolha dois participantes da congregação ativa.")
+                    anterior=ler(c,"saida_conjuge:"+str(alvo),None)
+                    if "anterior" not in j or j["anterior"]!=anterior:
+                        return err("O cônjuge mudou. Atualize antes de salvar.",409)
+                    if anterior is not None and anterior not in ps:
+                        return err("Vínculo de cônjuge indisponível nesta congregação.",409)
+                    afetados={i for i in (alvo,outro,anterior) if i is not None}
+                    if any(ps[i]["tipo"]=="master" and i!=uid for i in afetados):
+                        return err("Participante fora do escopo.",403)
+                    if outro==anterior:return resp(vista(c,d,tipo))
+                    if anterior is not None and outro is not None:
+                        return err("Retire o cônjuge atual antes de vincular outro.",409)
+                    if outro is not None:
+                        if ler(c,"saida_conjuge:"+str(outro),None) is not None:
+                            return err("Esta pessoa já possui cônjuge cadastrado.",409)
+                        if {ps[alvo]["grupo"],ps[outro]["grupo"]}!={"H","M"} or any(ps[i]["faixa"] not in ("Adulto","Jovem adulto") for i in (alvo,outro)):
+                            raise ValueError("Classifique os dois cônjuges como adultos de grupos diferentes.")
+                    if any(i in trabalhos(c,cid,d[t],t) for t in TIPOS for i in afetados):
+                        return err("Um dos participantes já tem designação ativa. Aguarde o encerramento.",409)
+                    if anterior is not None:
+                        if ler(c,"saida_conjuge:"+str(anterior),None)!=alvo:
+                            return err("Vínculo de cônjuge inconsistente; confira o cadastro.",409)
+                        salvar(c,"saida_conjuge:"+str(anterior),None)
+                    salvar(c,"saida_conjuge:"+str(alvo),outro)
+                    if outro is not None:salvar(c,"saida_conjuge:"+str(outro),alvo)
+                    ps=membros(c,cid,d)
+                    # Only discard an invalid, not-yet-published draft; live work was guarded above.
+                    for t in TIPOS:
+                        if ativa(d[t]):
+                            validos=[]
+                            for gp in d[t]["grupos"]:
+                                if not afetados.intersection(gp["ids"]):validos.append(gp);continue
+                                try:validar_grupos([gp],gp["ids"],ps)
+                                except ValueError:continue
+                                validos.append(gp)
+                            d[t]["grupos"]=validos
+                    auditar(c,"classificacao_casal","Vínculo de cônjuge atualizado.",cong=cid)
                 elif acao=="novo":
                     nome=" ".join(str(j.get("nome") or "").split());v=j.get("vinculo")
                     if not 2<=len(nome)<=80 or v not in ("sarandi","publicador","fora"):raise ValueError("Informe nome e vínculo.")

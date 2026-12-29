@@ -151,7 +151,7 @@ console.log("Cobertura parcial, retomada e atribuição contextual sem sobrescre
  console.log("Atualizacao da previa nao enviada prioriza quadra e preserva composicao; enviada preserva atribuicoes.");
 }
 
-// Guests only accompany approved local volunteers. Local publishers without A2
+// Guests can accompany other guests or approved local volunteers. Local publishers without A2
 // may work with local publishers and volunteers. An unknown vínculo stays pending.
 {
  const ps=[
@@ -160,8 +160,8 @@ console.log("Cobertura parcial, retomada e atribuição contextual sem sobrescre
   {id:5,vinculo:"sarandi"}, {id:6,vinculo:"publicador"},
   {id:7,vinculo:"fora"}
  ].map(p=>({...p,grupo:"H",faixa:"Adulto",selecionado:true}));
- for(const ids of [[2,3],[3,7],[1,3,7],[1,2,3],[3],[4]])assert.equal(m.grupoSeguro(ids,ps),false);
- for(const ids of [[1,3],[2,6],[1,2],[1,5,3],[2,6,1],[2]])assert.equal(m.grupoSeguro(ids,ps),true);
+ for(const ids of [[2,3],[1,2,3],[2,3,7],[3],[4]])assert.equal(m.grupoSeguro(ids,ps),false);
+ for(const ids of [[1,5],[1,3],[3,7],[1,3,7],[2,6],[1,2],[1,5,3],[2,6,1],[2]])assert.equal(m.grupoSeguro(ids,ps),true);
  for(let i=0;i<200;i++){
   const gs=m.duplas(ps,Math.random,[],true);
   assert.equal(gs.flatMap(g=>g.ids).length,6);
@@ -176,7 +176,17 @@ console.log("Cobertura parcial, retomada e atribuição contextual sem sobrescre
  }
  const insuf=ps.filter(p=>p.id!==5);
  const gs=m.duplas(insuf,Math.random,[],true);
- assert.equal(gs.flatMap(g=>g.ids).length,4);
+ assert.equal(gs.flatMap(g=>g.ids).length,5);
+ assert.deepEqual(m.duplas([ps[2],ps[6]],Math.random,[],true).flatMap(g=>g.ids).sort(),[3,7]);
+ for(let i=0;i<200;i++){
+   const onlyGuests=[ps[2],ps[6],{...ps[2],id:10},{...ps[2],id:11},{...ps[2],id:12}];
+   const all=m.duplas(onlyGuests,Math.random,[],true);
+   assert.equal(all.flatMap(g=>g.ids).length,5);
+   assert.ok(all.every(g=>m.grupoSeguro(g.ids,onlyGuests)));
+   const mixed=m.duplas([ps[2],ps[6],ps[0]],Math.random,[],true);
+   assert.equal(mixed.flatMap(g=>g.ids).length,3);
+   assert.ok(mixed.every(g=>m.grupoSeguro(g.ids,ps)));
+ }
  assert.throws(()=>m.duplas(insuf),/vínculos/);
  const crianca={id:8,vinculo:"fora",grupo:"H",faixa:"Criança",selecionado:true};
  const g=m.duplas([ps[0],ps[1],ps[4],crianca],Math.random,[],true);
@@ -186,5 +196,17 @@ console.log("Cobertura parcial, retomada e atribuição contextual sem sobrescre
  const rest=m.proporPendentes(ps,[{ids:[1,3],quadras:[]}],[1,2,3,4,5,6,7],{},[],false);
  assert.ok(rest.novos.every(g=>m.grupoSeguro(g.ids,ps)));
  assert.equal(rest.novos.flatMap(g=>g.ids).length,4);
- console.log("A2: três vínculos, duplas e trios, acompanhantes, menores, pendências e trocas validados.");
+ const casal=[{...ps[2],id:30,grupo:"H",conjuge:31},{...ps[6],id:31,grupo:"M",conjuge:30}];
+ assert.equal(m.grupoSeguro([30,31],casal),true);
+ assert.equal(m.grupoSeguro([30,31],[casal[0],{...casal[1],conjuge:null}]),false);
+ assert.equal(m.grupoSeguro([30,31],[casal[0],{...casal[1],vinculo:"publicador"}]),false);
+ assert.equal(m.grupoSeguro([30,31],[casal[0],{...casal[1],faixa:"Adolescente"}]),false);
+ assert.equal(m.grupoSeguro([30,31,1],[...casal,ps[0]]),false);
+ for(let i=0;i<100;i++)assert.deepEqual(m.duplas(casal,Math.random,[],true).flatMap(g=>g.ids).sort(),[30,31]);
+ const familia=[{...casal[0],vinculo:"sarandi"},{...casal[1],vinculo:"sarandi"},{...ps[0],id:32,faixa:"Adolescente"}];
+ for(let i=0;i<50;i++){
+  const gs=m.duplas(familia,Math.random,[],true);assert.equal(gs.flatMap(g=>g.ids).length,3);
+  assert.ok(gs.every(g=>m.grupoSeguro(g.ids,familia)));
+ }
+ console.log("A2: tres vinculos, duplas e trios, acompanhantes, menores, pendencias, trocas e casais validados.");
 }

@@ -475,12 +475,13 @@ function painel(container){
     const ns=territoriosSelecionados;
     territorio.textContent=ns===null?"Todos":ns.length===1?"T"+ns[0]:ns.length+" territ.";
     territorio.setAttribute("aria-label","Selecionar territórios: "+(ns===null?"Todos":ns.join(", ")));
+    total.replaceChildren(metricaDetalhes("Não em casa · total","total"),metricaDetalhes("Disponíveis","disponiveis"));
   }
   function abrirTerritorios(){
     let selecao=territoriosSelecionados===null?null:new Set(territoriosSelecionados);
     const box=E("div","","nc-territorio-box"),grade=E("div","","nc-territorio-grade");
     const resumo=E("p","","nc-nota");resumo.setAttribute("role","status");
-    const numeros=[...new Set([...Object.keys(estado.territorios||{}).map(Number),...(selecao||[])])].sort((a,b)=>a-b);
+    const numeros=[...new Set([...Object.keys(estado.territorios_total||{}).map(Number),...Object.keys(estado.territorios||{}).map(Number),...(selecao||[])])].sort((a,b)=>a-b);
     const todos=B("Todos",()=>{selecao=null;desenhar()});
     const aplicar=B("Aplicar",()=>{
       const anterior=chaveTerritorios();
@@ -671,7 +672,7 @@ function painel(container){
       window.AnotarSaidas.previaDuplas(grupos,dLocal,gruposLocais,{},(gs,erro)=>gs?acao(gerar,()=>planejar(gs)):status.textContent=erro,"nc");
       card.append(det);
     }
-    const idsCobertos=new Set(req.grupos_novos.flatMap(g=>g.ids)),semGrupo=pendentes().filter(i=>!idsCobertos.has(i));if(req.modo_nc==="duplas"&&semGrupo.length)card.append(E("p",semGrupo.length+" presente(s) sem dupla compatível; ficam pendentes. Confere os vínculos e voluntários disponíveis: "+semGrupo.map(id=>turno.pessoas.find(p=>p.id===id)?.nome||"Participante").join(", "),"ncp-alerta"));
+    const idsCobertos=new Set(req.grupos_novos.flatMap(g=>g.ids)),semGrupo=pendentes().filter(i=>!idsCobertos.has(i));if(req.modo_nc==="duplas"&&semGrupo.length)card.append(E("p",semGrupo.length+" presente(s) sem dupla compatível; ficam pendentes. Confere a companhia compatível e os vínculos: "+semGrupo.map(id=>turno.pessoas.find(p=>p.id===id)?.nome||"Participante").join(", "),"ncp-alerta"));
     card.prepend(E("h3","Prévia das listas"),E("p","Endereços agrupados por rua, número e percurso estimado de até 500 m. Sem coordenadas, confira as faixas de numeração. Não completamos listas com casas distantes.","nc-nota"),totais,avisoSem);
     botaoSalvar=salvarListas;
     card.append(area);
@@ -948,8 +949,11 @@ function painel(container){
     contarPresentes();
   }
   function metricaDetalhes(rotulo,grupo){
-    const numero=E("strong",String(estado[grupo]));
-    const botao=B("",()=>abrirDetalhes(rotulo,grupo,numero),"nc-metrica nc-metrica-detalhes");
+    const selecionados=territoriosSelecionados===null?null:[...territoriosSelecionados];
+    const mapa=grupo==="total"?estado.territorios_total:estado.territorios;
+    const valor=selecionados===null?estado[grupo]:selecionados.reduce((n,t)=>n+(mapa?.[t]||0),0);
+    const numero=E("strong",String(valor??0));
+    const botao=B("",()=>abrirDetalhes(rotulo,grupo,numero,selecionados),"nc-metrica nc-metrica-detalhes");
     const linha=E("span",rotulo,"nc-metrica-rotulo");
     const seta=E("span");seta.setAttribute("aria-hidden","true");
     seta.innerHTML='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg>';
@@ -957,9 +961,10 @@ function painel(container){
     botao.append(numero,linha);botao.setAttribute("aria-haspopup","dialog");
     return botao;
   }
-  function abrirDetalhes(rotulo,grupo,numero){
+  function abrirDetalhes(rotulo,grupo,numero,selecionados){
     const corpo=E("div","","nc-metrica-corpo");
     const desc=E("p",grupo==="total"?"Inclui os endereços já reservados em listas e os que aguardam revisão.":"Endereços que podem entrar numa nova lista.","nc-nota");
+    if(selecionados!==null)desc.append(E("span"," Território(s): "+selecionados.map(n=>"T"+n).join(", ") + "."));
     const aviso=E("p","Carregando…","nc-nota");aviso.setAttribute("role","status");
     const casas=E("ul","","nc-metrica-lista");
     const mais=B("Carregar mais",()=>buscar(),"nc-metrica-mais");mais.hidden=true;
@@ -970,7 +975,7 @@ function painel(container){
       if(carregando||pos===null)return;
       carregando=true;mais.disabled=true;
       try{
-        const d=await api("/gestao/detalhes?grupo="+grupo+"&offset="+pos);
+        const d=await api("/gestao/detalhes?grupo="+grupo+"&offset="+pos+(selecionados===null?"":"&territorios="+encodeURIComponent(selecionados.join(","))));
         if(!dlg.open)return;
         const primeira=pos===0;
         for(const a of d.casas){
@@ -991,7 +996,6 @@ function painel(container){
   }
   async function carregar(){
     estado=await api("/gestao");
-    total.replaceChildren(metricaDetalhes("Não em casa · total","total"),metricaDetalhes("Disponíveis","disponiveis"));
     atualizarTerritorio();
     desenharPresentes();
     if(window.AnotarSaidas)await acaoTurno();

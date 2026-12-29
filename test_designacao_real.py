@@ -266,7 +266,7 @@ post(leader,"previa",grupos=grupos,config={"1":{"limite":1,"quadras":[1]}})
 assert leader.get("/api/saidas/designacao/simulacao").status_code==403
 sim=m.get("/api/saidas/designacao/simulacao")
 assert sim.status_code==200 and sim.json["territorios"]["1"]==1
-assert all(p["id"]<0 and set(p)=={"id","nome","tipo","vinculo","grupo","faixa","entra"} for p in sim.json["pessoas"])
+assert all(p["id"]<0 and set(p)=={"id","nome","tipo","vinculo","grupo","faixa","entra","conjuge"} and (p["conjuge"] is None or p["conjuge"]<0) for p in sim.json["pessoas"])
 sim_adr=next(p for p in sim.json["pessoas"] if p["nome"]=="André Real Teste")
 assert sim_adr["grupo"]=="H" and sim_adr["faixa"]=="Adulto"
 assert not any(p["nome"]=="Outra Congregação" for p in sim.json["pessoas"])

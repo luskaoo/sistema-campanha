@@ -20,6 +20,7 @@ a,aid=conta("Voluntario A2",vinculo="sarandi")
 b,bid=conta("Segundo Voluntario A2",vinculo="sarandi")
 p,pid=conta("Publicador A2",vinculo="publicador")
 f,fid=conta("Convidado A2",vinculo="fora")
+f2,fid2=conta("Segundo Convidado A2",vinculo="fora")
 u,uid=conta("Nao informado A2")
 assert "A2 Aprovada" in app.VINCULOS["sarandi"] and "sem A2" in app.VINCULOS["publicador"]
 assert d.post("/api/saidas/designacao",json={"acao":"novo","nome":"Novo Aprovado","vinculo":"sarandi"}).status_code==403
@@ -45,16 +46,27 @@ st=m.get("/api/saidas/designacao").json["turno"]
 post("trocar_dupla",participante=aid,com=fid,grupo_a=[aid,pid],grupo_b=[bid,fid],confirmar_publicadas=True,status=400)
 assert m.get("/api/saidas/designacao").json["turno"]["grupos"]==st["grupos"]
 post("encerrar")
+# Two visitors of the same group can be paired and receive the designation.
+post("iniciar")
+for i in (fid,fid2):post("presenca",usuario=i,presente=True)
+post("previa",grupos=gps((fid,fid2)),config={})
+post("enviar",usuarios=[fid,fid2],somente_pares=True)
+assert f.get("/api/saidas/designacao").json["recebida"]["ids"]==[fid,fid2]
+assert f2.get("/api/saidas/designacao").json["recebida"]["ids"]==[fid,fid2]
+post("encerrar")
 with closing(app.db()) as c,c:
     hoje=datetime.now(timezone(timedelta(hours=-3)))
     for n in range(10):
         c.execute("INSERT INTO visitas(data,hora,nome,endereco,numero,resultado,falou,territorio,visita,usuario_id,congregacao_id) VALUES(?,?,'Teste','Rua Ficticia',?,'nc',0,1,1,?,1)",(hoje.date().isoformat(),"09:00",str(100+n),aid))
 post("iniciar","nc")
-for i in (aid,bid,pid,fid,uid):post("presenca","nc",usuario=i,presente=True)
+for i in (aid,bid,pid,fid,fid2,uid):post("presenca","nc",usuario=i,presente=True)
 def gerar(grupos,modo="duplas"):
     st=m.get("/api/saidas/nc").json
     return m.post("/api/nao-em-casa/gerar",json={"usuarios":[g[0] for g in grupos],"limite":2,"territorio":[1],"saida_id":st["id"],"saida_rev":st["rev"],"grupos_novos":[{"ids":g} for g in grupos],"modo_nc":modo})
 assert gerar([[pid,fid]]).status_code==409
+assert gerar([[fid,fid2]]).status_code==200
+assert gerar([[aid,fid,fid2]]).status_code==200
+assert gerar([[pid,fid,fid2]]).status_code==409
 assert gerar([[uid]]).status_code==409
 assert gerar([[pid]],"duplas").status_code==200
 assert gerar([[aid,pid,fid]]).status_code==409
@@ -64,6 +76,8 @@ assert gerar([[pid]],"individual").status_code==200 # individual lists are not p
 # Both pilots apply the same server validation (negative IDs only, no real writes).
 r=m.post("/api/nao-em-casa/piloto",json={"modo":"duplas","grupos":[{"ids":[-pid,-fid]}],"limite":2,"territorios":[1]})
 assert r.status_code==400 and "A2" in r.json["erro"]
+r=m.post("/api/nao-em-casa/piloto",json={"modo":"duplas","grupos":[{"ids":[-fid,-fid2]}],"limite":2,"territorios":[1]})
+assert r.status_code==200,r.json
 assert not m.get("/api/nao-em-casa/gestao").json["listas"]
 matrix={1:{"vinculo":"sarandi","grupo":"H","faixa":"Adulto"},
         2:{"vinculo":"publicador","grupo":"H","faixa":"Adulto"},
@@ -71,9 +85,9 @@ matrix={1:{"vinculo":"sarandi","grupo":"H","faixa":"Adulto"},
         4:{"vinculo":"publicador","grupo":"H","faixa":"Adulto"},
         5:{"vinculo":"sarandi","grupo":"H","faixa":"Adulto"},
         6:{"vinculo":"fora","grupo":"H","faixa":"Adulto"}}
-for ids in ((1,3),(2,4),(1,2),(1,5,3),(2,4,1)):
+for ids in ((1,5),(1,3),(3,6),(2,4),(1,2),(1,5,3),(1,3,6),(2,4,1)):
     designacao.validar_grupos([{"ids":list(ids)}],ids,matrix)
-for ids in ((2,3),(3,6),(1,3,6),(1,2,3),(3,)):
+for ids in ((2,3),(1,2,3),(2,3,6),(3,)):
     try:designacao.validar_grupos([{"ids":list(ids)}],ids,matrix)
     except ValueError:pass
     else:raise AssertionError(ids)

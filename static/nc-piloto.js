@@ -71,8 +71,8 @@ function territorioPicker(){
  const box=E("div"),g=E("div","","nc-territorio-grade ncp-territorios"),res=E("p","","nc-nota");
  let sel=S.territorios===null?null:new Set(S.territorios);
  const todos=B("Todos",()=>{sel=null;desenhar();});
- const nums=Object.keys(S.estoque.territorios).map(Number).sort((a,b)=>a-b);
- const tiles=nums.map(n=>{const b=B("",()=>{if(sel===null)sel=new Set([n]);else if(sel.has(n))sel.delete(n);else sel.add(n);desenhar();});b.append(E("strong","T"+n),E("small",String(S.estoque.territorios[n])));b.setAttribute("aria-label","Território "+n);return [n,b]});
+ const nums=[...new Set([...Object.keys(S.estoque.territorios_total||{}),...Object.keys(S.estoque.territorios)])].map(Number).sort((a,b)=>a-b);
+ const tiles=nums.map(n=>{const b=B("",()=>{if(sel===null)sel=new Set([n]);else if(sel.has(n))sel.delete(n);else sel.add(n);desenhar();});b.append(E("strong","T"+n),E("small",String(S.estoque.territorios[n]||0)));b.setAttribute("aria-label","Território "+n);return [n,b]});
  g.append(...tiles.map(x=>x[1]));
  const aplicar=B("Aplicar",()=>{S.territorios=sel===null?null:[...sel].sort((a,b)=>a-b);d.close();render();},true);
  function desenhar(){todos.setAttribute("aria-pressed",String(sel===null));for(const [n,b] of tiles)b.setAttribute("aria-pressed",String(sel!==null&&sel.has(n)));res.textContent=(sel===null?S.estoque.disponiveis:[...sel].reduce((n,t)=>n+(S.estoque.territorios[t]||0),0))+" endereços disponíveis";aplicar.disabled=sel!==null&&!sel.size;}
@@ -176,7 +176,8 @@ function render(){
  }else if(s.etapa===2){
   const modos=E("div","","ncp-modos saida-modos");for(const [v,n,desc] of [["duplas","Listas para duplas","Uma lista compartilhada pelo grupo."],["individual","Listas individuais","Uma lista para cada participante."]]){const b=B("",()=>{s.modo=v;render();});b.append(E("strong",n),E("small",desc));b.setAttribute("aria-pressed",String(s.modo===v));modos.append(b);}
   const c=card(),tot=E("div","","ncp-totais");c.classList.add("ncp-config");
-  for(const [valor,rotulo] of [[s.estoque.total,"Não em casa"],[s.estoque.disponiveis,"disponíveis"]]){const qtd=E("div","","ncp-total");qtd.append(E("strong",String(valor)),E("small",rotulo));tot.append(qtd);}
+  const contar=(mapa,global)=>s.territorios===null?global:s.territorios.reduce((n,t)=>n+(mapa?.[t]||0),0);
+  for(const [valor,rotulo] of [[contar(s.estoque.territorios_total,s.estoque.total),"Não em casa"],[contar(s.estoque.territorios,s.estoque.disponiveis),"disponíveis"]]){const qtd=E("div","","ncp-total");qtd.append(E("strong",String(valor)),E("small",rotulo));tot.append(qtd);}
   const linhaConfig=(rotulo,controle,id)=>{const linha=E("div","","ncp-campo");controle.id=id;const titulo=E(controle.tagName==="BUTTON"?"span":"label",rotulo);if(titulo.tagName==="LABEL")titulo.htmlFor=id;linha.append(titulo,controle);return linha;};
   const lim=E("input");lim.type="number";lim.inputMode="numeric";lim.min="1";lim.max="80";lim.value=s.limite;lim.oninput=()=>s.limite=Number(lim.value);
   const selecionados=s.territorios===null?"Todos":s.territorios.map(n=>"T"+n).join(", ");
@@ -187,7 +188,7 @@ function render(){
   const casas=s.rascunho.reduce((n,g)=>n+g.casas.length,0),sem=s.rascunho.filter(g=>!g.casas.length);
   root.append(E("p",casas+" casas na prévia · "+Math.max(0,s.total-casas)+" sem lista","ncp-faixa"));
   if(sem.length)root.append(E("p",sem.length+" grupo(s) sem endereços disponíveis. Nenhum endereço distante será incluído.","ncp-alerta"));
-  const faltando=semLista().filter(id=>!s.rascunho.some(g=>g.ids.includes(id)));if(s.modo==="duplas"&&faltando.length)root.append(E("p",faltando.length+" presente(s) sem dupla compatível. Confere os vínculos e voluntários disponíveis: "+faltando.map(id=>pessoa(id).nome).join(", "),"ncp-alerta"));
+  const faltando=semLista().filter(id=>!s.rascunho.some(g=>g.ids.includes(id)));if(s.modo==="duplas"&&faltando.length)root.append(E("p",faltando.length+" presente(s) sem dupla compatível. Confere a companhia compatível e os vínculos: "+faltando.map(id=>pessoa(id).nome).join(", "),"ncp-alerta"));
   for(const [i,g] of s.rascunho.entries())root.append(listaCard(g,i));
   if(s.retiradas.length){const c=card();c.append(E("h4","Retirados da prévia"));for(const a of s.retiradas)c.append(B(addr(a),()=>mover(a,null)));root.append(c);}
   root.append(barra(B("Voltar",()=>ir(s.aditivo?4:2)),acao("Simular envio",async st=>{

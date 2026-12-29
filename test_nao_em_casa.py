@@ -82,7 +82,16 @@ assert post(a,f"/minhas/{la}",**q).json["estado"]=="enviado"
 assert post(a,f"/minhas/{la}",**q).status_code==200
 g=m.get(x+"/gestao").json
 assert g["territorios"]=={"3":1}
+assert g["territorios_total"]=={"1":2,"2":2,"3":1}
 assert g["total"]==5 and g["disponiveis"]==1
+for filtro,nt,nd in [("1",2,0),("2,3",3,1),("999",0,0),("3,1,1",3,1)]:
+    for grupo,n in [("total",nt),("disponiveis",nd)]:
+        r=m.get(x+"/gestao/detalhes",query_string=dict(grupo=grupo,territorios=filtro))
+        assert r.status_code==200 and r.json["total"]==n
+        assert set(a["territorio"] for a in r.json["casas"])<=set(map(int,filtro.split(",")))
+for filtro in ("","0","1000","1,,2","1 OR 1=1","1,-2","1,"):
+    assert m.get(x+"/gestao/detalhes",query_string=dict(grupo="total",territorios=filtro)).status_code==400
+assert m.get(x+"/piloto").json["territorios_total"]==g["territorios_total"]
 detalhes=x+"/gestao/detalhes?grupo="
 r=m.get(detalhes+"total")
 assert r.status_code==200 and "no-store" in r.headers["Cache-Control"]

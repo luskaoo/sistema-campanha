@@ -793,12 +793,22 @@ def novo_convite(c, uid, nome):
     return {"token": token, "nome": nome, "id": uid, "expira": agora + CONVITE, "whatsapp": None if u["telefone_revisar"] else whatsapp(u["telefone"]), "link": f"{PUBLIC_URL}/#convite={token}" if PUBLIC_URL else ""}
 
 
-# contas novas só nascem de convite (ou de "python app.py master" no servidor): o cadastro fica preparado, sem senha, até a pessoa aceitar.
+# Cadastro sem senha, com convite opcional; o acesso só fica liberado depois de aceitar um convite.
 # Perfil e congregação ficam gravados aqui, no servidor; quem aceita não escolhe nenhum dos dois
 @app.post("/api/convites")
 @exige("master", "admin", "dirigente")
 def convidar():
+    from designacao import FAIXAS, salvar as salvar_classificacao
     j = corpo()
+    gerar_link = j.get("gerar_link", True)
+    if type(gerar_link) is not bool:
+        return jsonify(erro="Escolha se deseja gerar o link de acesso."), 400
+    classificacao = j.get("classificacao", {})
+    if not isinstance(classificacao, dict):
+        return jsonify(erro="Confira a classificação para duplas."), 400
+    grupo, faixa = classificacao.get("grupo", ""), classificacao.get("faixa", "")
+    if (grupo, faixa) != ("", "") and (grupo not in ("H", "M") or faixa not in FAIXAS):
+        return jsonify(erro="Confira grupo e faixa etária."), 400
     nome, tipo, vinculo = " ".join(str(j.get("nome") or "").split()), j.get("tipo"), j.get("vinculo") or ""
     telefone = " ".join(str(j.get("telefone") or "").split())
     if not 2 <= len(nome) <= 80:
@@ -826,8 +836,13 @@ def convidar():
                 return jsonify(erro="Escolha uma congregação ativa."), 400
             u = inserir_usuario(c, nome, telefone, "", tipo, vinculo, cid)
             c.execute("UPDATE usuarios SET congregacao_origem=?,privilegio=?,chegada=?,saida=?,telefone_revisar=? WHERE id=?", (origem or "", *dados, int(bool(telefone) and vinculo == "fora" and not re.fullmatch(r"55[1-9][0-9]9[0-9]{8}", whatsapp(telefone) or "")), u["id"]))
-            auditar(c, "novo_usuario", f"Cadastro #{u['id']}: {u['nome']} ({tipo.title()}, {VINCULOS[vinculo]}). Convite gerado.", cong=cid)
-            return jsonify(novo_convite(c, u["id"], u["nome"])), 201
+            if grupo and faixa:
+                salvar_classificacao(c, "saida_classificacao:"+str(u["id"]), {"grupo": grupo, "faixa": faixa})
+            acao_convite = "Convite gerado." if gerar_link else "Cadastro sem convite."
+            auditar(c, "novo_usuario", f"Cadastro #{u['id']}: {u['nome']} ({tipo.title()}, {VINCULOS[vinculo]}). {acao_convite}", cong=cid)
+            if gerar_link:
+                return jsonify(novo_convite(c, u["id"], u["nome"])), 201
+            return jsonify(id=u["id"], nome=u["nome"], convite_gerado=False), 201
     except sqlite3.IntegrityError:
         return jsonify(erro="Já existe um usuário com esse nome."), 409
 
@@ -2104,7 +2119,7 @@ def corrigir_publicador_visita(vid):
 def publicadores():
     """Opções do filtro: contas (pelo ID), publicadores sem acesso e nomes gravados em registros antigos."""
     with closing(db()) as c:
-        contas = [{"valor": f"id:{r['id']}", "nome": r["nome"]} for r in c.execute("SELECT id, nome FROM usuarios WHERE senha<>'' AND (congregacao_id=? OR tipo='master') ORDER BY chave_nome", (g.cong,))]
+        contas = [{"valor": f"id:{r['id']}", "nome": r["nome"]} for r in c.execute("SELECT id, nome FROM usuarios WHERE (senha<>'' OR (ativo=1 AND ?)) AND (congregacao_id=? OR tipo='master') ORDER BY chave_nome", (g.eu["tipo"] in LIDERANCA, g.cong))]
         sem = [{"valor": f"pub:{r['id']}", "nome": f"{r['nome']} (sem acesso)"} for r in c.execute("SELECT id, nome FROM publicadores WHERE usuario_id IS NULL AND congregacao_id=? ORDER BY chave_nome", (g.cong,))]
         antigos = {}
         for r in c.execute("SELECT DISTINCT nome FROM vivas WHERE " + SEM_CONTA):

@@ -6,9 +6,10 @@ function menor(p){return ["Adolescente","Criança"].includes(p?.faixa);}
 const aprovadoA2=p=>p?.vinculo==="sarandi";
 const convidado=p=>p?.vinculo==="fora";
 const vinculoDefinido=p=>["sarandi","publicador","fora"].includes(p?.vinculo);
-function compativelA2(ps){const n=ps.filter(convidado).length;return ps.every(vinculoDefinido)&&(!n||n===1&&ps.length>=2&&ps.every(p=>convidado(p)||aprovadoA2(p)));}
+function compativelA2(ps){const n=ps.filter(convidado).length;return ps.every(vinculoDefinido)&&(!n||ps.length>=2&&!ps.some(p=>p.vinculo==="publicador"));}
 const rotuloA2=v=>({sarandi:"Voluntário (A2 Aprovada)",publicador:"Publicador (sem A2)",fora:"Convidado (Fora)"}[v]||"Não informado");
-function grupoSeguro(ids,pessoas){const ps=ids.map(id=>pessoas.find(p=>p.id===id));return compativelA2(ps)&&ps.every(p=>p&&["H","M"].includes(p.grupo)&&faixas.includes(p.faixa))&&new Set(ps.map(p=>p.grupo)).size===1&&ps.filter(menor).length<=1&&ps.some(p=>!menor(p))&&(!ps.some(p=>p.faixa==="Criança")||ps.length===3&&ps.filter(p=>!menor(p)).length===2);}
+function casalConfirmado(ps){return ps.length===2&&ps.every(p=>p&&["Adulto","Jovem adulto"].includes(p.faixa))&&new Set(ps.map(p=>p.grupo)).size===2&&ps[0].conjuge===ps[1].id&&ps[1].conjuge===ps[0].id;}
+function grupoSeguro(ids,pessoas){const ps=ids.map(id=>pessoas.find(p=>p.id===id));return compativelA2(ps)&&ps.every(p=>p&&["H","M"].includes(p.grupo)&&faixas.includes(p.faixa))&&(new Set(ps.map(p=>p.grupo)).size===1||casalConfirmado(ps))&&ps.filter(menor).length<=1&&ps.some(p=>!menor(p))&&(!ps.some(p=>p.faixa==="Criança")||ps.length===3&&ps.filter(p=>!menor(p)).length===2);}
 function embaralhar(a,rng=Math.random){const b=[...a];for(let i=b.length-1;i>0;i--){const j=Math.floor(rng()*(i+1));[b[i],b[j]]=[b[j],b[i]];}return b;}
 function duplasBase(pessoas,rng=Math.random){
  const selecionados=pessoas.filter(p=>p.selecionado);
@@ -28,7 +29,7 @@ function duplasBase(pessoas,rng=Math.random){
  return grupos;
 }
 // Categorias independentes de idade e grupo. Locais sem A2 trabalham
-// com outros locais; um convidado só pode estar com voluntários aprovados.
+// com outros locais; convidados podem estar entre si ou com voluntários aprovados.
 function duplasA2(pessoas,rng,cache){
  const grupos=[];
  for(const tipo of ["H","M"]){
@@ -40,14 +41,14 @@ function duplasA2(pessoas,rng,cache){
   const memo=cache.get(key)||new Map();cache.set(key,memo);
   function resolver(i,x,y,z){
    const key=i+":"+x+":"+y+":"+z;if(memo.has(key))return memo.get(key);
-   if(i===menores.length)return {n:x+y+Math.min(x,z)};
+   if(i===menores.length)return {n:x+y+z-Number(z===1&&x===0)};
    const m=menores[i];let melhor={n:-1};
    for(const total of m.faixa==="Criança"?[2]:[1,2]){
     for(let ap=0;ap<=total;ap++)for(let local=0;local<=total-ap;local++){
      const guest=total-ap-local;
      if(ap>x||local>y||guest>z)continue;
      const nc=guest+Number(convidado(m)),nl=local+Number(m.vinculo==="publicador");
-     if(nc&&(nc!==1||nl))continue;
+     if(nc&&nl)continue;
      const n=total+1+resolver(i+1,x-ap,y-local,z-guest).n;
      if(n>melhor.n)melhor={n,ap,local,guest};
     }
@@ -59,7 +60,13 @@ function duplasA2(pessoas,rng,cache){
    const e=resolver(i,a.length,b.length,c.length);if(e.pular)continue;
    grupos.push({ids:[...a.splice(0,e.ap),...b.splice(0,e.local),...c.splice(0,e.guest),menores[i]].map(p=>p.id),quadras:[]});
   }
-  while(a.length&&c.length)grupos.push({ids:[a.shift().id,c.shift().id],quadras:[]});
+  // Form guest groups before local-only groups; randomize legal mixed pairs to avoid repeat partners.
+  while(a.length&&c.length&&(c.length===1||rng()<.5))grupos.push({ids:[a.shift().id,c.shift().id],quadras:[]});
+  while(c.length>=2)grupos.push({ids:c.splice(0,c.length===3?3:2).map(p=>p.id),quadras:[]});
+  if(c.length){
+   const p=c.shift(),par=grupos.find(g=>g.ids.length===2&&g.ids.every(id=>ps.some(q=>q.id===id))&&grupoSeguro([...g.ids,p.id],ps));
+   if(par)par.ids.push(p.id);
+  }
   const locais=embaralhar([...a,...b],rng);
   while(locais.length>=2)grupos.push({ids:locais.splice(0,locais.length===3?3:2).map(p=>p.id),quadras:[]});
   if(locais.length){const p=locais.shift(),par=grupos.find(g=>g.ids.length===2&&g.ids.every(id=>ps.some(q=>q.id===id))&&grupoSeguro([...g.ids,p.id],ps));if(par)par.ids.push(p.id);else grupos.push({ids:[p.id],quadras:[]});}
@@ -78,11 +85,21 @@ function duplas(pessoas,rng=Math.random,historico=HISTORICO,parcial=false){
  if(!ps.length){if(parcial)return [];throw Error("Selecione os participantes.");}
  if(ps.some(p=>!["H","M"].includes(p.grupo)||!faixas.includes(p.faixa)))throw Error("Confirme o grupo e a faixa etária dos participantes.");
  const mista=ps.some(p=>convidado(p)||!vinculoDefinido(p));
- const cache=new Map();const gerar=()=>mista||parcial?duplasA2(ps,rng,cache):duplasBase(pessoas,rng);
- let melhor=gerar(),nota=repeticoes(melhor,historico);
+ const cache=new Map();
+ const casais=ps.filter(p=>Number.isInteger(p.conjuge)&&p.id<p.conjuge).map(p=>[p.id,p.conjuge]).filter(ids=>grupoSeguro(ids,ps)&&casalConfirmado(ids.map(id=>ps.find(p=>p.id===id))));
+ // Compare safe matches with and without the confirmed couples; never sacrifice coverage of minors.
+ const gerar=(modo=0)=>{
+  if(!casais.length)return mista||parcial?duplasA2(ps,rng,cache):duplasBase(pessoas,rng);
+  const escolhidos=casais.filter(()=>modo===1||modo===2&&rng()<.5),usados=new Set(escolhidos.flat());
+  return [...escolhidos.map(ids=>({ids:[...ids],quadras:[]})),...duplasA2(ps.filter(p=>!usados.has(p.id)),rng,cache)];
+ };
  const cont=g=>g.flatMap(x=>x.ids).length;
- for(let i=0;i<250&&nota>0;i++){const g=gerar(),n=repeticoes(g,historico);if(cont(g)>cont(melhor)||cont(g)===cont(melhor)&&n<nota){melhor=g;nota=n;}}
- if(!parcial&&cont(melhor)!==ps.length)throw Error(mista?"Confere os vínculos e os voluntários disponíveis para acompanhar os convidados.":"Faltam adultos do mesmo grupo para acompanhar os menores.");
+ const solos=g=>casais.length?g.filter(x=>x.ids.length===1).length:0;
+ let melhor=gerar(),nota=repeticoes(melhor,historico);
+ const avaliar=g=>{const n=repeticoes(g,historico);if(cont(g)>cont(melhor)||cont(g)===cont(melhor)&&(solos(g)<solos(melhor)||solos(g)===solos(melhor)&&n<nota)){melhor=g;nota=n;}};
+ if(casais.length){avaliar(gerar(1));for(let i=0;i<32;i++)avaliar(gerar(2));}
+ for(let i=0;i<250&&nota>0;i++)avaliar(gerar(casais.length?2:0));
+ if(!parcial&&cont(melhor)!==ps.length)throw Error(mista?"Confere os vínculos e a companhia compatível: convidado não trabalha com publicador sem A2.":"Faltam adultos do mesmo grupo para acompanhar os menores.");
  return melhor;
 }
 const limiteQuadra=(limite,q)=>typeof limite==="function"?limite(q):limite;
@@ -255,7 +272,7 @@ function preservar(el,redesenhar,selector,focus){
  redesenhar();if(focus)el.querySelector(focus)?.focus({preventScroll:true});const n=el.querySelector(selector);if(n)n.scrollTop=top;if(area)area.scrollTop=at;window.scrollTo(window.scrollX,y);
 }
 function nomesPresentes(d){const ids=new Set(d.turno?.presentes||[]);return (d.pessoas||[]).map(p=>({...p,selecionado:ids.has(p.id)}));}
-function sugerir(d){const ps=nomesPresentes(d);if(ps.some(p=>p.selecionado&&(!["H","M"].includes(p.grupo)||!faixas.includes(p.faixa))))throw Error("Classifica os presentes antes de sugerir duplas.");const gs=duplas(ps,Math.random,d.historico||[],ps.some(p=>p.selecionado&&!aprovadoA2(p)));if(!gs.length)throw Error("Nenhum grupo compatível. Confere os vínculos e os voluntários para acompanhar convidados.");return gs;}
+function sugerir(d){const ps=nomesPresentes(d);if(ps.some(p=>p.selecionado&&(!["H","M"].includes(p.grupo)||!faixas.includes(p.faixa))))throw Error("Classifica os presentes antes de sugerir duplas.");const gs=duplas(ps,Math.random,d.historico||[],ps.some(p=>p.selecionado&&!aprovadoA2(p)));if(!gs.length)throw Error("Nenhum grupo compatível. Confere idade, grupo, cônjuge e vínculos. Convidados podem trabalhar entre si ou com voluntários A2, não com publicadores sem A2.");return gs;}
 function modalRetirada(nome){
  return new Promise(resolve=>{
   const dlg=document.createElement("dialog");dlg.className="nc-modal saida-retirada";
