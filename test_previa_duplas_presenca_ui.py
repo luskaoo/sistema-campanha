@@ -17,6 +17,8 @@ with tempfile.TemporaryDirectory() as td:
   return u["id"]
  m=pessoa("Master Prévia QA","master");dr=pessoa("Dirigente Prévia QA","dirigente")
  ids=[pessoa("Pessoa QA "+k,"publicador") for k in "ABCD"]
+ with closing(app.db()) as c,c:
+  for uid in ids[2:]:c.execute("UPDATE usuarios SET vinculo='fora' WHERE id=?",(uid,))
  hoje=datetime.now(timezone(timedelta(hours=-3))).date().isoformat()
  with closing(app.db()) as c,c:
   for n in range(101,111):
@@ -72,6 +74,9 @@ with tempfile.TemporaryDirectory() as td:
      conferir_presentes()
      expect(cards.first).to_be_visible();expect(cards.last).to_be_visible()
      antes=cards.locator("h4" if tipo=="designacao" else ".nc-previa-nome").all_text_contents()
+     for nomes in antes:
+      assert len(set(nomes.split(" | ")) & {"Pessoa Qa A","Pessoa Qa B"})==1,nomes
+      assert len(set(nomes.split(" | ")) & {"Pessoa Qa C","Pessoa Qa D"})==1,nomes
      if tipo=="nc":
       assert pg.locator("#nc-app .saida-previa-conferencia").count()==0
       for c in cards.all():

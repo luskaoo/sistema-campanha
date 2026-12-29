@@ -30,7 +30,7 @@ function duplasBase(pessoas,rng=Math.random){
 }
 // Categorias independentes de idade e grupo. Locais sem A2 trabalham
 // com outros locais; convidados podem estar entre si ou com voluntários aprovados.
-function duplasA2(pessoas,rng,cache){
+function duplasA2(pessoas,rng,cache,modoMistura=0){
  const grupos=[];
  for(const tipo of ["H","M"]){
   const ps=embaralhar(pessoas.filter(p=>p.grupo===tipo&&vinculoDefinido(p)),rng);
@@ -41,7 +41,7 @@ function duplasA2(pessoas,rng,cache){
   const memo=cache.get(key)||new Map();cache.set(key,memo);
   function resolver(i,x,y,z){
    const key=i+":"+x+":"+y+":"+z;if(memo.has(key))return memo.get(key);
-   if(i===menores.length)return {n:x+y+z-Number(z===1&&x===0)};
+   if(i===menores.length)return {n:x+y+z-Number(z===1&&x===0),mistura:Math.min(x,z)};
    const m=menores[i];let melhor={n:-1};
    for(const total of m.faixa==="Criança"?[2]:[1,2]){
     for(let ap=0;ap<=total;ap++)for(let local=0;local<=total-ap;local++){
@@ -49,19 +49,22 @@ function duplasA2(pessoas,rng,cache){
      if(ap>x||local>y||guest>z)continue;
      const nc=guest+Number(convidado(m)),nl=local+Number(m.vinculo==="publicador");
      if(nc&&nl)continue;
-     const n=total+1+resolver(i+1,x-ap,y-local,z-guest).n;
-     if(n>melhor.n)melhor={n,ap,local,guest};
+     const resto=resolver(i+1,x-ap,y-local,z-guest),n=total+1+resto.n;
+     const mistura=resto.mistura+(nc&&(ap+Number(aprovadoA2(m)))?nc:0);
+     if(n>melhor.n||n===melhor.n&&mistura>melhor.mistura)melhor={n,mistura,ap,local,guest};
     }
    }
-   const pular=resolver(i+1,x,y,z).n;if(pular>melhor.n)melhor={n:pular,pular:true};
+   const pular=resolver(i+1,x,y,z);if(pular.n>melhor.n||pular.n===melhor.n&&pular.mistura>melhor.mistura)melhor={...pular,pular:true};
    memo.set(key,melhor);return melhor;
   }
   for(let i=0;i<menores.length;i++){
    const e=resolver(i,a.length,b.length,c.length);if(e.pular)continue;
    grupos.push({ids:[...a.splice(0,e.ap),...b.splice(0,e.local),...c.splice(0,e.guest),menores[i]].map(p=>p.id),quadras:[]});
   }
-  // Form guest groups before local-only groups; randomize legal mixed pairs to avoid repeat partners.
-  while(a.length&&c.length&&(c.length===1||rng()<.5))grupos.push({ids:[a.shift().id,c.shift().id],quadras:[]});
+  // Prioritize a local approved volunteer with a guest. Try fewer mixed pairs only
+  // when this avoids stranding another compatible participant.
+  const max=Math.min(a.length,c.length),misturas=modoMistura===0?max:modoMistura===1?Math.max(0,max-1):modoMistura===2?0:Math.floor(rng()*(max+1));
+  for(let i=0;i<misturas;i++)grupos.push({ids:[a.shift().id,c.shift().id],quadras:[]});
   while(c.length>=2)grupos.push({ids:c.splice(0,c.length===3?3:2).map(p=>p.id),quadras:[]});
   if(c.length){
    const p=c.shift(),par=grupos.find(g=>g.ids.length===2&&g.ids.every(id=>ps.some(q=>q.id===id))&&grupoSeguro([...g.ids,p.id],ps));
@@ -88,17 +91,30 @@ function duplas(pessoas,rng=Math.random,historico=HISTORICO,parcial=false){
  const cache=new Map();
  const casais=ps.filter(p=>Number.isInteger(p.conjuge)&&p.id<p.conjuge).map(p=>[p.id,p.conjuge]).filter(ids=>grupoSeguro(ids,ps)&&casalConfirmado(ids.map(id=>ps.find(p=>p.id===id))));
  // Compare safe matches with and without the confirmed couples; never sacrifice coverage of minors.
- const gerar=(modo=0)=>{
-  if(!casais.length)return mista||parcial?duplasA2(ps,rng,cache):duplasBase(pessoas,rng);
+ const gerar=(modo=0,modoMistura=0)=>{
+  if(!casais.length)return mista||parcial?duplasA2(ps,rng,cache,modoMistura):duplasBase(pessoas,rng);
   const escolhidos=casais.filter(()=>modo===1||modo===2&&rng()<.5),usados=new Set(escolhidos.flat());
-  return [...escolhidos.map(ids=>({ids:[...ids],quadras:[]})),...duplasA2(ps.filter(p=>!usados.has(p.id)),rng,cache)];
+  return [...escolhidos.map(ids=>({ids:[...ids],quadras:[]})),...duplasA2(ps.filter(p=>!usados.has(p.id)),rng,cache,modoMistura)];
  };
  const cont=g=>g.flatMap(x=>x.ids).length;
- const solos=g=>casais.length?g.filter(x=>x.ids.length===1).length:0;
- let melhor=gerar(),nota=repeticoes(melhor,historico);
- const avaliar=g=>{const n=repeticoes(g,historico);if(cont(g)>cont(melhor)||cont(g)===cont(melhor)&&(solos(g)<solos(melhor)||solos(g)===solos(melhor)&&n<nota)){melhor=g;nota=n;}};
- if(casais.length){avaliar(gerar(1));for(let i=0;i<32;i++)avaliar(gerar(2));}
- for(let i=0;i<250&&nota>0;i++)avaliar(gerar(casais.length?2:0));
+ const porId=new Map(ps.map(p=>[p.id,p]));
+ // Coverage and avoiding isolated participants come before integration; then
+ // maximize guests accompanied by approved volunteers, spread the mixed groups,
+ // and use the partner history as the final tie-breaker.
+ const avaliarNota=g=>{
+  let misturados=0,gruposMistos=0;
+  for(const grupo of g){
+   const integrantes=grupo.ids.map(id=>porId.get(id)),n=integrantes.filter(convidado).length;
+   if(n&&integrantes.some(aprovadoA2)){misturados+=n;gruposMistos++;}
+  }
+  return [cont(g),-g.filter(x=>x.ids.length===1).length,misturados,gruposMistos,-repeticoes(g,historico)];
+ };
+ let melhor=gerar(),nota=avaliarNota(melhor);
+ const avaliar=g=>{const n=avaliarNota(g),i=n.findIndex((v,i)=>v!==nota[i]);if(i>=0&&n[i]>nota[i]){melhor=g;nota=n;}};
+ if(mista){avaliar(gerar(0,1));avaliar(gerar(0,2));}
+ if(casais.length){avaliar(gerar(1));if(mista){avaliar(gerar(1,1));avaliar(gerar(1,2));}}
+ if(casais.length||mista)for(let i=0;i<32;i++)avaliar(gerar(casais.length?2:0,i%4));
+ for(let i=0;i<250&&nota[4]<0;i++)avaliar(gerar(casais.length?2:0,mista?i%4:0));
  if(!parcial&&cont(melhor)!==ps.length)throw Error(mista?"Confere os vínculos e a companhia compatível: convidado não trabalha com publicador sem A2.":"Faltam adultos do mesmo grupo para acompanhar os menores.");
  return melhor;
 }

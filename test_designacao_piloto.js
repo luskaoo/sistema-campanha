@@ -210,3 +210,30 @@ console.log("Cobertura parcial, retomada e atribuição contextual sem sobrescre
  }
  console.log("A2: tres vinculos, duplas e trios, acompanhantes, menores, pendencias, trocas e casais validados.");
 }
+
+ // Integration is a preference, not a new compatibility restriction.
+ {
+  const mk=(vinculos)=>vinculos.map((vinculo,i)=>({id:i+1,vinculo,grupo:"H",faixa:"Adulto",selecionado:true}));
+  const mix=(g,p)=>g.filter(x=>x.ids.some(id=>p.find(y=>y.id===id).vinculo==="fora")&&x.ids.some(id=>p.find(y=>y.id===id).vinculo==="sarandi"));
+  const balanced=mk(["sarandi","sarandi","fora","fora"]);
+  const scarcity=mk(["sarandi","fora","fora","publicador"]);
+  const moreGuests=mk(["sarandi","sarandi","fora","fora","fora","publicador"]);
+  for(let i=0;i<100;i++){
+   const g=m.duplas(balanced,Math.random,[[1,3],[1,4],[2,3],[2,4]],true);
+   assert.equal(mix(g,balanced).length,2);
+   assert.ok(g.every(x=>m.grupoSeguro(x.ids,balanced)));
+   const s=m.duplas(scarcity,Math.random,[],true);
+   assert.equal(s.flatMap(x=>x.ids).length,4);
+   assert.ok(s.every(x=>x.ids.length===2&&m.grupoSeguro(x.ids,scarcity)));
+   const a=m.duplas(moreGuests,Math.random,[],true);
+   assert.equal(a.flatMap(x=>x.ids).length,6);
+   assert.ok(a.every(x=>x.ids.length===2&&m.grupoSeguro(x.ids,moreGuests)));
+   assert.equal(mix(a,moreGuests).length,1);
+  }
+  const past=[[1,3],[2,4]];
+  const g=m.duplas(balanced,Math.random,past,true);
+  assert.equal(m.repeticoes(g,past),0);
+  const late=m.proporPendentes(balanced,[{ids:[1,3],quadras:[]}],[1,2,3,4],{},[],false);
+  assert.deepEqual(late.novos.flatMap(g=>g.ids).sort(),[2,4]);
+  console.log("INTEGRACAO_A2_OK: preferencia por misturas, excecoes para evitar isolados, historico e atrasados.");
+ }
