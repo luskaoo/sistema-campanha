@@ -1,12 +1,12 @@
 "use strict";
 // Armazena só os arquivos públicos necessários para reabrir o formulário.
-const NOME = "anotar-publico-v185";
+const NOME = "anotar-publico-v186";
 const PAGINA = "/";
 const RAPIDO = "/registro-rapido";
 const ARQUIVOS = [
-  ["/designacao-piloto.js", "/designacao-piloto.js?v=26"],
+  ["/designacao-piloto.js", "/designacao-piloto.js?v=27"],
   ["/territorio-quadras.js", "/territorio-quadras.js?v=1"],
-  ["/designacao-piloto.css", "/designacao-piloto.css?v=13"],
+  ["/designacao-piloto.css", "/designacao-piloto.css?v=14"],
   ["/instalar-anotar.js", "/instalar-anotar.js?v=3"],
   ["/campo-visivel.js", "/campo-visivel.js?v=4"],
   ["/disponibilidade.js", "/disponibilidade.js?v=4"],
@@ -15,7 +15,7 @@ const ARQUIVOS = [
   ["/nc-piloto.css", "/nc-piloto.css?v=4"],
   ["/treinamento.js", "/treinamento.js?v=1"],
   ["/qrcode.js", "/qrcode.js"], ["/agenda.js", "/agenda.js?v=campanha-retornos-21"],
-  ["/registros-v2.js", "/registros-v2.js?v=37"], ["/registros-v2.css", "/registros-v2.css?v=22"],
+  ["/registros-v2.js", "/registros-v2.js?v=37"], ["/registros-v2.css", "/registros-v2.css?v=23"],
   ["/manifest.webmanifest", "/manifest.webmanifest"],
   ...["icone-192.png","icone-512.png","berguinha.webp","chiminha.webp","chiminha_e_berguinha.webp"].map(x => ["/img/"+x,"/img/"+x])
 ];

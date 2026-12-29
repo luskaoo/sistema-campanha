@@ -1,0 +1,123 @@
+"""Master-only coverage pilot + shared layout regressions; temporary database."""
+import os,tempfile,threading
+from pathlib import Path
+from PIL import Image
+from werkzeug.serving import make_server
+from playwright.sync_api import sync_playwright,expect
+
+root=Path(tempfile.mkdtemp(prefix="anotar-cobertura-"))
+os.environ["DB_PATH"]=str(root/"teste.db")
+import app
+
+names=["Master Cobertura"]+[f"Pessoa Teste {i}" for i in range(1,9)]
+ids={n:app.salvar_usuario(n,"","1234","master" if i==0 else "publicador",1)["id"] for i,n in enumerate(names)}
+p=Path(app.pasta_mapas(1));p.mkdir(parents=True,exist_ok=True)
+for n in (17,18):Image.new("RGB",(300,200),"white").save(p/f"{n}.img",format="PNG")
+server=make_server("127.0.0.1",0,app.app,threaded=True)
+threading.Thread(target=server.serve_forever,daemon=True).start()
+base=f"http://127.0.0.1:{server.server_port}"
+def login(ctx,nome):
+    assert ctx.request.post(base+"/api/entrar",data={"nome":nome,"senha":"1234"}).ok
+def acao(ctx,acao,**dados):
+    st=ctx.request.get(base+"/api/saidas/designacao").json()
+    r=ctx.request.post(base+"/api/saidas/designacao",data={"acao":acao,"id":st["id"],"rev":st["rev"],"confirmar_edicao":True,**dados})
+    assert r.ok,(acao,r.status,r.text())
+    return r.json()
+def poly(x,y):
+    return {"type":"Polygon","coordinates":[[[x,y],[x+10,y],[x+10,y+30],[x,y+30],[x,y]]]}
+geo={"bbox":[0,0,140,100],"ruas":{},"territorios":[{"numero":17,"bbox":[0,0,80,40],"rota":[-30,-51],"geometria":poly(0,0),"quadras_geo":[poly(i*11,0) for i in range(7)]},{"numero":18,"bbox":[90,0,120,40],"rota":[-30,-51],"geometria":poly(90,0),"quadras_geo":[poly(90+i*11,0) for i in range(2)]}]}
+def rotas(ctx):
+    ctx.route("**/api/territorios/dinamico",lambda r:r.fulfill(json=geo))
+def alinhamento(pg):
+    assert pg.locator("#tabs").evaluate("el=>el.getBoundingClientRect().width<=Math.min(innerWidth,512)+2"),pg.locator("#tabs").bounding_box()
+    assert pg.evaluate("document.documentElement.scrollWidth<=innerWidth+2")
+def escolhe_turno(pg):
+    pg.get_by_role("button",name="Continuar",exact=True).click()
+    pg.get_by_role("button",name="Duplas com território").click()
+try:
+    with sync_playwright() as w:
+        b=w.chromium.launch(channel="msedge",headless=True)
+        for width in (320,390,1440):
+            ctx=b.new_context(viewport={"width":width,"height":844},service_workers="block")
+            login(ctx,names[0])
+            for n,q in ((17,7),(18,2)):
+                antiga=ctx.request.get(base+f"/api/territorios/1/{n}/quadras").json()["quantidade"]
+                if antiga!=q:assert ctx.request.put(base+f"/api/territorios/1/{n}/quadras",data={"quantidade":q,"anterior":antiga}).ok
+            if ctx.request.get(base+"/api/saidas/designacao").json()["ativa"]:acao(ctx,"encerrar")
+            for n in names[1:]:acao(ctx,"classificar",usuario=ids[n],grupo="H",faixa="Adulto")
+            acao(ctx,"iniciar",horas=8)
+            real=ctx.request.get(base+"/api/saidas/designacao").json()
+            rotas(ctx);pg=ctx.new_page();errors=[];pg.on("pageerror",lambda e:errors.append(str(e)))
+            pg.goto(base)
+            expect(pg.locator("#des-atalho-registro")).to_have_text("Confirmar presença na saída")
+            assert pg.locator("#des-atalho-registro").evaluate("el=>{const a=el.getBoundingClientRect(),h=document.querySelector('#registrar .visita-topo').getBoundingClientRect();return a.top>=h.bottom&&Math.abs(a.left-h.left)<2&&Math.abs(a.right-h.right)<2}")
+            alinhamento(pg)
+            pg.locator('#tabs [data-p="registros"]').click()
+            expect(pg.locator("#registros")).to_be_visible()
+            alinhamento(pg)
+            pg.locator('#tabs [data-p="nao-em-casa"]').click()
+            alinhamento(pg)
+            pg.locator("#tab-mais").click();pg.locator('#mais-abas [data-p="designacao"]').click()
+            alinhamento(pg)
+            pg.locator("#des-teste-alternar").click()
+            expect(pg.locator("#des-titulo")).to_have_text("Designações (piloto)")
+            expect(pg.locator("#des-presenca-lista")).to_contain_text("0 presentes")
+            simids={p["nome"]:p["id"] for p in ctx.request.get(base+"/api/saidas/designacao/simulacao").json()["pessoas"]}
+            if not pg.locator("[data-pres-id]").first.is_visible():pg.locator("[data-pres-toggle]").click()
+            for n in names[1:]:pg.locator(f'[data-pres-id="{simids[n]}"]').check()
+            escolhe_turno(pg)
+            pg.locator("#des-territorio").click()
+            dlg=pg.locator("dialog[open].nc-territorio-modal")
+            dlg.locator('[data-des-selecionar="17"]').click()
+            dlg.locator("[data-des-aplicar]").click()
+            pg.locator("#des-limite").fill("1");pg.locator("#des-limite").press("Tab")
+            pg.get_by_role("button",name="Gerar designação",exact=True).click()
+            pg.get_by_role("button",name="Enviar designações",exact=True).click()
+            pg.get_by_role("button",name="Enviar",exact=True).click()
+            expect(pg.locator(".des-piloto-resumo")).to_contain_text("8 designados")
+            # Registro fake, com endereço não identificado e divergente, nunca no endpoint real.
+            pg.get_by_role("button",name="Ver como publicador",exact=True).click()
+            vis=pg.locator("dialog[open].des-visualizar-publicador")
+            vis.locator("[data-des-visualizar]").select_option(str(simids[names[1]]))
+            expect(vis.locator(".cov-registro")).to_be_visible()
+            expect(vis.locator("[data-cov-contexto]")).to_contain_text("Designação")
+            vis.locator("[data-cov-registrar]").click()
+            vis.locator("[data-cov-ref]").select_option("18")
+            expect(vis.locator("[data-cov-contexto]")).to_contain_text("Divergência")
+            vis.locator("[data-cov-registrar]").click()
+            vis.get_by_role("button",name="Fechar").click()
+            pg.get_by_text("Ações da saída",exact=True).click()
+            pg.get_by_role("button",name="Simular fim da validade").click()
+            expect(pg.get_by_text("Validade encerrada · aguardando conferência do dirigente",exact=True)).to_be_visible()
+            pg.locator("#des-encerrar").click()
+            fechar=pg.locator("dialog[open].cov-fechar")
+            expect(fechar.locator("[data-cov-q]")).to_have_count(4)
+            expect(fechar.locator("[data-cov-confirmar]")).to_be_disabled()
+            fechar.locator("[data-cov-todas]").click()
+            fechar.locator('[data-cov-q="17:2"]').select_option("parcial")
+            fechar.locator('[data-cov-q="17:4"]').select_option("pendente")
+            assert fechar.evaluate("el=>el.scrollWidth<=el.clientWidth+2")
+            pg.screenshot(path=str(root/f"fechamento-{width}.png"))
+            fechar.locator("[data-cov-confirmar]").click()
+            expect(pg.locator(".cov-resumo")).to_contain_text("2 de 7 quadras concluídas")
+            pg.screenshot(path=str(root/f"resumo-{width}.png"))
+            expect(pg.locator(".cov-registros")).to_contain_text("Divergência")
+            expect(pg.locator(".cov-resumo")).to_contain_text("Ainda não concluído")
+            expect(pg.locator("[data-cov-retomar]")).to_have_text("Retomar 5 quadra(s) pendente(s)")
+            pg.locator("[data-cov-retomar]").click()
+            escolhe_turno(pg)
+            expect(pg.locator("#des-territorio")).to_have_text("T17")
+            assert pg.locator('[data-des-quadra="1"]').is_checked() is False
+            assert pg.locator('[data-des-quadra="3"]').is_checked() is False
+            assert pg.locator('[data-des-quadra="2"]').is_checked() is True
+            assert pg.locator('[data-des-quadra="7"]').is_checked() is True
+            assert ctx.request.get(base+"/api/saidas/designacao").json()["rev"]==real["rev"]
+            assert not errors,errors
+            ctx.close()
+        b.close()
+    print("Cobertura em 320/390/1440px, conflito, retomada, rodapé e atalho: OK")
+finally:
+    server.shutdown()
+
+
+

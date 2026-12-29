@@ -97,8 +97,8 @@ button.v2-icone-livre:hover,button.v2-icone-livre:focus-visible {background:var(
 
 /* Só nas telas novas. A galeria, a tabela grande e o mapa continuam independentes. */
 html.anotar-telas-v2,html.anotar-telas-v2 body{overflow-x:hidden;overscroll-behavior-x:none}
-html.anotar-telas-v2 #registrar,html.anotar-telas-v2 #meus,html.anotar-telas-v2 #registros,
-html.anotar-telas-v2 #tabs {touch-action:pan-y pinch-zoom;max-inline-size:100%}
+html.anotar-telas-v2 #registrar,html.anotar-telas-v2 #meus,html.anotar-telas-v2 #registros {touch-action:pan-y pinch-zoom;max-inline-size:100%}
+html.anotar-telas-v2 #tabs {touch-action:pan-y pinch-zoom;max-inline-size:32rem}
 html.anotar-telas-v2 .app {padding-bottom:calc(7rem + env(safe-area-inset-bottom) + var(--anotar-teclado,0px))}
 html.anotar-telas-v2 #reg-layout,html.anotar-telas-v2 #lista,html.anotar-telas-v2 #filtros {min-inline-size:0;max-inline-size:100%}
 html.anotar-telas-v2 #reg-layout .busca-linha {display:grid;grid-template-columns:minmax(0,1fr) minmax(44px,max-content)}

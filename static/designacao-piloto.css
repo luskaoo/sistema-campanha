@@ -266,3 +266,30 @@
 .des-consulta-nomes{font-size:.95rem;line-height:1.4;padding:.5rem 0;border-bottom:1px solid #ded8ce;overflow-wrap:anywhere}
 .des-visualizar-publicador select{width:100%;margin:.5rem 0}
 .des-visualizar-publicador .des-publicador-card{margin-top:.75rem}
+
+/* Cobertura por quadra no ambiente de teste Master. */
+.cov-fechar{width:min(calc(100% - 1.5rem),32rem);max-height:85dvh;overflow:auto}
+.cov-territorio,.cov-resumo{min-width:0}
+.cov-territorio{border-top:1px solid var(--line);margin-top:1rem;padding-top:.65rem}
+.cov-territorio h4,.cov-registro h4{margin:.4rem 0 .65rem}
+.cov-linha{display:grid;grid-template-columns:3rem minmax(0,1fr);align-items:center;gap:.55rem;margin:.4rem 0}
+.cov-linha select,.cov-registro select,.cov-registro input{min-width:0;width:100%;min-height:44px;font:inherit}
+.cov-grade{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.35rem;margin:.6rem 0}
+.cov-q{display:grid;align-content:center;justify-items:center;min-height:52px;min-width:0;border:1px solid var(--line);border-radius:.55rem;padding:.35rem;text-align:center;color:#42392e;overflow-wrap:anywhere}
+.cov-q small{font-size:.68rem;line-height:1.1}
+.cov-concluida{background:#e1f3e7;border-color:#8cc8a0;color:#185c32}
+.cov-parcial{background:#fff0d7;border-color:#e2b36c;color:#864900}
+.cov-pendente{background:#f4f4f3;border-color:#cfcdca;color:#57514a}
+.cov-mapa-concluida{fill:#74ba8a!important;stroke:#347c4a!important}
+.cov-mapa-parcial{fill:#ffc260!important;stroke:#a45b17!important}
+.cov-mapa-pendente{fill:#e3e3df!important;stroke:#a5a39b!important}
+.cov-endereco{display:grid;grid-template-columns:minmax(0,1fr) 5rem;gap:.45rem}
+.cov-registro{display:grid;gap:.45rem;min-width:0}
+.cov-registros{overflow-wrap:anywhere}
+.cov-registros p{border-bottom:1px solid var(--line);padding:.35rem 0;margin:.25rem 0}
+
+.cov-fechar[open]{display:grid;grid-template-rows:auto auto auto minmax(0,1fr) auto auto;gap:.5rem;height:min(85dvh,44rem);overflow:hidden}
+.cov-fechar[open] > [data-cov-lista]{overflow-y:auto;overflow-x:hidden;min-height:0;overscroll-behavior-y:contain;padding-right:.12rem}
+.cov-fechar[open] > p{margin:0}
+.cov-fechar[open] > button{margin:0}
+.cov-fechar .cov-territorio:first-child{margin-top:0}

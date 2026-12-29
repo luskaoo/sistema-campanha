@@ -120,7 +120,52 @@ function gruposPorTerritorio(config,grupos){
  const incluidos=new Set(territorios.flatMap(t=>t.indices));
  return {territorios,sem:grupos.map((g,i)=>i).filter(i=>!incluidos.has(i))};
 }
-if(typeof module!=="undefined"&&module.exports){module.exports={duplas,distribuir,distribuirPendentes,validar,trocar,repeticoes,quadrasGeograficas,gruposPorTerritorio,capacidade,definirLimitePadrao,ajustarAoLimite,quadrasExcedidas,proporPendentes};return;}
+
+// Cobertura do piloto: evolução por quadra, independente das anotações.
+const statusQuadra={concluida:"Concluída",parcial:"Parcial",pendente:"Não trabalhada"};
+function quadrasEnviadasTeste(t){
+ return [...new Set([...(t.quadras_enviadas||[]),...Object.values(t.recebidas||{}).flatMap(r=>r.quadras||[])])].sort((a,b)=>{const [tn,qn]=a.split(":").map(Number),[tm,qm]=b.split(":").map(Number);return tn-tm||qn-qm;});
+}
+function coberturaQuadras(cobertura,territorios,n){
+ const total=Number(territorios[n])||0,estado=cobertura[n]?.quadras||{};
+ return Array.from({length:total},(_,i)=>({q:i+1,status:estado[i+1]?.status||"pendente"}));
+}
+function fecharCoberturaTeste(cobertura,t,territorios,escolhas,quando){
+ const enviadas=quadrasEnviadasTeste(t),keys=Object.keys(escolhas);
+ if(keys.length!==enviadas.length||enviadas.some(k=>!Object.hasOwn(escolhas,k))||keys.some(k=>!enviadas.includes(k)||!Object.hasOwn(statusQuadra,escolhas[k])))throw Error("Confere cada quadra designada.");
+ const novo=structuredClone(cobertura),ns=new Set(enviadas.map(k=>k.split(":")[0]));
+ for(const n of ns){
+  const total=Number(territorios[n]);if(!Number.isInteger(total)||total<1)throw Error("Configura a quantidade de quadras.");
+  const anterior=novo[n]||{quadras:{},ultimaConclusao:null,ultimoTrabalho:null,turnos:[]};
+  if(anterior.turnos.some(x=>x.id===t.id))throw Error("Esta saída já foi conferida.");
+  const estavaCompleto=coberturaQuadras(novo,territorios,n).every(q=>q.status==="concluida");
+  // Uma nova volta só começa se o dirigente realmente inicia um novo ciclo.
+  if(estavaCompleto)anterior.quadras={};
+  for(const k of enviadas.filter(k=>k.startsWith(n+":"))){
+   const q=Number(k.split(":")[1]);if(q<1||q>total)throw Error("Quadra inválida.");
+   if(anterior.quadras[q]?.status==="concluida")continue;
+   // Uma quadra parcial de um turno anterior não volta a zero por não ter sido trabalhada hoje.
+   if(escolhas[k]==="pendente"&&anterior.quadras[q]?.status==="parcial")continue;
+   anterior.quadras[q]={status:escolhas[k],quando,saida:t.id};
+  }
+  const trabalhadas=enviadas.filter(k=>k.startsWith(n+":")&&escolhas[k]!=="pendente");
+  if(trabalhadas.length)anterior.ultimoTrabalho=quando;
+  anterior.turnos.push({id:t.id,inicio:t.inicio,quando,quadras:Object.fromEntries(enviadas.filter(k=>k.startsWith(n+":")).map(k=>[k,escolhas[k]]))});
+  novo[n]=anterior;
+  if(coberturaQuadras(novo,territorios,n).every(q=>q.status==="concluida"))anterior.ultimaConclusao=quando;
+ }
+ return novo;
+}
+function contextoRegistroTeste(quadras,escolhida,referencia){
+ const permitidas=[...new Set(quadras||[])];
+ const contexto=permitidas.includes(escolhida)?escolhida:permitidas.length===1?permitidas[0]:null;
+ const ref=Number(referencia)||null;
+ if(!contexto)return {territorio:ref,quadra:null,fonte:ref?"Endereço":"A confirmar",conferir:!ref};
+ const [territorio,quadra]=contexto.split(":").map(Number);
+ if(ref&&ref!==territorio)return {territorio:null,quadra:null,designado:territorio,quadraDesignada:quadra,referencia:ref,fonte:"Divergência",conferir:true};
+ return {territorio,quadra,fonte:ref?"Designação + endereço":"Designação",conferir:false};
+}
+if(typeof module!=="undefined"&&module.exports){module.exports={duplas,distribuir,distribuirPendentes,validar,trocar,repeticoes,quadrasGeograficas,gruposPorTerritorio,capacidade,definirLimitePadrao,ajustarAoLimite,quadrasExcedidas,proporPendentes,quadrasEnviadasTeste,coberturaQuadras,fecharCoberturaTeste,contextoRegistroTeste};return;}
 const $=id=>document.getElementById(id);
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const pencil='<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m14 5 5 5M4 20l4-1 12-12-4-4L4 15z"/></svg>';
@@ -369,7 +414,7 @@ function selecionarTerritorios(){
  dlg.querySelector("[data-des-aplicar]").onclick=()=>{
   if(S!==s||!s.d.ativa||emConsulta(s)){dlg.close();return;}
   const novo={};
-  for(const n of escolhidos){const q=s.d.territorios[n]||mapa[n];if(q)novo[n]=s.config[n]||{limite:s.limite||2,quadras:Array.from({length:q},(_,i)=>i+1)};}
+  for(const n of escolhidos){const q=s.d.territorios[n]||mapa[n];if(q){const pendentes=s.piloto&&s.simData.cobertura?.[n]?coberturaQuadras(s.simData.cobertura,s.d.territorios,n).filter(x=>x.status!=="concluida").map(x=>x.q):[];novo[n]=s.config[n]||{limite:s.limite||2,quadras:pendentes.length?pendentes:Array.from({length:q},(_,i)=>i+1)};}}
   s.config=novo;s.ui.verSemQuadra=false;
   if(!novo[s.territorio])s.territorio=Object.keys(novo)[0]||"";
   s.grupos=s.grupos.map(g=>({...g,quadras:g.quadras.filter(q=>chaves().includes(q))}));
@@ -549,6 +594,64 @@ function ligarConsultaQuadras(raiz,g){
  }
  raiz.querySelectorAll("[data-des-consulta]").forEach(b=>{b.onclick=()=>consultaQuadra(g,b.dataset.desConsulta);if(b.tagName.toLowerCase()==="path")b.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();consultaQuadra(g,b.dataset.desConsulta)}};});
 }
+
+function mapaCoberturaTeste(s,n,quadras){
+ const html=mapaBloco(Number(n),[],s.d.territorios[n]);
+ const wrap=document.createElement("div");wrap.innerHTML=html;wrap.querySelector(".des-map-head")?.remove();
+ const areas=wrap.querySelectorAll("path[data-quadra]");
+ for(const el of areas.length===quadras.length?areas:[]){
+  const estado=quadras.find(x=>x.q===Number(el.dataset.quadra))?.status||"pendente";
+  el.classList.add("cov-mapa-"+estado);
+ }
+ return wrap.innerHTML;
+}
+function resumoCoberturaTeste(s,n){
+ const quadras=coberturaQuadras(s.simData.cobertura||{},s.d.territorios,n),done=quadras.filter(q=>q.status==="concluida").length,parciais=quadras.filter(q=>q.status==="parcial").length;
+ return {quadras,done,parciais,total:quadras.length,pendentes:quadras.filter(q=>q.status!=="concluida").map(q=>q.q)};
+}
+function gridCoberturaTeste(quadras){
+ return '<div class="cov-grade">'+quadras.map(x=>'<div class="cov-q cov-'+x.status+'"><strong>Q'+x.q+'</strong><small>'+statusQuadra[x.status]+'</small></div>').join("")+'</div>';
+}
+function fecharSaidaTeste(s){
+ const t=s.d.turno,qs=quadrasEnviadasTeste(t),ns=[...new Set(qs.map(q=>q.split(":")[0]))];if(!qs.length)return false;
+ const escolhas=Object.fromEntries(qs.map(q=>[q,""])),dlg=document.createElement("dialog");dlg.className="nc-modal cov-fechar";
+ dlg.innerHTML='<div class="u-modal-topo modal-topo-x"><h3>Conferir quadras trabalhadas</h3><button type="button" class="modal-fechar-x" aria-label="Fechar">&times;</button></div><p class="nc-nota">Somente no teste. Confirma as quadras efetivamente trabalhadas; as demais ficam pendentes.</p><button type="button" class="ghost saida-largo" data-cov-todas>Marcar todas as designadas concluídas</button><div data-cov-lista></div><p class="nc-nota" role="status" data-cov-resumo></p><button type="button" class="nc-primario saida-largo" data-cov-confirmar disabled>Encerrar saída de teste</button>';
+ function desenhar(){
+  const lista=dlg.querySelector("[data-cov-lista]");
+  lista.innerHTML=ns.map(n=>{
+   const prev=resumoCoberturaTeste(s,n),mapa=prev.quadras.map(x=>({...x,status:escolhas[n+":"+x.q]||x.status}));
+   return '<section class="cov-territorio"><h4>Território '+esc(n)+'</h4>'+mapaCoberturaTeste(s,n,mapa)+prev.quadras.map(x=>{
+    const k=n+":"+x.q,designada=Object.hasOwn(escolhas,k);
+    return '<div class="cov-linha"><strong>Q'+x.q+'</strong>'+(designada?'<select aria-label="Situação T'+n+' Q'+x.q+'" data-cov-q="'+k+'"><option value="">Conferir</option>'+Object.entries(statusQuadra).map(([v,label])=>op(v,label,escolhas[k])).join("")+'</select>':'<span class="cov-q cov-'+x.status+'">'+statusQuadra[x.status]+' · não designada</span>')+'</div>';
+   }).join("")+'</section>';
+  }).join("");
+  lista.querySelectorAll("[data-cov-q]").forEach(el=>el.onchange=()=>{escolhas[el.dataset.covQ]=el.value;desenhar();lista.querySelector('[data-cov-q="'+el.dataset.covQ+'"]')?.focus();});
+  const falta=Object.values(escolhas).filter(x=>!x).length;dlg.querySelector("[data-cov-confirmar]").disabled=!!falta;
+  dlg.querySelector("[data-cov-resumo]").textContent=falta?falta+" quadra(s) designada(s) ainda para conferir.":"Todas as quadras designadas foram conferidas.";
+ }
+ dlg.querySelector("[data-cov-todas]").onclick=()=>{for(const q of qs)escolhas[q]="concluida";desenhar();};
+ dlg.querySelector(".modal-fechar-x").onclick=()=>dlg.close();
+ dlg.querySelector("[data-cov-confirmar]").onclick=async()=>{if(S!==s||s.d.id!==t.id||Object.values(escolhas).some(x=>!x))return;const b=dlg.querySelector("[data-cov-confirmar]");b.disabled=true;if(await atualizar({acao:"encerrar",cobertura:escolhas},s))dlg.close();else b.disabled=false;};
+ dlg.addEventListener("close",()=>dlg.remove(),{once:true});document.body.append(dlg);desenhar();dlg.showModal();return true;
+}
+function renderCoberturaEncerrada(s,el){
+ const c=s.simData.cobertura||{},ns=Object.keys(c).sort((a,b)=>Number(a)-Number(b));
+ el.innerHTML='<div class="nc-card"><h3>Saída de teste encerrada</h3><p class="nc-nota">Nada foi gravado na base real. As pendências ficam neste teste até saíres dele.</p></div>'+
+ ns.map(n=>{const r=resumoCoberturaTeste(s,n),a=c[n];return '<article class="nc-card cov-resumo"><h3>Território '+esc(n)+'</h3><p><strong>'+r.done+' de '+r.total+' quadras concluídas</strong> · '+r.parciais+(r.parciais===1?' parcial':' parciais')+'</p>'+mapaCoberturaTeste(s,n,r.quadras)+gridCoberturaTeste(r.quadras)+'<p class="nc-nota">Último trabalho: '+(a.ultimoTrabalho?esc(dataHora(a.ultimoTrabalho)):"Sem registro")+'<br>Última conclusão integral: '+(a.ultimaConclusao?esc(dataHora(a.ultimaConclusao)):"Ainda não concluído")+'</p>'+(r.pendentes.length?'<button class="nc-primario saida-largo" type="button" data-cov-retomar="'+n+'">Retomar '+r.pendentes.length+' quadra(s) pendente(s)</button>':"")+'</article>';}).join("")+
+ '<div class="nc-card"><h3>Registros simulados</h3><p class="nc-nota">'+(s.simData.registros_teste?.length||0)+' anotação(ões) preservada(s) por saída.</p><div class="cov-registros">'+(s.simData.registros_teste||[]).map(r=>'<p>'+esc(r.nome)+' · '+esc(r.rua)+' '+esc(r.numero)+'<br><small>'+esc(r.resultado.fonte)+' · '+(r.resultado.territorio?'T'+r.resultado.territorio+(r.resultado.quadra?' Q'+r.resultado.quadra:''):'A conferir')+' · '+esc(dataHora(r.quando))+'</small></p>').join("")+'</div></div>'+btn("des-novo-teste","Iniciar outra saída",true)+btn("des-zerar-cobertura","Reiniciar todo o teste");
+ el.querySelectorAll("[data-cov-retomar]").forEach(b=>b.onclick=()=>{const n=b.dataset.covRetomar,r=resumoCoberturaTeste(s,n);novoTeste(s,s.baseSim,true);const cfg={limite:s.limite||2,quadras:r.pendentes};s.config={[n]:cfg};s.simData.turno.config=structuredClone(s.config);s.d=simVista(s);s.territorio=n;s.ui.modo="territorio";s.ui.etapa=1;render();});
+ el.querySelector("#des-novo-teste").onclick=()=>{novoTeste(s,s.baseSim,true);render();};
+ el.querySelector("#des-zerar-cobertura").onclick=async()=>{if(await confirmarAnotar("Reiniciar todo o teste?","Descarta apenas as anotações e o progresso simulados.","Reiniciar")&&S===s){novoTeste(s,s.baseSim);render();}};
+}
+function registroCoberturaTeste(s,d,alvo){
+ const g=d.recebida,qs=g?.quadras||[];
+ const box=document.createElement("section");box.className="nc-card cov-registro";box.innerHTML='<h4>Simular registro</h4><p class="nc-nota">Endereço fictício. Testa o contexto de designação e a conferência sem gravar visitas reais.</p><label>Local de trabalho<select data-cov-local>'+(!qs.length?'<option value="">Sem território designado</option>':(qs.length>1?'<option value="">Selecionar quadra</option>':"")+qs.map(q=>op(q,"T"+q.replace(":"," · Q"),qs.length===1?q:"")).join(""))+'</select></label><div class="cov-endereco"><label>Rua<input type="text" value="Rua Exemplo" maxlength="120" data-cov-rua></label><label>Número<input type="text" value="710" maxlength="20" data-cov-numero></label></div><label>Resultado da validação do endereço<select data-cov-ref><option value="0">Não localizado na base</option>'+Object.keys(s.d.territorios).map(n=>op(n,"Endereço confirmado no T"+n,"")).join("")+'</select></label><p role="status" data-cov-contexto class="nc-nota"></p><button type="button" class="nc-primario saida-largo" data-cov-registrar>Registrar visita de teste</button>';
+ function resultado(){return contextoRegistroTeste(qs,box.querySelector("[data-cov-local]").value,Number(box.querySelector("[data-cov-ref]").value));}
+ function atualizarContexto(){const r=resultado();box.querySelector("[data-cov-contexto]").textContent=r.conferir?(r.designado?"Divergência: designação T"+r.designado+" e endereço T"+r.referencia+". A confirmar.":"Território a confirmar."):"T"+r.territorio+(r.quadra?" · Q"+r.quadra:"")+" · "+r.fonte;box.querySelector("[data-cov-registrar]").disabled=qs.length>1&&!box.querySelector("[data-cov-local]").value;}
+ box.querySelectorAll("select").forEach(sel=>sel.onchange=atualizarContexto);
+ box.querySelector("[data-cov-registrar]").onclick=()=>{if(S!==s||!s.d.ativa||s.d.id!==d.id)return;const rua=box.querySelector("[data-cov-rua]").value.trim(),numero=box.querySelector("[data-cov-numero]").value.trim();if(!rua||!numero){box.querySelector("[data-cov-contexto]").textContent="Informe rua e número.";return;}const r=resultado(),uid=Number(alvo);const participante=s.d.pessoas.find(x=>x.id===uid);(s.simData.registros_teste??=[]).push({usuario:uid,nome:participante?.nome||"Publicador",saida:d.id,quando:Date.now()/1000,rua,numero,resultado:r});box.querySelector("[data-cov-contexto]").textContent="Anotação simulada guardada nesta saída. "+(r.conferir?"A confirmar.":"T"+r.territorio+" · "+r.fonte);};
+ atualizarContexto();return box;
+}
 function renderPublicador(el,d,executar=null,leitura=false){
  const g=d.recebida,ativo=d.ativa,consulta=!!g&&!g.revisar,retirar=ativo&&d.presente;
  const acao=leitura?"":ativo&&!d.presente?btn("des-presenca","Estou presente",true):"";
@@ -565,11 +668,11 @@ function renderPublicador(el,d,executar=null,leitura=false){
 function visualizarPublicador(s){
  const dlg=document.createElement("dialog");dlg.className="nc-modal des-visualizar-publicador";
  const ps=s.d.pessoas||[];
- dlg.innerHTML='<div class="u-modal-topo modal-topo-x"><h3>Visão do publicador</h3><button type="button" class="modal-fechar-x" aria-label="Fechar">×</button></div><p class="nc-nota">Somente consulta. Nenhuma ação em nome do participante.</p><label>Publicador<select data-des-visualizar><option value="">Selecionar</option>'+ps.map(p=>op(p.id,p.nome,"")).join("")+'</select></label><div data-des-vista></div>';
+ dlg.innerHTML='<div class="u-modal-topo modal-topo-x"><h3>Visão do publicador</h3><button type="button" class="modal-fechar-x" aria-label="Fechar">×</button></div><p class="nc-nota">'+(s.piloto?'Somente simulação. Nenhuma ação real em nome do participante.':'Somente consulta. Nenhuma ação em nome do participante.')+'</p><label>Publicador<select data-des-visualizar><option value="">Selecionar</option>'+ps.map(p=>op(p.id,p.nome,"")).join("")+'</select></label><div data-des-vista></div>';
  document.body.append(dlg);let rev=0;const seleciona=dlg.querySelector("select"),alvo=dlg.querySelector("[data-des-vista]");
  seleciona.onchange=async()=>{const id=Number(seleciona.value),n=++rev;if(!id){alvo.replaceChildren();return;}alvo.textContent="Carregando…";try{
   let d;if(s.simulacao){d=simVista({...s,simUid:id});}else{const r=await fetch("/api/saidas/designacao/visualizar-publicador/"+id,{cache:"no-store"});if(!r.ok)throw Error("Participante indisponível.");d=await r.json();}
-  if(dlg.open&&S===s&&n===rev)renderPublicador(alvo,d,null,true);
+  if(dlg.open&&S===s&&n===rev){renderPublicador(alvo,d,null,true);if(s.piloto&&s.simulacao&&d.recebida&&!d.recebida.revisar&&!d.turno?.validade_teste_encerrada)alvo.append(registroCoberturaTeste(s,d,id));}
  }catch(e){if(dlg.open&&n===rev)alvo.textContent=e.message;}};
  dlg.querySelector(".modal-fechar-x").onclick=()=>dlg.close();dlg.addEventListener("close",()=>dlg.remove(),{once:true});dlg.showModal();
 }
@@ -581,7 +684,7 @@ function render(){
  if(S.aba==="minha"||!d.gerencia){
   renderPublicador(el,d,executar,false);return;
  }
- if(!d.ativa){if(estado.piloto){el.innerHTML='<div class="nc-card"><h3>Teste encerrado</h3><p>Nenhuma saída real foi alterada.</p>'+btn("des-novo-teste","Iniciar outro teste",true)+'</div>';$("des-novo-teste").onclick=()=>{novoTeste(estado,estado.baseSim);render()};return;}el.innerHTML='<div class="nc-card"><h3>Designações do turno</h3>'+prazo("des-prazo",8)+btn("des-iniciar","Iniciar saída",true)+'</div>';$("des-iniciar").onclick=()=>atualizar({acao:"iniciar",horas:Number($("des-prazo").value)});return;}
+ if(!d.ativa){if(estado.piloto&&estado.simData){renderCoberturaEncerrada(estado,el);return;}if(estado.piloto){el.innerHTML='<div class="nc-card"><h3>Teste encerrado</h3><p>Nenhuma saída real foi alterada.</p>'+btn("des-novo-teste","Iniciar outro teste",true)+'</div>';$("des-novo-teste").onclick=()=>{novoTeste(estado,estado.baseSim);render()};return;}el.innerHTML='<div class="nc-card"><h3>Designações do turno</h3>'+prazo("des-prazo",8)+btn("des-iniciar","Iniciar saída",true)+'</div>';$("des-iniciar").onclick=()=>atualizar({acao:"iniciar",horas:Number($("des-prazo").value)});return;}
  const t=d.turno,Smap=d.territorios||{},n=S.config[S.territorio]?S.territorio:(S.territorio=Object.keys(S.config)[0]||""),atual=S.config[n],grupos=S.grupos,ns=Object.keys(S.config),pendencia=pendenciaDuplas(d,grupos),envioPendente=pendenciaEnvio(d,grupos,S.config),enviados=grupos.reduce((n,g)=>n+g.ids.filter(id=>recebidaAtual(t,g,id)).length,0),nomesEnviados=grupos.reduce((n,g)=>n+g.ids.filter(id=>parRecebido(t,g,id)).length,0),faltam=grupos.filter(g=>!g.quadras.length).length;
  const agrupamento=gruposPorTerritorio(S.config,grupos),bloqueada=emConsulta(S);
  if(!agrupamento.sem.length)S.ui.verSemQuadra=false;
@@ -675,7 +778,7 @@ function render(){
  if($("des-enviar-pendentes"))$("des-enviar-pendentes").onclick=()=>{const somente=!modoTerritorio(S.d.turno,S.config);enviar(idsParaEnviar(S.d.turno,S.grupos,somente),somente);};
  $("des-atualizar").onclick=()=>atualizar();
  $("des-encerrar").onclick=async()=>{
-  const s=S,t=s.d.turno,nums=[...new Set([...(t.territorios_enviados||[]),...Object.values(t.recebidas||{}).flatMap(r=>(r.quadras||[]).map(q=>Number(q.split(":")[0])))])].filter(n=>s.d.territorios?.[n]).sort((a,b)=>a-b);
+  const s=S,t=s.d.turno;if(s.piloto&&s.simulacao&&fecharSaidaTeste(s))return;const nums=[...new Set([...(t.territorios_enviados||[]),...Object.values(t.recebidas||{}).flatMap(r=>(r.quadras||[]).map(q=>Number(q.split(":")[0])))])].filter(n=>s.d.territorios?.[n]).sort((a,b)=>a-b);
   if(!s.simulacao&&nums.length&&window.selecionarTrabalhoTerritorios){
     const dia=new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Sao_Paulo"}).format(new Date(t.inicio*1000));
     const sel=await window.selecionarTrabalhoTerritorios(nums,dia,true);if(!sel||S!==s)return;
@@ -732,7 +835,12 @@ function organizarPiloto(s,el){
   if(publicada){
    if(sem){const alerta=make("div","des-piloto-alerta",'<strong>'+sem+' presentes sem dupla</strong>');const b=$el("des-sortear-pendentes");if(b){b.textContent="Sugerir duplas para os "+sem+" presentes";alerta.append(b);}const incluir=$el("des-incluir-atrasados");if(incluir)alerta.append(incluir);palco.append(alerta);}
    const marcar=$el("des-marcar-atrasados");const lista=make("details","nc-card des-piloto-presencas","<summary>Marcar ou retirar presença</summary>");lista.open=!!s.ui.verPresencas;lista.ontoggle=()=>s.ui.verPresencas=lista.open;lista.append(presenca);palco.append(lista);$el("des-sortear").hidden=true;$el("des-sortear-aviso").hidden=true;marcar.hidden=true;
-   const detalhes=make("details","nc-card des-piloto-ajustes","<summary>Ações da saída</summary>");detalhes.open=!!s.ui.verAjustes;detalhes.ontoggle=()=>s.ui.verAjustes=detalhes.open;detalhes.append($el("des-modo-edicao"),$el("des-atualizar"),$el("des-reiniciar"),rodape);palco.append(detalhes);if(edicao){$el("des-reiniciar").hidden=false;mostrarConfiguracao(false);}
+   const detalhes=make("details","nc-card des-piloto-ajustes","<summary>Ações da saída</summary>");detalhes.open=!!s.ui.verAjustes;detalhes.ontoggle=()=>s.ui.verAjustes=detalhes.open;detalhes.append($el("des-modo-edicao"),$el("des-atualizar"),$el("des-reiniciar"));if(!s.piloto)detalhes.append(rodape);palco.append(detalhes);if(s.piloto){
+      rodape.textContent="Conferir quadras e encerrar";rodape.classList.add("saida-largo");
+      if(t.validade_teste_encerrada){const aviso=make("p","nc-status","Validade encerrada · aguardando conferência do dirigente");palco.append(aviso);}
+      else detalhes.append(botao("Simular fim da validade",()=>{s.simData.turno.validade_teste_encerrada=true;s.d=simVista(s);render();},false));
+      palco.append(rodape);
+    }if(edicao){$el("des-reiniciar").hidden=false;mostrarConfiguracao(false);}
    if(!edicao){palco.append(territorios);$el("des-distribuir").hidden=true;$el("des-vagas-resumo").hidden=true;$el("des-quadras-aviso").hidden=true;}
   }else{if(modo==="territorio"&&semQ){const aviso=make("div","des-piloto-alerta",'<strong>'+semQ+' grupo(s) sem quadra</strong><span>Acrescenta território ou envia somente os nomes para esses grupos.</span>');aviso.append(botao("Ajustar territórios",()=>irEtapa(2),false));palco.append(aviso);}territorios.querySelector("h3").textContent="Conferir grupos";palco.append(territorios);$el("des-distribuir").hidden=true;$el("des-vagas-resumo").hidden=true;$el("des-quadras-aviso").hidden=true;}
   if(!publicada&&modo==="pares")territorios.hidden=true;
@@ -767,6 +875,7 @@ function simularAcao(s,j){
  if(!s.simulacao)throw Error("Teste indisponível.");
  if(!j)return simVista(s);
  const d=s.simData,t=d.turno,uid=j.usuario??s.simUid,agora=Date.now()/1000;
+ if(t&&!t.encerrada)t.quadras_enviadas=quadrasEnviadasTeste(t);
  if(j.acao==="iniciar"){d.turno={id:"teste-"+agora,horas:j.horas,expira:agora+j.horas*3600,presentes:[],grupos:[],config:{},recebidas:{},saidas_registradas:[]};}
  else if(j.acao==="novo"){const nome=String(j.nome||"").trim();if(!nome)throw Error("Informe o nome.");d.pessoas.push({id:Math.min(0,...d.pessoas.map(p=>p.id))-1,nome,tipo:"publicador",vinculo:j.vinculo,grupo:"",faixa:"",entra:false});}
  else if(j.acao==="classificar"){const p=d.pessoas.find(p=>p.id===uid);if(!p||!["H","M"].includes(j.grupo)||!faixas.includes(j.faixa))throw Error("Confere a classificação.");p.grupo=j.grupo;p.faixa=j.faixa;t.grupos=t.grupos.filter(g=>!g.ids.includes(uid));}
@@ -811,11 +920,20 @@ function simularAcao(s,j){
  }
  else if(j.acao==="encerrar_grupo"){t.grupos=t.grupos.filter(g=>JSON.stringify(g.ids)!==JSON.stringify(j.usuarios));t.presentes=t.presentes.filter(i=>!j.usuarios.includes(i));j.usuarios.forEach(i=>delete t.recebidas[i]);}
  else if(j.acao==="reiniciar"){if(j.confirmar_reinicio!==true)throw Error("Confirma o reinício.");t.reiniciada_em=agora;t.grupos=[];t.config={};t.recebidas={};delete t.modo_designacao;delete t.publicada_em;}
- else if(j.acao==="encerrar")t.encerrada=true;
+ else if(j.acao==="encerrar"){
+  if(s.piloto&&quadrasEnviadasTeste(t).length)d.cobertura=fecharCoberturaTeste(d.cobertura||{},t,d.territorios,j.cobertura||{},agora);
+  t.encerrada=true;
+ }
  else throw Error("Ação não disponível no teste.");
+ if(d.turno){d.turno.quadras_enviadas=quadrasEnviadasTeste(d.turno);if(s.piloto){
+   const h=d.historico_designacoes??=[],atuais=d.turno.encerrada?{}:d.turno.recebidas;
+   for(const r of h.filter(x=>x.ate===null)){const atual=atuais[r.usuario];if(r.saida!==d.turno.id||!atual||atual.revisar||JSON.stringify(atual.quadras)!==JSON.stringify(r.quadras))r.ate=agora;}
+   for(const [usuario,r] of Object.entries(atuais)){if(r.revisar||h.some(x=>x.ate===null&&x.usuario===Number(usuario)&&x.saida===d.turno.id))continue;h.push({usuario:Number(usuario),saida:d.turno.id,inicio:agora,ate:null,quadras:[...r.quadras]});}
+ }}
  d.rev++;return simVista(s);
 }
-function novoTeste(s,territorios){
+function novoTeste(s,territorios,continuar=false){
+ const anterior=continuar?s.simData:null;
  const agora=Date.now()/1000,ps=structuredClone(s.basePessoas);
  const classificados=ps.filter(p=>["H","M"].includes(p.grupo)&&faixas.includes(p.faixa));
  let iniciais=classificados.slice(0,34);
@@ -824,7 +942,7 @@ function novoTeste(s,territorios){
   const locais=iniciais.filter(p=>p.grupo===grupo),adultos=locais.filter(p=>!menor(p)).length,necessarios=locais.reduce((n,p)=>n+(p.faixa==="Criança"?2:p.faixa==="Adolescente"?1:0),0);
   if(necessarios>adultos)iniciais=iniciais.filter(p=>p.grupo!==grupo||!menor(p));
  }
- s.simData={rev:0,territorios:structuredClone(territorios),pessoas:ps,historico:[],turno:{id:"teste-"+agora,horas:4,expira:agora+14400,presentes:iniciais.map(p=>p.id),grupos:[],config:{},recebidas:{},saidas_registradas:[]}};
+ s.simData={rev:0,territorios:structuredClone(territorios),pessoas:ps,historico:[],cobertura:anterior?.cobertura||{},registros_teste:anterior?.registros_teste||[],historico_designacoes:anterior?.historico_designacoes||[],turno:{id:"teste-"+agora+"-"+Math.random().toString(36).slice(2,8),inicio:agora,horas:4,expira:agora+14400,presentes:iniciais.map(p=>p.id),grupos:[],config:{},recebidas:{},saidas_registradas:[]}};
  s.config={};s.grupos=[];s.territorio="";s.ui=s.piloto?{piloto:true,aberto:true,etapa:1,modo:"pares"}:{};s.simUid=iniciais[0]?.id??ps[0]?.id;s.aba="gestao";s.d=simVista(s);s.quantidades=structuredClone(territorios);
 }
 function ligarAbas(s){

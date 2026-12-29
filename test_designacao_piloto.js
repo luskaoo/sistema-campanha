@@ -113,3 +113,28 @@ console.log("Limite geral atualiza todas as quadras do território ativo, manten
  assert.deepEqual(result.restantes.map(p=>p.id),[7]);
  console.log("Sugestão dos pendentes: grupos existentes preservados, vaga respeitada e criança sem acompanhante mantida pendente.");
 }
+
+// Cobertura: foi enviada uma quadra não significa que ela foi concluída.
+const territorioTeste={"17":7,"18":2};
+const turno1={id:"manha",inicio:100,recebidas:{1:{quadras:["17:1","17:2"]},2:{quadras:["17:1"]},3:{quadras:["17:3"]}}};
+assert.deepEqual(m.quadrasEnviadasTeste(turno1),["17:1","17:2","17:3"]);
+assert.throws(()=>m.fecharCoberturaTeste({},turno1,territorioTeste,{"17:1":"concluida"},200));
+let cobertura=m.fecharCoberturaTeste({},turno1,territorioTeste,{"17:1":"concluida","17:2":"parcial","17:3":"pendente"},200);
+assert.equal(m.coberturaQuadras(cobertura,territorioTeste,"17").filter(q=>q.status==="concluida").length,1);
+assert.equal(cobertura["17"].ultimaConclusao,null);
+assert.equal(cobertura["17"].ultimoTrabalho,200);
+assert.throws(()=>m.fecharCoberturaTeste(cobertura,turno1,territorioTeste,{"17:1":"concluida","17:2":"parcial","17:3":"pendente"},200));
+const turno2={id:"tarde",inicio:300,recebidas:{1:{quadras:["17:2","17:3","17:4","17:5","17:6","17:7"]}}};
+cobertura=m.fecharCoberturaTeste(cobertura,turno2,territorioTeste,{"17:2":"concluida","17:3":"concluida","17:4":"concluida","17:5":"concluida","17:6":"concluida","17:7":"concluida"},400);
+assert.equal(cobertura["17"].ultimaConclusao,400);
+assert.equal(cobertura["17"].ultimoTrabalho,400);
+assert.equal(cobertura["17"].turnos.length,2);
+const ctx=m.contextoRegistroTeste(["17:1"],"",null);
+assert.deepEqual(ctx,{territorio:17,quadra:1,fonte:"Designação",conferir:false});
+assert.equal(m.contextoRegistroTeste(["17:1"],"",17).fonte,"Designação + endereço");
+assert.equal(m.contextoRegistroTeste(["17:1"],"",18).territorio,null);
+assert.equal(m.contextoRegistroTeste(["17:1"],"",18).conferir,true);
+assert.equal(m.contextoRegistroTeste(["17:1","18:2"],"18:2",0).territorio,18);
+assert.equal(m.contextoRegistroTeste([],null,18).fonte,"Endereço");
+assert.equal(m.contextoRegistroTeste([],null,null).conferir,true);
+console.log("Cobertura parcial, retomada e atribuição contextual sem sobrescrever conflitos: OK");
