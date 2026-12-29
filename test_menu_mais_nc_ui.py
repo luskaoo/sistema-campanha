@@ -26,8 +26,14 @@ with tempfile.TemporaryDirectory() as td:
      expect(menu.locator("#sair")).to_be_visible()
      expect(menu.locator('[data-p="nc-piloto"]')).to_be_hidden();expect(menu.locator('[data-p="designacao-piloto"]')).to_be_hidden()
      expect(pg.locator('#tabs [data-p="designacao"]')).to_be_visible()
+     assert pg.locator("#tabs .tab:visible").evaluate_all("xs=>xs.map(x=>x.dataset.p||'mais')")==["registrar","meus" if role=="publicador" else "registros","designacao","nao-em-casa","mais"]
+     assert pg.locator("#tabs .tab:visible").evaluate_all("xs=>xs.every(x=>{const r=x.getBoundingClientRect();return r.width>=44&&r.height>=44&&x.scrollWidth<=x.clientWidth+1})")
      if w==390 and role=="dirigente" and Path(".qa-venv").is_dir():menu.screenshot(path=".qa-venv/v198-menu.png")
-     menu.locator('[data-p="nao-em-casa"]').click()
+     expect(menu.locator('[data-p="nao-em-casa"]')).to_be_hidden()
+     pg.locator('#tabs [data-p="nao-em-casa"]').click()
+     expect(pg.locator('#tabs [data-p="nao-em-casa"]')).to_have_attribute("aria-current","page")
+     pg.wait_for_function("""()=>{const e=document.querySelector('#tabs'),c=getComputedStyle(e,'::before'),r=e.getBoundingClientRect(),b=e.querySelector('[data-p="nao-em-casa"]').getBoundingClientRect(),m=new DOMMatrixReadOnly(c.transform);return Math.abs(r.left+parseFloat(c.left)+m.m41-b.left)<2&&Math.abs(parseFloat(c.width)-b.width)<2}""")
+     if w in (320,390) and role=="publicador" and Path(".qa-venv").is_dir():pg.locator("#tabs").screenshot(path=f".qa-venv/v199-rodape-{w}.png")
      inicio=pg.locator("#nc-abrir-presenca")
      if role=="publicador":
       expect(inicio).to_be_hidden();expect(pg.get_by_role("button",name="Gerenciar listas")).to_have_count(0);expect(pg.get_by_text("Nenhuma saída de duplas ativa.")).to_be_visible()

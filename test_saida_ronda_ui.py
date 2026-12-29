@@ -41,7 +41,7 @@ with tempfile.TemporaryDirectory() as td:
    assert cx.request.post(url+'/api/entrar',data=dict(nome='Master Ronda QA',senha='1234')).ok
    pg=cx.new_page();pg.set_default_timeout(10000)
    errors=[];pg.on('pageerror',lambda e:errors.append(str(e)))
-   pg.goto(url);pg.locator('#tab-mais').click();pg.locator('#mais-abas [data-p="nao-em-casa"]').click()
+   pg.goto(url);pg.locator('#tabs [data-p="nao-em-casa"]').click()
    b=pg.locator('#nc-abrir-presenca');expect(b).to_have_text('Iniciar');expect(b).to_be_enabled()
    watch="""e=>{window.qaBtnChanges=[];window.qaBtnObserver?.disconnect();window.qaBtnObserver=new MutationObserver(rs=>window.qaBtnChanges.push(...rs.map(r=>r.type==='attributes'?r.attributeName:r.type)));window.qaBtnObserver.observe(e,{attributes:true,attributeFilter:['hidden','disabled','class'],childList:true,characterData:true,subtree:true});}"""
    b.evaluate(watch);pg.evaluate('window.qaDelay=true')

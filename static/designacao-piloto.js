@@ -410,7 +410,7 @@ function previaDuplas(raiz,d,grupos,ui,alterar,prefix){
   antigo.onchange=opcoes;novo.onchange=()=>{const r=resultado();troca.disabled=!r;aviso.textContent=r?"As duplas ficarão assim: "+r.join(" • "):"Escolhe quem entra na dupla.";};opcoes();
   troca.onclick=async()=>{const a=sai(),b=Number(novo.value),gs=JSON.parse(JSON.stringify(grupos)),r=resultado();if(!r||!trocar(gs,nomesPresentes(d),i,a,b)){aviso.textContent="Troca inválida: confere o acompanhamento de menores.";return;}
    const outro=grupos.find(g=>g.ids.includes(b)),publicadas=prefix==="des"&&[...grupos[i].ids,...outro.ids].some(id=>d.turno.recebidas?.[id]);
-   const texto="As duplas ficarão assim: "+r.join(" • ")+". As demais duplas e quadras serão mantidas."+(publicadas?" As duas designações já enviadas serão retiradas para revisão e deverão ser reenviadas.":"");
+   const texto="As duplas ficarão assim: "+r.join(" • ")+(prefix==="nc"?". Os endereços da prévia serão recalculados. Nenhuma lista será enviada.":". As demais duplas e quadras serão mantidas.")+(publicadas?" As duas designações já enviadas serão retiradas para revisão e deverão ser reenviadas.":"");
    if(!await confirmarAnotar("Confirmar troca?",texto,"Trocar"))return;
    troca.disabled=true;ui.edicao=null;await alterar(gs,null,{participante:a,com:b,grupo_a:grupos[i].ids,grupo_b:outro.ids,confirmar_publicadas:!!publicadas});if(troca.isConnected)troca.disabled=false;
   };
@@ -845,7 +845,7 @@ function render(){
   if(reiniciar.hidden)reiniciar.hidden=false;
   if(reiniciar.disabled===!!S.d.ativa)reiniciar.disabled=!S.d.ativa;
   const s=S;botaoTurno($("des-iniciar"),s.d.ativa,"Encerrar designação",async()=>{
-   if(S!==s||s.ocupado||s.gerandoPrevia||s.aba!=="gestao")return;
+   await s.ui.fila;if(S!==s||s.aba!=="gestao")return;if(s.ocupado||s.gerandoPrevia){msg("Aguarda a atualização e tenta novamente.");return;}
    if(!s.d.ativa){if(s.piloto&&s.simData){novoTeste(s,s.baseSim,true);render();return;}await atualizar({acao:"iniciar"},s);return;}
    await encerrarDesignacao();
   });
@@ -981,7 +981,7 @@ function organizarPiloto(s,el){
  const t=s.d.turno,grupos=s.grupos,publicada=designacaoPublicada(t),edicao=s.ui.editando,etapa=publicada?4:(s.ui.etapa||1),modo=s.ui.modo||(modoTerritorio(t,s.config)?"territorio":"pares");
  const $el=id=>el.querySelector("#"+id),make=(tag,cl,html="")=>{const a=document.createElement(tag);a.className=cl;if(html)a.innerHTML=html;return a;};
  const presentes=t.presentes.length,sem=pendentesDesignacao(s.d,grupos).length,semQ=grupos.filter(g=>!g.quadras.length).length,recebidos=grupos.flatMap(g=>g.ids.filter(id=>recebidaAtual(t,g,id))).length;
- const pendencia=$el("des-pendencias"),presenca=$el("des-presenca-lista").parentElement,config=$el("des-limite").closest(".nc-card"),territorios=$el("des-territorios-card"),previa=$el("des-pares"),envio=$el("des-envio-aviso"),mapas=[...el.querySelectorAll(".des-territorio-grupo")],registro=el.querySelector(".saida-registros");
+ const pendencia=$el("des-pendencias"),presenca=$el("des-presenca-lista").parentElement,config=$el("des-limite").closest(".nc-card"),territorios=$el("des-territorios-card"),previa=$el("des-pares"),tituloPrevia=$el("des-titulo-previa"),envio=$el("des-envio-aviso"),mapas=[...el.querySelectorAll(".des-territorio-grupo")],registro=el.querySelector(".saida-registros");
  const botao=(texto,fn,prim=true)=>{const b=make("button",prim?"nc-primario saida-largo":"ghost saida-largo");b.type="button";b.textContent=texto;b.onclick=fn;return b;};
  const irEtapa=n=>{s.ui.etapa=n;s.ui.erroGeracao="";s.ui.buscaDupla="";s.ui.edicao=null;render();$("des-titulo").scrollIntoView({block:"start"});};
  const etapas=make("div","des-piloto-etapas saida-etapas");["Presença","Organizar","Conferir"].forEach((nome,i)=>{const b=make("button","",'<span>'+(i+1)+'</span><span>'+nome+'</span>');b.type="button";b.disabled=publicada||i+1>etapa;b.setAttribute("aria-current",i+1===etapa?"step":"false");b.onclick=()=>irEtapa(i+1);etapas.append(b);});
@@ -1022,13 +1022,22 @@ function organizarPiloto(s,el){
   if(!publicada&&sem){const faltando=pendentesDesignacao(s.d,grupos);const aviso=make("div","des-piloto-alerta","<strong>"+sem+" presente(s) sem dupla</strong><span>Confere os vínculos e quem pode acompanhar os convidados.</span>");aviso.append(make("span","",esc(faltando.map(p=>p.nome).join(", "))),botao("Incluir presentes sem dupla",()=>abrirPendentes(),false));palco.append(aviso);}
   if(!publicada&&modo==="pares")territorios.hidden=true;
   const ferramentas=make("div","saida-listas-ferramentas");ferramentas.append(busca,botao("Ver como publicador",()=>visualizarPublicador(s),false));palco.append(ferramentas,buscaResumo,envio);if(!publicada)envio.textContent=pendenciaEnvio(s.d,s.grupos,s.config,modo==="pares")||"Confere os nomes e as quadras antes de enviar. Nada foi enviado.";
+  if(!publicada){
+   const sec=make("section","saida-previa-conferencia");sec.append(tituloPrevia,make("p","nc-nota","Toca no lápis ao lado de uma dupla para trocar participantes antes de enviar."),previa);
+   const erroTroca=avisoAcao("des-previa-troca-erro");sec.append(erroTroca);
+   previaDuplas(previa,s.d,s.grupos,s.ui,async(gs,erro,troca)=>{
+    if(!troca){mostrarErroAcao(erroTroca,erro);return;}
+    if(!await atualizar({acao:"trocar_dupla",...troca},s))mostrarErroAcao($("des-previa-troca-erro"),$("des-msg")?.textContent||"Não foi possível trocar. Confere a saída e tenta novamente.");
+   },"des");
+   palco.append(sec);
+  }
   for(const m of mapas){palco.append(m);for(const c of m.querySelectorAll(".des-active-card")){
     const i=Number(c.dataset.desGrupo),g=grupos[i],cont=c.querySelector(".nc-contagem-lista"),nota=c.querySelector(".nc-nota"),acoesGrupo=c.querySelector(".nc-rodape-lista"),ind=c.querySelector(".des-envios");
     if(cont)cont.textContent=g.ids.length===3?"Trio":g.ids.length===1?"Individual":"Dupla";if(nota)nota.textContent=publicada?"Enviado "+g.ids.filter(id=>recebidaAtual(t,g,id)).length+"/"+g.ids.length:"";
     const menu=make("details","des-piloto-grupo-acoes","<summary>Ações da dupla</summary>");menu.append(acoesGrupo,ind);c.append(menu);for(const b of c.querySelectorAll("[data-des-editar]"))b.onclick=()=>{s.ui.edicao=i;render();const p=$el("des-pares");p.scrollIntoView({block:"center"});};
     if(!publicada||edicao){const b=botao("Trocar participante",()=>{s.ui.edicao=i;render();$el("des-pares").scrollIntoView({block:"center"});},false);b.classList.add("des-piloto-troca");c.querySelector(".nc-top").after(b);}
    }}
-  if(s.ui.edicao!=null&&!emConsulta(s)){const i=s.ui.edicao,card=[...el.querySelectorAll('.des-active-card[data-des-grupo="'+i+'"]')].find(c=>!c.closest(".des-territorio-grupo").hidden);if(card){previa.classList.add("des-piloto-trocar");previa.style.setProperty("--editar",String(i));[...previa.children].forEach((c,k)=>c.hidden=k!==i);card.append(previa);}}
+  if(publicada&&s.ui.edicao!=null&&!emConsulta(s)){const i=s.ui.edicao,card=[...el.querySelectorAll('.des-active-card[data-des-grupo="'+i+'"]')].find(c=>!c.closest(".des-territorio-grupo").hidden);if(card){previa.classList.add("des-piloto-trocar");previa.style.setProperty("--editar",String(i));[...previa.children].forEach((c,k)=>c.hidden=k!==i);card.append(previa);}}
   if(registro)palco.append(registro);
   if(publicada){const send=$el("des-enviar-pendentes");if(send){send.textContent="Enviar designações pendentes";acoes.append(send);}}
   else acoes.append(botao("Voltar",()=>irEtapa(2),false),botao("Enviar designações",()=>{if(modo==="pares")$el("des-apenas-pares").click();else $el("des-enviar").click();}));

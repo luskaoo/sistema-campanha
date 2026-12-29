@@ -548,8 +548,8 @@ function painel(container){
     window.AnotarSaidas.botaoTurno(abrir,!!turno?.ativa,"Encerrar lista",async()=>{
       const ativaEsperada=!!turno?.ativa,idEsperado=turno?.id;
       // Wait for an in-flight GET rather than dimming the button or losing the tap.
-      if(consultaTurno)await consultaTurno;
-      if(!ok())return;
+      await uiTurno.fila;if(consultaTurno)await consultaTurno;
+      if(!ok()){status.textContent="Aguarda a atualização da saída e tenta novamente.";return;}
       if(ativaEsperada!==!!turno?.ativa||idEsperado!==turno?.id){status.textContent="A saída mudou. Confere e tenta novamente.";return;}
       if(!turno?.ativa){await acao(abrir,async()=>{await iniciarSaida();uiTurno.aberto=true;etapa=1;montarTurno();montarEtapa();});return;}
       encerrarSaida();
@@ -568,7 +568,8 @@ function painel(container){
     });}
   }
   async function acaoTurno(j=null){
-    if(turnoOcupado)return false;turnoOcupado=true;turnoMutacao=!!j;
+    if(j&&consultaTurno)await consultaTurno;
+    if(turnoOcupado)return false;turnoOcupado=true;turnoMutacao=["iniciar","encerrar"].includes(j?.acao);
     let liberarConsulta;
     if(!j)consultaTurno=new Promise(resolve=>{liberarConsulta=resolve;});
     else estadoTopo();
@@ -617,12 +618,11 @@ function painel(container){
       else if(anteriores.length&&anteriores.flatMap(g=>g.ids).sort().join()===ids.slice().sort().join())gs=anteriores;
       else gs=window.AnotarSaidas.sugerir({...turno,turno:{...turno.turno,presentes:ids}});
     }
-    gruposLocais=gs;
     const req={usuarios:gs.map(g=>g.ids[0]),limite:Number(limite.value),territorio:territoriosSelecionados===null?null:[...territoriosSelecionados],saida_id:turno.id,saida_rev:turno.rev,grupos_novos:gs.map(g=>({ids:g.ids})),modo_nc:modo};
     const d=await api("/gerar",req);
     if(!container.isConnected)return;
     if(!d.listas?.some(l=>l.casas.length))throw Error("Nenhum endereço pôde ser incluído nas listas. Confere os territórios selecionados e a disponibilidade.");
-    reqAtual=req;mostrarPrevia(d,req);ir(3);
+    gruposLocais=gs;reqAtual=req;mostrarPrevia(d,req);ir(3);
   }
   const gerar=B("Gerar listas",()=>acao(gerar,()=>planejar(),true),"nc-primario");
   const atualiza=B("Atualizar",()=>acao(atualiza,async()=>{
@@ -694,11 +694,11 @@ function painel(container){
       previa.replaceChildren();reqAtual=null;gruposLocais=[];etapa=4;uiTurno.aberto=false;if(req.saida_id)await acaoTurno();await carregar();montarEtapa();status.textContent="Listas salvas. Agora envia pelo Anotar, link ou QR Code.";
     },true),"nc-primario");
     const grupos=E("div");
-    if(req.modo_nc==="duplas"&&gruposLocais.length>1){
-      const det=E("details");det.append(E("summary","Trocar participantes"),grupos);
+    if(req.modo_nc==="duplas"&&gruposLocais.length){
+      const det=E("section","","saida-previa-conferencia");det.append(E("h3","Prévia das duplas"),E("p","Toca no lápis ao lado de uma dupla para trocar participantes antes de salvar.","nc-nota"),grupos);
       const dLocal={...turno,turno:{...turno.turno,presentes:gruposLocais.flatMap(g=>g.ids)}};
       window.AnotarSaidas.previaDuplas(grupos,dLocal,gruposLocais,{},(gs,erro)=>gs?acao(gerar,()=>planejar(gs),true):window.AnotarSaidas.mostrarErroAcao(erroGeracao,erro),"nc");
-      card.append(det);
+      previa.append(det);
     }
     const idsCobertos=new Set(req.grupos_novos.flatMap(g=>g.ids)),semGrupo=pendentes().filter(i=>!idsCobertos.has(i));if(req.modo_nc==="duplas"&&semGrupo.length)card.append(E("p",semGrupo.length+" presente(s) sem dupla compatível; ficam pendentes. Confere a companhia compatível e os vínculos: "+semGrupo.map(id=>turno.pessoas.find(p=>p.id===id)?.nome||"Participante").join(", "),"ncp-alerta"));
     card.prepend(E("h3","Prévia das listas"),E("p","Endereços agrupados por rua, número e percurso estimado de até 500 m. Sem coordenadas, confira as faixas de numeração. Não completamos listas com casas distantes.","nc-nota"),totais,avisoSem);

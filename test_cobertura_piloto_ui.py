@@ -55,7 +55,7 @@ try:
             pg.goto(base)
             expect(pg.locator("#des-atalho-registro")).to_have_text("Marcar presença")
             assert pg.locator("#des-atalho-registro").evaluate("el=>{const a=el.getBoundingClientRect(),h=document.querySelector('#registrar .visita-topo').getBoundingClientRect();return a.top>=h.bottom&&Math.abs(a.left-h.left)<2&&Math.abs(a.right-h.right)<2}")
-            assert pg.locator("#tabs .tab:visible").evaluate_all("xs=>xs.map(x=>x.dataset.p||'mais')")==["registrar","registros","designacao","mais"]
+            assert pg.locator("#tabs .tab:visible").evaluate_all("xs=>xs.map(x=>x.dataset.p||'mais')")==["registrar","registros","designacao","nao-em-casa","mais"]
             assert pg.locator("#des-atalho-registro").evaluate("b=>getComputedStyle(b).backgroundColor==='rgb(33, 107, 67)'&&!!b.querySelector('svg')")
             alinhamento(pg)
             pg.locator('#tabs [data-p="registros"]').click()
@@ -194,11 +194,11 @@ try:
             ctx=b.new_context(viewport={"width":390,"height":844},service_workers="block")
             login(ctx,nome);pg=ctx.new_page();pg.goto(base)
             expect(pg.locator("#tab-mais")).to_be_visible()
-            assert pg.locator("#tabs .tab:visible").evaluate_all("xs=>xs.map(x=>x.dataset.p||'mais')")==["registrar",label,"designacao","mais"]
+            assert pg.locator("#tabs .tab:visible").evaluate_all("xs=>xs.map(x=>x.dataset.p||'mais')")==["registrar",label,"designacao","nao-em-casa","mais"]
             pg.locator("#tab-mais").click()
-            expect(pg.locator('#mais-abas [data-p="nao-em-casa"]')).to_be_visible()
+            expect(pg.locator('#mais-abas [data-p="nao-em-casa"]')).to_be_hidden()
             expect(pg.locator('#mais-abas [data-p="designacao"]')).to_be_hidden()
-            pg.locator('#mais-abas [data-p="nao-em-casa"]').click()
+            pg.locator('#tabs [data-p="nao-em-casa"]').click()
             expect(pg.locator("#nao-em-casa")).to_be_visible()
             pg.locator('#tabs [data-p="designacao"]').click()
             expect(pg.locator("#designacao")).to_be_visible()
@@ -218,7 +218,7 @@ try:
                 expect(pg.locator('#tabs [data-p="designacao"]')).to_be_hidden()
                 ctx.set_offline(False)
                 expect(pg.locator('#tabs [data-p="designacao"]')).to_be_visible()
-                expect(pg.locator('#tabs [data-p="nao-em-casa"]')).to_be_hidden()
+                expect(pg.locator('#tabs [data-p="nao-em-casa"]')).to_be_visible()
             else:
                 expect(pg.locator("#des-reiniciar")).to_be_visible()
                 expect(pg.locator("#des-iniciar")).to_have_text("Encerrar designação")

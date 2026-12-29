@@ -57,7 +57,7 @@ try:
             assert cx.request.post(url+"/api/entrar",data=dict(nome="Master NC QA",senha="1234")).ok
             pg.goto(url)
             pg.locator("#tab-mais").click()
-            pg.locator('#mais-abas [data-p="nao-em-casa"]').click()
+            pg.locator('#tabs [data-p="nao-em-casa"]').click()
             pg.get_by_role("button",name="Gerar listas para presentes sem lista").click()
             pg.get_by_role("button",name="Continuar",exact=True).click()
             metrics=pg.locator("#nc-app .nc-metrica-detalhes strong")

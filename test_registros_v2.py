@@ -413,7 +413,7 @@ def web(app,day):
             p.goto(url)
             expect(p.locator("#v2-registrar")).to_be_visible()
             principal="meus" if w==320 else "registros"
-            assert p.locator("#tabs .tab:visible").evaluate_all("n=>n.map(e=>e.dataset.p||'mais')")==["registrar",principal,"designacao","mais"]
+            assert p.locator("#tabs .tab:visible").evaluate_all("n=>n.map(e=>e.dataset.p||'mais')")==["registrar",principal,"designacao","nao-em-casa","mais"]
             if w==320:expect(p.locator('#tabs [data-p="registros"]')).to_be_hidden()
             else:expect(p.locator('#tabs [data-p="meus"]')).to_be_hidden()
             expect(p.locator("#v2-data-papel")).to_be_hidden()
