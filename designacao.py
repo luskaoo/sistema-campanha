@@ -42,8 +42,14 @@ def gravar_estado(c,cid,d):
 def ativa(s,agora=None):
     return bool(s and not s.get("encerrada") and (manual(s) or s["expira"]>(time.time() if agora is None else agora)))
 
-def gerencia_saida(s, ator):
+def responsavel_saida(s, ator):
     return ator["tipo"] in GESTORES and (not ativa(s) or ator["tipo"]=="master" or s.get("dirigente")==ator["id"])
+
+def ajudante_saida(s, ator):
+    return bool(ativa(s) and ator["id"] in s.get("ajudantes",[]) and not responsavel_saida(s,ator))
+
+def gerencia_saida(s, ator):
+    return responsavel_saida(s,ator) or ajudante_saida(s,ator)
 
 def membros(c,cid,d):
     # Masters são globais; os outros usuários são estritamente da congregação, e todos precisam estar ativos.
@@ -59,7 +65,7 @@ def membros(c,cid,d):
 def nova(horas,uid):
     agora=time.time()
     return {"id":secrets.token_hex(12),"inicio":agora,"expira":SEM_PRAZO,"horas":horas,"encerramento_manual":True,"encerrada":False,
-            "dirigente":uid,"presentes":[],"grupos":[],"config":{},"recebidas":{},"avisos":[]}
+            "dirigente":uid,"ajudantes":[],"presentes":[],"grupos":[],"config":{},"recebidas":{},"avisos":[]}
 
 def limite_quadra(cfg,q):
     """Capacidade específica desta quadra na saída; compatível com turnos anteriores."""
@@ -128,6 +134,26 @@ def encerrar_nc(c,cid,sid,uid=None):
         if uid is None or uid in x["ids"]:
             c.execute("UPDATE nc_listas SET fechada=COALESCE(fechada,?) WHERE id=? AND cong=?",(time.time(),lid,cid))
 
+def retirar_da_lista_nc(c,cid,s,uid):
+    """Desliga somente quem saiu. Mantém lista, casas e histórico dos demais."""
+    grupos={}
+    for lid,x in listar_vinculos_nc(c,cid,s["id"]):
+        if uid not in x["ids"]:continue
+        l=c.execute("SELECT * FROM nc_listas WHERE id=? AND cong=? AND fechada IS NULL AND expira>?",(lid,cid,time.time())).fetchone()
+        if not l:continue
+        atuais=[i for i in x["ids"] if i in s["presentes"]]
+        grupos[tuple(x["ids"])]=atuais
+        if not atuais:
+            c.execute("UPDATE nc_listas SET fechada=COALESCE(fechada,?) WHERE id=? AND cong=?",(time.time(),lid,cid))
+            continue
+        nomes=dict(zip(x["ids"],x["nomes"]))
+        anteriores={**x.get("autores_anteriores",{}),**{str(i):n for i,n in nomes.items()}}
+        c.execute("UPDATE nc_listas SET usuario=?,nome=? WHERE id=? AND cong=?",(atuais[0],nomes[atuais[0]],lid,cid))
+        salvar(c,"saida_nc_lista:"+str(lid),{**x,"ids":atuais,"nomes":[nomes[i] for i in atuais],"autores_anteriores":anteriores})
+        # The old shared bearer link must not attribute new attempts to the wrong person.
+        c.execute("DELETE FROM nc_links WHERE lista=?",(lid,))
+    return grupos
+
 def trabalhos(c,cid,s,tipo):
     if not ativa(s):return {}
     presentes=set(s["presentes"]);out={}
@@ -167,8 +193,10 @@ def retirar(c,cid,s,tipo,uid,observacao="",autor=None):
             if int(key)==uid:del s["recebidas"][key]
             else:d["revisar"]=True
     if tipo=="nc":
-        encerrar_nc(c,cid,s["id"],uid)
-    s["grupos"]=[gp for gp in s["grupos"] if uid not in gp["ids"]]
+        restantes=retirar_da_lista_nc(c,cid,s,uid)
+        s["grupos"]=[{**gp,"ids":restantes[tuple(gp["ids"])]} if uid in gp["ids"] else gp for gp in s["grupos"] if uid not in gp["ids"] or restantes.get(tuple(gp["ids"]))]
+    else:
+        s["grupos"]=[gp for gp in s["grupos"] if uid not in gp["ids"]]
     s["links"]={k:v for k,v in s.get("links",{}).items() if str(uid) not in k.split(":")}
     s["avisos"].append({"id":uid,"quando":time.time()})
     s["avisos"]=s["avisos"][-50:]
@@ -320,7 +348,7 @@ def registrar(app, db, exige, corpo, inserir_usuario, auditar, titulo_limpo, cha
                 recebida["companhias_quadra"]=companhias_quadra(s,recebida,ps)
                 recebida["grupos_territorio"]=grupos_territorio_publicador(s,recebida,ps)
                 recebida["modo_saida"]=s.get("modo_designacao") or ("territorio" if s.get("config") else "pares")
-        out={"rev":d["rev"],"ativa":a,"gerencia":modo,"presente":bool(a and uid in s["presentes"]),
+        out={"rev":d["rev"],"ativa":a,"gerencia":modo,"pode_compartilhar":bool(modo and a and responsavel_saida(s,g.eu)),"pode_encerrar":bool(modo and responsavel_saida(s,g.eu)),"ajudante":bool(modo and ajudante_saida(s,g.eu)),"presente":bool(a and uid in s["presentes"]),
              "expira":s["expira"] if a else None,"encerramento_manual":bool(a and manual(s)),"recebida":recebida,"id":s["id"] if a else None}
         if a:
             registros=s.get("saidas_registradas",[])
@@ -331,11 +359,11 @@ def registrar(app, db, exige, corpo, inserir_usuario, auditar, titulo_limpo, cha
             out["saida_registrada"]=next(({k:r[k] for k in ("quando","observacao")} for r in reversed(registros) if r["id"]==uid and not r.get("retornou")),None) if uid not in s["presentes"] else None
             out["aguardando_revisao"]=bool(uid in s["presentes"] and not recebida and any(uid in r["ids"] and r["id"]!=uid and r.get("quando",0)>s.get("reiniciada_em",0) for r in registros))
         if modo:
-            out.update(pessoas=list(ps.values()),territorios=mapa(c,g.cong),historico=d["historico"],turno=s if a else None)
+            out.update(pessoas=list(ps.values()),territorios=mapa(c,g.cong),historico=d["historico"],turno=s if a else None,responsavel=ps.get(s.get("dirigente"),{}).get("nome") if a else None)
             out["em_trabalho_ids"]=list(trabalhando) if a else []
         return out
     @app.get("/api/saidas/designacao/visualizar-publicador/<int:uid>")
-    @exige(*GESTORES)
+    @exige()
     def visualizar_publicador(uid):
         with closing(db()) as c:
             d=estado(c,g.cong);ps=membros(c,g.cong,d)
@@ -363,7 +391,7 @@ def registrar(app, db, exige, corpo, inserir_usuario, auditar, titulo_limpo, cha
         with closing(db()) as c:return resp(vista(c,estado(c,g.cong),tipo))
 
     @app.post("/api/saidas/designacao/link")
-    @exige(*GESTORES)
+    @exige()
     def link_designacao():
         j=corpo();cid=g.cong
         with closing(db()) as c,c:
@@ -420,16 +448,25 @@ def registrar(app, db, exige, corpo, inserir_usuario, auditar, titulo_limpo, cha
     def agir(tipo):
         if tipo not in TIPOS:return err("Saída não encontrada.",404)
         j=corpo();acao=j.get("acao");uid=g.eu["id"];cid=g.cong
-        gestor=g.eu["tipo"] in GESTORES
-        if acao not in ("presenca","retomar") and not gestor:return err("Somente a liderança gerencia as saídas.",403)
         try:
             with closing(db()) as c,c:
                 c.execute("BEGIN IMMEDIATE")
                 d=estado(c,cid);s=d[tipo];ps=membros(c,cid,d)
-                if ativa(s) and not gerencia_saida(s,g.eu):
-                    if acao not in ("presenca","retomar") or acao=="presenca" and j.get("usuario",uid)!=uid:
-                        return err("Somente quem iniciou a saída ou o Master pode gerenciar.",403)
-                if acao=="iniciar":
+                gestor=gerencia_saida(s,g.eu)
+                if not gestor and (acao not in ("presenca","retomar") or acao=="presenca" and j.get("usuario",uid)!=uid):
+                    return err("Somente o responsável, seus ajudantes ou o Master podem gerenciar.",403)
+                if ajudante_saida(s,g.eu) and acao in ("iniciar","encerrar","reiniciar","ajudantes","casal","novo","prazo"):
+                    return err("Esta ação é exclusiva do responsável ou do Master.",403)
+                if acao=="ajudantes":
+                    if not ativa(s) or not responsavel_saida(s,g.eu) or j.get("id")!=s["id"] or j.get("rev")!=d["rev"]:
+                        return err("A saída mudou ou você não é o responsável. Atualize.",409)
+                    if j.get("anterior")!=s.get("ajudantes",[]):return err("Os ajudantes mudaram. Atualize antes de salvar.",409)
+                    ids=j.get("usuarios")
+                    if not isinstance(ids,list) or any(type(i) is not int or i not in ps or i==s["dirigente"] or ps[i]["tipo"]=="master" or not ps[i]["entra"] for i in ids) or len(set(ids))!=len(ids):
+                        raise ValueError("Escolhe usuários ativos desta congregação com acesso ao Anotar.")
+                    s["ajudantes"]=list(ids)
+                    auditar(c,"saida_ajudantes",f"Ajudantes da saída {tipo}: "+", ".join("#"+str(i) for i in ids),cong=cid)
+                elif acao=="iniciar":
                     h=j.get("horas",8)
                     if type(h) is not int or h not in PRAZOS:raise ValueError("Confira a validade.")
                     if ativa(s):return err("Já existe uma saída ativa.",409)
@@ -443,6 +480,8 @@ def registrar(app, db, exige, corpo, inserir_usuario, auditar, titulo_limpo, cha
                         alvo=item.get("usuario");grupo=item.get("grupo");faixa=item.get("faixa")
                         if type(alvo) is not int or alvo not in ps or alvo in vistos or grupo not in ("H","M") or faixa not in FAIXAS:raise ValueError("Confira o participante e a classificação.")
                         vistos.add(alvo)
+                        if ajudante_saida(s,g.eu) and alvo not in s["presentes"]:
+                            return err("Classifica apenas participantes presentes nesta saída.",403)
                         if any(ativa(d[t]) and alvo in d[t]["presentes"] and not gerencia_saida(d[t],g.eu) for t in TIPOS):
                             return err("O participante está em uma saída de outro dirigente.",409)
                         outro=ps[alvo].get("conjuge")
@@ -619,7 +658,7 @@ def registrar(app, db, exige, corpo, inserir_usuario, auditar, titulo_limpo, cha
                         # Preserve exact list and address IDs, route, all saved attempts and actual authors.
                         for l,v,novos in zip(lis,(va,vb),(na,nb)):
                             c.execute("UPDATE nc_listas SET usuario=?,nome=? WHERE id=? AND cong=?",(novos[0],ps[novos[0]]["nome"],l["id"],cid))
-                            salvar(c,"saida_nc_lista:"+str(l["id"]),{**v,"ids":novos,"nomes":[ps[i]["nome"] for i in novos]})
+                            salvar(c,"saida_nc_lista:"+str(l["id"]),{**v,"ids":novos,"nomes":[ps[i]["nome"] for i in novos],"autores_anteriores":{**v.get("autores_anteriores",{}),**{str(i):n for i,n in zip(v["ids"],v["nomes"])}}})
                             # Old external bearer links no longer authorize the former group.
                             c.execute("DELETE FROM nc_links WHERE lista=?",(l["id"],))
                         ga["ids"]=na;gb["ids"]=nb

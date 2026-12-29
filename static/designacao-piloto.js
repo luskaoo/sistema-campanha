@@ -325,10 +325,10 @@ function modalClassificarPresentes(ler,ids,salvar){
  document.body.append(dlg);atualizar();dlg.showModal();
 }
 function sugerir(d){const ps=nomesPresentes(d),faltam=faltamClassificar(d);if(faltam.length)throw Error("Classifica antes de sugerir duplas: "+faltam.map(p=>p.nome).join(", ")+".");const gs=duplas(ps,Math.random,d.historico||[],ps.some(p=>p.selecionado&&!aprovadoA2(p)));if(!gs.length)throw Error(motivoSemGrupo(ps));return gs;}
-function modalRetirada(nome){
+function modalRetirada(nome,tipo){
  return new Promise(resolve=>{
   const dlg=document.createElement("dialog");dlg.className="nc-modal saida-retirada";
-  dlg.innerHTML='<div class="u-modal-topo modal-topo-x"><h3>Confirmar retirada de presença?</h3><button type="button" class="modal-fechar-x" aria-label="Fechar">&times;</button></div><p class="nc-nota">'+esc(nome||"Tua presença")+' será retirada. O dirigente poderá reorganizar a dupla.</p><label>Observação: onde parou?<textarea maxlength="500" rows="3" placeholder="Ex.: Rua X, nº 100, lado par"></textarea></label><button type="button" class="nc-primario saida-largo">Confirmar retirada</button>';
+  dlg.innerHTML='<div class="u-modal-topo modal-topo-x"><h3>Confirmar retirada de presença?</h3><button type="button" class="modal-fechar-x" aria-label="Fechar">&times;</button></div><p class="nc-nota">'+esc(nome||"Tua presença")+' será retirada. '+(tipo==="nc"?"A lista continua com quem permanecer; se todos saírem, será encerrada. Conclui qualquer formulário e sincroniza as anotações antes de sair. Links anteriores podem precisar ser gerados novamente.":"O dirigente poderá reorganizar a dupla.")+'</p><label>Observação: onde parou?<textarea maxlength="500" rows="3" placeholder="Ex.: Rua X, nº 100, lado par"></textarea></label><button type="button" class="nc-primario saida-largo">Confirmar retirada</button>';
   let resultado=null;dlg.querySelector(".modal-fechar-x").onclick=()=>dlg.close();dlg.querySelector(".nc-primario").onclick=()=>{resultado=dlg.querySelector("textarea").value.trim();dlg.close()};
   dlg.addEventListener("close",()=>{dlg.remove();resolve(resultado)},{once:true});document.body.append(dlg);dlg.showModal();
  });
@@ -339,7 +339,7 @@ async function presencaComConfirmacao(tipo,d,id,presente,executar){
  if(presente){if(d.simulacao)fonte={ativa:false,em_trabalho:false,em_trabalho_ids:[]};else try{fonte=await api(tipo==="designacao"?"nc":"designacao")}catch{return false}}
  const trabalhando=id==null?fonte.em_trabalho:(fonte.em_trabalho_ids||[]).includes(id);
  if(trabalhando&&(!presente||fonte.ativa)){
-  const obs=await modalRetirada(id==null?null:fonte.pessoas?.find(p=>p.id===id)?.nome);
+  const obs=await modalRetirada(id==null?null:fonte.pessoas?.find(p=>p.id===id)?.nome,presente?(tipo==="nc"?"designacao":"nc"):tipo);
   if(obs===null)return false;j.confirmar_saida=true;j.observacao=obs;
  }
  return await executar(j);
@@ -354,6 +354,34 @@ function reciboSaida(d){
  return r?'<div class="nc-status"><strong>Saída registrada</strong><p>'+esc(dataHora(r.quando))+'</p>'+(r.observacao?'<p>'+esc(r.observacao)+'</p>':'')+'</div>':d.aguardando_revisao?'<p class="nc-status">O companheiro saiu. Aguarda uma nova orientação do dirigente.</p>':"";
 }
 function textoPresentes(n){return n+(n===1?" presente":" presentes");}
+function cardAjudantes(ler,salvar){
+ const d=ler();if(!d?.ativa||d.simulacao)return null;
+ if(!d.pode_compartilhar&&!d.ajudante)return null;
+ const box=document.createElement("div");box.className="saida-ajudantes";
+ if(d.ajudante){const p=document.createElement("p");p.className="nc-nota";p.textContent="Ajudante nesta saída · Responsável: "+(d.responsavel||"Dirigente");box.append(p);return box;}
+ const b=document.createElement("button");b.type="button";b.className="ghost saida-ajudantes-botao";b.dataset.ajudantes="";b.setAttribute("aria-haspopup","dialog");
+ const count=d.turno?.ajudantes?.length||0;
+ b.innerHTML='<span>Compartilhar gestão</span><small>'+count+(count===1?" ajudante":" ajudantes")+'</small>'+arrow;
+ b.onclick=()=>{
+  const base=ler();if(!base?.pode_compartilhar||!base.ativa)return;
+  const escolhidos=new Set(base.turno?.ajudantes||[]),pessoas=(base.pessoas||[]).filter(p=>p.entra&&p.tipo!=="master"&&p.id!==base.turno.dirigente).sort((a,b)=>a.nome.localeCompare(b.nome,"pt-BR"));
+  for(const id of escolhidos)if(!pessoas.some(p=>p.id===id))escolhidos.delete(id);
+  const dlg=document.createElement("dialog");dlg.className="nc-modal saida-ajudantes-modal";dlg.setAttribute("aria-labelledby","saida-ajudantes-titulo");
+  dlg.innerHTML='<div class="u-modal-topo modal-topo-x"><h3 id="saida-ajudantes-titulo">Ajudantes da saída</h3><button type="button" class="modal-fechar-x" aria-label="Fechar">&times;</button></div><p class="nc-nota">Seleciona quem pode ajudar a organizar e distribuir nesta saída. Somente o responsável e o Master podem compartilhar a gestão, reiniciar ou encerrar a saída. A autorização termina com a saída.</p><input type="search" placeholder="Buscar por nome" aria-label="Buscar ajudante"><p class="saida-ajudantes-total" role="status"></p><div class="saida-ajudantes-lista"></div><p class="saida-erro-acao" role="alert" hidden></p><button type="button" class="nc-primario saida-largo">Salvar ajudantes</button>';
+  const busca=dlg.querySelector("input"),lista=dlg.querySelector(".saida-ajudantes-lista"),total=dlg.querySelector(".saida-ajudantes-total"),erro=dlg.querySelector("[role=alert]"),bt=dlg.querySelector(".nc-primario"),x=dlg.querySelector(".modal-fechar-x");let enviando=false;
+  const atualizarTotal=()=>{total.textContent=escolhidos.size+(escolhidos.size===1?" ajudante selecionado":" ajudantes selecionados");};
+  const desenhar=()=>{lista.replaceChildren();for(const p of pessoas.filter(p=>normalizarBusca(p.nome).includes(normalizarBusca(busca.value)))){
+    const label=document.createElement("label"),cb=document.createElement("input"),nome=document.createElement("span");cb.type="checkbox";cb.checked=escolhidos.has(p.id);cb.dataset.ajudanteId=p.id;nome.textContent=p.nome;cb.onchange=()=>{if(cb.checked)escolhidos.add(p.id);else escolhidos.delete(p.id);atualizarTotal();};label.append(cb,nome);lista.append(label);}
+    if(!lista.children.length){const p=document.createElement("p");p.className="nc-nota";p.textContent="Nenhum participante encontrado.";lista.append(p);}atualizarTotal();
+  };
+  busca.oninput=desenhar;desenhar();
+  bt.onclick=async()=>{if(enviando)return;const atuais=ler();if(!atuais?.pode_compartilhar||atuais.id!==base.id||JSON.stringify(atuais.turno?.ajudantes||[])!==JSON.stringify(base.turno?.ajudantes||[])){mostrarErroAcao(erro,"A autorização mudou. Fecha e abre novamente.",false);return;}
+   enviando=true;bt.disabled=x.disabled=true;try{if(await salvar({acao:"ajudantes",usuarios:[...escolhidos],anterior:base.turno?.ajudantes||[]}))dlg.close();else mostrarErroAcao(erro,"Não foi possível salvar. Atualiza antes de tentar novamente.",false);}catch(e){mostrarErroAcao(erro,e.message,false);}finally{enviando=false;bt.disabled=x.disabled=false;}
+  };
+  x.onclick=()=>dlg.close();dlg.addEventListener("cancel",e=>{if(enviando)e.preventDefault();});dlg.addEventListener("close",()=>dlg.remove(),{once:true});document.body.append(dlg);dlg.showModal();
+ };
+ box.append(b);return box;
+}
 function botaoCardPresentes(ler,detalhe=()=>""){
  const b=document.createElement("button");b.type="button";b.className="saida-card-presentes";b.dataset.cardPresentes="";b.setAttribute("aria-haspopup","dialog");
  const listaAtual=()=>{const d=ler();if(!d)return [];const porId=new Map((d.pessoas||[]).map(p=>[p.id,p.nome]));return [...new Set(d.turno?.presentes||[])].map(id=>porId.get(id)||"Participante").sort((a,b)=>a.localeCompare(b,"pt-BR"));};
@@ -406,7 +434,7 @@ function montarPresenca(raiz,tipo,ler,executar,ui){
  raiz.querySelectorAll("[data-pres-id]").forEach(t=>t.onchange=async()=>{const id=Number(t.dataset.presId),top=raiz.querySelector(".saida-lista-presentes").scrollTop,area=$("anotar-area-rolagem"),at=area?.scrollTop||0,y=window.scrollY;const valor=t.checked;t.disabled=true;ui.fila=Promise.resolve(ui.fila).then(()=>presencaComConfirmacao(tipo,ler(),id,valor,executar));const ok=await ui.fila;if(!ok&&t.isConnected){t.checked=!valor;t.disabled=false;}const nova=raiz.id?$(raiz.id):raiz,l=nova?.querySelector(".saida-lista-presentes");if(l)l.scrollTop=top;if(area)area.scrollTop=at;window.scrollTo(window.scrollX,y);});
  raiz.querySelectorAll("[data-pres-editar]").forEach(t=>t.onclick=()=>{ui.editar=ui.editar===Number(t.dataset.presEditar)?null:Number(t.dataset.presEditar);preservar(raiz,redraw,".saida-lista-presentes")});
  raiz.querySelectorAll("[data-pres-classificar]").forEach(t=>t.onclick=async()=>{const ok=await executar({acao:"classificar",usuario:Number(t.dataset.presClassificar),grupo:raiz.querySelector("[data-pres-grupo]").value,faixa:raiz.querySelector("[data-pres-faixa]").value});if(ok){ui.editar=null;redraw()}});
- raiz.querySelector("[data-pres-novo]").onclick=()=>{ui.novo=!ui.novo;redraw()};
+ raiz.querySelector("[data-pres-novo]").hidden=!!d.ajudante;raiz.querySelector("[data-pres-novo]").onclick=()=>{if(!d.ajudante){ui.novo=!ui.novo;redraw()}};
  if(ui.novo)raiz.querySelector("[data-pres-cadastrar]").onclick=async()=>{const ok=await executar({acao:"novo",nome:raiz.querySelector("[data-pres-nome]").value,vinculo:raiz.querySelector("[data-pres-vinculo]").value});if(ok){ui.novo=false;redraw()}};
 }
 function previaDuplas(raiz,d,grupos,ui,alterar,prefix){
@@ -560,6 +588,8 @@ function sincronizarDesignacao(s,d,preservarConfig){
  const anterior=s.d,base=anterior?.turno?.config||{},atual=d.turno?.config||{};
  const manter=preservarConfig&&d.ativa&&anterior?.id===d.id&&JSON.stringify(base)===JSON.stringify(atual)&&JSON.stringify(s.config)!==JSON.stringify(base);
  s.d=d;
+ if(d.ajudante&&!s.novoFluxo){s.novoFluxo=true;$("designacao")?.classList.add("des-piloto-novo");}
+ if(!d.gerencia)s.aba="minha";
  if(designacaoPublicada(d.turno)&&!designacaoPublicada(anterior?.turno))s.ui.aberto=false;
  if(s.novoFluxo&&(!anterior||anterior.id!==d.id)){s.ui.erroGeracao="";s.ui.etapa=d.turno?.grupos?.length?3:1;s.ui.modo=d.turno&&modoTerritorio(d.turno,atual)?"territorio":"pares";s.ui.aberto=!designacaoPublicada(d.turno);}
  if(!manter)s.config=JSON.parse(JSON.stringify(atual));
@@ -871,7 +901,7 @@ function render(){
  if(!S?.d||$("designacao").hidden)return;
  const gerencia=S.d.gerencia&&S.aba==="gestao";
  const reiniciar=$("des-reiniciar");
- if(gerencia){
+ if(gerencia&&S.d.pode_encerrar!==false){
   if(reiniciar.hidden)reiniciar.hidden=false;
   if(reiniciar.disabled===!!S.d.ativa)reiniciar.disabled=!S.d.ativa;
   const s=S;botaoTurno($("des-iniciar"),s.d.ativa,"Encerrar designação",async()=>{
@@ -1018,6 +1048,7 @@ function organizarPiloto(s,el){
  const palco=make("div","des-piloto-palco"),resumo=make("div","des-piloto-resumo saida-resumo",'<strong>'+(publicada?"Saída em andamento":etapa===1?"Quem está presente?":etapa===2?"Como vamos trabalhar?":"Conferir designação")+'</strong>');
  resumo.append(botaoCardPresentes(()=>S===s?s.d:null,()=>[grupos.length?grupos.length+(grupos.length===1?" grupo":" grupos"):"",publicada?recebidos+" designados":""].filter(Boolean).join(" · ")));
  const stash=make("div","des-piloto-oculto");stash.hidden=true;for(const c of [...el.children])stash.append(c);el.append(etapas,resumo,palco,stash);etapas.hidden=publicada;
+ const ajuda=cardAjudantes(()=>S===s?s.d:null,j=>atualizar(j,s));if(ajuda)resumo.after(ajuda);
  const acoes=make("div","des-piloto-acoes saida-proximos"),erroGeracao=avisoAcao("des-gerar-erro",s.ui.erroGeracao||"");
  const mostrarPresenca=()=>{palco.append(presenca);$el("des-sortear").hidden=true;$el("des-sortear-aviso").hidden=true;};
  const mostrarConfiguracao=(comMapas)=>{
@@ -1198,7 +1229,7 @@ async function abrir(eu,suprimirRetomar=false){
  $("des-conteudo").textContent="Carregando…";msg("");
  await atualizar();if(S!==s)return;
  try{const r=await fetch("/api/territorios",{cache:"no-store"}),t=await r.json();if(S!==s)return;s.quantidades=t.quadras||{};if(t.dinamico){const m=await fetch("/api/territorios/dinamico",{cache:"no-store"});if(m.ok&&S===s)s.mapa=await m.json();}render()}catch{}
- timer=setInterval(async()=>{if(S!==s||s.ocupado||$("designacao").hidden)return;try{const d=await api("designacao");if(S!==s||s.ocupado||d.rev<s.d?.rev||d.rev===s.d?.rev&&d.ativa===s.d?.ativa)return;if(!d.gerencia){sincronizarDesignacao(s,d,false);s.aba="minha";render()}else if(s.aba==="minha"){s.d=d;render()}else if(!s.ui.novo&&!s.ui.editar&&(JSON.stringify(s.config)===JSON.stringify(s.d?.turno?.config||{})||d.id===s.d?.id&&JSON.stringify(d.turno?.config||{})===JSON.stringify(s.d?.turno?.config||{}))){sincronizarDesignacao(s,d,true);preservar($("des-conteudo"),render,".saida-lista-presentes")}else msg("A saída mudou. Toca em Atualizar para conferir as presenças.")}catch{}},12000);
+ timer=setInterval(async()=>{if(S!==s||s.ocupado||$("designacao").hidden)return;try{const d=await api("designacao");if(S!==s||s.ocupado||d.rev<s.d?.rev||d.rev===s.d?.rev&&d.ativa===s.d?.ativa)return;if(!d.gerencia){sincronizarDesignacao(s,d,false);s.aba="minha";render()}else if(s.aba==="minha"){sincronizarDesignacao(s,d,true);render()}else if(!s.ui.novo&&!s.ui.editar&&(JSON.stringify(s.config)===JSON.stringify(s.d?.turno?.config||{})||d.id===s.d?.id&&JSON.stringify(d.turno?.config||{})===JSON.stringify(s.d?.turno?.config||{}))){sincronizarDesignacao(s,d,true);preservar($("des-conteudo"),render,".saida-lista-presentes")}else msg("A saída mudou. Toca em Atualizar para conferir as presenças.")}catch{}},12000);
 }
 function fechar(){clearInterval(timer);S=null;seq++;limparAcoesTopo();if($("des-conteudo"))$("des-conteudo").replaceChildren();if($("des-simulacao")){$("des-simulacao").hidden=true;$("des-simulacao").replaceChildren();}}
 // A configuração definitiva do mapa é separada da simulação, somente Master no piloto.
@@ -1249,7 +1280,7 @@ async function atualizarAtalho(eu){
 }
 window.designacaoAtalho=atualizarAtalho;window.designacaoFecharAtalho=()=>{++atalhoSeq;clearInterval(atalhoTimer);if($("des-atalho-registro"))$("des-atalho-registro").hidden=true;};
 window.designacaoAbrir=abrir;window.designacaoFechar=fechar;window.designacaoPilotoAbrir=abrirPilotoNovo;
-window.AnotarSaidas={rotuloA2,api,montarPresenca,previaDuplas,sugerir,trocar,btn,esc,dataHora,presencaComConfirmacao,registroSaida,reciboSaida,rotuloPresenca,statusSaida,textoPresentes,botaoCardPresentes,botaoListaPresenca,atualizarBotaoListaPresenca,botaoTurno,presencaFechadaHTML,avisoAcao,mostrarErroAcao,faltamClassificar,avisoClassificacao,incluirPendentesLocal,proporPendentes,grupoSeguro};
+window.AnotarSaidas={rotuloA2,api,montarPresenca,previaDuplas,sugerir,trocar,btn,esc,dataHora,presencaComConfirmacao,registroSaida,reciboSaida,rotuloPresenca,statusSaida,textoPresentes,cardAjudantes,botaoCardPresentes,botaoListaPresenca,atualizarBotaoListaPresenca,botaoTurno,presencaFechadaHTML,avisoAcao,mostrarErroAcao,faltamClassificar,avisoClassificacao,incluirPendentesLocal,proporPendentes,grupoSeguro};
 async function abrirPublica(){
  const alvo=$("des-publico");if(!alvo)return;
  const token=location.hash.slice(1);let urls=[],timer=null,ocupado=false,versao="";

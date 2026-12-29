@@ -256,3 +256,16 @@
 #nc-app .nc-card-gestao .nc-top:has(>button[aria-label^="Editar dupla"]) > button{min-height:44px;width:44px;box-shadow:none;border:0;background:transparent}
 
 #nc-app .nc-visoes[hidden]{display:none!important}
+
+.saida-ajudantes{min-width:0;margin:.35rem 0}
+.saida-ajudantes-botao{display:grid;grid-template-columns:minmax(0,1fr) auto 18px;align-items:center;gap:.55rem;width:100%;min-height:44px;text-align:left;box-shadow:none!important}
+.saida-ajudantes-botao small{font-weight:400;color:#746957;white-space:nowrap}
+.saida-ajudantes-botao svg{transform:rotate(-90deg);width:16px;height:16px}
+.saida-ajudantes-modal{width:min(92vw,460px);max-height:85dvh;overflow:auto}
+.saida-ajudantes-modal input[type=search]{width:100%;min-height:44px}
+.saida-ajudantes-total{font-weight:650;color:#784710}
+.saida-ajudantes-lista{max-height:min(43dvh,22rem);overflow:auto;overscroll-behavior:contain;margin:.5rem 0;border:1px solid var(--line);border-radius:.65rem}
+.saida-ajudantes-lista label{display:flex;align-items:center;gap:.65rem;min-height:44px;padding:.55rem .75rem;margin:0}
+.saida-ajudantes-lista label+label{border-top:1px solid var(--line)}
+.saida-ajudantes-lista input[type=checkbox]{width:24px;height:24px;min-width:24px;min-height:0;flex:none;margin:0;padding:0;accent-color:#b86a0d}
+.saida-ajudantes-lista span{overflow-wrap:anywhere}

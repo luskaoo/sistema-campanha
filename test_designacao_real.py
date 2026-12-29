@@ -216,12 +216,19 @@ assert a.post(x+f"/minhas/{ident}",json=j).status_code==200
 with closing(app.db()) as db:
     assert db.execute("SELECT usuario_id FROM visitas ORDER BY id DESC LIMIT 1").fetchone()[0]==bid
     assert db.execute("SELECT COUNT(*) FROM visitas").fetchone()[0]==2
+bb=b.get(x+"/minhas").json["listas"]
 post(a,"presenca",presente=True,status=409)
 post(a,"presenca",presente=True,confirmar_saida=True,observacao="Encerrado no numero 30")
 assert get(a,"nc")["saida_registrada"]["observacao"]=="Encerrado no numero 30"
-assert get(b,"nc")["aguardando_revisao"]
+assert not get(b,"nc")["aguardando_revisao"]
 assert not get(a,"nc")["presente"] and get(a)["presente"]
-assert a.get(x+"/minhas").json==b.get(x+"/minhas").json=={"listas":[]}
+assert a.get(x+"/minhas").json=={"listas":[]}
+restante=b.get(x+"/minhas").json["listas"]
+assert len(restante)==1 and restante[0]["id"]==ident and restante[0]["casas"]==bb[0]["casas"]
+assert get(b,"nc")["recebida"]["ids"]==[bid]
+post(b,"presenca","nc",presente=False,confirmar_saida=True)
+assert b.get(x+"/minhas").json=={"listas":[]}
+assert not any(l["id"]==ident and l["ativa"] for l in leader.get(x+"/gestao").json["listas"])
 post(leader,"encerrar")
 assert not get(a)["ativa"] and get(a)["recebida"] is None
 post(leader,"iniciar")
