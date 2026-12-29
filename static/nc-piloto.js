@@ -10,7 +10,6 @@ const ctrl=(name,node)=>{const l=E("label",name);l.append(node);return l;};
 const option=(text,val)=>new Option(text,String(val));
 const norm=x=>String(x||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
 const addr=a=>a.rua+", "+a.numero+(a.unidade?" · "+a.unidade:"");
-const dataHora=t=>new Date(t).toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short",timeZone:"America/Sao_Paulo"});
 const statusNome={nc:"Não em casa",atendeu:"Atendeu",re:"Revisita",eb:"Estudo",nao_visitar:"Não visitar"};
 const endpoint="/api/nao-em-casa/piloto";
 async function api(j){
@@ -118,7 +117,7 @@ function listaCard(g,i,publicada=false){
  const c=card(),head=E("div","","ncp-lista-head");head.append(E("strong",nomes(g)),E("span",g.casas.length+" casas","nc-contagem-lista"));c.append(head);
  if(publicada){
   const feitos=g.casas.filter(a=>a.resultado).length,prog=E("progress");prog.max=g.casas.length||1;prog.value=feitos;
-  c.append(E("p",(g.encerrada?"Encerrada · ":"Enviada (simulada) · ")+feitos+"/"+g.casas.length+" trabalhadas","nc-nota"),prog,E("small","Até "+dataHora(g.expira),"nc-nota"));
+  c.append(E("p",(g.encerrada?"Encerrada · ":"Enviada (simulada) · ")+feitos+"/"+g.casas.length+" trabalhadas","nc-nota"),prog,E("small",g.encerrada?"Encerrada":"Até o dirigente encerrar","nc-nota"));
  }else{c.append(E("p",forma(g)+(g.casas.length?" · "+(g.distancia_conferida?"Percurso até "+g.distancia_m+" m":"Confira as ruas sem coordenadas"):" · Sem endereços disponíveis"),"nc-nota"));if(S.modo==="duplas"&&S.rascunho.length>1)c.append(B("Trocar participante",()=>trocarModal(i)));}
  const d=E("details"),sum=E("summary","Ver endereços ("+g.casas.length+")");d.append(sum);
  for(const a of g.casas){const row=E("div","","ncp-endereco");row.append(E("span",addr(a)+" · T"+a.territorio));if(!publicada)row.append(B("Alterar",()=>mover(a,i)));else row.append(E("small",a.resultado?statusNome[a.resultado]:"Pendente","nc-nota"));d.append(row);}
@@ -146,7 +145,7 @@ function vista(id){
   if(!s.presentes.has(pid)&&!g){const b=B("Marcar presença",()=>{s.presentes.add(pid);montar();},true);b.classList.add("saida-marcar-presenca");b.innerHTML=window.AnotarSaidas.rotuloPresenca();c.append(E("p","Confirma tua presença para o dirigente."),b);}
   else if(!g){c.append(E("strong","Presença confirmada","ncp-confirmada"),E("p","Aguardando lista do dirigente."));}
   else{
-   c.append(E("strong","Lista recebida (piloto)","ncp-confirmada"),E("h4",nomes(g)),E("p","Território(s) "+[...new Set(g.casas.map(a=>a.territorio))].join(", ")+" · "+g.casas.length+" casas","nc-nota"),E("small","Até "+dataHora(g.expira),"nc-nota"));
+   c.append(E("strong","Lista recebida (piloto)","ncp-confirmada"),E("h4",nomes(g)),E("p","Território(s) "+[...new Set(g.casas.map(a=>a.territorio))].join(", ")+" · "+g.casas.length+" casas","nc-nota"),E("small",g.encerrada?"Encerrada":"Até o dirigente encerrar","nc-nota"));
    const feitos=g.casas.filter(a=>a.resultado&&!a.volta),pend=g.casas.filter(a=>!a.resultado||a.volta),prog=E("progress");prog.max=g.casas.length||1;prog.value=feitos.length;
    c.append(E("p",feitos.length+" trabalhadas · "+pend.length+" pendentes"),prog,E("p","Resultados simulados, não enviados ao sistema.","nc-nota"));
    if(pend.length)c.append(B("Próximo endereço",()=>alvo.querySelector(".ncp-pendente")?.scrollIntoView({block:"center"}),true));
@@ -169,7 +168,7 @@ function vista(id){
 }
 function render(){
  const s=S;if(!s)return;root.replaceChildren();
- const topo=E("p","PILOTO · somente Master · nada será gravado ou enviado","ncp-faixa"),m=E("p",s.msg||"","nc-status ncp-msg");m.setAttribute("role","status");root.append(topo,m);
+ const topo=E("div","","ncp-faixa");topo.append(E("strong","AMBIENTE DE TESTE"),E("span","Nada será gravado ou enviado."));const sair=E("a","Sair do teste","saida-sair-teste");sair.href="#/nao-em-casa";sair.onclick=e=>{e.preventDefault();window.ir?.("nao-em-casa",true);};topo.append(sair);const m=E("p",s.msg||"","nc-status ncp-msg");m.setAttribute("role","status");root.append(topo,m);
  if(s.etapa!==4)root.append(etapas());
  const t=E("div","","ncp-resumo saida-resumo");t.append(E("strong",s.etapa===1?"Quem está presente?":s.etapa===2?"Como vamos trabalhar?":s.etapa===3?"Conferir listas":"Saída em andamento"),E("span",resumo(),"nc-nota"));root.append(t);
  if(s.etapa===1){
@@ -180,10 +179,9 @@ function render(){
   for(const [valor,rotulo] of [[s.estoque.total,"Não em casa"],[s.estoque.disponiveis,"disponíveis"]]){const qtd=E("div","","ncp-total");qtd.append(E("strong",String(valor)),E("small",rotulo));tot.append(qtd);}
   const linhaConfig=(rotulo,controle,id)=>{const linha=E("div","","ncp-campo");controle.id=id;const titulo=E(controle.tagName==="BUTTON"?"span":"label",rotulo);if(titulo.tagName==="LABEL")titulo.htmlFor=id;linha.append(titulo,controle);return linha;};
   const lim=E("input");lim.type="number";lim.inputMode="numeric";lim.min="1";lim.max="80";lim.value=s.limite;lim.oninput=()=>s.limite=Number(lim.value);
-  const h=E("select");h.append(...[2,4,8,12].map(n=>option(n+" horas",n)));h.value=String(s.horas);h.onchange=()=>s.horas=Number(h.value);
   const selecionados=s.territorios===null?"Todos":s.territorios.map(n=>"T"+n).join(", ");
   const tb=B(s.territorios!==null&&s.territorios.length>3?s.territorios.length+" territórios":selecionados,territorioPicker);tb.title=selecionados;
-  c.append(tot,linhaConfig("Máximo de casas por "+(s.modo==="duplas"?"grupo":"pessoa"),lim,"ncp-limite"),linhaConfig("Territórios",tb,"ncp-territorios"),linhaConfig("Validade",h,"ncp-validade"));
+  c.append(tot,linhaConfig("Máximo de casas por "+(s.modo==="duplas"?"grupo":"pessoa"),lim,"ncp-limite"),linhaConfig("Territórios",tb,"ncp-territorios"));
   root.append(modos,c,barra(B("Voltar",()=>ir(1)),acao("Gerar listas",async st=>{if(!Number.isInteger(st.limite)||st.limite<1||st.limite>80)throw Error("Informe um limite de 1 a 80 casas.");await planejar()(st);})));
  }else if(s.etapa===3){
   const casas=s.rascunho.reduce((n,g)=>n+g.casas.length,0),sem=s.rascunho.filter(g=>!g.casas.length);
@@ -196,7 +194,7 @@ function render(){
    if(!await confirmar("Simular envio?","Nenhuma lista real será criada, reservada ou enviada.","Confirmar teste"))return;
    const r=await api(dadosReq(st.rascunho,chaves(enviados()),st.rascunho.map(g=>g.casas.map(a=>a.chave))));
    if(S!==st)return;
-   const novas=r.listas.filter(g=>g.casas.length);st.expira??=Date.now()+st.horas*3600000;st.publicadas.push(...novas.map(g=>({...g,limite:st.limite,expira:st.expira})));st.historico.push(...novas.map(g=>g.ids));st.rascunho=[];st.retiradas=[];st.etapa=4;st.presAberta=false;render();msg("Envio simulado. Nenhum registro real foi criado.");
+   const novas=r.listas.filter(g=>g.casas.length);st.publicadas.push(...novas.map(g=>({...g,limite:st.limite})));st.historico.push(...novas.map(g=>g.ids));st.rascunho=[];st.retiradas=[];st.etapa=4;st.presAberta=false;render();msg("Envio simulado. Nenhum registro real foi criado.");
   })),B("Ver como publicador",()=>vista()));
  }else{
   const alerta=E("div","","ncp-alerta");const sem=E("strong");sem.dataset.ncpSem="";alerta.append(sem,acao("Gerar listas para presentes sem lista",planejar(true)));root.append(alerta);atualizarAlerta();
@@ -211,13 +209,13 @@ function render(){
  const reiniciar=document.getElementById("ncp-reiniciar"),encerrar=document.getElementById("ncp-encerrar");
  reiniciar.hidden=encerrar.hidden=false;reiniciar.disabled=false;encerrar.disabled=!enviados().length;
  reiniciar.onclick=()=>{if(!s.busy)tarefa(async st=>{if(await confirmar("Reiniciar o piloto?","Descarta a simulação atual, sem alterar o sistema real.","Reiniciar")&&S===st)window.ncPilotoAbrir(st.eu);})();};
- encerrar.onclick=()=>{if(!s.busy)tarefa(async st=>{if(await confirmar("Encerrar saída de teste?","Encerra somente as listas simuladas. Nada será alterado no sistema real.","Encerrar")&&S===st){enviados().forEach(g=>g.encerrada=true);st.rascunho=[];st.retiradas=[];st.presentes.clear();st.expira=null;st.etapa=1;st.presAberta=true;render();msg("Saída de teste encerrada.");}})();};
+ encerrar.onclick=()=>{if(!s.busy)tarefa(async st=>{if(await confirmar("Encerrar saída de teste?","Encerra somente as listas simuladas. Nada será alterado no sistema real.","Encerrar")&&S===st){enviados().forEach(g=>g.encerrada=true);st.rascunho=[];st.retiradas=[];st.presentes.clear();st.etapa=1;st.presAberta=true;render();msg("Saída de teste encerrada.");}})();};
 }
 function limparTopo(){for(const id of ["ncp-presenca-topo","ncp-reiniciar","ncp-encerrar"]){const b=document.getElementById(id);if(b){b.hidden=true;b.disabled=true;b.onclick=null;}}}
 window.ncPilotoFechar=()=>{S=null;limparTopo();root.replaceChildren();};
 window.ncPilotoAbrir=async eu=>{
  if(eu?.tipo!=="master"){window.ncPilotoFechar();return;}
- limparTopo();const s=S={eu,etapa:1,pessoas:[],presentes:new Set(),modo:"duplas",limite:20,horas:8,territorios:null,rascunho:[],publicadas:[],retiradas:[],historico:[],total:0,msg:"",busy:false};
+ limparTopo();const s=S={eu,etapa:1,pessoas:[],presentes:new Set(),modo:"duplas",limite:20,territorios:null,rascunho:[],publicadas:[],retiradas:[],historico:[],total:0,msg:"",busy:false};
  root.replaceChildren(E("p","Carregando dados de teste...","nc-nota"));
  try{const d=await api();if(S!==s)return;s.pessoas=d.pessoas;s.estoque=d;render();}
  catch(e){if(S===s)root.replaceChildren(E("p",e.message,"nc-status"),B("Tentar novamente",()=>window.ncPilotoAbrir(eu),true));}

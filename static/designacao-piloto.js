@@ -64,6 +64,12 @@ function distribuirPendentes(grupos,quadras,limite,rng=Math.random){
  const vagas=ordem.flatMap(q=>Array(Math.max(0,limiteQuadra(limite,q)-grupos.filter(g=>g.quadras.includes(q)).length)).fill(q));
  return grupos.map(g=>g.quadras.length?{...g,quadras:[...g.quadras]}:{...g,quadras:vagas.length?[vagas.shift()]:[]});
 }
+// A prévia ainda não enviada pode ser redistribuída explicitamente, sem refazer as duplas.
+// Preserva as atribuições múltiplas e os excessos manuais válidos.
+function recalcularQuadras(grupos,quadras,limite){
+ const base=grupos.map(g=>g.quadras.length>1||g.excessos?.length?{...g,quadras:[...g.quadras]}:{...g,quadras:[]});
+ return distribuirPendentes(ajustarAoLimite(base,quadras,limite),quadras,limite);
+}
 function proporPendentes(pessoas,grupos,presentes,config={},historico=[],comTerritorio=false,rng=Math.random){
  const ocupados=new Set(grupos.flatMap(g=>g.ids)),pendentes=pessoas.filter(p=>presentes.includes(p.id)&&!ocupados.has(p.id)),selecionados=[];
  // Never strand a minor. When there are not enough compatible adults, keep that person pending.
@@ -165,7 +171,7 @@ function contextoRegistroTeste(quadras,escolhida,referencia){
  if(ref&&ref!==territorio)return {territorio:null,quadra:null,designado:territorio,quadraDesignada:quadra,referencia:ref,fonte:"Divergência",conferir:true};
  return {territorio,quadra,fonte:ref?"Designação + endereço":"Designação",conferir:false};
 }
-if(typeof module!=="undefined"&&module.exports){module.exports={duplas,distribuir,distribuirPendentes,validar,trocar,repeticoes,quadrasGeograficas,gruposPorTerritorio,capacidade,definirLimitePadrao,ajustarAoLimite,quadrasExcedidas,proporPendentes,quadrasEnviadasTeste,coberturaQuadras,fecharCoberturaTeste,contextoRegistroTeste};return;}
+if(typeof module!=="undefined"&&module.exports){module.exports={duplas,distribuir,distribuirPendentes,recalcularQuadras,validar,trocar,repeticoes,quadrasGeograficas,gruposPorTerritorio,capacidade,definirLimitePadrao,ajustarAoLimite,quadrasExcedidas,proporPendentes,quadrasEnviadasTeste,coberturaQuadras,fecharCoberturaTeste,contextoRegistroTeste};return;}
 const $=id=>document.getElementById(id);
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const pencil='<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m14 5 5 5M4 20l4-1 12-12-4-4L4 15z"/></svg>';
@@ -180,7 +186,7 @@ async function compartilharDesignacao(qr,i){
   if(!link){const v=await api("designacao/link",{id:st.d.id,rev:st.d.rev,usuarios:gp.ids});if(S!==st)return;st.d.rev=v.rev;link=location.origin+v.link;(st.d.turno.links??={})[chaveGrupo]=v.digest;st.d.turno.publicada_em??=Date.now()/1000;st.ui.editando=false;render();(st.links??=new Map()).set(chave,{link,digest:v.digest,expira:v.expira})}
  }catch(e){msg(e.message);return}
  const dlg=document.createElement("dialog");
- dlg.className="nc-modal";dlg.innerHTML='<div class="u-modal-topo modal-topo-x"><h3>Link da dupla</h3><button type="button" class="modal-fechar-x" aria-label="Fechar">&times;</button></div><p class="nc-nota">Sem login. Mostra somente esta designação até '+esc(dataHora(st.d.expira))+'. Compartilha apenas com a dupla.</p><input readonly aria-label="Link da designação" value="'+esc(link)+'"><div id="des-qr"></div><p class="nc-nota" role="status"></p><button type="button" class="nc-primario saida-largo">Copiar link</button>';
+ dlg.className="nc-modal";dlg.innerHTML='<div class="u-modal-topo modal-topo-x"><h3>Link da dupla</h3><button type="button" class="modal-fechar-x" aria-label="Fechar">&times;</button></div><p class="nc-nota">Sem login. Mostra somente esta designação até '+esc(dataHora(st.links.get(chave).expira))+'. Compartilha apenas com a dupla.</p><input readonly aria-label="Link da designação" value="'+esc(link)+'"><div id="des-qr"></div><p class="nc-nota" role="status"></p><button type="button" class="nc-primario saida-largo">Copiar link</button>';
  document.body.append(dlg);dlg.querySelector(".modal-fechar-x").onclick=()=>dlg.close();
  dlg.querySelector(".nc-primario").onclick=async()=>{try{await navigator.clipboard.writeText(link);dlg.querySelector('[role=status]').textContent="Link copiado."}catch{dlg.querySelector("input").select()}};
  if(qr){const code=qrcode(0,"M");code.addData(link);code.make();const img=document.createElement("img");img.src=code.createDataURL(6,24);img.alt="QR Code da Designação";img.className="nc-qr";dlg.querySelector("#des-qr").append(img)}
@@ -196,7 +202,7 @@ const dataHora=v=>new Date(v*1000).toLocaleString("pt-BR",{dateStyle:"short",tim
 const op=(v,t,sel)=>'<option value="'+esc(v)+'" '+(String(v)===String(sel)?"selected":"")+'>'+esc(t)+'</option>';
 const icon=(label,svg,attr="",disabled=false)=>'<button type="button" class="saida-icone nc-icone" title="'+esc(label)+'" aria-label="'+esc(label)+'" '+attr+(disabled?" disabled":"")+'>'+svg+'</button>';
 const btn=(id,t,prim=false)=>'<button type="button" id="'+id+'" class="saida-largo '+(prim?"nc-primario":"ghost")+'">'+esc(t)+'</button>';
-const prazo=(id,h)=>'<label>Validade<select id="'+id+'">'+[2,4,8,12].map(x=>op(x,x+" horas",h)).join("")+'</select></label>';
+const statusSaida=d=>d.encerramento_manual?"Até o dirigente encerrar":"Até "+dataHora(d.expira);
 async function api(tipo,j){
  const r=await fetch("/api/saidas/"+tipo,{method:j?"POST":"GET",credentials:"same-origin",cache:"no-store",headers:j?{"Content-Type":"application/json"}:{},body:j?JSON.stringify(j):undefined});
  const d=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(Error(d.erro||"Não foi possível acessar a saída."),{status:r.status});return d;
@@ -380,7 +386,7 @@ function pendenciaEnvio(d,grupos,config,somente=false){
  const ids=grupos.flatMap(g=>g.ids);
  if(!ids.length)return "Sugere as duplas primeiro.";
  if(new Set(ids).size!==ids.length||ids.some(i=>!d.turno?.presentes.includes(i))||grupos.some(g=>!grupoSeguro(g.ids,d.pessoas)))return "Confere as presenças e os grupos antes de enviar.";
- if(somente?JSON.stringify(grupos.map(g=>g.ids))!==JSON.stringify(d.turno.grupos.map(g=>g.ids)):(JSON.stringify(grupos)!==JSON.stringify(d.turno.grupos)||JSON.stringify(config)!==JSON.stringify(d.turno.config||{})))return "Gera e salva a prévia antes de enviar.";
+ if(somente?JSON.stringify(grupos.map(g=>g.ids))!==JSON.stringify(d.turno.grupos.map(g=>g.ids)):(JSON.stringify(grupos)!==JSON.stringify(d.turno.grupos)||JSON.stringify(config)!==JSON.stringify(d.turno.config||{})))return somente?"Gera e salva a prévia antes de enviar.":"Toca em Atualizar distribuição para salvar os limites antes de enviar.";
  return "";
 }
 function parRecebido(t,g,id){const r=t.recebidas?.[id];return !!r&&!r.revisar&&JSON.stringify(r.ids)===JSON.stringify(g.ids);}
@@ -465,7 +471,7 @@ function atualizarLimitesVisuais(n){
  const pendente=pendenciaEnvio(s.d,grupos,s.config);if(pendente&&$("des-envio-aviso"))$("des-envio-aviso").textContent=pendente;
 }
 function estadoPrevia(s,ocupado){
- s.gerandoPrevia=ocupado;const b=$("des-distribuir");if(b){b.disabled=ocupado||emConsulta(s);b.textContent=ocupado?"Gerando prévia…":"Gerar prévia das quadras";b.setAttribute("aria-busy",String(ocupado));}
+ s.gerandoPrevia=ocupado;const b=$("des-distribuir");if(b){b.disabled=ocupado||emConsulta(s);b.textContent=ocupado?"Atualizando distribuição…":s.novoFluxo||s.piloto?"Atualizar distribuição":"Gerar prévia das quadras";b.setAttribute("aria-busy",String(ocupado));}
 }
 function designacaoPublicada(t){return !!(t&&(t.publicada_em||Object.keys(t.recebidas||{}).length||Object.keys(t.links||{}).length));}
 function emConsulta(s){return designacaoPublicada(s.d.turno)&&!s.ui.editando;}
@@ -501,6 +507,7 @@ function editarCapacidadeQuadra(chave){
   c.quadras=(usar.checked&&l>0?[...new Set([...c.quadras,q])]:c.quadras.filter(v=>v!==q)).sort((a,b)=>a-b);
   s.territorio=n;s.grupos=s.grupos.map(g=>({...g,quadras:g.quadras.filter(v=>chaves().includes(v))}));
   dlg.close();preservar($("des-conteudo"),render,".saida-lista-presentes");
+  if(s.grupos.length&&JSON.stringify(s.config)!==JSON.stringify(s.d.turno.config||{})&&(s.ui.etapa===3||designacaoPublicada(s.d.turno)))msg("Limite alterado. Toca em Atualizar distribuição antes de enviar.","des-quadras-aviso");
  };
  dlg.addEventListener("close",()=>dlg.remove(),{once:true});document.body.append(dlg);dlg.showModal();
 }
@@ -513,7 +520,7 @@ function avisoQuadras(grupos,faltam,t){
   if(livres)return "Há "+livres+" vagas livres para "+faltam+" duplas. Gera a prévia e complementa as "+(faltam-livres)+" restantes.";
   return "Faltam vagas para "+faltam+" dupla(s). Acrescenta outro território ou faz um ajuste manual.";
  }
- return JSON.stringify(S.config)!==JSON.stringify(t.config||{})?"A seleção mudou. Gera a nova prévia antes de enviar.":"Todas as duplas têm quadra.";
+ return JSON.stringify(S.config)!==JSON.stringify(t.config||{})?"A seleção mudou. Toca em Atualizar distribuição antes de enviar.":"Todas as duplas têm quadra.";
 }
 function salvarPrevia(grupos,alvo="des-quadras-aviso"){S.acaoPrevia=alvo;return atualizar({acao:"previa",grupos,config:S.config,preservar_duplas:alvo==="des-quadras-aviso"});}
 function pendentesDesignacao(d,grupos){const ids=new Set(grupos.flatMap(g=>g.ids));return (d.pessoas||[]).filter(p=>d.turno.presentes.includes(p.id)&&!ids.has(p.id));}
@@ -678,7 +685,7 @@ function renderPublicador(el,d,executar=null,leitura=false){
   const q=g.quantidades?.[n]||S.quantidades?.[n],itens=Number.isInteger(q)?Array.from({length:q},(_,i)=>'<button type="button" data-des-consulta="'+n+':'+(i+1)+'" class="des-q-consulta'+(qs.includes(i+1)?' minha':'')+'">Q'+(i+1)+'</button>').join(""):"";
   return '<div class="des-publicador-mapa" data-des-consulta-territorio="'+n+'"><p class="des-publicador-quadra">Território '+esc(n)+' · '+(qs.length===1?"Quadra ":"Quadras ")+esc(qs.join(", "))+'</p>'+mapaBloco(Number(n),qs,q)+(consulta&&itens?'<p class="nc-nota">Toca numa quadra para ver os grupos designados.</p><div class="des-consulta-grade">'+itens+'</div>':"")+'</div>';
  }).join(""):"";
- el.innerHTML='<article class="nc-card des-publicador-card"><h3>Minha designação</h3>'+(!ativo?'<p>Nenhuma saída ativa. Aguarda o dirigente iniciar.</p>':!d.presente&&!g?'<p>Confirma tua presença para receber a designação.</p>'+acao:d.presente&&!g?'<strong class="des-presente">Presença confirmada</strong><p>Aguardando designação do dirigente.</p>':g?'<strong class="des-presente">Designação recebida</strong><p class="nc-nota">Companheiro'+(g.nomes.length>2?"s":"")+'</p><h4 class="des-publicador-nomes">'+esc(g.nomes.join(" | "))+'</h4>'+(g.revisar?'<p class="nc-status">O companheiro saiu. Aguarda a revisão do dirigente antes de continuar.</p>':g.quadras.length?mapas+companhiasHTML(g)+(S.mapa?.territorios?.length?'<button type="button" data-des-mapa-geral class="ghost saida-largo">Mapa geral</button>':""):'<p class="nc-status">'+(g.modo_saida==="pares"?"Designação somente de duplas. Combina o local com o dirigente.":"Aguardando território do dirigente.")+'</p>')+(consulta&&!leitura?btn("des-ir-registro","Iniciar registros",true):""):"")+(ativo?'<p class="nc-nota">Até '+dataHora(d.expira)+'</p>':"")+(retirar&&!leitura?'<button type="button" id="des-presenca" class="des-retirar-presenca">Retirar presença</button>':"")+reciboSaida(d)+'</article>';
+ el.innerHTML='<article class="nc-card des-publicador-card"><h3>Minha designação</h3>'+(!ativo?'<p>Nenhuma saída ativa. Aguarda o dirigente iniciar.</p>':!d.presente&&!g?'<p>Confirma tua presença para receber a designação.</p>'+acao:d.presente&&!g?'<strong class="des-presente">Presença confirmada</strong><p>Aguardando designação do dirigente.</p>':g?'<strong class="des-presente">Designação recebida</strong><p class="nc-nota">Companheiro'+(g.nomes.length>2?"s":"")+'</p><h4 class="des-publicador-nomes">'+esc(g.nomes.join(" | "))+'</h4>'+(g.revisar?'<p class="nc-status">O companheiro saiu. Aguarda a revisão do dirigente antes de continuar.</p>':g.quadras.length?mapas+companhiasHTML(g)+(S.mapa?.territorios?.length?'<button type="button" data-des-mapa-geral class="ghost saida-largo">Mapa geral</button>':""):'<p class="nc-status">'+(g.modo_saida==="pares"?"Designação somente de duplas. Combina o local com o dirigente.":"Aguardando território do dirigente.")+'</p>')+(consulta&&!leitura?btn("des-ir-registro","Iniciar registros",true):""):"")+(ativo?'<p class="nc-nota">'+statusSaida(d)+'</p>':"")+(retirar&&!leitura?'<button type="button" id="des-presenca" class="des-retirar-presenca">Retirar presença</button>':"")+reciboSaida(d)+'</article>';
  if(!leitura&&el.querySelector("#des-presenca"))el.querySelector("#des-presenca").onclick=()=>presencaComConfirmacao("designacao",d,null,!d.presente,executar);
  if(el.querySelector("#des-ir-registro"))el.querySelector("#des-ir-registro").onclick=()=>window.ir?.("registrar",true);
  if(el.querySelector("[data-des-mapa-geral]"))el.querySelector("[data-des-mapa-geral]").onclick=()=>abrirMapaGeral(g);
@@ -691,7 +698,7 @@ function visualizarPublicador(s){
  document.body.append(dlg);let rev=0;const seleciona=dlg.querySelector("select"),alvo=dlg.querySelector("[data-des-vista]");
  seleciona.onchange=async()=>{const id=Number(seleciona.value),n=++rev;if(!id){alvo.replaceChildren();return;}alvo.textContent="Carregando…";try{
   let d;if(s.simulacao){d=simVista({...s,simUid:id});}else{const r=await fetch("/api/saidas/designacao/visualizar-publicador/"+id,{cache:"no-store"});if(!r.ok)throw Error("Participante indisponível.");d=await r.json();}
-  if(dlg.open&&S===s&&n===rev){renderPublicador(alvo,d,null,true);if(s.piloto&&s.simulacao&&d.recebida&&!d.recebida.revisar&&!d.turno?.validade_teste_encerrada)alvo.append(registroCoberturaTeste(s,d,id));}
+  if(dlg.open&&S===s&&n===rev){renderPublicador(alvo,d,null,true);if(s.piloto&&s.simulacao&&d.recebida&&!d.recebida.revisar)alvo.append(registroCoberturaTeste(s,d,id));}
  }catch(e){if(dlg.open&&n===rev)alvo.textContent=e.message;}};
  dlg.querySelector(".modal-fechar-x").onclick=()=>dlg.close();dlg.addEventListener("close",()=>dlg.remove(),{once:true});dlg.showModal();
 }
@@ -707,7 +714,7 @@ function render(){
  if(gerencia){
   const s=S;botaoTopoPresenca(topoPresenca,s.d.ativa,async()=>{
    if(S!==s||s.ocupado||s.gerandoPrevia||s.aba!=="gestao")return;
-   if(!s.d.ativa){if(s.piloto&&s.simData){novoTeste(s,s.baseSim,true);render();return;}await atualizar({acao:"iniciar",horas:Number($("des-prazo")?.value||8)},s);return;}
+   if(!s.d.ativa){if(s.piloto&&s.simData){novoTeste(s,s.baseSim,true);render();return;}await atualizar({acao:"iniciar"},s);return;}
    s.ui.aberto=true;s.ui.etapa=1;render();$("des-presenca-lista")?.scrollIntoView({block:"start"});
   });
  }
@@ -720,14 +727,14 @@ function render(){
  if(S.aba==="minha"||!d.gerencia){
   renderPublicador(el,d,executar,false);return;
  }
- if(!d.ativa){if(estado.piloto&&estado.simData){renderCoberturaEncerrada(estado,el);return;}if(estado.piloto){el.innerHTML='<div class="nc-card"><h3>Teste encerrado</h3><p>Nenhuma saída real foi alterada.</p>'+btn("des-novo-teste","Iniciar outro teste",true)+'</div>';$("des-novo-teste").onclick=()=>{novoTeste(estado,estado.baseSim);render()};return;}el.innerHTML='<div class="nc-card saida-presenca-fechada"><h3>Presença fechada</h3><p class="nc-nota">Toca no ícone colorido no topo para abrir a presença aos publicadores.</p>'+prazo("des-prazo",8)+'</div>';return;}
+ if(!d.ativa){if(estado.piloto&&estado.simData){renderCoberturaEncerrada(estado,el);return;}if(estado.piloto){el.innerHTML='<div class="nc-card"><h3>Teste encerrado</h3><p>Nenhuma saída real foi alterada.</p>'+btn("des-novo-teste","Iniciar outro teste",true)+'</div>';$("des-novo-teste").onclick=()=>{novoTeste(estado,estado.baseSim);render()};return;}el.innerHTML='<div class="nc-card saida-presenca-fechada"><h3>Presença fechada</h3><p class="nc-nota">Toca no ícone colorido no topo para abrir a presença aos publicadores. A saída fica aberta até encerrares.</p></div>';return;}
  const t=d.turno,Smap=d.territorios||{},n=S.config[S.territorio]?S.territorio:(S.territorio=Object.keys(S.config)[0]||""),atual=S.config[n],grupos=S.grupos,ns=Object.keys(S.config),pendencia=pendenciaDuplas(d,grupos),envioPendente=pendenciaEnvio(d,grupos,S.config),enviados=grupos.reduce((n,g)=>n+g.ids.filter(id=>recebidaAtual(t,g,id)).length,0),nomesEnviados=grupos.reduce((n,g)=>n+g.ids.filter(id=>parRecebido(t,g,id)).length,0),faltam=grupos.filter(g=>!g.quadras.length).length;
  const agrupamento=gruposPorTerritorio(S.config,grupos),bloqueada=emConsulta(S);
  if(!agrupamento.sem.length)S.ui.verSemQuadra=false;
  if(bloqueada)S.ui.edicao=null;
- const cardGrupo=(i,k)=>{const g=grupos[i];return '<article class="nc-card nc-card-gestao des-active-card" data-des-grupo="'+i+'"><div class="nc-top"><h4>'+esc(nomeGrupo(g,d.pessoas))+'</h4><span class="nc-contagem-lista">'+g.quadras.length+(g.quadras.length===1?' quadra':' quadras')+'</span></div><p class="nc-nota">'+(g.excessos?.length?'Exceção manual autorizada · ':'')+'Até '+dataHora(d.expira)+'</p><div class="des-atribuicoes">'+Object.entries(atribuidas(g)).sort(([a],[b])=>Number(b===k)-Number(a===k)).map(([n,qs])=>'<div class="des-atribuicao"><span><strong>T'+String(n).padStart(2,"0")+'</strong> &middot; '+qs.map(q=>"Q"+q).join(", ")+'</span>'+rotaTerritorio(n)+'</div>').join("")+'</div>'+(Object.keys(atribuidas(g)).length>1?'<p class="nc-nota des-multi-territorio">Dupla em mais de um território. As ações valem para toda a dupla.</p>':"")+'<details><summary>Ver e ajustar quadras</summary><div class="des-q">'+chaves().map(q=>'<label><input type="checkbox" data-des-atribuicao="'+i+'|'+q+'" '+(g.quadras.includes(q)?"checked":"")+'>T'+q.replace(":"," Q")+'</label>').join("")+'</div></details><div class="nc-rodape-lista"><div class="nc-icones">'+icon("Editar dupla",pencil,'data-des-editar="'+i+'"')+icon("Enviar pelo Anotar",svgSend,'data-des-enviar="'+i+'"')+icon("Link da designação",svgLink,'data-des-link="'+i+'"',!g.quadras.length||S.simulacao)+icon("QR Code da designação",svgQR,'data-des-qr="'+i+'"',!g.quadras.length||S.simulacao)+'</div><button type="button" class="saida-encerrar nc-encerrar-lista" data-des-encerrar="'+i+'">Encerrar</button></div><div class="des-envios">'+g.ids.map(id=>'<button type="button" class="des-individual" data-des-individual="'+id+'">'+(recebidaAtual(t,g,id)?"✓ ":parRecebido(t,g,id)?"Enviar quadras a ":"Enviar a ")+esc(d.pessoas.find(p=>p.id===id)?.nome)+'</button>').join("")+'</div></article>';};
+ const cardGrupo=(i,k)=>{const g=grupos[i];return '<article class="nc-card nc-card-gestao des-active-card" data-des-grupo="'+i+'"><div class="nc-top"><h4>'+esc(nomeGrupo(g,d.pessoas))+'</h4><span class="nc-contagem-lista">'+g.quadras.length+(g.quadras.length===1?' quadra':' quadras')+'</span></div><p class="nc-nota">'+(g.excessos?.length?'Exceção manual autorizada · ':'') +statusSaida(d)+'</p><div class="des-atribuicoes">'+Object.entries(atribuidas(g)).sort(([a],[b])=>Number(b===k)-Number(a===k)).map(([n,qs])=>'<div class="des-atribuicao"><span><strong>T'+String(n).padStart(2,"0")+'</strong> &middot; '+qs.map(q=>"Q"+q).join(", ")+'</span>'+rotaTerritorio(n)+'</div>').join("")+'</div>'+(Object.keys(atribuidas(g)).length>1?'<p class="nc-nota des-multi-territorio">Dupla em mais de um território. As ações valem para toda a dupla.</p>':"")+'<details><summary>Ver e ajustar quadras</summary><div class="des-q">'+chaves().map(q=>'<label><input type="checkbox" data-des-atribuicao="'+i+'|'+q+'" '+(g.quadras.includes(q)?"checked":"")+'>T'+q.replace(":"," Q")+'</label>').join("")+'</div></details><div class="nc-rodape-lista"><div class="nc-icones">'+icon("Editar dupla",pencil,'data-des-editar="'+i+'"')+icon("Enviar pelo Anotar",svgSend,'data-des-enviar="'+i+'"')+icon("Link da designação",svgLink,'data-des-link="'+i+'"',!g.quadras.length||S.simulacao)+icon("QR Code da designação",svgQR,'data-des-qr="'+i+'"',!g.quadras.length||S.simulacao)+'</div><button type="button" class="saida-encerrar nc-encerrar-lista" data-des-encerrar="'+i+'">Encerrar</button></div><div class="des-envios">'+g.ids.map(id=>'<button type="button" class="des-individual" data-des-individual="'+id+'">'+(recebidaAtual(t,g,id)?"✓ ":parRecebido(t,g,id)?"Enviar quadras a ":"Enviar a ")+esc(d.pessoas.find(p=>p.id===id)?.nome)+'</button>').join("")+'</div></article>';};
  const mapaTerritorio=(k,c)=>(!Smap[k]?'<p class="nc-nota">Configura a quantidade de quadras em Territórios.</p>':'<p class="nc-nota" data-des-resumo-territorio>'+esc(textoResumoTerritorio(k,c,grupos))+'</p><div class="des-q">'+Array.from({length:Smap[k]},(_,i)=>i+1).map(q=>'<div class="des-quadra-config"><label><input type="checkbox" data-des-quadra="'+q+'" data-des-territorio-num="'+k+'" '+(c.quadras.includes(q)?"checked":"")+'>Q'+q+'</label><button type="button" data-des-capacidade="'+k+':'+q+'" class="des-cap-btn" aria-label="'+(bloqueada?'Ver grupos T':'Definir limite T')+k+' Q'+q+'">'+ocupacaoQuadra(k+":"+q)+' '+pencil+'</button></div>').join("")+'</div><p class="nc-nota">'+(bloqueada?'Toca numa quadra para ver os grupos. Número atribuído / limite.':'Número atribuído / limite. Toca numa quadra para ajustar. Zero exclui a quadra desta saída.')+'</p>'+mapaBloco(Number(k),c.quadras,Smap[k],c));
- el.innerHTML='<div class="nc-card"><h3>Designações do turno</h3>'+(designacaoPublicada(t)?'<p class="nc-nota des-modo">'+(bloqueada?'Designação enviada · modo de consulta':'Modo de edição · alterações só chegam aos participantes após envio')+'</p>'+btn("des-modo-edicao",bloqueada?"Alterar designação":"Concluir alterações",!bloqueada):"")+'<div class="nc-config"><label>'+(ns.length>1&&n?'Limite por quadra · T'+n:'Limite de grupos por quadra')+'<input id="des-limite" type="number" inputmode="numeric" min="1" max="20" step="1" value="'+(atual?.limite||S.limite||2)+'"></label><label>Território<button type="button" id="des-territorio" class="nc-territorio-abrir" aria-haspopup="dialog" aria-label="Selecionar territórios: '+esc(ns.join(", ")||"nenhum")+'">'+(ns.length===1?"T"+ns[0]:ns.length?ns.length+" territ.":"Selecionar")+'</button></label>'+prazo("des-prazo",t.horas)+'</div><p class="nc-nota">Até '+dataHora(d.expira)+'</p></div>'+
+ el.innerHTML='<div class="nc-card"><h3>Designações do turno</h3>'+(designacaoPublicada(t)?'<p class="nc-nota des-modo">'+(bloqueada?'Designação enviada · modo de consulta':'Modo de edição · alterações só chegam aos participantes após envio')+'</p>'+btn("des-modo-edicao",bloqueada?"Alterar designação":"Concluir alterações",!bloqueada):"")+'<div class="nc-config"><label>'+(ns.length>1&&n?'Limite por quadra · T'+n:'Limite de grupos por quadra')+'<input id="des-limite" type="number" inputmode="numeric" min="1" max="20" step="1" value="'+(atual?.limite||S.limite||2)+'"></label><label>Território<button type="button" id="des-territorio" class="nc-territorio-abrir" aria-haspopup="dialog" aria-label="Selecionar territórios: '+esc(ns.join(", ")||"nenhum")+'">'+(ns.length===1?"T"+ns[0]:ns.length?ns.length+" territ.":"Selecionar")+'</button></label></div><p class="nc-nota">'+statusSaida(d)+'</p></div>'+
  painelPendencias(d,grupos,S.config)+'<div class="nc-card"><div id="des-presenca-lista"></div>'+btn("des-sortear","Sugerir duplas",true)+'<p id="des-sortear-aviso" role="status" class="nc-nota">'+esc(pendencia)+'</p></div><h3 id="des-titulo-previa">Prévia das duplas</h3><div id="des-pares"></div><div class="nc-card" id="des-opcoes-envio">'+btn("des-apenas-pares","Designar somente pares",true)+btn("des-pares-territorio","Designar pares com território")+'</div>'+
  '<div class="nc-card" id="des-territorios-card"><h3>Territórios e quadras</h3><div class="des-territorio-tabs">'+Object.entries(S.config).map(([k,c])=>'<div class="nc-top des-config-territorio"><button type="button" data-des-foco="'+k+'" aria-pressed="'+(k===n&&!S.ui.verSemQuadra)+'">T'+k+' · '+c.quadras.length+'Q' +'</button><button type="button" class="saida-icone" data-des-retirar="'+k+'" aria-label="Retirar território '+k+'">×</button></div>').join("")+(agrupamento.sem.length?'<button type="button" data-des-sem aria-pressed="'+(S.ui.verSemQuadra||!ns.length)+'">Sem quadra ('+agrupamento.sem.length+')</button>':"")+'</div>'+
  btn("des-distribuir","Gerar prévia das quadras",true)+'<p class="nc-nota" id="des-vagas-resumo">'+esc(resumoVagas(grupos))+'</p><p class="nc-nota" id="des-quadras-aviso" role="status">'+esc(pendencia||avisoQuadras(grupos,faltam,t))+'</p></div>'+
@@ -738,14 +745,13 @@ function render(){
  registroSaida(d)+btn("des-atualizar","Atualizar");
  montarPresenca($("des-presenca-lista"),"designacao",()=>estado.d,executar,S.ui);
  previaDuplas($("des-pares"),d,grupos,S.ui,(gs,erro,troca)=>troca?executar({acao:"trocar_dupla",...troca}):msg(erro,"des-sortear-aviso"),"des");
- if(bloqueada){for(const id of ["des-limite","des-territorio","des-prazo","des-sortear","des-distribuir"])$(id).disabled=true;el.querySelectorAll("[data-des-quadra],[data-des-atribuicao],[data-des-retirar],[data-des-editar],[data-par-editar],[data-des-encerrar]").forEach(b=>b.disabled=true);}
+ if(bloqueada){for(const id of ["des-limite","des-territorio","des-sortear","des-distribuir"])$(id).disabled=true;el.querySelectorAll("[data-des-quadra],[data-des-atribuicao],[data-des-retirar],[data-des-editar],[data-par-editar],[data-des-encerrar]").forEach(b=>b.disabled=true);}
  if($("des-modo-edicao"))$("des-modo-edicao").onclick=async()=>{const s=S;if(emConsulta(s)){s.ui.editando=true;render();return;}const alterou=JSON.stringify(s.config)!==JSON.stringify(s.d.turno.config||{})||JSON.stringify(s.grupos)!==JSON.stringify(s.d.turno.grupos||[]);if(alterou){if(!await confirmarAnotar("Descartar alterações não salvas?","Gera a prévia antes de concluir se quiseres manter as alterações.","Descartar"))return;if(S!==s)return;sincronizarDesignacao(s,s.d,false);}s.ui.editando=false;s.ui.edicao=null;render();};
- $("des-prazo").onchange=e=>atualizar({acao:"prazo",horas:Number(e.target.value)});
  $("des-territorio").onclick=selecionarTerritorios;
  $("des-reiniciar").onclick=async()=>{const s=S;try{
   await s.ui.fila;if(S!==s||s.ocupado||s.gerandoPrevia||!s.d.ativa||!s.d.gerencia||s.aba!=="gestao")return;
   const rev=s.d.rev,id=s.d.id;
-  if(!await confirmarAnotar("Reiniciar designação?","As duplas, territórios e quadras desta saída serão limpos. As designações já enviadas e seus links deixarão de valer. Presenças, validade, anotações e histórico serão mantidos. Não em Casa não será alterado.","Reiniciar"))return;
+  if(!await confirmarAnotar("Reiniciar designação?","As duplas, territórios e quadras desta saída serão limpos. As designações já enviadas e seus links deixarão de valer. Presenças, saída aberta, anotações e histórico serão mantidos. Não em Casa não será alterado.","Reiniciar"))return;
   if(S!==s||s.d.id!==id||s.d.rev!==rev){msg("A saída mudou. Confere e tenta novamente.");return;}
   if(await executar({acao:"reiniciar",confirmar_reinicio:true}))msg("Designação reiniciada. Presenças mantidas. Sugere as duplas novamente.");
  }catch(e){msg(e.message);}};
@@ -768,21 +774,26 @@ function render(){
  $("des-distribuir").onclick=async()=>{const s=S;if(s.gerandoPrevia||emConsulta(s))return;estadoPrevia(s,true);try{
  await s.ui.fila;if(S!==s)return;
  // Se uma consulta estiver em andamento, espera em vez de descartar o toque.
- const fim=Date.now()+5000;while(S===s&&s.ocupado&&Date.now()<fim)await new Promise(r=>setTimeout(r,50));
+ const cfgAntes=JSON.stringify(s.config);const fim=Date.now()+5000;while(S===s&&s.ocupado&&Date.now()<fim)await new Promise(r=>setTimeout(r,50));
  if(S!==s)return;if(s.ocupado)throw Error("A atualização ainda está em andamento. Toca novamente em alguns segundos.");
  if(!await atualizar()||S!==s){if(S===s)msg("Não foi possível atualizar a saída. Confere a conexão e tenta novamente.","des-quadras-aviso");return;}
  if(!s.d.ativa)throw Error("A saída foi encerrada. Inicia outra saída.");
+ if(cfgAntes!==JSON.stringify(s.config))throw Error("A configuração mudou em outra tela. Confere os limites e atualiza novamente.");
  if(!chaves().length)throw Error("Nenhuma quadra selecionada. Podes enviar apenas as duplas ou configurar outro território.");
  // A geração das quadras mantém a composição das duplas já sugeridas.
  const grupos=s.grupos;
  if(!grupos.length||grupos.some(g=>!grupoSeguro(g.ids,s.d.pessoas)||g.ids.some(i=>!s.d.turno.presentes.includes(i))))throw Error("Confere as duplas antes de definir quadras.");
- const excedidas=quadrasExcedidas(grupos,chaves(),cap),base=ajustarAoLimite(grupos,chaves(),cap);
- if(excedidas.length){
+ const publicada=designacaoPublicada(s.d.turno),excedidas=quadrasExcedidas(grupos,chaves(),cap),base=ajustarAoLimite(grupos,chaves(),cap);
+ const novos=publicada?distribuirPendentes(base,chaves(),cap):recalcularQuadras(grupos,chaves(),cap);
+ const mudou=JSON.stringify(novos.map(g=>g.quadras))!==JSON.stringify(grupos.map(g=>g.quadras));
+ if((publicada&&excedidas.length)||(!publicada&&mudou&&grupos.some(g=>g.quadras.length))){
   const rev=s.d.rev,cfg=JSON.stringify(s.config);
-  if(!await confirmarAnotar("Redistribuir quadras excedidas?","Só as atribuições acima do novo limite serão reorganizadas. As demais duplas e quadras ficam como estão. Nada será enviado automaticamente.","Gerar nova prévia"))return;
+  const titulo=publicada?"Redistribuir quadras excedidas?":"Atualizar distribuição da prévia?";
+  const texto=publicada?"Só as atribuições acima do novo limite serão reorganizadas. As demais duplas e quadras ficam como estão. Nada será enviado automaticamente.":"As quadras da prévia podem mudar para preencher cada uma até o limite, antes de passar à próxima. A composição das duplas será mantida. Nada será enviado.";
+  if(!await confirmarAnotar(titulo,texto,publicada?"Gerar nova prévia":"Atualizar distribuição"))return;
   if(S!==s||rev!==s.d.rev||cfg!==JSON.stringify(s.config)){msg("A saída mudou. Confere antes de reorganizar.","des-quadras-aviso");return;}
  }
- const ok=await salvarPrevia(distribuirPendentes(base,chaves(),cap),"des-quadras-aviso");
+ const ok=await salvarPrevia(novos,"des-quadras-aviso");
  if(ok&&S===s){const faltam=s.grupos.filter(g=>!g.quadras.length).length;msg("Prévia gerada. "+(faltam? "Ainda há "+faltam+" dupla(s) sem quadra. Acrescenta território ou ajusta o limite.":"Todas as duplas têm quadra.")+" Nada foi enviado.","des-quadras-aviso");}
  }catch(e){if(S===s)msg(e.message,"des-quadras-aviso")}finally{if(S===s)estadoPrevia(s,false);else s.gerandoPrevia=false;}};
  el.querySelectorAll("[data-des-atribuicao]").forEach(b=>b.onchange=()=>{
@@ -857,12 +868,12 @@ function organizarPiloto(s,el){
   mostrarPresenca();acoes.append($el("des-atualizar"),botao("Continuar",async()=>{await s.ui.fila;if(S!==s)return;if(!s.d.turno.presentes.length){msg("Marca pelo menos uma pessoa.");return;}const incompletos=nomesPresentes(s.d).filter(p=>p.selecionado&&(!["H","M"].includes(p.grupo)||!faixas.includes(p.faixa)));if(incompletos.length){msg("Classifica os presentes antes de continuar: "+incompletos.map(p=>p.nome).join(", "));return;}msg("");irEtapa(2);}));
  }else if(etapa===2){
   const modos=make("div","des-piloto-modos saida-modos");for(const [v,n,desc] of [["pares","Somente duplas","Organizar companheiros, sem definir quadras."],["territorio","Duplas com território","Distribuir as duplas nas quadras disponíveis."]]){const b=make("button","",'<strong>'+n+'</strong><small>'+desc+'</small>');b.type="button";b.setAttribute("aria-pressed",String(v===modo));b.onclick=()=>{s.ui.modo=v;if(v==="territorio")s.ui.verSemQuadra=false;render()};modos.append(b);}palco.append(modos);
-  if(modo==="territorio")mostrarConfiguracao(true);else{const prazoLabel=$el("des-prazo").closest("label");const card=make("div","nc-card saida-validade-card");card.append(prazoLabel);palco.append(card);}
+  if(modo==="territorio")mostrarConfiguracao(true);
   acoes.append(botao("Voltar",()=>irEtapa(1),false),botao("Gerar designação",async()=>{
    try{await s.ui.fila;if(S!==s||s.ocupado)return;if(modo==="territorio"&&!chaves().length){msg("Seleciona pelo menos uma quadra, ou escolhe Somente duplas.");return;}
     const idAtuais=s.grupos.flatMap(g=>g.ids).sort((a,b)=>a-b),idPresentes=[...s.d.turno.presentes].sort((a,b)=>a-b),manter=s.grupos.length>0&&JSON.stringify(idAtuais)===JSON.stringify(idPresentes);
     if(s.grupos.length&&!manter&&!await confirmarAnotar("Gerar novas duplas?","As presenças mudaram. Confirma a reorganização desta prévia. Nada será enviado automaticamente.","Gerar"))return;
-    let gs=manter?structuredClone(s.grupos):sugerir(s.d);if(modo==="pares"){s.config={};gs=gs.map(g=>({ids:g.ids,quadras:[]}));}else{const excedidas=quadrasExcedidas(gs,chaves(),cap);if(excedidas.length&&!await confirmarAnotar("Redistribuir quadras excedidas?","Apenas as atribuições que ultrapassaram o novo limite serão redistribuídas.","Gerar"))return;gs=distribuirPendentes(ajustarAoLimite(gs,chaves(),cap),chaves(),cap);}
+    let gs=manter?structuredClone(s.grupos):sugerir(s.d);if(modo==="pares"){s.config={};gs=gs.map(g=>({ids:g.ids,quadras:[]}));}else{const excedidas=quadrasExcedidas(gs,chaves(),cap);if(excedidas.length&&!await confirmarAnotar("Redistribuir quadras excedidas?","Apenas as atribuições que ultrapassaram o novo limite serão redistribuídas.","Gerar"))return;gs=manter&&!designacaoPublicada(s.d.turno)&&JSON.stringify(s.config)!==JSON.stringify(s.d.turno.config||{})?recalcularQuadras(gs,chaves(),cap):distribuirPendentes(ajustarAoLimite(gs,chaves(),cap),chaves(),cap);}
     if(S!==s)return;s.ui.etapa=3;s.ui.verSemQuadra=false;s.acaoPrevia="des-quadras-aviso";const ok=await atualizar({acao:"previa",grupos:gs,config:s.config,preservar_duplas:!!manter},s);if(!ok){s.ui.etapa=2;render();return;}if(s.simulacao){s.simData.turno.modo_designacao=modo;s.d=simVista(s);}render();$("des-titulo").scrollIntoView({block:"start"});
    }catch(e){msg(e.message);}
   }));
@@ -872,15 +883,11 @@ function organizarPiloto(s,el){
    if(sem){const alerta=make("div","des-piloto-alerta",'<strong>'+sem+' presentes sem dupla</strong>');const b=$el("des-sortear-pendentes");if(b){b.textContent="Sugerir duplas para os "+sem+" presentes";alerta.append(b);}const incluir=$el("des-incluir-atrasados");if(incluir)alerta.append(incluir);palco.append(alerta);}
    const marcar=$el("des-marcar-atrasados");palco.append(presenca);$el("des-sortear").hidden=true;$el("des-sortear-aviso").hidden=true;marcar.hidden=true;
    const ajustes=make("div","des-saida-ajustes");ajustes.append($el("des-modo-edicao"),$el("des-atualizar"));palco.append(ajustes);
-   if(s.piloto){
-      if(t.validade_teste_encerrada){const aviso=make("p","nc-status","Validade encerrada · aguardando conferência do dirigente");palco.append(aviso);}
-      else palco.append(botao("Simular fim da validade",()=>{s.simData.turno.validade_teste_encerrada=true;s.d=simVista(s);render();},false));
-   }
    if(edicao)mostrarConfiguracao(false);
    if(!edicao){palco.append(territorios);$el("des-distribuir").hidden=true;$el("des-vagas-resumo").hidden=true;$el("des-quadras-aviso").hidden=true;}
-  }else{if(modo==="territorio"&&semQ){const aviso=make("div","des-piloto-alerta",'<strong>'+semQ+' grupo(s) sem quadra</strong><span>Acrescenta território ou envia somente os nomes para esses grupos.</span>');aviso.append(botao("Ajustar territórios",()=>irEtapa(2),false));palco.append(aviso);}territorios.querySelector("h3").textContent="Conferir grupos";palco.append(territorios);$el("des-distribuir").hidden=true;$el("des-vagas-resumo").hidden=true;$el("des-quadras-aviso").hidden=true;}
+  }else{if(modo==="territorio"&&semQ){const aviso=make("div","des-piloto-alerta",'<strong>'+semQ+' grupo(s) sem quadra</strong><span>Acrescenta território ou envia somente os nomes para esses grupos.</span>');aviso.append(botao("Ajustar territórios",()=>irEtapa(2),false));palco.append(aviso);}territorios.querySelector("h3").textContent="Conferir grupos";palco.append(territorios);$el("des-distribuir").hidden=modo!=="territorio";$el("des-vagas-resumo").hidden=modo!=="territorio";$el("des-quadras-aviso").hidden=modo!=="territorio";}
   if(!publicada&&modo==="pares")territorios.hidden=true;
-  const ferramentas=make("div","saida-listas-ferramentas");ferramentas.append(busca,botao("Ver como publicador",()=>visualizarPublicador(s),false));palco.append(ferramentas,buscaResumo,envio);if(!publicada)envio.textContent="Confere os nomes e as quadras antes de enviar. Nada foi enviado.";
+  const ferramentas=make("div","saida-listas-ferramentas");ferramentas.append(busca,botao("Ver como publicador",()=>visualizarPublicador(s),false));palco.append(ferramentas,buscaResumo,envio);if(!publicada)envio.textContent=pendenciaEnvio(s.d,s.grupos,s.config,modo==="pares")||"Confere os nomes e as quadras antes de enviar. Nada foi enviado.";
   for(const m of mapas){palco.append(m);for(const c of m.querySelectorAll(".des-active-card")){
     const i=Number(c.dataset.desGrupo),g=grupos[i],cont=c.querySelector(".nc-contagem-lista"),nota=c.querySelector(".nc-nota"),acoesGrupo=c.querySelector(".nc-rodape-lista"),ind=c.querySelector(".des-envios");
     if(cont)cont.textContent=g.ids.length===3?"Trio":g.ids.length===1?"Individual":"Dupla";if(nota)nota.textContent=publicada?"Enviado "+g.ids.filter(id=>recebidaAtual(t,g,id)).length+"/"+g.ids.length:"";
@@ -898,7 +905,7 @@ function organizarPiloto(s,el){
 
 function simVista(s){
  const d=structuredClone(s.simData),t=d.turno,id=s.simUid;
- d.simulacao=true;d.gerencia=true;d.ativa=!!t&&!t.encerrada;d.id=d.ativa?t.id:null;d.expira=d.ativa?t.expira:null;
+ d.simulacao=true;d.gerencia=true;d.ativa=!!t&&!t.encerrada;d.id=d.ativa?t.id:null;d.expira=d.ativa?t.expira:null;d.encerramento_manual=!!d.ativa;
  d.presente=!!t?.presentes.includes(id);d.recebida=d.ativa?t.recebidas[id]||null:null;
  if(d.recebida){d.recebida.nomes=d.recebida.ids.map(i=>d.pessoas.find(p=>p.id===i).nome);d.recebida.companhias_quadra=companhiasSim(t,d.recebida,d.pessoas);d.recebida.grupos_territorio=gruposTerritorioSim(t,d.recebida,d.pessoas);d.recebida.modo_saida=t.modo_designacao||"pares";}
  d.em_trabalho_ids=d.ativa?Object.keys(t.recebidas).map(Number):[];d.em_trabalho=d.em_trabalho_ids.includes(id);
@@ -910,7 +917,7 @@ function simularAcao(s,j){
  if(!j)return simVista(s);
  const d=s.simData,t=d.turno,uid=j.usuario??s.simUid,agora=Date.now()/1000;
  if(t&&!t.encerrada)t.quadras_enviadas=quadrasEnviadasTeste(t);
- if(j.acao==="iniciar"){d.turno={id:"teste-"+agora,horas:j.horas,expira:agora+j.horas*3600,presentes:[],grupos:[],config:{},recebidas:{},saidas_registradas:[]};}
+ if(j.acao==="iniciar"){d.turno={id:"teste-"+agora,horas:8,encerramento_manual:true,expira:253402214400,presentes:[],grupos:[],config:{},recebidas:{},saidas_registradas:[]};}
  else if(j.acao==="novo"){const nome=String(j.nome||"").trim();if(!nome)throw Error("Informe o nome.");d.pessoas.push({id:Math.min(0,...d.pessoas.map(p=>p.id))-1,nome,tipo:"publicador",vinculo:j.vinculo,grupo:"",faixa:"",entra:false});}
  else if(j.acao==="classificar"){const p=d.pessoas.find(p=>p.id===uid);if(!p||!["H","M"].includes(j.grupo)||!faixas.includes(j.faixa))throw Error("Confere a classificação.");p.grupo=j.grupo;p.faixa=j.faixa;t.grupos=t.grupos.filter(g=>!g.ids.includes(uid));}
  else if(!t||t.encerrada)throw Error("Inicia a saída de teste.");
@@ -918,7 +925,6 @@ function simularAcao(s,j){
   if(j.presente){if(!t.presentes.includes(uid))t.presentes.push(uid);const r=[...t.saidas_registradas].reverse().find(x=>x.id===uid&&!x.retornou);if(r){r.retornou=agora;if(r.quando>(t.reiniciada_em||0)&&r.ids.every(i=>t.presentes.includes(i))&&!t.grupos.some(g=>g.ids.some(i=>r.ids.includes(i)))){const gp={ids:r.ids,quadras:r.quadras};t.grupos.push(gp);for(const i of r.recebidos)t.recebidas[i]={...gp,revisar:false};}}}
   else{const gp=t.grupos.find(g=>g.ids.includes(uid));if(gp&&Object.keys(t.recebidas).some(i=>gp.ids.includes(Number(i)))){if(!j.confirmar_saida)throw Error("Confirma a retirada.");t.saidas_registradas.push({id:uid,quando:agora,observacao:j.observacao||"",ids:[...gp.ids],quadras:[...gp.quadras],recebidos:gp.ids.filter(i=>t.recebidas[i])});for(const i of gp.ids)if(t.recebidas[i])t.recebidas[i].revisar=true;delete t.recebidas[uid];}t.presentes=t.presentes.filter(i=>i!==uid);t.grupos=t.grupos.filter(g=>!g.ids.includes(uid));}
  }
- else if(j.acao==="prazo"){t.horas=j.horas;t.expira=agora+j.horas*3600;}
  else if(j.acao==="previa"){
   const ids=j.grupos.flatMap(g=>g.ids);if((j.preservar_duplas?JSON.stringify(j.grupos.map(g=>g.ids))!==JSON.stringify(t.grupos.map(g=>g.ids)):ids.length!==t.presentes.length)||new Set(ids).size!==ids.length||ids.some(i=>!t.presentes.includes(i))||j.grupos.some(g=>!grupoSeguro(g.ids,d.pessoas)))throw Error("Confere os presentes e as duplas.");if(j.preservar_duplas)t.modo_designacao="territorio";
   const cap={};for(const [n,c] of Object.entries(j.config)){if(!d.territorios[n]||!Number.isInteger(c.limite)||c.limite<1||c.limite>20||c.quadras.some(q=>!Number.isInteger(q)||q<1||q>d.territorios[n])||Object.entries(c.limites||{}).some(([q,l])=>String(Number(q))!==q||!Number.isInteger(Number(q))||Number(q)<1||Number(q)>d.territorios[n]||!Number.isInteger(l)||l<0||l>20))throw Error("Confere as quadras e os limites.");for(const q of c.quadras){const l=capacidade(j.config,n+":"+q);if(l===0)throw Error("Quadra com limite zero deve ficar fora da saída.");cap[n+":"+q]=l;}}
@@ -976,7 +982,7 @@ function novoTeste(s,territorios,continuar=false){
   const locais=iniciais.filter(p=>p.grupo===grupo),adultos=locais.filter(p=>!menor(p)).length,necessarios=locais.reduce((n,p)=>n+(p.faixa==="Criança"?2:p.faixa==="Adolescente"?1:0),0);
   if(necessarios>adultos)iniciais=iniciais.filter(p=>p.grupo!==grupo||!menor(p));
  }
- s.simData={rev:0,territorios:structuredClone(territorios),pessoas:ps,historico:[],cobertura:anterior?.cobertura||{},registros_teste:anterior?.registros_teste||[],historico_designacoes:anterior?.historico_designacoes||[],turno:{id:"teste-"+agora+"-"+Math.random().toString(36).slice(2,8),inicio:agora,horas:4,expira:agora+14400,presentes:iniciais.map(p=>p.id),grupos:[],config:{},recebidas:{},saidas_registradas:[]}};
+ s.simData={rev:0,territorios:structuredClone(territorios),pessoas:ps,historico:[],cobertura:anterior?.cobertura||{},registros_teste:anterior?.registros_teste||[],historico_designacoes:anterior?.historico_designacoes||[],turno:{id:"teste-"+agora+"-"+Math.random().toString(36).slice(2,8),inicio:agora,horas:8,encerramento_manual:true,expira:253402214400,presentes:iniciais.map(p=>p.id),grupos:[],config:{},recebidas:{},saidas_registradas:[]}};
  s.config={};s.grupos=[];s.territorio="";s.ui=s.piloto?{piloto:true,aberto:true,etapa:1,modo:"pares"}:{};s.simUid=iniciais[0]?.id??ps[0]?.id;s.aba="gestao";s.d=simVista(s);s.quantidades=structuredClone(territorios);
 }
 function ligarAbas(s){
@@ -995,7 +1001,7 @@ async function iniciarSimulacao(s){
 function renderSimToolbar(s){
  const box=$("des-simulacao");if(!box)return;
  box.hidden=s.tipo!=="master";if(box.hidden){box.replaceChildren();return;}
- if(s.piloto){box.innerHTML='<div class="des-piloto-faixa"><strong>AMBIENTE DE TESTE</strong><span>Nada é salvo ou enviado.</span></div>';return;}
+ if(s.piloto){box.innerHTML='<div class="des-piloto-faixa"><strong>AMBIENTE DE TESTE</strong><span>Nada é salvo ou enviado.</span><a class="saida-sair-teste" href="#/designacao">Sair do teste</a></div>';box.querySelector('a').onclick=e=>{e.preventDefault();window.ir?.('designacao',true);};return;}
  if(!s.simulacao&&s.novoFluxo){box.hidden=true;box.replaceChildren();return;}
   if(!s.simulacao){box.innerHTML=btn("des-testar","Ambiente de teste (Master)");$("des-testar").onclick=()=>iniciarSimulacao(s);return;}
  box.innerHTML='<div class="nc-card" style="background:#fff0dc"><strong>SIMULAÇÃO · somente Master</strong><p class="nc-nota">Nomes, classificações e mapas reais em uma cópia temporária. Presenças, alterações e envios são apenas testes. Ao sair, tudo é descartado.</p>'+btn("des-reiniciar-teste","Reiniciar teste")+btn("des-sair-teste","Voltar à Designação real")+(s.aba==="minha"?'<label>Visualizar como participante<select id="des-sim-usuario">'+s.d.pessoas.map(p=>op(p.id,p.nome,s.simUid)).join("")+'</select></label>':"")+'</div>';
@@ -1060,7 +1066,7 @@ async function atualizarAtalho(eu){
 }
 window.designacaoAtalho=atualizarAtalho;window.designacaoFecharAtalho=()=>{++atalhoSeq;clearInterval(atalhoTimer);if($("des-atalho-registro"))$("des-atalho-registro").hidden=true;};
 window.designacaoAbrir=abrir;window.designacaoFechar=fechar;window.designacaoPilotoAbrir=abrirPilotoNovo;
-window.AnotarSaidas={api,montarPresenca,previaDuplas,sugerir,trocar,prazo,btn,esc,dataHora,presencaComConfirmacao,registroSaida,reciboSaida,rotuloPresenca,textoPresentes,botaoListaPresenca,atualizarBotaoListaPresenca,botaoTopoPresenca};
+window.AnotarSaidas={api,montarPresenca,previaDuplas,sugerir,trocar,btn,esc,dataHora,presencaComConfirmacao,registroSaida,reciboSaida,rotuloPresenca,statusSaida,textoPresentes,botaoListaPresenca,atualizarBotaoListaPresenca,botaoTopoPresenca};
 async function abrirPublica(){
  const alvo=$("des-publico");if(!alvo)return;
  const token=location.hash.slice(1);let urls=[],timer=null,ocupado=false,versao="";

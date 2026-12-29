@@ -5,6 +5,7 @@ from tempfile import TemporaryDirectory
 from contextlib import closing
 from datetime import datetime,timedelta,timezone
 from threading import Thread
+from unittest.mock import patch
 from werkzeug.serving import make_server
 with TemporaryDirectory(prefix="anotar-nc-oficial-") as tmp:
     os.environ["DB_PATH"]=str(Path(tmp)/"teste.db")
@@ -30,12 +31,13 @@ with TemporaryDirectory(prefix="anotar-nc-oficial-") as tmp:
         d=estado();r=master.post(saida,json={"id":d["id"],"rev":d["rev"],**kw});assert r.status_code==200,r.json;return r.json
     def req(grupos,modo="duplas"):
         d=estado()
-        return dict(usuarios=[g[0] for g in grupos],limite=2,territorio=[1,2],horas=8,saida_id=d["id"],saida_rev=d["rev"],grupos_novos=[{"ids":g} for g in grupos],modo_nc=modo)
+        return dict(usuarios=[g[0] for g in grupos],limite=2,territorio=[1,2],saida_id=d["id"],saida_rev=d["rev"],grupos_novos=[{"ids":g} for g in grupos],modo_nc=modo)
     def gerar(r):
         v=master.post(rota+"/gerar",json=r);assert v.status_code==200,v.json;return v.json
     def salvar(r,v):
         return master.post(rota+"/gerar",json={**r,"listas":{str(l["usuario"]):[{"local":a["local"],"origem":a["origem"]} for a in l["casas"]] for l in v["listas"]}})
-    agir(acao="iniciar",horas=8)
+    st=agir(acao="iniciar")
+    assert st["encerramento_manual"] and st["expira"]==designacao.SEM_PRAZO
     for i in ids[:4]:agir(acao="presenca",usuario=i,presente=True)
     r=req([ids[:2]]); v=gerar(r); assert not master.get(rota+"/gestao").json["listas"]
     assert salvar(r,v).status_code==201
@@ -54,7 +56,30 @@ with TemporaryDirectory(prefix="anotar-nc-oficial-") as tmp:
     assert master.post(rota+"/listas/enviar-anotar",json={"listas":[a["id"]],"confirmar":True}).status_code==200
     for cl,_ in pessoas[:2]:
         assert cl.get(rota+"/minhas").json["listas"][0]["id"]==a["id"]
+    # Lists persist beyond the previous shift limit; the external invitation is independently bounded.
+    lista_id=a["id"]; ext=app.app.test_client()
+    link=master.post(rota+f"/listas/{lista_id}",json={"acao":"link"})
+    assert link.status_code==201,link.json
+    token=link.json["link"].split("#nc-")[1]
+    assert time.time()<link.json["expira"]<=time.time()+designacao.VALIDADE_LINK
+    externo=ext.post(rota+"/externo",json={"token":token})
+    assert externo.status_code==200 and not externo.json["listas"][0]["encerramento_manual"]
+    assert abs(externo.json["listas"][0]["expira"]-link.json["expira"])<.1
+    casa=externo.json["listas"][0]["casas"][0]["id"]
+    futuro=time.time()+24*3600
+    with patch("time.time",return_value=futuro):
+        assert estado()["ativa"] and estado()["encerramento_manual"]
+        assert next(l for l in pessoas[0][0].get(rota+"/minhas").json["listas"] if l["id"]==lista_id)["encerramento_manual"]
+        assert next(l for l in master.get(rota+"/gestao").json["listas"] if l["id"]==lista_id)["ativa"]
+        assert ext.post(rota+"/externo",json={"token":token}).status_code==410
+        assert ext.post(rota+"/externo",json={"token":token,"casa":casa,"resultado":"nc","quando":futuro*1000}).status_code==410
+        novo=master.post(rota+f"/listas/{lista_id}",json={"acao":"link"})
+        assert novo.status_code==201
+        assert ext.post(rota+"/externo",json={"token":novo.json["link"].split("#nc-")[1]}).status_code==200
     agir(acao="encerrar")
+    assert not estado()["ativa"] and not pessoas[0][0].get(rota+"/minhas").json["listas"]
+    assert ext.post(rota+"/externo",json={"token":token}).status_code==410
+    print("NC_TURNO_MANUAL_LINK_TEMPORARIO_OK")
     print("NC_OFICIAL_ADITIVO_INDIVIDUAL_DUPLAS_PRESERVA_LISTAS_OK")
     if "--ui" in sys.argv:
         from playwright.sync_api import sync_playwright,expect
@@ -111,12 +136,12 @@ with TemporaryDirectory(prefix="anotar-nc-oficial-") as tmp:
                     alternar.click()
                     expect(alternar).to_have_attribute("aria-expanded","false")
                     expect(pg.locator("#nc-app .saida-presenca-corpo:visible")).to_have_count(0)
-                    pg.get_by_label("Validade da presença").select_option("4")
+                    expect(pg.get_by_label("Validade da presença")).to_have_count(0)
                     pg.locator("#nc-abrir-presenca").click()
                     expect(pg.locator("#nc-abrir-presenca")).to_have_attribute("aria-label","Presença aberta — ver participantes")
                     expect(pg.locator("#nc-app [data-pres-id]:checked")).to_have_count(2)
                     assert set(estado()["turno"]["presentes"])==set(ids[:2])
-                    assert estado()["turno"]["horas"]==4
+                    assert estado()["encerramento_manual"] and estado()["turno"]["expira"]==designacao.SEM_PRAZO
                     assert not master.get("/api/saidas/designacao").json["ativa"]
                     alternar=pg.locator("#nc-app [data-pres-toggle]:visible")
                     alternar.click()
@@ -130,6 +155,7 @@ with TemporaryDirectory(prefix="anotar-nc-oficial-") as tmp:
                     assert prox.evaluate("b=>{const c=getComputedStyle(b);return c.backgroundColor==='rgb(255, 128, 0)'&&c.borderTopStyle==='solid'&&b.getBoundingClientRect().height>=44}")
                     prox.click()
                     expect(pg.get_by_text("Como vamos trabalhar?",exact=True)).to_be_visible()
+                    expect(pg.locator("#nc-fluxo-horas")).to_have_count(0)
                     pg.locator("#nc-fluxo-limite").fill("2")
                     assert pg.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
                     pg.screenshot(path=f".qa-venv/nc-oficial-{w}.png")
@@ -164,12 +190,13 @@ with TemporaryDirectory(prefix="anotar-nc-oficial-") as tmp:
                     expect(pg.locator("#ncp-app .ncp-presentes")).to_be_visible()
                     expect(pg.locator("#ncp-reiniciar")).to_be_visible()
                     expect(pg.locator("#ncp-encerrar")).to_be_disabled()
+                    expect(pg.get_by_role("link",name="Sair do teste")).to_be_visible()
                     pg.locator("#ncp-app input[type=checkbox]").first.check()
                     pg.locator("#ncp-reiniciar").click()
                     pg.locator("dialog[open]").get_by_role("button",name="Reiniciar",exact=True).click()
                     expect(pg.locator("#ncp-app .ncp-presentes")).to_be_visible()
                     expect(pg.locator("#ncp-app input[type=checkbox]").first).not_to_be_checked()
-                    pg.locator("#nc-teste-sair").click()
+                    pg.get_by_role("link",name="Sair do teste").click()
                     expect(pg.get_by_text("Saída em andamento",exact=True)).to_be_visible()
                     assert [l for l in master.get(rota+"/gestao").json["listas"] if l["ativa"]]==atual
                     pg.locator('#tabs [data-p="designacao"]').click()
@@ -184,7 +211,7 @@ with TemporaryDirectory(prefix="anotar-nc-oficial-") as tmp:
                     pg.locator("#des-teste-alternar").click()
                     expect(pg.locator("#des-titulo")).to_have_text("Designações (piloto)")
                     expect(pg.locator("#des-teste-alternar")).to_have_attribute("aria-label","Sair do teste")
-                    pg.locator("#des-teste-alternar").click()
+                    pg.get_by_role("link",name="Sair do teste").click()
                     expect(pg.locator("#des-titulo")).to_have_text("Designação")
                     assert [l for l in master.get(rota+"/gestao").json["listas"] if l["ativa"]]==atual
                     assert not errs,errs

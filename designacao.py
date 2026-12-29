@@ -17,6 +17,12 @@ TIPOS=("designacao","nc")
 GESTORES=("master","admin","dirigente")
 FAIXAS=("Adulto","Jovem adulto","Adolescente","Criança")
 PRAZOS=(2,4,8,12)
+# Reserva compatível com as consultas SQL e caches antigos. Nunca é uma validade de link.
+SEM_PRAZO=253402214400
+VALIDADE_LINK=8*3600
+
+def manual(s):
+    return bool(s and s.get("encerramento_manual"))
 
 def ler(c,chave,padrao):
     r=c.execute("SELECT valor FROM marcos WHERE chave=?",(chave,)).fetchone()
@@ -34,7 +40,7 @@ def gravar_estado(c,cid,d):
     salvar(c,"saidas:"+str(cid),d)
 
 def ativa(s,agora=None):
-    return bool(s and not s.get("encerrada") and s["expira"]>(time.time() if agora is None else agora))
+    return bool(s and not s.get("encerrada") and (manual(s) or s["expira"]>(time.time() if agora is None else agora)))
 
 def membros(c,cid,d):
     # Masters são globais; os outros usuários são estritamente da congregação, e todos precisam estar ativos.
@@ -44,7 +50,7 @@ def membros(c,cid,d):
 
 def nova(horas,uid):
     agora=time.time()
-    return {"id":secrets.token_hex(12),"inicio":agora,"expira":agora+horas*3600,"horas":horas,"encerrada":False,
+    return {"id":secrets.token_hex(12),"inicio":agora,"expira":SEM_PRAZO,"horas":horas,"encerramento_manual":True,"encerrada":False,
             "dirigente":uid,"presentes":[],"grupos":[],"config":{},"recebidas":{},"avisos":[]}
 
 def limite_quadra(cfg,q):
@@ -286,7 +292,7 @@ def registrar(app, db, exige, corpo, inserir_usuario, auditar, titulo_limpo, cha
                 recebida["grupos_territorio"]=grupos_territorio_publicador(s,recebida,ps)
                 recebida["modo_saida"]=s.get("modo_designacao") or ("territorio" if s.get("config") else "pares")
         out={"rev":d["rev"],"ativa":a,"gerencia":modo,"presente":bool(a and uid in s["presentes"]),
-             "expira":s["expira"] if a else None,"recebida":recebida,"id":s["id"] if a else None}
+             "expira":s["expira"] if a else None,"encerramento_manual":bool(a and manual(s)),"recebida":recebida,"id":s["id"] if a else None}
         if a:
             registros=s.get("saidas_registradas",[])
             trabalhando=trabalhos(c,g.cong,s,tipo)
@@ -337,14 +343,14 @@ def registrar(app, db, exige, corpo, inserir_usuario, auditar, titulo_limpo, cha
             gp=next((x for x in s["grupos"] if x["ids"]==ids),None)
             if not gp or not gp["quadras"]:return err("Designa as quadras antes de compartilhar.")
             token=secrets.token_urlsafe(32);digest=hashlib.sha256(token.encode()).hexdigest()
-            info={"cid":cid,"sid":s["id"],"ids":gp["ids"],"quadras":gp["quadras"],"expira":s["expira"]}
+            info={"cid":cid,"sid":s["id"],"ids":gp["ids"],"quadras":gp["quadras"],"expira":min(s["expira"],time.time()+VALIDADE_LINK) if manual(s) else s["expira"]}
             chave=chave_grupo(ids);s.setdefault("links",{})[chave]=digest
             if estado_link(c,cid,s,info,digest,ps,mapa(c,cid)) is None:
                 c.rollback();return err("Designação indisponível.",409)
             salvar(c,"saida_des_link:"+digest,info)
             s.setdefault("publicada_em",time.time())
             gravar_estado(c,cid,d)
-            return resp({"link":"/designacao-publica.html#"+token,"rev":d["rev"],"expira":s["expira"],"digest":digest})
+            return resp({"link":"/designacao-publica.html#"+token,"rev":d["rev"],"expira":info["expira"],"digest":digest})
 
     @app.post("/api/saidas/designacao/externo")
     def designacao_externa():
@@ -451,6 +457,7 @@ def registrar(app, db, exige, corpo, inserir_usuario, auditar, titulo_limpo, cha
                         if j.get("usuario",uid)!=uid:return err("So podes retomar tua propria designacao.",403)
                         if not retomar_designacao(s,uid,ps,mapa(c,cid),aplicar=True):return err("Aguarda uma nova designacao do dirigente.",409)
                     elif acao=="prazo":
+                        if manual(s):return err("Esta saída permanece aberta até o dirigente encerrar.",409)
                         h=j.get("horas")
                         if type(h) is not int or h not in PRAZOS:raise ValueError("Confira a validade.")
                         if tipo=="nc" and any(c.execute("SELECT 1 FROM nc_listas WHERE id=? AND fechada IS NULL AND expira>?",(lid,time.time())).fetchone() for lid,_ in listar_vinculos_nc(c,cid,s["id"])):

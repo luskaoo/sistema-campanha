@@ -138,3 +138,15 @@ assert.equal(m.contextoRegistroTeste(["17:1","18:2"],"18:2",0).territorio,18);
 assert.equal(m.contextoRegistroTeste([],null,18).fonte,"Endereço");
 assert.equal(m.contextoRegistroTeste([],null,null).conferir,true);
 console.log("Cobertura parcial, retomada e atribuição contextual sem sobrescrever conflitos: OK");
+
+// Updating an unpublished preview fills earlier blocks to the new limit; group membership is unchanged.
+{
+ const a=require("./static/designacao-piloto.js");
+ const grupos=[{ids:[1,2],quadras:["17:1"]},{ids:[3,4],quadras:["17:2"]},{ids:[5,6],quadras:["17:3"]},{ids:[7,8],quadras:["17:4"]}];
+ const chaves=["17:1","17:2","17:3","17:4"],cap=q=>q==="17:1"?3:1;
+ const novos=a.recalcularQuadras(grupos,chaves,cap);
+ require("assert").deepStrictEqual(novos.map(g=>g.ids),grupos.map(g=>g.ids));
+ require("assert").deepStrictEqual(novos.map(g=>g.quadras),[["17:1"],["17:1"],["17:1"],["17:2"]]);
+ require("assert").deepStrictEqual(a.distribuirPendentes(grupos,chaves,cap),grupos);
+ console.log("Atualizacao da previa nao enviada prioriza quadra e preserva composicao; enviada preserva atribuicoes.");
+}

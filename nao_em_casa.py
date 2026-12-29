@@ -254,8 +254,15 @@ def registrar(app, db, exige, corpo, resumo, candidatos, gravar, corrigir_visita
             if x["id"] in masters or c.execute("SELECT 1 FROM nc_listas WHERE usuario=? AND cong=? LIMIT 1",(x["id"],g.cong)).fetchone():r[x["id"]]=dict(x)
         return r
 
-    def fim(lst):
-        return min(lst["expira"],lst["fechada"] or lst["expira"])
+    def lista_manual(lst):
+        return lst["expira"]==saidas.SEM_PRAZO
+
+    def fim(lst,por_link=False):
+        limite=min(lst["expira"],lst["fechada"] or lst["expira"])
+        # Um convite externo continua temporário, inclusive para listas de encerramento manual.
+        if por_link and lista_manual(lst):
+            limite=min(limite,lst["link_criado"]+saidas.VALIDADE_LINK)
+        return limite
 
     def resumo_lista(c,lst,agora,gestao=False,validas=None,por_link=False):
         casas=[]
@@ -280,9 +287,10 @@ def registrar(app, db, exige, corpo, resumo, candidatos, gravar, corrigir_visita
             if gestao:d["dupla"]=vinc["ids"]
         if gestao:
             d["usuario"]=lst["usuario"]
-        if navegar and fim(lst)>agora:
+        limite=fim(lst,por_link)
+        if navegar and limite>agora:
             d.update(navegar(casas,lst["cong"]))
-        return dict(d,casas=casas,ativa=fim(lst)>agora,expira=fim(lst))
+        return dict(d,casas=casas,ativa=limite>agora,expira=limite,encerramento_manual=lista_manual(lst) and not por_link)
 
     def autores_lista(c,lst):
         x=saidas.vinculo_nc(c,lst)
@@ -443,8 +451,8 @@ def registrar(app, db, exige, corpo, resumo, candidatos, gravar, corrigir_visita
             territorios={terr} if valido_terr else set()
         if (not isinstance(ids,list) or not 1<=len(ids)<=80 or not all(inteiro(x) for x in ids)
             or len(set(ids))!=len(ids) or not inteiro(limite) or limite>LIMITE or
-            not valido_terr or type(horas) is not int or horas not in (2,4,8,12)):
-            return erro("Confira quem está presente, o limite de casas e a validade.")
+            not valido_terr or not ((type(horas) is int and horas in (2,4,8,12)) or (horas is None and "saida_id" in j))):
+            return erro("Confira quem está presente e o limite de casas.")
         agora=time.time()
         with closing(db()) as c,c:
             c.execute("BEGIN IMMEDIATE" if j.get("listas") is not None else "BEGIN")
@@ -473,9 +481,10 @@ def registrar(app, db, exige, corpo, resumo, candidatos, gravar, corrigir_visita
                     else:raise ValueError("Confira o modo de trabalho.")
                     grupos={gp["ids"][0]:gp["ids"] for gp in novos}
                     if set(grupos)!=set(ids):raise ValueError("Confira os titulares das listas.")
-                    if horas!=turno["horas"]:raise ValueError("A validade mudou. Atualize a saída.")
+                    if not saidas.manual(turno) and horas is not None and horas!=turno["horas"]:raise ValueError("A validade mudou. Atualize a saída.")
                     pareamento=(d,turno,grupos,ps)
             except ValueError as e:return erro(str(e),409)
+            if not pareamento and horas is None:return erro("Confira a validade da lista avulsa.")
             if any(u not in users for u in ids):
                 return erro("Escolha usuários ativos da congregação.")
             fila=disponiveis(c,candidatos(c),agora)
@@ -693,11 +702,14 @@ def registrar(app, db, exige, corpo, resumo, candidatos, gravar, corrigir_visita
                 return resp({"ok":True})
             if acao=="link":
                 c.execute("DELETE FROM nc_links WHERE criada<? AND lista IN (SELECT id FROM nc_listas WHERE cong=? AND COALESCE(fechada,expira)<?)",(agora-RETENCAO,g.cong,agora-RETENCAO))
+                if lista_manual(lst):
+                    # Retain the offline recovery window; discard only tokens that can no longer be used.
+                    c.execute("DELETE FROM nc_links WHERE lista=? AND criada<?",(lid,agora-saidas.VALIDADE_LINK-RETENCAO))
                 if c.execute("SELECT COUNT(*) FROM nc_links WHERE lista=?",(lid,)).fetchone()[0]>=20:
                     return erro("A lista atingiu o limite de links. Reuse um link já copiado.",409)
                 token=secrets.token_urlsafe(32)
                 c.execute("INSERT INTO nc_links VALUES (?,?,?)",(resumo(token),lid,agora))
-                return resp({"link":"/registro-rapido#nc-"+token},201)
+                return resp({"link":"/registro-rapido#nc-"+token,"expira":min(fim(lst),agora+saidas.VALIDADE_LINK) if lista_manual(lst) else fim(lst)},201)
             if acao not in ("retirar","mover") or not inteiro(j.get("casa")):
                 return erro("Confira a ação.")
             csa=c.execute("""SELECT * FROM nc_casas a WHERE lista=? AND id=? AND retirada IS NULL
@@ -747,6 +759,7 @@ def registrar(app, db, exige, corpo, resumo, candidatos, gravar, corrigir_visita
           JOIN congregacoes c ON c.id=l.cong
           JOIN usuarios u ON u.id=l.usuario AND (u.congregacao_id=l.cong OR u.tipo='master') AND u.ativo=1
           WHERE k.chave=? AND NOT EXISTS (SELECT 1 FROM congregacoes_inativas i WHERE i.congregacao_id=l.cong)""",(resumo(token),)).fetchone()
+        if l and lista_manual(l) and time.time()>fim(l,True)+RETENCAO:return None
         if l:
             g.cong=l["cong"]
         return l
@@ -761,8 +774,8 @@ def registrar(app, db, exige, corpo, resumo, candidatos, gravar, corrigir_visita
             if lst is None:
                 return erro("Este link não está mais disponível.",410)
             if "resultado" not in j:
-                if fim(lst)<=agora:
-                    return erro("Esta lista foi encerrada.",410)
+                if fim(lst,True)<=agora:
+                    return erro("Este link venceu ou a lista foi encerrada. Peça um novo link ao dirigente.",410)
                 return resp({"congregacao":lst["congregacao"],"listas":[resumo_lista(c,lst,agora,validas=candidatos(c),por_link=True)]})
             return tentar(c,lst,j,agora,True)
 
@@ -788,7 +801,7 @@ def registrar(app, db, exige, corpo, resumo, candidatos, gravar, corrigir_visita
             return erro("Confira o resultado a corrigir.")
         casa=c.execute("SELECT * FROM nc_casas WHERE id=? AND lista=?",(cid,lst["id"])).fetchone()
         if casa is None:return erro("Casa não encontrada nesta lista.",404)
-        limite=min(fim(lst),casa["retirada"] or fim(lst))
+        limite=min(fim(lst,por_link),casa["retirada"] or fim(lst,por_link))
         if casa["retirada"] is not None or editado/1000>limite or editado/1000<quando/1000 or agora>limite+RETENCAO:
             return erro("Esta lista não permite mais a correção. Confira em Meus registros ou com a liderança.",410)
         r=c.execute("SELECT * FROM nc_retornos WHERE casa=?",(cid,)).fetchone()
@@ -838,7 +851,7 @@ def registrar(app, db, exige, corpo, resumo, candidatos, gravar, corrigir_visita
         if tentativa!=atual_n+1 or (anterior and (anterior["resultado"]!="nc" or anterior["estado"]=="arquivado" or anterior["por_link"]!=int(por_link) or casa["retirada"] is not None)):
             return erro("Esta casa não aceita outra tentativa.",409)
         origem=(anterior["visita"] if anterior and anterior["estado"]=="enviado" else casa["origem"])
-        limite=min(fim(lst),casa["retirada"] or fim(lst))
+        limite=min(fim(lst,por_link),casa["retirada"] or fim(lst,por_link))
         quando=quando/1000
         if anterior and quando<anterior["quando"]:
             return erro("A nova tentativa precisa ser posterior à anterior.",409)

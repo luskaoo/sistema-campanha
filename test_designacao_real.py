@@ -6,7 +6,8 @@ from datetime import datetime,timezone,timedelta
 from PIL import Image
 tmp=tempfile.TemporaryDirectory()
 os.environ["DB_PATH"]=str(Path(tmp.name)/"saida.sqlite")
-import app
+import app,designacao
+from unittest.mock import patch
 def login(nome,tipo="publicador",cong=1):
     u=app.salvar_usuario(nome,"","senha123",tipo,cong)
     cli=app.app.test_client()
@@ -32,7 +33,11 @@ def post(cli,acao,tipo="designacao",status=200,**j):
 assert app.app.test_client().get("/api/saidas/designacao").status_code==401
 assert not get(a)["ativa"] and "pessoas" not in get(a)
 post(a,"iniciar",status=403)
-post(leader,"iniciar")
+st=post(leader,"iniciar")
+assert st["encerramento_manual"] and st["expira"]==designacao.SEM_PRAZO
+assert designacao.ativa(st["turno"],time.time()+86400*30)
+assert not designacao.ativa({"expira":time.time()-1,"encerrada":False})
+post(leader,"prazo",status=409,horas=2)
 for uid in [aid,bid,cid,did]:
     post(leader,"classificar",usuario=uid,grupo="H",faixa="Adulto")
 post(leader,"classificar",usuario=eid,grupo="H",faixa="Adulto",status=400)
@@ -136,6 +141,13 @@ def link(ids):
 ext=app.app.test_client();url="/api/saidas/designacao/externo"
 tok=link([aid,bid]);tok2=link([cid,did])
 v=ext.post(url,json={"token":tok});assert v.status_code==200 and v.json["nomes"]==["André Real Teste","Bruno Real Teste"] and v.json["quadras"]==["1:1"] and "pessoas" not in v.json
+assert time.time()<v.json["expira"]<=time.time()+designacao.VALIDADE_LINK
+# A sortie and its received pairs remain after one day, but anonymous links do not.
+futuro=time.time()+24*3600
+with patch("time.time",return_value=futuro):
+    assert get(leader)["ativa"] and get(a)["recebida"]["ids"]==[aid,bid]
+    assert ext.post(url,json={"token":tok}).status_code==404
+    assert ext.post(url,json={"token":tok,"acao":"mapa","numero":1}).status_code==404
 assert ext.post(url,json={"token":tok,"acao":"mapa","numero":1}).mimetype=="image/png"
 assert ext.post(url,json={"token":tok,"acao":"mapa","numero":2}).status_code==404
 assert ext.post(url,json={"token":"x"*43}).status_code==404

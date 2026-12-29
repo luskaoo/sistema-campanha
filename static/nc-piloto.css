@@ -193,3 +193,6 @@
 #designacao .nc-visoes button,#nc-app .nc-visoes button{margin:0;min-height:48px;min-width:0;border-radius:.75rem;padding:.5rem .35rem;background:#fff;color:var(--ink);border:1px solid var(--line);box-shadow:none;font-weight:700;line-height:1.2}
 #designacao .nc-visoes button.nc-primario,#nc-app .nc-visoes button.nc-primario{background:var(--orange);border-color:#a35400}
 #designacao.des-piloto-novo .saida-proximos>button.ghost,#nc-app .saida-proximos>button.ghost,#ncp-app .saida-proximos>button.ghost{background:#fff;color:var(--ink);border:1px solid var(--line);border-radius:.75rem;box-shadow:none;font-weight:700}
+
+/* O modo de teste tem saída textual explícita, além do ícone no título. */
+#designacao .saida-sair-teste,#ncp-app .saida-sair-teste{display:inline-flex;align-items:center;min-height:44px;color:#784710;font-weight:750;text-decoration:underline}
