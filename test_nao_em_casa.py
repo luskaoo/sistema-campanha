@@ -286,7 +286,7 @@ def testar_interface_voltas():
             page.set_default_timeout(8000)
             assert page.request.post(url+"/api/entrar",data={"nome":"Pessoa Voltas","senha":"senha123"}).ok
             page.goto(url)
-            page.locator('#tabs [data-p="nao-em-casa"]').click()
+            (page.locator('#tabs [data-p="nao-em-casa"]').click() if page.locator('#tabs [data-p="nao-em-casa"]').is_visible() else (page.locator("#tab-mais").click(),page.locator('#mais-abas [data-p="nao-em-casa"]').click()))
             card=page.locator("#nc-app .nc-card").filter(has_text="9874")
             expect(card.get_by_text("0 de 2 endereços anotados")).to_be_visible()
             # A mesma grade deve servir para numero normal, com barra ou complemento.
@@ -328,7 +328,7 @@ def testar_interface_voltas():
             expect(casa(9874)).to_be_hidden()
             card.get_by_role("button",name="Tentar novamente (1)").click()
             page.reload()
-            page.locator('#tabs [data-p="nao-em-casa"]').click()
+            (page.locator('#tabs [data-p="nao-em-casa"]').click() if page.locator('#tabs [data-p="nao-em-casa"]').is_visible() else (page.locator("#tab-mais").click(),page.locator('#mais-abas [data-p="nao-em-casa"]').click()))
             expect(casa(9875)).to_be_hidden()
             casa(9874).get_by_role("button",name="Atendeu",exact=True).click()
             page.locator("dialog.nc-modal[open]").get_by_role("button",name="Confirmar",exact=True).click()
@@ -508,7 +508,7 @@ def testar_correcao_e_master():
             ctx=browser.new_context(viewport={"width":320,"height":850},is_mobile=True,has_touch=True,service_workers="block")
             page=ctx.new_page();page.set_default_timeout(8000)
             assert page.request.post(url+"/api/entrar",data={"nome":"Master NC","senha":"senha123"}).ok
-            page.goto(url);page.locator('#tabs [data-p="nao-em-casa"]').click()
+            page.goto(url);(page.locator('#tabs [data-p="nao-em-casa"]').click() if page.locator('#tabs [data-p="nao-em-casa"]').is_visible() else (page.locator("#tab-mais").click(),page.locator('#mais-abas [data-p="nao-em-casa"]').click()))
             page.get_by_role("button",name="Gerar listas para presentes sem lista").click()
             expect(page.locator(".nc-lista-presentes label").filter(has_text="Master NC")).to_be_visible()
             expect(page.locator(".nc-lista-presentes label").filter(has_text="Master NC").locator("input")).to_be_disabled()

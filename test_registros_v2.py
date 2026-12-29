@@ -413,7 +413,7 @@ def web(app,day):
             p.goto(url)
             expect(p.locator("#v2-registrar")).to_be_visible()
             principal="meus" if w==320 else "registros"
-            assert p.locator("#tabs .tab:visible").evaluate_all("n=>n.map(e=>e.dataset.p||'mais')")==["registrar",principal,"nao-em-casa","mais"]
+            assert p.locator("#tabs .tab:visible").evaluate_all("n=>n.map(e=>e.dataset.p||'mais')")==["registrar",principal,"designacao","mais"]
             if w==320:expect(p.locator('#tabs [data-p="registros"]')).to_be_hidden()
             else:expect(p.locator('#tabs [data-p="meus"]')).to_be_hidden()
             expect(p.locator("#v2-data-papel")).to_be_hidden()
@@ -840,7 +840,7 @@ def web(app,day):
         expect(senha.get_by_role("button",name="Fechar",exact=True)).to_be_in_viewport()
         senha.get_by_role("button",name="Fechar",exact=True).click()
         expect(senha).to_be_hidden()
-        p.locator('#tabs [data-p="nao-em-casa"]').click()
+        (p.locator('#tabs [data-p="nao-em-casa"]').click() if p.locator('#tabs [data-p="nao-em-casa"]').is_visible() else (p.locator("#tab-mais").click(),p.locator('#mais-abas [data-p="nao-em-casa"]').click()))
         p.locator(".nc-encerradas > summary").click()
         lista=p.locator(".nc-encerradas .nc-card").filter(has_text="Lista fictícia para excluir")
         lista.get_by_role("button",name="Excluir lista encerrada").click()

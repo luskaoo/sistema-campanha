@@ -64,7 +64,7 @@ def run():
                     ctx=browser.new_context(viewport={"width":w,"height":850},is_mobile=w<400,has_touch=w<400,service_workers="block")
                     p=ctx.new_page();p.set_default_timeout(8000)
                     assert p.request.post(url+"/api/entrar",data={"nome":"Master NC Gestão","senha":"senha123"}).ok
-                    p.goto(url); p.locator('#tabs [data-p="nao-em-casa"]').click()
+                    p.goto(url); (p.locator('#tabs [data-p="nao-em-casa"]').click() if p.locator('#tabs [data-p="nao-em-casa"]').is_visible() else (p.locator("#tab-mais").click(),p.locator('#mais-abas [data-p="nao-em-casa"]').click()))
                     cards=p.locator("#nc-app .nc-card").filter(has=p.locator(".nc-top"))
                     expect(cards).to_have_count(3)
                     expect(p.get_by_role("button",name="Enviar todas pelo Anotar")).to_be_enabled()
@@ -188,7 +188,7 @@ def run():
                 ctx=browser.new_context(viewport={"width":390,"height":850},is_mobile=True,has_touch=True,service_workers="block")
                 p=ctx.new_page();p.set_default_timeout(8000)
                 assert p.request.post(url+"/api/entrar",data={"nome":"Dirigente Nome Bem Comprido Para Testar","senha":"senha123"}).ok
-                p.goto(url);p.locator('#tabs [data-p="nao-em-casa"]').click()
+                p.goto(url);(p.locator('#tabs [data-p="nao-em-casa"]').click() if p.locator('#tabs [data-p="nao-em-casa"]').is_visible() else (p.locator("#tab-mais").click(),p.locator('#mais-abas [data-p="nao-em-casa"]').click()))
                 expect(p.get_by_role("button",name="Minhas listas",exact=True)).to_have_attribute("aria-pressed","true")
                 expect(p.get_by_role("heading",name="Minha lista",exact=True)).to_be_visible()
                 expect(p.locator(".nc-fluxo")).to_have_count(0)

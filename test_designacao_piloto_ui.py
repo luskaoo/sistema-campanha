@@ -41,7 +41,7 @@ try:
    ctx.route("**/api/territorios",lambda r:r.fulfill(json={"congregacao":1,"numeros":[1],"inativos":[],"dinamico":True,"quadras":{"1":1}}))
    ctx.route("**/api/territorios/dinamico",lambda r:r.fulfill(json=geo_lider))
    pg=ctx.new_page();errors=[];pg.on("pageerror",lambda e:errors.append(str(e)))
-   pg.goto(base);pg.wait_for_selector("#tab-mais",state="visible");pg.locator("#tab-mais").click();pg.locator('#mais-abas [data-p="designacao"]').click()
+   pg.goto(base);pg.wait_for_selector("#tab-mais",state="visible");pg.locator('#tabs [data-p="designacao"]').click()
    expect(pg.locator("#designacao")).to_be_visible()
    expect(pg.locator("#des-simulacao")).not_to_be_visible()
    assert ctx.request.get(base+"/api/saidas/designacao/simulacao").status==403
@@ -71,7 +71,7 @@ try:
    pg.locator("#u-abrir-filtros").click()
    pg.locator("#fu-classificacao").select_option("")
    pg.locator("#u-ver-filtrados").click()
-   pg.locator("#tab-mais").click();pg.locator('#mais-abas [data-p="designacao"]').click()
+   pg.locator('#tabs [data-p="designacao"]').click()
 
    expect(pg.locator("#des-iniciar")).to_be_visible()
    expect(pg.locator("#des-minha")).to_be_visible()
@@ -358,7 +358,7 @@ try:
    mine.close();ctx2.close()
 
    # Check NC uses the same top and presence controls; transfer is real and exclusive.
-   pg.locator('#tabs [data-p="nao-em-casa"]').click()
+   (pg.locator('#tabs [data-p="nao-em-casa"]').click() if pg.locator('#tabs [data-p="nao-em-casa"]').is_visible() else (pg.locator("#tab-mais").click(),pg.locator('#mais-abas [data-p="nao-em-casa"]').click()))
    pg.get_by_role("button",name="Gerenciar listas",exact=True).click()
    pg.get_by_role("button",name="Iniciar saída com duplas",exact=True).click()
    expect(pg.locator("#nc-app [data-pres-toggle]")).to_contain_text("0 presentes")
@@ -400,7 +400,7 @@ try:
    assert ctx.request.post(base+"/api/nao-em-casa/listas/"+str(al["id"]),data={"acao":"anotar"}).ok
    pubctx=b.new_context(viewport={"width":width,"height":844},service_workers="block")
    login(pubctx,"Bruno Teste")
-   pp=pubctx.new_page();pp.goto(base);pp.locator('#tabs [data-p="nao-em-casa"]').click()
+   pp=pubctx.new_page();pp.goto(base);(pp.locator('#tabs [data-p="nao-em-casa"]').click() if pp.locator('#tabs [data-p="nao-em-casa"]').is_visible() else (pp.locator("#tab-mais").click(),pp.locator('#mais-abas [data-p="nao-em-casa"]').click()))
    expect(pp.locator("#nao-em-casa")).to_be_visible()
    pp.locator(".nc-outro").first.click()
    pp.locator("dialog[open] [data-res='re']").click()

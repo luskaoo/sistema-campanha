@@ -55,7 +55,7 @@ def run():
                     card.get_by_role("button",name="Registrar retorno").click()
                     cor(p.locator("#ficha").get_by_role("button",name="Remarcar",exact=True),escuro)
                     p.locator("#ficha").get_by_role("button",name="Fechar").click()
-                    p.locator('#tabs [data-p="nao-em-casa"]').click()
+                    (p.locator('#tabs [data-p="nao-em-casa"]').click() if p.locator('#tabs [data-p="nao-em-casa"]').is_visible() else (p.locator("#tab-mais").click(),p.locator('#mais-abas [data-p="nao-em-casa"]').click()))
                     card=p.locator(".nc-casa").filter(has_text="103")
                     card.locator(".nc-outro").click()
                     cor(p.locator("dialog.nc-modal[open]").get_by_role("button",name="Revisita",exact=True),escuro)

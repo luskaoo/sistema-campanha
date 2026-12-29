@@ -43,7 +43,7 @@ def run():
                 def entrar(nome):
                     assert page.request.post(url+"/api/entrar",data={"nome":nome,"senha":"1234"}).ok
                     page.goto(url)
-                    page.locator('#tabs [data-p="nao-em-casa"]').click()
+                    (page.locator('#tabs [data-p="nao-em-casa"]').click() if page.locator('#tabs [data-p="nao-em-casa"]').is_visible() else (page.locator("#tab-mais").click(),page.locator('#mais-abas [data-p="nao-em-casa"]').click()))
                 entrar("Autor Recuperação QA")
                 expect(page.locator("#nc-app .nc-casa").filter(has_text="101")).to_be_visible()
                 key=f"anotar-nc:conta:1:{uid}:fila"
@@ -58,7 +58,7 @@ def run():
                 assert page.evaluate("(k)=>JSON.parse(localStorage.getItem(k)).length",key)==1
                 # Preserve the failed item even if the list is gone from the server, then reload.
                 page.route("**/api/nao-em-casa/minhas",lambda route:route.fulfill(status=200,json={"listas":[]}))
-                page.reload();page.locator('#tabs [data-p="nao-em-casa"]').click()
+                page.reload();(page.locator('#tabs [data-p="nao-em-casa"]').click() if page.locator('#tabs [data-p="nao-em-casa"]').is_visible() else (page.locator("#tab-mais").click(),page.locator('#mais-abas [data-p="nao-em-casa"]').click()))
                 expect(rec).to_contain_text("Rua Fictícia Recuperar, 101")
                 expect(rec).to_contain_text("Tentativa 1")
                 rec.get_by_role("button",name="Ver relatório").click()
@@ -91,7 +91,7 @@ def run():
                 page.evaluate("([k,v])=>localStorage.setItem(k,JSON.stringify([v]))",[key,antigo])
                 page.route("**/api/nao-em-casa/minhas/*",lambda route:route.fulfill(status=410,json={"erro":"Lista encerrada."}))
                 page.route("**/api/nao-em-casa/minhas",lambda route:route.fulfill(status=200,json={"listas":[]}))
-                page.reload();page.locator('#tabs [data-p="nao-em-casa"]').click()
+                page.reload();(page.locator('#tabs [data-p="nao-em-casa"]').click() if page.locator('#tabs [data-p="nao-em-casa"]').is_visible() else (page.locator("#tab-mais").click(),page.locator('#mais-abas [data-p="nao-em-casa"]').click()))
                 expect(rec).to_contain_text("Rua Fictícia Recuperar, 102")
                 expect(rec).to_contain_text("Lista encerrada.")
                 rec.get_by_role("button",name="Remover após conferência").click()

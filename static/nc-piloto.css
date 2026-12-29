@@ -109,3 +109,16 @@
 #nc-app .nc-listas-gestao .nc-encerradas{margin:0}
 @media(min-width:600px){#nc-app .nc-listas-ferramentas{grid-template-columns:minmax(0,1fr) minmax(0,auto)}}
 @media(max-width:360px){#nao-em-casa .nc-cabecalho h2{font-size:1.2rem}#nao-em-casa .nc-cabecalho .nc-modo-teste button{font-size:.78rem;padding-inline:.5rem}#nc-app .ncp-resumo .nc-nota{font-size:.76rem}}
+
+/* O botão primário se distingue dos controles de consulta e retorno. */
+#nc-app .nc-fluxo .ncp-acoes > button.nc-primario,
+#nc-app .nc-fluxo button.ncp-proximo,
+#ncp-app .ncp-acoes > button.nc-primario {
+  background:var(--orange,#ff8200);color:#22160a;border:1px solid #a35400;
+  border-radius:.75rem;min-height:48px;font-weight:750;padding:.6rem .8rem;
+  box-shadow:0 3px 8px #a3540026;line-height:1.25;
+}
+#nc-app .nc-fluxo .ncp-acoes > button:not(.nc-primario){background:#fff;color:var(--ink);border-color:var(--line);box-shadow:none}
+#nc-app .nc-fluxo button.ncp-proximo{width:100%;margin-top:.65rem}
+#nc-app .nc-fluxo button.nc-primario:disabled,#ncp-app .ncp-acoes button.nc-primario:disabled{opacity:.55;box-shadow:none;cursor:not-allowed}
+#nc-app .nc-fluxo button.nc-primario:focus-visible,#ncp-app .ncp-acoes button.nc-primario:focus-visible{outline:3px solid #623700;outline-offset:2px}

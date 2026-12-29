@@ -32,7 +32,9 @@ def alinhamento(pg):
     assert pg.locator("#tabs").evaluate("el=>el.getBoundingClientRect().width<=Math.min(innerWidth,512)+2"),pg.locator("#tabs").bounding_box()
     assert pg.evaluate("document.documentElement.scrollWidth<=innerWidth+2")
 def escolhe_turno(pg):
-    pg.get_by_role("button",name="Continuar",exact=True).click()
+    acao=pg.get_by_role("button",name="Continuar",exact=True)
+    assert acao.evaluate("b=>{const c=getComputedStyle(b);return c.backgroundColor==='rgb(255, 128, 0)'&&c.borderTopStyle==='solid'&&b.getBoundingClientRect().height>=44}")
+    acao.click()
     pg.get_by_role("button",name="Duplas com território").click()
 try:
     with sync_playwright() as w:
@@ -51,13 +53,15 @@ try:
             pg.goto(base)
             expect(pg.locator("#des-atalho-registro")).to_have_text("Confirmar presença na saída")
             assert pg.locator("#des-atalho-registro").evaluate("el=>{const a=el.getBoundingClientRect(),h=document.querySelector('#registrar .visita-topo').getBoundingClientRect();return a.top>=h.bottom&&Math.abs(a.left-h.left)<2&&Math.abs(a.right-h.right)<2}")
+            assert pg.locator("#tabs .tab:visible").evaluate_all("xs=>xs.map(x=>x.dataset.p||'mais')")==["registrar","registros","designacao","mais"]
+            assert pg.locator("#des-atalho-registro").evaluate("b=>getComputedStyle(b).backgroundColor==='rgb(255, 128, 0)'")
             alinhamento(pg)
             pg.locator('#tabs [data-p="registros"]').click()
             expect(pg.locator("#registros")).to_be_visible()
             alinhamento(pg)
-            pg.locator('#tabs [data-p="nao-em-casa"]').click()
+            (pg.locator('#tabs [data-p="nao-em-casa"]').click() if pg.locator('#tabs [data-p="nao-em-casa"]').is_visible() else (pg.locator("#tab-mais").click(),pg.locator('#mais-abas [data-p="nao-em-casa"]').click()))
             alinhamento(pg)
-            pg.locator("#tab-mais").click();pg.locator('#mais-abas [data-p="designacao"]').click()
+            pg.locator('#tabs [data-p="designacao"]').click()
             alinhamento(pg)
             pg.locator("#des-teste-alternar").click()
             expect(pg.locator("#des-titulo")).to_have_text("Designações (piloto)")
@@ -113,6 +117,30 @@ try:
             assert pg.locator('[data-des-quadra="7"]').is_checked() is True
             assert ctx.request.get(base+"/api/saidas/designacao").json()["rev"]==real["rev"]
             assert not errors,errors
+            ctx.close()
+        for role,label in [("dirigente","registros"),("admin","registros"),("publicador","meus")]:
+            nome="Perfil Navegacao "+role
+            app.salvar_usuario(nome,"","1234",role,1)
+            ctx=b.new_context(viewport={"width":390,"height":844},service_workers="block")
+            login(ctx,nome);pg=ctx.new_page();pg.goto(base)
+            expect(pg.locator("#tab-mais")).to_be_visible()
+            assert pg.locator("#tabs .tab:visible").evaluate_all("xs=>xs.map(x=>x.dataset.p||'mais')")==["registrar",label,"designacao","mais"]
+            pg.locator("#tab-mais").click()
+            expect(pg.locator('#mais-abas [data-p="nao-em-casa"]')).to_be_visible()
+            expect(pg.locator('#mais-abas [data-p="designacao"]')).to_be_hidden()
+            pg.locator('#mais-abas [data-p="nao-em-casa"]').click()
+            expect(pg.locator("#nao-em-casa")).to_be_visible()
+            pg.locator('#tabs [data-p="designacao"]').click()
+            expect(pg.locator("#designacao")).to_be_visible()
+            expect(pg.locator('#tabs [data-p="designacao"]')).to_have_attribute("aria-current","page")
+            if role=="publicador":
+                pg.locator('#tabs [data-p="registrar"]').click()
+                ctx.set_offline(True)
+                expect(pg.locator('#tabs [data-p="nao-em-casa"]')).to_be_visible()
+                expect(pg.locator('#tabs [data-p="designacao"]')).to_be_hidden()
+                ctx.set_offline(False)
+                expect(pg.locator('#tabs [data-p="designacao"]')).to_be_visible()
+                expect(pg.locator('#tabs [data-p="nao-em-casa"]')).to_be_hidden()
             ctx.close()
         b.close()
     print("Cobertura em 320/390/1440px, conflito, retomada, rodapé e atalho: OK")

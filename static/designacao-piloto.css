@@ -293,3 +293,21 @@
 .cov-fechar[open] > p{margin:0}
 .cov-fechar[open] > button{margin:0}
 .cov-fechar .cov-territorio:first-child{margin-top:0}
+
+/* Ação principal: o próximo passo deve parecer um botão também fora dos cartões. */
+#registrar #des-atalho-registro.des-atalho-presenca:not([hidden]),
+#designacao .des-piloto-palco button.nc-primario,
+#designacao .des-publicador-card button.nc-primario,
+#designacao #des-iniciar.nc-primario,
+.cov-fechar button.nc-primario {
+  background:var(--orange,#ff8200);color:#22160a;border:1px solid #a35400;
+  border-radius:.75rem;min-height:48px;font-weight:750;padding:.6rem .85rem;
+  box-shadow:0 3px 8px #a3540026;line-height:1.25;
+}
+#designacao .des-piloto-palco button.nc-primario:disabled,
+#designacao .des-publicador-card button.nc-primario:disabled {opacity:.55;box-shadow:none;cursor:not-allowed}
+#designacao .des-piloto-acoes{align-items:stretch;gap:.55rem}
+#designacao .des-piloto-acoes button.nc-primario{flex:1;min-width:0}
+#designacao .des-piloto-acoes button.ghost{flex:0 0 28%;box-shadow:none}
+#designacao .des-piloto-acoes button:only-child{flex:1}
+#designacao button.nc-primario:focus-visible,#registrar #des-atalho-registro:focus-visible {outline:3px solid #623700;outline-offset:2px}

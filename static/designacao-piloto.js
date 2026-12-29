@@ -1021,7 +1021,7 @@ let atalhoSeq=0,atalhoTimer=null;
 async function atualizarAtalho(eu){
  clearInterval(atalhoTimer);const seq=++atalhoSeq,b=$("des-atalho-registro");if(!b)return;b.hidden=true;
  if(!eu||!navigator.onLine)return;
- const check=async()=>{try{const d=await api("designacao");if(seq!==atalhoSeq||$("registrar").hidden)return;b.hidden=!d.ativa;b.textContent=d.recebida?"Ver minha designação":d.presente?"Aguardando designação · consultar":"Confirmar presença na saída";}catch{if(seq===atalhoSeq)b.hidden=true;}};
+ const check=async()=>{try{const d=await api("designacao");if(seq!==atalhoSeq||$("registrar").hidden)return;b.hidden=!d.ativa;b.classList.toggle("des-atalho-presenca",!!d.ativa&&!d.presente&&!d.recebida);b.textContent=d.recebida?"Ver minha designação":d.presente?"Aguardando designação · consultar":"Confirmar presença na saída";}catch{if(seq===atalhoSeq)b.hidden=true;}};
  b.onclick=()=>{window.anotarDesignacaoMinha=true;window.ir?.("designacao",true);};await check();if(seq===atalhoSeq)atalhoTimer=setInterval(check,12000);
 }
 window.designacaoAtalho=atualizarAtalho;window.designacaoFecharAtalho=()=>{++atalhoSeq;clearInterval(atalhoTimer);if($("des-atalho-registro"))$("des-atalho-registro").hidden=true;};

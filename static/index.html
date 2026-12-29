@@ -1427,8 +1427,8 @@ html.anotar-ios-app #anotar-estrutura > nav {
 #figurinhas .fig-mascotes-opcoes input{width:22px;height:22px;min-width:22px;min-height:22px;margin:0;accent-color:#b86a0d}
 #figurinhas .fig-mascotes>small{display:block;margin-top:.3rem;color:#746957}
 </style>
-<link rel="stylesheet" href="/designacao-piloto.css?v=14">
-<link rel="stylesheet" href="/nc-piloto.css?v=4">
+<link rel="stylesheet" href="/designacao-piloto.css?v=15">
+<link rel="stylesheet" href="/nc-piloto.css?v=5">
 <style>
 #ficha .v2-turno-selecao{width:100%;min-width:0;max-height:min(42dvh,24rem);overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;display:flex;flex-direction:column;gap:.25rem}
 #ficha .v2-turno-row{display:grid;grid-template-columns:22px minmax(0,1fr);flex:0 0 auto;align-items:center;gap:.65rem;min-width:0;padding:.5rem;border-bottom:1px solid var(--line);min-height:44px;font-size:.9rem;cursor:pointer}
@@ -2218,6 +2218,7 @@ html.anotar-ios-app #anotar-estrutura > nav {
       <span id="registro-rotulo">Registrar</span>
     </button>
     <button class="tab" data-p="nao-em-casa"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10 12 3l9 7M5 9v11h14V9M9 14h6"/></svg>Não em Casa</button>
+    <button class="tab" data-p="designacao" type="button" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="7" r="3"/><circle cx="17" cy="8" r="2.5"/><path d="M2 20v-2a6 6 0 0 1 12 0v2m2-5a5 5 0 0 1 6 5"/></svg><span>Designação</span></button>
     <button class="tab" data-p="registros">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10"/></svg>
       Registros
@@ -2626,7 +2627,8 @@ function ir(p, empilhar = false) {
   document.querySelectorAll(".tab").forEach((t) => (t.dataset.p === p ? t.setAttribute("aria-current", "page") : t.removeAttribute("aria-current")));
   fecharMais();
   const diretas = abasDiretas();
-  const idx = diretas.indexOf(p);
+  const idx = diretas.indexOf(p === "designacao-piloto" ? "designacao" : p);
+  if(p==="designacao-piloto") $("#tabs [data-p=designacao]").setAttribute("aria-current","page");
   mostrarTerritorio();
   if (p === "registrar") {
     window.designacaoAtalho?.(eu);
@@ -2670,10 +2672,29 @@ function ir(p, empilhar = false) {
   if (p === "admin" && eu.tipo === "master") { $("#auditoria-bloco").open = false; formCongregacao(false); carregarCongregacoes(); carregarSemAcesso(); carregarLixeira(); }
 }
 document.querySelectorAll(".tab[data-p]").forEach((t) => t.addEventListener("click", () => ir(t.dataset.p, $(".page:not([hidden])").id !== t.dataset.p)));
-const abasDiretas = () => (usarRegistroV2()
-  ? ["registrar",eu?.tipo==="publicador"?"meus":"registros","nao-em-casa"]
-  : eu?.tipo==="publicador" ? ["registrar","nao-em-casa","meus"] : ["registrar","registros","meus"])
+const abasDiretas = () => (navigator.onLine
+  ? ["registrar",eu?.tipo==="publicador"?"meus":"registros","designacao"]
+  : ["registrar","nao-em-casa"])
   .filter(p => permitidas().includes(p));
+function atualizarAbas(){
+  const pode=permitidas(),diretas=abasDiretas(),fora=!eu||!!convite||!!redefinicao;
+  fecharMais();
+  const rodape=$("#tabs"),mais=$("#tab-mais");
+  rodape.querySelectorAll(".tab[data-p]").forEach(t=>t.hidden=!diretas.includes(t.dataset.p));
+  for(const p of diretas)rodape.insertBefore(rodape.querySelector('[data-p="'+p+'"]'),mais);
+  $("#mais-abas").querySelectorAll(".tab[data-p]").forEach(t=>{
+    t.hidden=!pode.includes(t.dataset.p)||diretas.includes(t.dataset.p)||
+      ["nc-piloto","designacao-piloto"].includes(t.dataset.p)||
+      (!MOSTRAR_ATALHOS_TESTE&&["piloto-registros","treinamento"].includes(t.dataset.p));
+  });
+  mais.hidden=fora;rodape.style.setProperty("--n",fora?1:diretas.length+1);
+  const p=paginaDoHash(),atual=p==="designacao-piloto"?"designacao":p,idx=diretas.indexOf(atual);
+  rodape.querySelectorAll(".tab").forEach(t=>t.removeAttribute("aria-current"));
+  const sel=idx>=0?rodape.querySelector('[data-p="'+atual+'"]'):fora?null:mais;
+  sel?.setAttribute("aria-current","page");
+  rodape.style.setProperty("--on",Math.max(0,idx<0&&!fora?diretas.length:idx));
+}
+for(const evento of ["online","offline"])window.addEventListener(evento,()=>{if(eu&&!convite&&!redefinicao){atualizarAbas();$("#rapido-abrir").hidden=!permitidas().includes("rapido");}});
 window.addEventListener("nc-pronto",()=>{if(!$("#nao-em-casa").hidden)window.ncAbrir?.(eu)});
 let rrResize;
 $("#rapido-abrir").addEventListener("click", () => ir("rapido",true));
@@ -3945,20 +3966,12 @@ function aplicarConta(pagina) {
   const pode = permitidas(), master = eu?.tipo === "master", gestor = master || eu?.tipo === "admin", fora = !eu || !!convite || !!redefinicao;
   document.body.classList.toggle("deslogado", fora);
   $("#novo-card").open = false; $("#convite-pronto").hidden = true; $("#convite-link").value = ""; mostrarQr(false);
-  const diretas = abasDiretas();
-  fecharMais();
-  document.querySelectorAll("#tabs .tab[data-p]").forEach(t => { t.hidden = !diretas.includes(t.dataset.p); });
-  const rodape=$("#tabs"), mais=$("#tab-mais");
-  for(const p of diretas) rodape.insertBefore(rodape.querySelector('[data-p="'+p+'"]'),mais);
+  atualizarAbas();
   $("#registro-rotulo").textContent=usarRegistroV2()?"Registro":"Registrar";
   limparGps();
   gpsBotao.hidden = !eu?.localizar_rua || !navigator.geolocation || !navigator.onLine;
   $("#modo-offline").hidden = fora || navigator.onLine;
-  document.querySelectorAll("#mais-abas .tab[data-p]").forEach(t => {
-    t.hidden = !pode.includes(t.dataset.p) || diretas.includes(t.dataset.p) ||
-      (["nc-piloto","designacao-piloto"].includes(t.dataset.p)) ||
-      (!MOSTRAR_ATALHOS_TESTE && ["piloto-registros", "treinamento"].includes(t.dataset.p));
-  });
+
   $('#mais-abas [data-p="admin"] span').textContent = gestor ? "Admin" : "Convites";
   const soPublicadores = eu?.tipo === "dirigente";
   $('#mais-abas [data-p="usuarios"] span').textContent = $("#t-usuarios").textContent = soPublicadores ? "Publicadores" : "Usuários";
@@ -3970,7 +3983,7 @@ function aplicarConta(pagina) {
   $("#tab-mais").hidden = fora;
   window.anotarAtivacaoGrupo?.definirConta(fora ? null : eu);
   $("#rapido-abrir").hidden = !pode.includes("rapido") || fora || !navigator.onLine;
-  $("#tabs").style.setProperty("--n", fora ? 1 : diretas.length + 1);
+
   $("#conta").hidden = fora;
   if (eu) {
     $("#conta-av").replaceWith(Object.assign(icone(eu.tipo), { id: "conta-av" }));
@@ -5744,10 +5757,10 @@ window.AnotarMaps=(()=>{
   return {url,link,proxima,escolher,cidadeSarandi};
 })();
 </script>
-<script src="/nao-em-casa.js?v=32"></script>
+<script src="/nao-em-casa.js?v=33"></script>
 <script src="/mural.js?v=24"></script>
 <script src="/figurinhas.js?v=18"></script>
-<script src="/designacao-piloto.js?v=27"></script>
+<script src="/designacao-piloto.js?v=28"></script>
 <script src="/nc-piloto.js?v=2"></script>
 <script src="/territorio-quadras.js?v=1"></script>
 <script src="/agenda.js?v=campanha-retornos-21"></script>
@@ -5772,7 +5785,7 @@ window.AnotarMaps=(()=>{
     document.getElementById("app-iniciando").hidden=true;
     document.querySelector("nav").hidden=false;
     // Não recarrega automaticamente: pode haver uma anotação em andamento.
-    const local=186, painel=document.getElementById("app-atualizacao"), botao=document.getElementById("app-atualizar");
+    const local=187, painel=document.getElementById("app-atualizacao"), botao=document.getElementById("app-atualizar");
     let verificada=0, nova=0, conferindo=false;
     async function conferir(){
       if(convite||redefinicao||document.hidden||!navigator.onLine||conferindo||Date.now()-verificada<5000)return;

@@ -453,8 +453,8 @@ function painel(container){
       const b=B("Gerar listas para presentes sem lista",()=>ir(1),"nc-primario");palco.append(b);painelAcoes.append(atualiza);
       if(turno?.ativa){const d=E("details","","nc-card");d.append(E("summary","Ações da saída"),turnoTopo,turnoDuplas);palco.append(d);}
     }
-    if(etapa!==4&&turno?.ativa){const d=E("details","","nc-card");d.append(E("summary","Ações da saída"),turnoTopo,turnoDuplas);palco.append(d);}
     palco.append(painelAcoes);
+    if(etapa!==4&&turno?.ativa){const d=E("details","","nc-card");d.append(E("summary","Ações da saída"),turnoTopo,turnoDuplas);palco.append(d);}
   }
   status.setAttribute("role","status");
   const limite=E("input");limite.type="number";limite.min=1;limite.max=80;limite.value=20;
@@ -640,6 +640,7 @@ function painel(container){
       card.append(det);
     }
     card.prepend(E("h3","Prévia das listas"),E("p","Endereços agrupados por rua, número e percurso estimado de até 500 m. Sem coordenadas, confira as faixas de numeração. Não completamos listas com casas distantes.","nc-nota"),totais,avisoSem);
+    salvarListas.classList.add("ncp-proximo");
     card.append(area,salvarListas);
     previa.append(card);editar();
   }
