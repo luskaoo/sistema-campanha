@@ -118,6 +118,3 @@ try:
     print("Cobertura em 320/390/1440px, conflito, retomada, rodapé e atalho: OK")
 finally:
     server.shutdown()
-
-
-
