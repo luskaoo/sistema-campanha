@@ -735,10 +735,6 @@ nav {
 #novo-card > summary, #ag-card > summary { min-height: 34px; cursor: pointer; font-weight: 750; }
 #novo-card[open] > summary, #ag-card[open] > summary { margin-bottom: .8rem; }
 #novo-card > #convite-pronto { padding-top: .85rem; border-top: 1px solid var(--line); }
-.conta-acoes { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; }
-.conta-acoes .ghost, .conta-acoes select { min-height: 2.75rem; }
-.conta-acoes select { width: min(100%, 16rem); flex: 0 1 auto; }
-.conta-acoes:not(:has(> :not([hidden]))) { display: none; }
 .visita-topo { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1.75rem 0 1rem; }
 .visita-topo h2 { margin: 0; }
  #registrar #des-atalho-registro:not([hidden]) { display:block; width:100%; min-height:44px; margin:0 0 .85rem; border-radius:.75rem; }
@@ -1463,9 +1459,6 @@ html.anotar-ios-app #anotar-estrutura > nav {
       <span class="av" id="conta-av"></span>
       <div><strong id="conta-nome"></strong></div>
     </div>
-    <div class="conta-acoes">
-    <select id="cong-sel" aria-label="Congregação" hidden></select>
-    </div>
   </div>
   <div class="fila" id="fila" role="status" hidden>
     <span id="fila-txt"></span>
@@ -1805,6 +1798,11 @@ html.anotar-ios-app #anotar-estrutura > nav {
     </section>
     <section id="admin" class="page" aria-labelledby="t-admin" hidden>
       <h2 id="t-admin">Área administrativa</h2>
+      <div class="field" id="cong-sel-campo" hidden>
+        <label for="cong-sel">Congregação ativa</label>
+        <select id="cong-sel" aria-describedby="cong-sel-ajuda"></select>
+        <small id="cong-sel-ajuda">A seleção vale para todo o Anotar nesta sessão.</small>
+      </div>
       <details class="secao admin-secao" id="congregacoes" hidden><summary class="admin-secao-topo"><svg class="admin-icone" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21h18M5 21V9l7-6 7 6v12M9 21v-6h6v6M9 10h6"/></svg><span>Congregações</span><svg class="admin-seta" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
         <div id="congregacoes-lista" class="dia-cards"></div>
         <p class="resumo" id="cg-aviso" hidden>O cadastro de novas congregações está desativado neste servidor. Para liberar, defina ANOTAR_CADASTRO_CONGREGACOES=1 e reinicie o app.</p>
@@ -5198,7 +5196,7 @@ function preencherCongregacoes() {
     const s = $(id), atual = id === "#u-cong" && s.value ? s.value : eu.congregacao?.id ?? "";
     s.replaceChildren(...congs.map((c) => new Option(c.nome, c.id))); s.value = atual;
   }
-  $("#cong-sel").hidden = $("#u-cong-campo").hidden = poucas;
+  $("#cong-sel-campo").hidden = $("#u-cong-campo").hidden = poucas;
   atualizarVinculoConvite();
 }
 /* ---------- congregações (Admin, só Master) ---------- */
@@ -5792,7 +5790,7 @@ window.AnotarMaps=(()=>{
     document.getElementById("app-iniciando").hidden=true;
     document.querySelector("nav").hidden=false;
     // Não recarrega automaticamente: pode haver uma anotação em andamento.
-    const local=191, painel=document.getElementById("app-atualizacao"), botao=document.getElementById("app-atualizar");
+    const local=192, painel=document.getElementById("app-atualizacao"), botao=document.getElementById("app-atualizar");
     let verificada=0, nova=0, conferindo=false;
     async function conferir(){
       if(convite||redefinicao||document.hidden||!navigator.onLine||conferindo||Date.now()-verificada<5000)return;

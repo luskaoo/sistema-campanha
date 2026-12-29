@@ -352,6 +352,9 @@ def run():
                     assert p.evaluate("document.documentElement.scrollWidth <= innerWidth")
                     assert not erros, erros
                     if w==1024:
+                        p.locator("#tab-mais").click()
+                        p.locator('#mais-abas [data-p="admin"]').click()
+                        expect(p.locator("#admin #cong-sel")).to_be_visible()
                         with p.expect_navigation():
                             p.locator("#cong-sel").select_option(str(outra))
                         expect(p.locator("#cong-sel")).to_have_value(str(outra))
