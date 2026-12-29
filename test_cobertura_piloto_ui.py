@@ -70,8 +70,16 @@ try:
                 pg.evaluate("document.fonts.ready")
                 pg.wait_for_function("""()=>[...document.querySelectorAll('#designacao .des-topo-acoes button')].filter(b=>b.offsetWidth).every(b=>{const h=document.querySelector('#des-titulo').getBoundingClientRect(),r=b.getBoundingClientRect();return r.width>=43.9&&r.height>=43.9&&Math.abs((r.top+r.bottom-h.top-h.bottom)/2)<2&&!!b.getAttribute('aria-label')&&!!b.querySelector('svg')})""")
                 expect(pg.get_by_text("Ações da saída",exact=True)).to_have_count(0)
-            conferir_topo(["des-teste-alternar","des-reiniciar","des-encerrar"])
-            pg.locator("#designacao .des-cabecalho").screenshot(path=f".qa-venv/v188-cabecalho-{width}.png")
+            conferir_topo(["des-iniciar","des-teste-alternar","des-reiniciar","des-encerrar"])
+            pg.locator("#designacao .des-cabecalho").screenshot(path=f".qa-venv/v189-cabecalho-{width}.png")
+            expect(pg.locator("#des-iniciar")).to_have_attribute("aria-label","Presença aberta — ver participantes")
+            alternar=pg.locator("#des-presenca-lista [data-pres-toggle]")
+            expect(alternar).to_have_attribute("aria-expanded","true")
+            alternar.click()
+            expect(alternar).to_have_attribute("aria-expanded","false")
+            expect(pg.locator("#des-presenca-lista [data-pres-busca]")).to_have_count(0)
+            pg.locator("#des-iniciar").click()
+            expect(alternar).to_have_attribute("aria-expanded","true")
             pg.locator("#des-reiniciar").click()
             pg.locator("#excluir-x:visible, #excluir-voltar:visible").click()
             assert ctx.request.get(base+"/api/saidas/designacao").json()["rev"]==real["rev"]
@@ -80,7 +88,7 @@ try:
             assert ctx.request.get(base+"/api/saidas/designacao").json()["rev"]==real["rev"]
             pg.locator("#des-teste-alternar").click()
             expect(pg.locator("#des-titulo")).to_have_text("Designações (piloto)")
-            conferir_topo(["des-teste-alternar","des-reiniciar","des-encerrar"])
+            conferir_topo(["des-iniciar","des-teste-alternar","des-reiniciar","des-encerrar"])
             expect(pg.locator("#des-presenca-lista")).to_contain_text("0 presentes")
             simids={p["nome"]:p["id"] for p in ctx.request.get(base+"/api/saidas/designacao/simulacao").json()["pessoas"]}
             if not pg.locator("[data-pres-id]").first.is_visible():pg.locator("[data-pres-toggle]").click()
@@ -95,6 +103,10 @@ try:
             pg.get_by_role("button",name="Enviar designações",exact=True).click()
             pg.get_by_role("button",name="Enviar",exact=True).click()
             expect(pg.locator(".des-piloto-resumo")).to_contain_text("8 designados")
+            expect(pg.locator("#des-presenca-lista [data-pres-toggle]")).to_have_attribute("aria-expanded","false")
+            pg.locator("#des-iniciar").click()
+            expect(pg.locator("#des-presenca-lista [data-pres-toggle]")).to_have_attribute("aria-expanded","true")
+            expect(pg.locator("#des-presenca-lista [data-pres-id]:checked")).to_have_count(8)
             # Registro fake, com endereço não identificado e divergente, nunca no endpoint real.
             pg.get_by_role("button",name="Ver como publicador",exact=True).click()
             vis=pg.locator("dialog[open].des-visualizar-publicador")
@@ -151,6 +163,7 @@ try:
             expect(pg.locator('#tabs [data-p="designacao"]')).to_have_attribute("aria-current","page")
             expect(pg.locator("#des-teste-alternar")).to_be_hidden()
             if role=="publicador":
+                expect(pg.locator("#des-iniciar")).to_be_hidden()
                 expect(pg.locator("#des-reiniciar")).to_be_hidden()
                 expect(pg.locator("#des-encerrar")).to_be_hidden()
                 bpres=pg.get_by_role("button",name="Marcar presença",exact=True)
@@ -166,8 +179,9 @@ try:
             else:
                 expect(pg.locator("#des-reiniciar")).to_be_visible()
                 expect(pg.locator("#des-encerrar")).to_be_visible()
-                assert pg.locator("#designacao .des-topo-acoes button:visible").count()==2
+                assert pg.locator("#designacao .des-topo-acoes button:visible").count()==3
                 pg.locator("#des-minha").click()
+                expect(pg.locator("#des-iniciar")).to_be_hidden()
                 expect(pg.locator("#des-reiniciar")).to_be_hidden()
                 expect(pg.locator("#des-encerrar")).to_be_hidden()
             ctx.close()

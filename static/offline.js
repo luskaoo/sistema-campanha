@@ -1,18 +1,18 @@
 "use strict";
 // Armazena só os arquivos públicos necessários para reabrir o formulário.
-const NOME = "anotar-publico-v188";
+const NOME = "anotar-publico-v189";
 const PAGINA = "/";
 const RAPIDO = "/registro-rapido";
 const ARQUIVOS = [
-  ["/designacao-piloto.js", "/designacao-piloto.js?v=29"],
+  ["/designacao-piloto.js", "/designacao-piloto.js?v=30"],
   ["/territorio-quadras.js", "/territorio-quadras.js?v=1"],
-  ["/designacao-piloto.css", "/designacao-piloto.css?v=16"],
+  ["/designacao-piloto.css", "/designacao-piloto.css?v=17"],
   ["/instalar-anotar.js", "/instalar-anotar.js?v=3"],
   ["/campo-visivel.js", "/campo-visivel.js?v=4"],
   ["/disponibilidade.js", "/disponibilidade.js?v=4"],
   ["/registro-rapido.js", "/registro-rapido.js?v=25"],
-  ["/nao-em-casa.js", "/nao-em-casa.js?v=34"],
-  ["/nc-piloto.css", "/nc-piloto.css?v=6"],
+  ["/nao-em-casa.js", "/nao-em-casa.js?v=35"],
+  ["/nc-piloto.css", "/nc-piloto.css?v=7"],
   ["/treinamento.js", "/treinamento.js?v=1"],
   ["/qrcode.js", "/qrcode.js"], ["/agenda.js", "/agenda.js?v=campanha-retornos-21"],
   ["/registros-v2.js", "/registros-v2.js?v=37"], ["/registros-v2.css", "/registros-v2.css?v=23"],

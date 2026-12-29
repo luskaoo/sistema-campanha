@@ -89,13 +89,13 @@ try:
    final.scroll_into_view_if_needed()
    top=pg.locator(".saida-lista-presentes").evaluate("el=>el.scrollTop")
    assert top>0
-   final.check();expect(pg.locator("#des-presenca-lista")).to_contain_text("1 presentes")
+   final.check();expect(pg.locator("#des-presenca-lista")).to_contain_text("1 presente")
    assert abs(pg.locator(".saida-lista-presentes").evaluate("el=>el.scrollTop")-top)<=3
    final.uncheck();expect(pg.locator("#des-presenca-lista")).to_contain_text("0 presentes")
    expect(pg.locator("#des-conteudo")).not_to_contain_text("Presenças alteradas:")
    for i,n in enumerate(("André Teste","Bruno Teste","Caio Teste","Daniel Teste"),1):
     pg.locator(f'[data-pres-id="{users[n]}"]').check()
-    expect(pg.locator("#des-presenca-lista")).to_contain_text(f"{i} presentes")
+    expect(pg.locator("#des-presenca-lista")).to_contain_text(f"{i} presente" if i==1 else f"{i} presentes")
     if i==1:
      pg.locator("#des-sortear").click()
      expect(pg.locator("#des-pares article")).to_have_count(1)
@@ -371,7 +371,7 @@ try:
      expect(pg.locator("dialog[open] textarea")).to_be_visible()
      pg.locator("dialog[open] textarea").fill("Transferencia para NC")
      pg.get_by_role("button",name="Confirmar retirada").click()
-    expect(pg.locator("#nc-app [data-pres-toggle]")).to_contain_text(f"{i} presentes")
+    expect(pg.locator("#nc-app [data-pres-toggle]")).to_contain_text(f"{i} presente" if i==1 else f"{i} presentes")
     if i==1:
      pg.get_by_role("button",name="Sugerir duplas",exact=True).click()
      expect(pg.locator("#nc-app .nc-card-gestao").filter(has_text="Individual")).to_have_count(1)
@@ -691,7 +691,7 @@ try:
    expect(pp.locator("#des-titulo")).to_have_text("Designações (piloto)")
    expect(pp.locator("#des-presenca-lista")).to_be_visible();expect(pp.locator("#des-presenca-lista")).to_contain_text("0 presentes")
    for i in range(1,9):
-    pp.locator(f'[data-pres-id="{-i}"]').check();expect(pp.locator("#des-presenca-lista")).to_contain_text(f"{i} presentes")
+    pp.locator(f'[data-pres-id="{-i}"]').check();expect(pp.locator("#des-presenca-lista")).to_contain_text(f"{i} presente" if i==1 else f"{i} presentes")
    pp.get_by_role("button",name="Continuar",exact=True).click();expect(pp.locator(".des-piloto-modos")).to_be_visible()
    pp.get_by_role("button",name="Duplas com território",exact=False).click()
    pp.locator("#des-territorio").click();dlg=pp.locator("dialog[open].nc-territorio-modal");dlg.locator('[data-des-selecionar="9"]').click();dlg.locator('[data-des-selecionar="13"]').click();dlg.locator("[data-des-aplicar]").click()
@@ -706,7 +706,7 @@ try:
    pp.get_by_role("button",name="Enviar designações",exact=True).click();pp.get_by_role("button",name="Enviar",exact=True).click()
    expect(pp.locator(".des-piloto-resumo")).to_contain_text("8 designados")
    expect(pp.locator(".des-piloto-resumo")).to_contain_text("Saída em andamento")
-   pp.get_by_text("Marcar ou retirar presença",exact=True).click();pp.locator('[data-pres-id="-9"]').check();expect(pp.locator(".des-piloto-alerta")).to_contain_text("1 presentes sem dupla")
+   pp.locator("#des-presenca-lista [data-pres-toggle]").click();pp.locator('[data-pres-id="-9"]').check();expect(pp.locator(".des-piloto-alerta")).to_contain_text("1 presentes sem dupla")
    assert not writes_p,writes_p
    assert not errors_p,errors_p
    assert pp.locator(".des-piloto-palco").evaluate("el=>el.scrollWidth<=el.clientWidth+2")

@@ -120,3 +120,76 @@
 #nc-app .nc-fluxo button.ncp-proximo{width:100%;margin-top:.65rem}
 #nc-app .nc-fluxo button.nc-primario:disabled,#ncp-app .ncp-acoes button.nc-primario:disabled{opacity:.55;box-shadow:none;cursor:not-allowed}
 #nc-app .nc-fluxo button.nc-primario:focus-visible,#ncp-app .ncp-acoes button.nc-primario:focus-visible{outline:3px solid #623700;outline-offset:2px}
+
+/* Componentes comuns, independentemente das regras de atribuição. */
+:is(#designacao,#nao-em-casa,#nc-piloto) .des-topo-acoes button.saida-presenca-topo{
+ background:#ff8000;color:#271709;border:1px solid #a35400;
+}
+:is(#designacao,#nao-em-casa,#nc-piloto) .des-topo-acoes button.saida-presenca-topo.presenca-aberta{
+ background:#216b43;color:#fff;border-color:#165233;
+}
+@media(max-width:360px){
+ :is(#designacao,#nao-em-casa,#nc-piloto) .des-cabecalho h2{font-size:1.08rem;overflow-wrap:anywhere}
+ :is(#designacao,#nao-em-casa,#nc-piloto) .des-topo-acoes{gap:1px}
+}
+:is(#designacao,#nc-app,#ncp-app) .saida-presenca-toggle{
+ display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:.45rem;
+ width:100%;min-height:48px;border:1px solid #d4c9b9;border-radius:.65rem;background:#fff;
+ text-align:left;box-shadow:none;padding:.45rem .55rem;color:var(--ink);font-weight:650
+}
+:is(#designacao,#nc-app,#ncp-app) .saida-presenca-toggle svg{width:18px;height:18px}
+:is(#designacao,#nc-app,#ncp-app) .saida-presenca-corpo{display:grid;gap:.5rem;margin:.5rem 0 0}
+:is(#designacao,#nc-app,#ncp-app) .saida-presenca-corpo[hidden]{display:none!important}
+:is(#designacao,#nc-app,#ncp-app) .saida-presenca-corpo input[type=search]{min-height:44px;width:100%;margin:0}
+:is(#designacao,#nc-app,#ncp-app) .saida-presenca-corpo .nc-lista-presentes{max-height:min(36dvh,18rem);overflow:auto}
+:is(#designacao,#nc-app,#ncp-app) .saida-presenca-corpo .nc-lista-presentes label{min-height:44px;padding:.45rem .55rem;gap:.55rem}
+:is(#designacao,#nc-app,#ncp-app) .saida-presenca-corpo input[type=checkbox]{width:24px;height:24px;min-width:24px;min-height:0;flex:none;margin:0;padding:0;accent-color:#b86a0d}
+#designacao.des-piloto-novo .saida-etapas,#nc-app .saida-etapas,#ncp-app .saida-etapas{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.4rem;margin:0 0 .65rem}
+#designacao.des-piloto-novo .saida-etapas[hidden],#nc-app .saida-etapas[hidden],#ncp-app .saida-etapas[hidden]{display:none!important}
+#designacao.des-piloto-novo .saida-etapas button,#nc-app .saida-etapas button,#ncp-app .saida-etapas button{display:flex;align-items:center;justify-content:center;gap:.25rem;min-width:0;min-height:44px;font-size:clamp(.74rem,3.4vw,.9rem);padding:.3rem .15rem;box-shadow:none;background:#fff;border:1px solid var(--line);border-radius:.65rem;margin:0}
+#designacao.des-piloto-novo .saida-etapas button span:first-child,#nc-app .saida-etapas button span:first-child,#ncp-app .saida-etapas button span:first-child{display:grid;place-items:center;width:1.25rem;height:1.25rem;flex:none;border-radius:50%;background:#f6ead9;color:#784710}
+#designacao.des-piloto-novo .saida-etapas button span:last-child{width:auto;height:auto;background:none;color:inherit;border-radius:0}
+#designacao.des-piloto-novo .saida-etapas button[aria-current=step],#nc-app .saida-etapas button[aria-current=step],#ncp-app .saida-etapas button[aria-current=step]{background:#fff1df;color:#784710;border-color:#f58200;font-weight:800;opacity:1}
+#designacao.des-piloto-novo .saida-resumo,#nc-app .saida-resumo,#ncp-app .saida-resumo{display:flex;align-items:center;justify-content:space-between;gap:.35rem .5rem;flex-wrap:wrap;margin:0 0 .65rem}
+#designacao.des-piloto-novo .saida-resumo strong,#nc-app .saida-resumo strong,#ncp-app .saida-resumo strong{font-size:1.1rem;line-height:1.2}
+#designacao.des-piloto-novo .saida-resumo span,#nc-app .saida-resumo span,#ncp-app .saida-resumo span{font-size:.8rem;color:var(--muted);text-align:right;white-space:normal}
+#designacao.des-piloto-novo .saida-modos,#nc-app .saida-modos,#ncp-app .saida-modos{display:grid;grid-template-columns:1fr;gap:.5rem}
+#designacao.des-piloto-novo .saida-modos button,#nc-app .saida-modos button,#ncp-app .saida-modos button{display:grid;gap:.2rem;text-align:left;min-height:70px;padding:.8rem;border:1px solid #d9c9b4;border-radius:.75rem;background:#fff;box-shadow:none}
+#designacao.des-piloto-novo .saida-modos button[aria-pressed=true],#nc-app .saida-modos button[aria-pressed=true],#ncp-app .saida-modos button[aria-pressed=true]{background:#fff0dc;border:2px solid #ec8200;padding:calc(.8rem - 1px);color:#784710}
+#designacao.des-piloto-novo .saida-modos small,#nc-app .saida-modos small,#ncp-app .saida-modos small{font-size:.82rem;font-weight:400;color:#746957;line-height:1.3}
+#designacao.des-piloto-novo .saida-proximos,#nc-app .saida-proximos,#ncp-app .saida-proximos{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:.55rem;position:static;background:none;padding:0;box-shadow:none}
+#designacao.des-piloto-novo .saida-proximos>button,#nc-app .saida-proximos>button,#ncp-app .saida-proximos>button{min-height:48px;width:100%;margin:0}
+#designacao.des-piloto-novo .saida-proximos>button:only-child,#nc-app .saida-proximos>button:only-child,#ncp-app .saida-proximos>button:only-child{grid-column:1/-1}
+#designacao .saida-listas-ferramentas,#nc-app .saida-listas-ferramentas{display:grid;grid-template-columns:minmax(0,1fr);align-items:stretch;gap:.5rem;min-width:0}
+#designacao .saida-listas-ferramentas>* ,#nc-app .saida-listas-ferramentas>*{width:100%;min-width:0;margin:0}
+#designacao .saida-listas-ferramentas input,#designacao .saida-listas-ferramentas button{min-height:44px;width:100%}
+@media(min-width:600px){#designacao .saida-listas-ferramentas,#nc-app .saida-listas-ferramentas{grid-template-columns:minmax(0,1fr) minmax(0,auto)}}
+
+:is(#designacao,#nao-em-casa,#nc-piloto) .des-cabecalho{gap:.35rem}
+@media(max-width:360px){:is(#designacao,#nao-em-casa) .des-cabecalho h2{font-size:1.04rem}}
+:is(#designacao,#nc-app) .saida-presenca-fechada{display:grid;gap:.45rem}
+:is(#designacao,#nc-app) .saida-presenca-fechada h3{margin:0;font-size:1rem}
+:is(#designacao,#nc-app) .saida-presenca-fechada p{margin:0}
+:is(#designacao,#nc-app) .saida-presenca-fechada label{display:grid;gap:.2rem;margin:0;font-weight:650}
+:is(#designacao,#nc-app) .saida-presenca-fechada select{min-height:44px;width:100%;margin:0;font-size:16px}
+
+/* O campo comum de validade e os seletores de configuração ocupam a mesma coluna. */
+#designacao.des-piloto-novo .nc-config{display:grid;grid-template-columns:1fr;gap:.65rem;align-items:stretch}
+#designacao.des-piloto-novo .nc-config>label,#designacao.des-piloto-novo .saida-validade-card>label{
+ display:grid;grid-template-columns:minmax(0,1fr) minmax(104px,40%);align-items:center;gap:.5rem;font-size:.9rem;font-weight:650;line-height:1.25;min-width:0
+}
+#designacao.des-piloto-novo .nc-config>label+label{border-top:1px solid #eee5d8;padding-top:.55rem}
+#designacao.des-piloto-novo .nc-config>label>input,#designacao.des-piloto-novo .nc-config>label>select,#designacao.des-piloto-novo .nc-config>label>button,#designacao.des-piloto-novo .saida-validade-card select{
+ min-height:44px;width:100%;max-width:100%;margin:0;padding:.45rem .6rem;border:1px solid #cdbfae;border-radius:.65rem;box-shadow:none;font-size:16px
+}
+#designacao.des-piloto-novo .nc-config>label>input{width:5.75rem;text-align:center;justify-self:end}
+
+/* Mesma hierarquia visual e espaçamento dos controles comuns. */
+#designacao #des-msg:empty{display:none}
+#designacao.des-piloto-novo #des-conteudo,#nc-app .nc-fluxo,#ncp-app{display:grid;gap:.65rem;min-width:0}
+#designacao.des-piloto-novo .saida-etapas,#nc-app .saida-etapas,#ncp-app .saida-etapas,#designacao.des-piloto-novo .saida-resumo,#nc-app .saida-resumo,#ncp-app .saida-resumo{margin:0}
+#designacao .nc-visoes,#nc-app .nc-visoes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem;margin:0 0 .75rem}
+#designacao .nc-visoes[hidden],#nc-app .nc-visoes[hidden]{display:none!important}
+#designacao .nc-visoes button,#nc-app .nc-visoes button{margin:0;min-height:48px;min-width:0;border-radius:.75rem;padding:.5rem .35rem;background:#fff;color:var(--ink);border:1px solid var(--line);box-shadow:none;font-weight:700;line-height:1.2}
+#designacao .nc-visoes button.nc-primario,#nc-app .nc-visoes button.nc-primario{background:var(--orange);border-color:#a35400}
+#designacao.des-piloto-novo .saida-proximos>button.ghost,#nc-app .saida-proximos>button.ghost,#ncp-app .saida-proximos>button.ghost{background:#fff;color:var(--ink);border:1px solid var(--line);border-radius:.75rem;box-shadow:none;font-weight:700}

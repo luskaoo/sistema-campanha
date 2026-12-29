@@ -43,7 +43,7 @@ try:
             if not pg.locator("[data-pres-id]").first.is_visible():pg.locator("[data-pres-toggle]").click()
             for i in range(1,7):
                 pg.locator(f'[data-pres-id="{users[f"Pessoa Teste {i}"]}"]').check()
-                expect(pg.locator("#des-presenca-lista")).to_contain_text(f"{i} presentes")
+                expect(pg.locator("#des-presenca-lista")).to_contain_text(f"{i} presente" if i==1 else f"{i} presentes")
             pg.get_by_role("button",name="Continuar",exact=True).click()
             pg.get_by_role("button",name="Duplas com território").click()
             pg.locator("#des-territorio").click();d=pg.locator("dialog[open].nc-territorio-modal");d.locator('[data-des-selecionar="1"]').click();d.locator("[data-des-aplicar]").click()

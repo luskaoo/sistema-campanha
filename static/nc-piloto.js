@@ -51,18 +51,21 @@ function listaPresenca(alvo,pendentes=false){
  const busca=E("input");busca.type="search";busca.placeholder="Buscar por nome";busca.setAttribute("aria-label","Buscar participante");
  const cont=E("p","","nc-nota"),lista=E("div","","ncp-presentes nc-lista-presentes");
  const ocupados=new Set(enviados().flatMap(g=>g.ids));
+ const s=S;const corpo=E("div","","saida-presenca-corpo");s.presAberta??=!pendentes;
+ const alternar=window.AnotarSaidas.botaoListaPresenca(s.presentes.size,s.presAberta,()=>{s.presAberta=!s.presAberta;corpo.hidden=!s.presAberta;window.AnotarSaidas.atualizarBotaoListaPresenca(alternar,s.presentes.size,s.presAberta);});
+ corpo.hidden=!s.presAberta;
  function desenhar(){
-  cont.textContent=S.presentes.size+" presentes";
+  cont.textContent=window.AnotarSaidas.textoPresentes(S.presentes.size);window.AnotarSaidas.atualizarBotaoListaPresenca(alternar,S.presentes.size,s.presAberta);
   lista.replaceChildren();
   for(const p of S.pessoas.filter(p=>norm(p.nome).includes(norm(busca.value)))){
    const l=E("label"),c=E("input");c.type="checkbox";c.checked=S.presentes.has(p.id);c.disabled=pendentes&&ocupados.has(p.id);c.setAttribute("aria-label",p.nome);
    const t=E("span",p.nome+(p.entra?"":" · Convite pendente"));if(!p.grupo||!p.faixa)t.append(E("small","Classificação pendente"));
-   l.append(c,t);c.onchange=()=>{if(c.checked)S.presentes.add(p.id);else S.presentes.delete(p.id);cont.textContent=S.presentes.size+" presentes";if(pendentes)atualizarAlerta();};
+   l.append(c,t);c.onchange=()=>{if(c.checked)S.presentes.add(p.id);else S.presentes.delete(p.id);cont.textContent=window.AnotarSaidas.textoPresentes(S.presentes.size);window.AnotarSaidas.atualizarBotaoListaPresenca(alternar,S.presentes.size,s.presAberta);if(pendentes)atualizarAlerta();};
    lista.append(l);
   }
   if(!lista.children.length)lista.append(E("p","Nenhum participante encontrado.","nc-nota"));
  }
- busca.oninput=desenhar;desenhar();alvo.append(busca,cont,lista);
+ busca.oninput=desenhar;desenhar();corpo.append(busca,lista,cont);alvo.append(alternar,corpo);
 }
 function atualizarAlerta(){const el=root.querySelector("[data-ncp-sem]");if(el)el.textContent=semLista().length+" presentes sem lista";}
 function territorioPicker(){
@@ -77,11 +80,11 @@ function territorioPicker(){
  box.append(todos,g,res);const d=dialog("Selecionar territórios",box,[aplicar]);desenhar();
 }
 function etapas(){
- const e=E("div","","ncp-etapas");
+ const e=E("div","","ncp-etapas saida-etapas");
  ["Presença","Organizar","Conferir"].forEach((n,i)=>{const b=B("",()=>ir(i+1));b.append(E("span",String(i+1)),E("span",n));b.disabled=i+1>S.etapa||S.etapa===4;b.setAttribute("aria-current",i+1===S.etapa?"step":"false");e.append(b);});
  return e;
 }
-function barra(...bs){const a=E("div","","ncp-acoes");a.append(...bs);return a;}
+function barra(...bs){const a=E("div","","ncp-acoes saida-proximos");a.append(...bs);return a;}
 function resumo(){const g=S.rascunho||[];return S.presentes.size+" presentes"+(g.length?" · "+g.length+" grupos":"");}
 function planejar(soPendentes=false){
  return async s=>{
@@ -168,11 +171,11 @@ function render(){
  const s=S;if(!s)return;root.replaceChildren();
  const topo=E("p","PILOTO · somente Master · nada será gravado ou enviado","ncp-faixa"),m=E("p",s.msg||"","nc-status ncp-msg");m.setAttribute("role","status");root.append(topo,m);
  if(s.etapa!==4)root.append(etapas());
- const t=E("div","","ncp-resumo");t.append(E("strong",s.etapa===1?"Quem está presente?":s.etapa===2?"Como vamos trabalhar?":s.etapa===3?"Conferir listas":"Saída em andamento"),E("span",resumo(),"nc-nota"));root.append(t);
+ const t=E("div","","ncp-resumo saida-resumo");t.append(E("strong",s.etapa===1?"Quem está presente?":s.etapa===2?"Como vamos trabalhar?":s.etapa===3?"Conferir listas":"Saída em andamento"),E("span",resumo(),"nc-nota"));root.append(t);
  if(s.etapa===1){
   const c=card();listaPresenca(c);root.append(c,barra(B("Continuar",()=>{if(!s.presentes.size){msg("Seleciona pelo menos uma pessoa.");return;}ir(2);},true)));
  }else if(s.etapa===2){
-  const modos=E("div","","ncp-modos");for(const [v,n,desc] of [["duplas","Listas para duplas","Uma lista compartilhada pelo grupo."],["individual","Listas individuais","Uma lista para cada participante."]]){const b=B("",()=>{s.modo=v;render();});b.append(E("strong",n),E("small",desc));b.setAttribute("aria-pressed",String(s.modo===v));modos.append(b);}
+  const modos=E("div","","ncp-modos saida-modos");for(const [v,n,desc] of [["duplas","Listas para duplas","Uma lista compartilhada pelo grupo."],["individual","Listas individuais","Uma lista para cada participante."]]){const b=B("",()=>{s.modo=v;render();});b.append(E("strong",n),E("small",desc));b.setAttribute("aria-pressed",String(s.modo===v));modos.append(b);}
   const c=card(),tot=E("div","","ncp-totais");c.classList.add("ncp-config");
   for(const [valor,rotulo] of [[s.estoque.total,"Não em casa"],[s.estoque.disponiveis,"disponíveis"]]){const qtd=E("div","","ncp-total");qtd.append(E("strong",String(valor)),E("small",rotulo));tot.append(qtd);}
   const linhaConfig=(rotulo,controle,id)=>{const linha=E("div","","ncp-campo");controle.id=id;const titulo=E(controle.tagName==="BUTTON"?"span":"label",rotulo);if(titulo.tagName==="LABEL")titulo.htmlFor=id;linha.append(titulo,controle);return linha;};
@@ -193,22 +196,24 @@ function render(){
    if(!await confirmar("Simular envio?","Nenhuma lista real será criada, reservada ou enviada.","Confirmar teste"))return;
    const r=await api(dadosReq(st.rascunho,chaves(enviados()),st.rascunho.map(g=>g.casas.map(a=>a.chave))));
    if(S!==st)return;
-   const novas=r.listas.filter(g=>g.casas.length);st.expira??=Date.now()+st.horas*3600000;st.publicadas.push(...novas.map(g=>({...g,limite:st.limite,expira:st.expira})));st.historico.push(...novas.map(g=>g.ids));st.rascunho=[];st.retiradas=[];st.etapa=4;render();msg("Envio simulado. Nenhum registro real foi criado.");
+   const novas=r.listas.filter(g=>g.casas.length);st.expira??=Date.now()+st.horas*3600000;st.publicadas.push(...novas.map(g=>({...g,limite:st.limite,expira:st.expira})));st.historico.push(...novas.map(g=>g.ids));st.rascunho=[];st.retiradas=[];st.etapa=4;st.presAberta=false;render();msg("Envio simulado. Nenhum registro real foi criado.");
   })),B("Ver como publicador",()=>vista()));
  }else{
   const alerta=E("div","","ncp-alerta");const sem=E("strong");sem.dataset.ncpSem="";alerta.append(sem,acao("Gerar listas para presentes sem lista",planejar(true)));root.append(alerta);atualizarAlerta();
-  const pres=E("details","","nc-card");pres.append(E("summary","Marcar ou retirar presença"));listaPresenca(pres,true);root.append(pres);
+  const pres=E("div","","nc-card");listaPresenca(pres,true);root.append(pres);
   const busca=E("input");busca.type="search";busca.placeholder="Buscar dupla ou participante";busca.setAttribute("aria-label","Buscar listas");
   const listas=E("div","","ncp-listas");
   function desenhar(){listas.replaceChildren();for(const [i,g] of s.publicadas.filter(g=>norm(nomes(g)).includes(norm(busca.value))).entries())listas.append(listaCard(g,i,true));}busca.oninput=desenhar;desenhar();
   root.append(busca,listas,B("Ver como publicador",()=>vista()));
  }
+ const topoPresenca=document.getElementById("ncp-presenca-topo");
+ window.AnotarSaidas.botaoTopoPresenca(topoPresenca,true,()=>{if(s.busy)return;s.presAberta=true;if(s.etapa!==4)s.etapa=1;render();root.querySelector("[data-pres-toggle]")?.scrollIntoView({block:"start"});});
  const reiniciar=document.getElementById("ncp-reiniciar"),encerrar=document.getElementById("ncp-encerrar");
  reiniciar.hidden=encerrar.hidden=false;reiniciar.disabled=false;encerrar.disabled=!enviados().length;
  reiniciar.onclick=()=>{if(!s.busy)tarefa(async st=>{if(await confirmar("Reiniciar o piloto?","Descarta a simulação atual, sem alterar o sistema real.","Reiniciar")&&S===st)window.ncPilotoAbrir(st.eu);})();};
- encerrar.onclick=()=>{if(!s.busy)tarefa(async st=>{if(await confirmar("Encerrar saída de teste?","Encerra somente as listas simuladas. Nada será alterado no sistema real.","Encerrar")&&S===st){enviados().forEach(g=>g.encerrada=true);st.rascunho=[];st.retiradas=[];st.presentes.clear();st.expira=null;st.etapa=1;render();msg("Saída de teste encerrada.");}})();};
+ encerrar.onclick=()=>{if(!s.busy)tarefa(async st=>{if(await confirmar("Encerrar saída de teste?","Encerra somente as listas simuladas. Nada será alterado no sistema real.","Encerrar")&&S===st){enviados().forEach(g=>g.encerrada=true);st.rascunho=[];st.retiradas=[];st.presentes.clear();st.expira=null;st.etapa=1;st.presAberta=true;render();msg("Saída de teste encerrada.");}})();};
 }
-function limparTopo(){for(const id of ["ncp-reiniciar","ncp-encerrar"]){const b=document.getElementById(id);if(b){b.hidden=true;b.disabled=true;b.onclick=null;}}}
+function limparTopo(){for(const id of ["ncp-presenca-topo","ncp-reiniciar","ncp-encerrar"]){const b=document.getElementById(id);if(b){b.hidden=true;b.disabled=true;b.onclick=null;}}}
 window.ncPilotoFechar=()=>{S=null;limparTopo();root.replaceChildren();};
 window.ncPilotoAbrir=async eu=>{
  if(eu?.tipo!=="master"){window.ncPilotoFechar();return;}
