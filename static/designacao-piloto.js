@@ -354,6 +354,23 @@ function reciboSaida(d){
  return r?'<div class="nc-status"><strong>Saída registrada</strong><p>'+esc(dataHora(r.quando))+'</p>'+(r.observacao?'<p>'+esc(r.observacao)+'</p>':'')+'</div>':d.aguardando_revisao?'<p class="nc-status">O companheiro saiu. Aguarda uma nova orientação do dirigente.</p>':"";
 }
 function textoPresentes(n){return n+(n===1?" presente":" presentes");}
+function botaoCardPresentes(ler,detalhe=()=>""){
+ const b=document.createElement("button");b.type="button";b.className="saida-card-presentes";b.dataset.cardPresentes="";b.setAttribute("aria-haspopup","dialog");
+ const listaAtual=()=>{const d=ler();if(!d)return [];const porId=new Map((d.pessoas||[]).map(p=>[p.id,p.nome]));return [...new Set(d.turno?.presentes||[])].map(id=>porId.get(id)||"Participante").sort((a,b)=>a.localeCompare(b,"pt-BR"));};
+ const rotulo=document.createElement("span"),nota=document.createElement("small"),seta=document.createElement("span");
+ rotulo.className="saida-card-presentes-contagem";nota.className="saida-card-presentes-nota";seta.className="saida-card-presentes-seta";seta.innerHTML=arrow;b.append(rotulo,nota,seta);
+ b.atualizar=()=>{const n=listaAtual().length,extra=detalhe();rotulo.textContent=textoPresentes(n);nota.textContent=extra||"";nota.hidden=!extra;b.setAttribute("aria-label","Ver lista de presentes: "+textoPresentes(n));};
+ b.onclick=()=>{
+  const nomes=listaAtual(),dlg=document.createElement("dialog");dlg.className="nc-modal saida-presentes-modal";dlg.setAttribute("aria-labelledby","saida-presentes-modal-titulo");
+  dlg.innerHTML='<div class="u-modal-topo modal-topo-x"><h3 id="saida-presentes-modal-titulo">Presentes</h3><button type="button" class="modal-fechar-x" aria-label="Fechar">&times;</button></div>';
+  const total=document.createElement("p");total.className="saida-presentes-total";total.textContent=textoPresentes(nomes.length);dlg.append(total);
+  if(nomes.length){const ul=document.createElement("ul");ul.className="saida-presentes-nomes";for(const nome of nomes){const li=document.createElement("li");li.textContent=nome;ul.append(li);}dlg.append(ul);}
+  else{const vazio=document.createElement("p");vazio.className="nc-nota";vazio.textContent="Nenhuma pessoa marcou presença.";dlg.append(vazio);}
+  dlg.querySelector(".modal-fechar-x").onclick=()=>dlg.close();dlg.addEventListener("close",()=>{dlg.remove();if(b.isConnected)b.focus({preventScroll:true});else document.querySelector('.page:not([hidden]) [data-card-presentes]')?.focus({preventScroll:true});},{once:true});
+  document.body.append(dlg);dlg.showModal();
+ };
+ b.atualizar();return b;
+}
 function rotuloListaPresenca(n,aberto){
  return '<span class="nc-contagem-lista">'+textoPresentes(n)+'</span><span>'+(aberto?"Recolher lista":"Mostrar lista")+'</span>'+arrow;
 }
@@ -998,7 +1015,8 @@ function organizarPiloto(s,el){
  const botao=(texto,fn,prim=true)=>{const b=make("button",prim?"nc-primario saida-largo":"ghost saida-largo");b.type="button";b.textContent=texto;b.onclick=fn;return b;};
  const irEtapa=n=>{s.ui.etapa=n;s.ui.erroGeracao="";s.ui.buscaDupla="";s.ui.edicao=null;render();$("des-titulo").scrollIntoView({block:"start"});};
  const etapas=make("div","des-piloto-etapas saida-etapas");["Presença","Organizar","Conferir"].forEach((nome,i)=>{const b=make("button","",'<span>'+(i+1)+'</span><span>'+nome+'</span>');b.type="button";b.disabled=publicada||i+1>etapa;b.setAttribute("aria-current",i+1===etapa?"step":"false");b.onclick=()=>irEtapa(i+1);etapas.append(b);});
- const palco=make("div","des-piloto-palco"),resumo=make("div","des-piloto-resumo saida-resumo",'<strong>'+(publicada?"Saída em andamento":etapa===1?"Quem está presente?":etapa===2?"Como vamos trabalhar?":"Conferir designação")+'</strong><span>'+presentes+' presentes'+(grupos.length?' · '+grupos.length+' grupos':'')+(publicada?' · '+recebidos+' designados':'')+'</span>');
+ const palco=make("div","des-piloto-palco"),resumo=make("div","des-piloto-resumo saida-resumo",'<strong>'+(publicada?"Saída em andamento":etapa===1?"Quem está presente?":etapa===2?"Como vamos trabalhar?":"Conferir designação")+'</strong>');
+ resumo.append(botaoCardPresentes(()=>S===s?s.d:null,()=>[grupos.length?grupos.length+(grupos.length===1?" grupo":" grupos"):"",publicada?recebidos+" designados":""].filter(Boolean).join(" · ")));
  const stash=make("div","des-piloto-oculto");stash.hidden=true;for(const c of [...el.children])stash.append(c);el.append(etapas,resumo,palco,stash);etapas.hidden=publicada;
  const acoes=make("div","des-piloto-acoes saida-proximos"),erroGeracao=avisoAcao("des-gerar-erro",s.ui.erroGeracao||"");
  const mostrarPresenca=()=>{palco.append(presenca);$el("des-sortear").hidden=true;$el("des-sortear-aviso").hidden=true;};
@@ -1231,7 +1249,7 @@ async function atualizarAtalho(eu){
 }
 window.designacaoAtalho=atualizarAtalho;window.designacaoFecharAtalho=()=>{++atalhoSeq;clearInterval(atalhoTimer);if($("des-atalho-registro"))$("des-atalho-registro").hidden=true;};
 window.designacaoAbrir=abrir;window.designacaoFechar=fechar;window.designacaoPilotoAbrir=abrirPilotoNovo;
-window.AnotarSaidas={rotuloA2,api,montarPresenca,previaDuplas,sugerir,trocar,btn,esc,dataHora,presencaComConfirmacao,registroSaida,reciboSaida,rotuloPresenca,statusSaida,textoPresentes,botaoListaPresenca,atualizarBotaoListaPresenca,botaoTurno,presencaFechadaHTML,avisoAcao,mostrarErroAcao,faltamClassificar,avisoClassificacao,incluirPendentesLocal,proporPendentes,grupoSeguro};
+window.AnotarSaidas={rotuloA2,api,montarPresenca,previaDuplas,sugerir,trocar,btn,esc,dataHora,presencaComConfirmacao,registroSaida,reciboSaida,rotuloPresenca,statusSaida,textoPresentes,botaoCardPresentes,botaoListaPresenca,atualizarBotaoListaPresenca,botaoTurno,presencaFechadaHTML,avisoAcao,mostrarErroAcao,faltamClassificar,avisoClassificacao,incluirPendentesLocal,proporPendentes,grupoSeguro};
 async function abrirPublica(){
  const alvo=$("des-publico");if(!alvo)return;
  const token=location.hash.slice(1);let urls=[],timer=null,ocupado=false,versao="";

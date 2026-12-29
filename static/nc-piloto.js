@@ -60,7 +60,7 @@ function listaPresenca(alvo,pendentes=false){
   for(const p of S.pessoas.filter(p=>norm(p.nome).includes(norm(busca.value)))){
    const l=E("label"),c=E("input");c.type="checkbox";c.checked=S.presentes.has(p.id);c.disabled=pendentes&&ocupados.has(p.id);c.setAttribute("aria-label",p.nome);
    const t=E("span",p.nome+(p.entra?"":" · Convite pendente"));t.append(E("small",window.AnotarSaidas.rotuloA2(p.vinculo)));if(!p.grupo||!p.faixa)t.append(E("small","Classificação pendente"));
-   l.append(c,t);c.onchange=()=>{if(c.checked)S.presentes.add(p.id);else S.presentes.delete(p.id);cont.textContent=window.AnotarSaidas.textoPresentes(S.presentes.size);window.AnotarSaidas.atualizarBotaoListaPresenca(alternar,S.presentes.size,s.presAberta);if(pendentes)atualizarAlerta();};
+   l.append(c,t);c.onchange=()=>{if(c.checked)S.presentes.add(p.id);else S.presentes.delete(p.id);cont.textContent=window.AnotarSaidas.textoPresentes(S.presentes.size);window.AnotarSaidas.atualizarBotaoListaPresenca(alternar,S.presentes.size,s.presAberta);s.cardPresentes?.atualizar();if(pendentes)atualizarAlerta();};
    lista.append(l);
   }
   if(!lista.children.length)lista.append(E("p","Nenhum participante encontrado.","nc-nota"));
@@ -85,7 +85,7 @@ function etapas(){
  return e;
 }
 function barra(...bs){const a=E("div","","ncp-acoes saida-proximos");a.append(...bs);if(bs.some(b=>b.getAttribute("aria-describedby")==="ncp-erro-geracao"))a.append(window.AnotarSaidas.avisoAcao("ncp-erro-geracao",S.erroGeracao));return a;}
-function resumo(){const g=S.rascunho||[];return S.presentes.size+" presentes"+(g.length?" · "+g.length+" grupos":"");}
+function resumo(){const g=S.rascunho||[];return g.length?g.length+(g.length===1?" grupo":" grupos"):"";}
 function planejar(soPendentes=false){
  return async s=>{
   const ids=soPendentes?semLista():[...s.presentes];
@@ -172,7 +172,7 @@ function render(){
  const s=S;if(!s)return;root.replaceChildren();
  const topo=E("div","","ncp-faixa");topo.append(E("strong","AMBIENTE DE TESTE"),E("span","Nada será gravado ou enviado."));const sair=E("a","Sair do teste","saida-sair-teste");sair.href="#/nao-em-casa";sair.onclick=e=>{e.preventDefault();window.ir?.("nao-em-casa",true);};topo.append(sair);const m=E("p",s.msg||"","nc-status ncp-msg");m.setAttribute("role","status");root.append(topo,m);
  if(s.etapa!==4)root.append(etapas());
- const t=E("div","","ncp-resumo saida-resumo");t.append(E("strong",s.etapa===1?"Quem está presente?":s.etapa===2?"Como vamos trabalhar?":s.etapa===3?"Conferir listas":"Saída em andamento"),E("span",resumo(),"nc-nota"));root.append(t);
+ const t=E("div","","ncp-resumo saida-resumo");t.append(E("strong",s.etapa===1?"Quem está presente?":s.etapa===2?"Como vamos trabalhar?":s.etapa===3?"Conferir listas":"Saída em andamento"),s.cardPresentes=window.AnotarSaidas.botaoCardPresentes(()=>S===s?{pessoas:s.pessoas,turno:{presentes:[...s.presentes]}}:null,resumo));root.append(t);
  if(s.etapa===1){
   const c=card();listaPresenca(c);root.append(c,barra(B("Continuar",()=>{if(!s.presentes.size){msg("Seleciona pelo menos uma pessoa.");return;}ir(2);},true)));
  }else if(s.etapa===2){

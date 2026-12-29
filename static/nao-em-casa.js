@@ -441,7 +441,7 @@ function painel(container){
       b.append(E("span",String(i+1)),E("span",nome));b.disabled=i+1>etapa||etapa===4;b.setAttribute("aria-current",i+1===etapa?"step":"false");etapas.append(b);
     });
     etapas.hidden=etapa===4;listas.hidden=etapa===2||etapa===3;
-    resumo.replaceChildren(E("strong",["","Quem está presente?","Como vamos trabalhar?","Conferir listas","Saída em andamento"][etapa]),E("span",rotuloPendentes(),"nc-nota"));
+    resumo.replaceChildren(E("strong",["","Quem está presente?","Como vamos trabalhar?","Conferir listas","Saída em andamento"][etapa]),window.AnotarSaidas.botaoCardPresentes(()=>turno,rotuloPendentes));
     palco.replaceChildren();painelAcoes.replaceChildren();
     if(etapa===1){
       const c=E("div","","nc-card");
@@ -990,7 +990,7 @@ function painel(container){
     const n=opcoesPresentes.querySelectorAll("input:checked").length;
     contagem.textContent=n===1?"1 pessoa selecionada":n+" pessoas selecionadas";window.AnotarSaidas.atualizarBotaoListaPresenca(alternarPrevio,n,previaAberta);
   }
-  opcoesPresentes.addEventListener("change",()=>{contarPresentes();resumo.lastElementChild.textContent=rotuloPendentes();});
+  opcoesPresentes.addEventListener("change",()=>{contarPresentes();resumo.querySelector("[data-card-presentes]")?.atualizar();});
   corpoPrevio.append(filtroNC,opcoesPresentes,contagem);presentes.append(E("legend","Quem está presente?","nc-presenca-legenda"),alternarPrevio,corpoPrevio);
   function desenharPresentes(reiniciar=false){
     if(!Array.isArray(estado.usuarios))return;

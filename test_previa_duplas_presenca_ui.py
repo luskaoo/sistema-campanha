@@ -39,6 +39,11 @@ with tempfile.TemporaryDirectory() as td:
     for tipo,pagina,botao,rotulo,gerar in [("designacao","designacao","#des-iniciar","Encerrar designação","Gerar designação"),("nc","nao-em-casa","#nc-abrir-presenca","Encerrar lista","Gerar listas")]:
      pg.locator('#tabs [data-p="'+pagina+'"]').click()
      btn=pg.locator(botao);expect(btn).to_have_text("Iniciar");btn.click();expect(btn).to_have_text(rotulo);expect(btn).to_be_enabled()
+     card_presentes=pg.locator(".page:not([hidden]) [data-card-presentes]")
+     expect(card_presentes).to_have_attribute("aria-label","Ver lista de presentes: 0 presentes")
+     card_presentes.click()
+     mod=pg.get_by_role("dialog",name="Presentes",exact=True);expect(mod).to_be_visible();expect(mod).to_contain_text("Nenhuma pessoa marcou presença.")
+     pg.keyboard.press("Escape");expect(mod).not_to_be_visible()
      btn.evaluate("""e=>{window.qaMudancas=[];window.qaOb?.disconnect();window.qaOb=new MutationObserver(rs=>window.qaMudancas.push(...rs.map(r=>r.type==='attributes'?r.attributeName:r.type)));window.qaOb.observe(e,{attributes:true,attributeFilter:['hidden','disabled','class'],childList:true,characterData:true,subtree:true});}""")
      for uid in ids:
       c=pg.locator(f'.page:not([hidden]) [data-pres-id="{uid}"]')
@@ -47,12 +52,24 @@ with tempfile.TemporaryDirectory() as td:
        c.check()
       expect(c).to_be_checked();expect(btn).to_be_enabled()
      assert set(estado(tipo)["turno"]["presentes"])==set(ids)
+     def conferir_presentes():
+      expect(card_presentes).to_have_attribute("aria-label","Ver lista de presentes: 4 presentes")
+      antes=estado(tipo)["rev"]
+      card_presentes.click();expect(mod).to_be_visible()
+      expect(mod.locator(".saida-presentes-nomes li")).to_have_text(["Pessoa Qa "+k for k in "ABCD"])
+      assert mod.evaluate("e=>e.getBoundingClientRect().width<=innerWidth && e.scrollWidth<=e.clientWidth+1")
+      assert mod.get_by_role("button").count()==1
+      mod.get_by_role("button",name="Fechar").click();expect(mod).not_to_be_visible()
+      assert estado(tipo)["rev"]==antes
+     conferir_presentes()
      assert pg.evaluate("window.qaMudancas")==[],("pisca presença",tipo,pg.evaluate("window.qaMudancas"))
      pg.get_by_role("button",name="Continuar",exact=True).click()
+     conferir_presentes()
      if tipo=="nc":pg.locator("#nc-fluxo-limite").fill("1")
      pg.get_by_role("button",name=gerar,exact=True).click()
      sec=pg.locator(".page:not([hidden]) "+(".saida-previa-conferencia" if tipo=="designacao" else ".nc-previa-unificada"));expect(sec).to_be_visible();expect(sec.get_by_role("heading",name="Prévia das duplas" if tipo=="designacao" else "Prévia das listas",exact=True)).to_be_visible()
      cards=sec.locator(".saida-previa-grupo" if tipo=="designacao" else ".nc-previa-pessoa");expect(cards).to_have_count(2)
+     conferir_presentes()
      expect(cards.first).to_be_visible();expect(cards.last).to_be_visible()
      antes=cards.locator("h4" if tipo=="designacao" else ".nc-previa-nome").all_text_contents()
      if tipo=="nc":

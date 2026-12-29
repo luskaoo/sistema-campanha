@@ -235,3 +235,19 @@
 .saida-classificar-campos select{width:100%;min-width:0;box-sizing:border-box;min-height:44px;padding:.45rem .35rem;font-size:.9rem}
 .saida-classificar-item button{width:100%;min-height:44px;margin:0}
 @media(max-width:360px){.saida-classificar-campos{grid-template-columns:1fr}}
+
+/* Contagem de presentes: consulta, sem alterar a seleção de presença. */
+:is(#designacao,#nc-app,#ncp-app) .saida-card-presentes{
+ display:grid;grid-template-columns:minmax(0,1fr) 18px;gap:.2rem .4rem;align-items:center;min-width:0;min-height:44px;
+ background:#fff1df;color:#784710;border:1px solid #d4bfa1;border-radius:.65rem;padding:.45rem .6rem;text-align:left;margin:0;box-shadow:none;
+}
+:is(#designacao,#nc-app,#ncp-app) .saida-card-presentes .saida-card-presentes-contagem{font-size:.9rem;font-weight:750;color:#784710;text-align:left;overflow-wrap:anywhere}
+.saida-card-presentes-nota{grid-column:1;font-size:.72rem;font-weight:400;color:var(--muted,#746957);line-height:1.2}
+.saida-card-presentes-nota[hidden]{display:none!important}
+.saida-card-presentes-seta{grid-column:2;grid-row:1 / span 2;display:grid;place-items:center}
+.saida-card-presentes-seta svg{transform:rotate(-90deg);width:16px;height:16px}
+.saida-presentes-modal{width:min(92vw,420px);max-width:calc(100vw - 24px);max-height:80dvh;overflow:auto}
+.saida-presentes-total{font-size:1rem;font-weight:700;color:#784710;margin:.5rem 0}
+.saida-presentes-nomes{list-style:none;padding:0;margin:.5rem 0;max-height:min(50dvh,26rem);overflow-y:auto;overscroll-behavior:contain;border:1px solid var(--line);border-radius:.65rem}
+.saida-presentes-nomes li{padding:.72rem .85rem;line-height:1.3;overflow-wrap:anywhere}
+.saida-presentes-nomes li+li{border-top:1px solid var(--line)}

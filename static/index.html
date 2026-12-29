@@ -1425,7 +1425,7 @@ html.anotar-ios-app #anotar-estrutura > nav {
 #figurinhas .fig-mascotes>small{display:block;margin-top:.3rem;color:#746957}
 </style>
 <link rel="stylesheet" href="/designacao-piloto.css?v=18">
-<link rel="stylesheet" href="/nc-piloto.css?v=15">
+<link rel="stylesheet" href="/nc-piloto.css?v=16">
 <style>
 #ficha .v2-turno-selecao{width:100%;min-width:0;max-height:min(42dvh,24rem);overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;display:flex;flex-direction:column;gap:.25rem}
 #ficha .v2-turno-row{display:grid;grid-template-columns:22px minmax(0,1fr);flex:0 0 auto;align-items:center;gap:.65rem;min-width:0;padding:.5rem;border-bottom:1px solid var(--line);min-height:44px;font-size:.9rem;cursor:pointer}
@@ -5827,11 +5827,11 @@ window.AnotarMaps=(()=>{
   return {url,link,proxima,escolher,cidadeSarandi};
 })();
 </script>
-<script src="/nao-em-casa.js?v=47"></script>
+<script src="/nao-em-casa.js?v=48"></script>
 <script src="/mural.js?v=24"></script>
 <script src="/figurinhas.js?v=18"></script>
-<script src="/designacao-piloto.js?v=41"></script>
-<script src="/nc-piloto.js?v=10"></script>
+<script src="/designacao-piloto.js?v=42"></script>
+<script src="/nc-piloto.js?v=11"></script>
 <script src="/territorio-quadras.js?v=1"></script>
 <script src="/agenda.js?v=campanha-retornos-21"></script>
 <script src="/instalar-anotar.js?v=3"></script>
@@ -5855,7 +5855,7 @@ window.AnotarMaps=(()=>{
     document.getElementById("app-iniciando").hidden=true;
     document.querySelector("nav").hidden=false;
     // Não recarrega automaticamente: pode haver uma anotação em andamento.
-    const local=202, painel=document.getElementById("app-atualizacao"), botao=document.getElementById("app-atualizar");
+    const local=203, painel=document.getElementById("app-atualizacao"), botao=document.getElementById("app-atualizar");
     let verificada=0, nova=0, conferindo=false;
     async function conferir(){
       if(convite||redefinicao||document.hidden||!navigator.onLine||conferindo||Date.now()-verificada<5000)return;
