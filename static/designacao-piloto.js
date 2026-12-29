@@ -312,9 +312,14 @@ function botaoListaPresenca(n,aberto,fn){
 function atualizarBotaoListaPresenca(b,n,aberto){
  b.setAttribute("aria-expanded",String(aberto));b.setAttribute("aria-label",aberto?"Recolher lista de usuários":"Mostrar lista de usuários");b.innerHTML=rotuloListaPresenca(n,aberto);
 }
-function botaoTurno(b,ativa,encerrar,fn){
- b.hidden=false;b.disabled=false;b.textContent=ativa?encerrar:"Iniciar";
- b.classList.toggle("saida-turno-ativa",!!ativa);b.onclick=fn;
+function botaoTurno(b,ativa,encerrar,fn,desabilitado=false){
+ // Repeated read-only refreshes must not change a stable control or its opacity.
+ const rotulo=ativa?encerrar:"Iniciar";
+ if(b.hidden)b.hidden=false;
+ if(b.disabled!==desabilitado)b.disabled=desabilitado;
+ if(b.textContent!==rotulo)b.textContent=rotulo;
+ if(b.classList.contains("saida-turno-ativa")!==!!ativa)b.classList.toggle("saida-turno-ativa",!!ativa);
+ b.onclick=fn;
 }
 function presencaFechadaHTML(){return '<div class="nc-card saida-presenca-fechada"><h3>Presença fechada</h3><p class="nc-nota">Toca em Iniciar para abrir a presença aos publicadores. A saída fica aberta até encerrares.</p></div>';}
 function montarPresenca(raiz,tipo,ler,executar,ui){
@@ -767,16 +772,17 @@ function limparAcoesTopo(){
 }
 function render(){
  if(!S?.d||$("designacao").hidden)return;
- limparAcoesTopo();
  const gerencia=S.d.gerencia&&S.aba==="gestao";
- const reiniciar=$("des-reiniciar");reiniciar.hidden=!gerencia;reiniciar.disabled=!S.d.ativa;
+ const reiniciar=$("des-reiniciar");
  if(gerencia){
+  if(reiniciar.hidden)reiniciar.hidden=false;
+  if(reiniciar.disabled===!!S.d.ativa)reiniciar.disabled=!S.d.ativa;
   const s=S;botaoTurno($("des-iniciar"),s.d.ativa,"Encerrar designação",async()=>{
    if(S!==s||s.ocupado||s.gerandoPrevia||s.aba!=="gestao")return;
    if(!s.d.ativa){if(s.piloto&&s.simData){novoTeste(s,s.baseSim,true);render();return;}await atualizar({acao:"iniciar"},s);return;}
    await encerrarDesignacao();
   });
- }
+ }else limparAcoesTopo();
  const estado=S,d=S.d,el=$("des-conteudo"),g=d.recebida;el.classList.toggle("des-consulta",d.ativa&&d.gerencia&&estado.aba==="gestao"&&emConsulta(estado));el.classList.toggle("des-publicada",d.ativa&&d.gerencia&&estado.aba==="gestao"&&designacaoPublicada(d.turno));
  const executar=j=>atualizar(j,estado);const buscaAtiva=document.activeElement?.id==="des-busca-dupla";renderSimToolbar(estado);
  $("des-gerenciar").hidden=!d.gerencia;$("des-minha").hidden=!d.gerencia;$("des-minha").parentElement.hidden=!d.gerencia||!!estado.piloto;$("des-minha").setAttribute("aria-pressed",String(S.aba==="minha"));$("des-gerenciar").setAttribute("aria-pressed",String(S.aba==="gestao"));$("des-gerenciar").classList.toggle("nc-primario",S.aba==="gestao");$("des-minha").classList.toggle("nc-primario",S.aba==="minha");
@@ -1072,7 +1078,7 @@ async function abrir(eu,suprimirRetomar=false){
  $("des-conteudo").textContent="Carregando…";msg("");
  await atualizar();if(S!==s)return;
  try{const r=await fetch("/api/territorios",{cache:"no-store"}),t=await r.json();if(S!==s)return;s.quantidades=t.quadras||{};if(t.dinamico){const m=await fetch("/api/territorios/dinamico",{cache:"no-store"});if(m.ok&&S===s)s.mapa=await m.json();}render()}catch{}
- timer=setInterval(async()=>{if(S!==s||s.ocupado||$("designacao").hidden)return;try{const d=await api("designacao");if(S!==s||d.rev===s.d?.rev&&d.ativa===s.d?.ativa)return;if(s.aba==="minha"){s.d=d;render()}else if(!s.ui.novo&&!s.ui.editar&&(JSON.stringify(s.config)===JSON.stringify(s.d?.turno?.config||{})||d.id===s.d?.id&&JSON.stringify(d.turno?.config||{})===JSON.stringify(s.d?.turno?.config||{}))){sincronizarDesignacao(s,d,true);preservar($("des-conteudo"),render,".saida-lista-presentes")}else msg("A saída mudou. Toca em Atualizar para conferir as presenças.")}catch{}},12000);
+ timer=setInterval(async()=>{if(S!==s||s.ocupado||$("designacao").hidden)return;try{const d=await api("designacao");if(S!==s||s.ocupado||d.rev<s.d?.rev||d.rev===s.d?.rev&&d.ativa===s.d?.ativa)return;if(s.aba==="minha"){s.d=d;render()}else if(!s.ui.novo&&!s.ui.editar&&(JSON.stringify(s.config)===JSON.stringify(s.d?.turno?.config||{})||d.id===s.d?.id&&JSON.stringify(d.turno?.config||{})===JSON.stringify(s.d?.turno?.config||{}))){sincronizarDesignacao(s,d,true);preservar($("des-conteudo"),render,".saida-lista-presentes")}else msg("A saída mudou. Toca em Atualizar para conferir as presenças.")}catch{}},12000);
 }
 function fechar(){clearInterval(timer);S=null;seq++;limparAcoesTopo();if($("des-conteudo"))$("des-conteudo").replaceChildren();if($("des-simulacao")){$("des-simulacao").hidden=true;$("des-simulacao").replaceChildren();}}
 // A configuração definitiva do mapa é separada da simulação, somente Master no piloto.

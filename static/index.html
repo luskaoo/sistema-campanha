@@ -5810,10 +5810,10 @@ window.AnotarMaps=(()=>{
   return {url,link,proxima,escolher,cidadeSarandi};
 })();
 </script>
-<script src="/nao-em-casa.js?v=39"></script>
+<script src="/nao-em-casa.js?v=40"></script>
 <script src="/mural.js?v=24"></script>
 <script src="/figurinhas.js?v=18"></script>
-<script src="/designacao-piloto.js?v=34"></script>
+<script src="/designacao-piloto.js?v=35"></script>
 <script src="/nc-piloto.js?v=8"></script>
 <script src="/territorio-quadras.js?v=1"></script>
 <script src="/agenda.js?v=campanha-retornos-21"></script>
@@ -5838,7 +5838,7 @@ window.AnotarMaps=(()=>{
     document.getElementById("app-iniciando").hidden=true;
     document.querySelector("nav").hidden=false;
     // Não recarrega automaticamente: pode haver uma anotação em andamento.
-    const local=194, painel=document.getElementById("app-atualizacao"), botao=document.getElementById("app-atualizar");
+    const local=195, painel=document.getElementById("app-atualizacao"), botao=document.getElementById("app-atualizar");
     let verificada=0, nova=0, conferindo=false;
     async function conferir(){
       if(convite||redefinicao||document.hidden||!navigator.onLine||conferindo||Date.now()-verificada<5000)return;

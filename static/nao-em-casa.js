@@ -518,43 +518,58 @@ function painel(container){
   const limLinha=linha("Máximo de casas por grupo",limite),limiteLabel=limLinha.firstElementChild;
   const total=E("div","","ncp-totais");
   configCard.append(total,limLinha,linha("Territórios",territorio));
-  let turno=null,uiTurno={},turnoOcupado=false;
+  let turno=null,uiTurno={},turnoOcupado=false,turnoMutacao=false,consultaTurno=null;
   const turnoTopo=E("div"),turnoPresenca=E("div"),turnoDuplas=E("div");
   function estadoTopo(){
     if(!container.isConnected)return;
     const reiniciar=document.getElementById("nc-reiniciar"),presenca=document.getElementById("nc-abrir-presenca");
-    if(presenca&&!presenca.hidden)presenca.disabled=turnoOcupado||operando;
-    if(reiniciar&&!reiniciar.hidden)reiniciar.disabled=turnoOcupado||operando||!turno?.ativa;
+    const ocupado=turnoMutacao||operando;
+    const reiniciarBloqueado=ocupado||!turno?.ativa;
+    if(presenca&&!presenca.hidden&&presenca.disabled!==ocupado)presenca.disabled=ocupado;
+    if(reiniciar&&!reiniciar.hidden&&reiniciar.disabled!==reiniciarBloqueado)reiniciar.disabled=reiniciarBloqueado;
   }
   function atualizarTopo(){
     const reiniciar=document.getElementById("nc-reiniciar"),abrir=document.getElementById("nc-abrir-presenca");
     if(!reiniciar||!abrir||!container.isConnected)return;
-    reiniciar.hidden=false;
+    if(reiniciar.hidden)reiniciar.hidden=false;
     const ok=()=>container.isConnected&&!container.closest(".page")?.hidden&&!turnoOcupado&&!operando;
     window.AnotarSaidas.botaoTurno(abrir,!!turno?.ativa,"Encerrar lista",async()=>{
+      const ativaEsperada=!!turno?.ativa,idEsperado=turno?.id;
+      // Wait for an in-flight GET rather than dimming the button or losing the tap.
+      if(consultaTurno)await consultaTurno;
       if(!ok())return;
+      if(ativaEsperada!==!!turno?.ativa||idEsperado!==turno?.id){status.textContent="A saída mudou. Confere e tenta novamente.";return;}
       if(!turno?.ativa){await acao(abrir,async()=>{await iniciarSaida();uiTurno.aberto=true;etapa=1;montarTurno();montarEtapa();});return;}
       encerrarSaida();
-    });
+    },turnoMutacao||operando);
     estadoTopo();
-    reiniciar.onclick=()=>{if(!ok())return;confirmar("Reiniciar preparação?","Limpa somente a prévia e os ajustes desta preparação. Presenças, listas já enviadas e registros permanecem.","Reiniciar",async()=>{
+    reiniciar.onclick=async()=>{if(consultaTurno)await consultaTurno;if(!ok())return;confirmar("Reiniciar preparação?","Limpa somente a prévia e os ajustes desta preparação. Presenças, listas já enviadas e registros permanecem.","Reiniciar",async()=>{
+      if(consultaTurno)await consultaTurno;
       if(!ok())throw Error("Aguarda a atualização da saída e tenta novamente.");
       previa.replaceChildren();reqAtual=null;gruposLocais=[];modo="duplas";limite.value=20;territoriosSelecionados=null;atualizarTerritorio();status.textContent="Preparação reiniciada. Listas existentes preservadas.";ir(1);
     });};
     function encerrarSaida(){if(!ok()||!turno?.ativa)return;const id=turno.id,rev=turno.rev;confirmar("Encerrar listas desta saída?","As listas vinculadas à saída serão encerradas; registros e retornos serão preservados.","Encerrar",async()=>{
+      if(consultaTurno)await consultaTurno;
       if(!ok()||!turno?.ativa||turno.id!==id||turno.rev!==rev)throw Error("A saída mudou. Confere e tenta novamente.");
       if(!await acaoTurno({acao:"encerrar"}))throw Error(status.textContent||"Não foi possível encerrar.");
       await carregar();etapa=1;montarEtapa();
     });}
   }
   async function acaoTurno(j=null){
-    if(turnoOcupado)return false;turnoOcupado=true;estadoTopo();
+    if(turnoOcupado)return false;turnoOcupado=true;turnoMutacao=!!j;
+    let liberarConsulta;
+    if(!j)consultaTurno=new Promise(resolve=>{liberarConsulta=resolve;});
+    else estadoTopo();
     try{const novo=await window.AnotarSaidas.api("nc",j?{...j,id:turno?.id,rev:turno?.rev}:null);
       if(!j&&turno&&novo.rev===turno.rev&&novo.ativa===turno.ativa)return true;
       if(!j&&(uiTurno.novo||uiTurno.editar)){status.textContent="A presença mudou. Atualiza quando terminares a edição.";return true;}
       if(novo.id!==turno?.id){uiTurno.aberto=true;uiTurno.busca="";if(turno){etapa=1;previa.replaceChildren();reqAtual=null;gruposLocais=[];}}turno=novo;montarTurno();if(j&&etapa===3){previa.replaceChildren();reqAtual=null;etapa=2;}montarEtapa();return true}
     catch(e){status.textContent=e.message;if(e.status===409)try{turno=await window.AnotarSaidas.api("nc");montarTurno()}catch{}return false}
-    finally{turnoOcupado=false;estadoTopo();}
+    finally{
+      turnoOcupado=false;turnoMutacao=false;
+      if(liberarConsulta){consultaTurno=null;liberarConsulta();}
+      if(j)estadoTopo();
+    }
   }
   function montarTurno(){
     if(!turno)return;
