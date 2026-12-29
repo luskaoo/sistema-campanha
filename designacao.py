@@ -95,7 +95,7 @@ def casal_confirmado(ids,ps):
             and ps[0].get("conjuge")==ids[1] and ps[1].get("conjuge")==ids[0])
 
 
-def validar_grupos(grupos, presentes, pessoas):
+def validar_grupos(grupos, presentes, pessoas, permitir_manual=False):
     if not isinstance(grupos,list) or not 1<=len(grupos)<=160:
         raise ValueError("Gere pelo menos uma designação.")
     todos=[]
@@ -103,6 +103,9 @@ def validar_grupos(grupos, presentes, pessoas):
         ids=grupo.get("ids") if isinstance(grupo,dict) else None
         if not isinstance(ids,list) or len(ids) not in (1,2,3) or any(type(i) is not int or i not in pessoas for i in ids):
             raise ValueError("Confira a composição das duplas.")
+        if permitir_manual and grupo.get("manual") is True:
+            todos+=ids
+            continue
         ps=[pessoas[i] for i in ids]
         menores=[p for p in ps if p["faixa"] in ("Adolescente","Criança")]
         if any(p["grupo"] not in ("H","M") or p["faixa"] not in FAIXAS for p in ps):
@@ -592,17 +595,22 @@ def registrar(app, db, exige, corpo, inserir_usuario, auditar, titulo_limpo, cha
                         s["horas"]=h;s["expira"]=time.time()+3600*h
                     elif acao=="previa":
                         grupos=j.get("grupos")
+                        if isinstance(grupos,list):
+                            manuais={chave_grupo(gp["ids"]) for gp in s["grupos"] if gp.get("manual") is True}
+                            for gp in grupos:
+                                if isinstance(gp,dict) and isinstance(gp.get("ids"),list) and all(type(i) is int for i in gp["ids"]):
+                                    gp["manual"]=chave_grupo(gp["ids"]) in manuais
                         if tipo=="designacao" and j.get("preservar_duplas") is True:
                             designados=[i for gp in s["grupos"] for i in gp["ids"]]
                             if not set(designados)<=set(s["presentes"]):raise ValueError("Confere as presenças dos grupos.")
-                            validar_grupos(grupos,designados,ps)
+                            validar_grupos(grupos,designados,ps,permitir_manual=True)
                             if [gp["ids"] for gp in grupos]!=[gp["ids"] for gp in s["grupos"]]:raise ValueError("Preserva a composição dos grupos ao definir quadras.")
                             s["modo_designacao"]="territorio"
                         elif tipo=="designacao" and j.get("pendentes_a2") is True:
                             ids=[i for gp in grupos if isinstance(gp,dict) and isinstance(gp.get("ids"),list) for i in gp["ids"]] if isinstance(grupos,list) else []
                             if any(type(i) is not int or i not in s["presentes"] for i in ids):raise ValueError("Confere as presenças dos grupos.")
-                            validar_grupos(grupos,ids,ps)
-                        else:validar_grupos(grupos,s["presentes"],ps)
+                            validar_grupos(grupos,ids,ps,permitir_manual=True)
+                        else:validar_grupos(grupos,s["presentes"],ps,permitir_manual=True)
                         if tipo=="designacao":
                             cfg=j.get("config")
                             if not isinstance(cfg,dict) or len(cfg)>999:raise ValueError("Confira territórios.")
@@ -631,62 +639,67 @@ def registrar(app, db, exige, corpo, inserir_usuario, auditar, titulo_limpo, cha
                                         if usados[k]>capacidades[k]:raise ValueError("Limite de duplas por quadra excedido.")
                             s["config"]=config_validada
                         s["grupos"]=[{"ids":grupo["ids"],"quadras":grupo.get("quadras",[]) if tipo=="designacao" else [],
-                                      **({"excessos":grupo["excessos"]} if tipo=="designacao" and grupo.get("excessos") else {})} for grupo in grupos]
+                                      **({"excessos":grupo["excessos"]} if tipo=="designacao" and grupo.get("excessos") else {}), **({"manual":True} if grupo.get("manual") is True else {})} for grupo in grupos]
                     elif acao=="trocar_dupla_nc" and tipo=="nc":
                         a,b=j.get("participante"),j.get("com")
                         la,lb=j.get("lista_a"),j.get("lista_b")
-                        if any(type(i) is not int for i in (a,b,la,lb)) or a==b or la==lb:
+                        manual_override=j.get("manual") is True
+                        if any(type(i) is not int for i in (a,b,la)) or a==b or la==lb or (type(lb) is not int and not (manual_override and lb is None)):
                             raise ValueError("Confira os participantes e as listas.")
-                        lis=[c.execute("SELECT * FROM nc_listas WHERE id=? AND cong=? AND fechada IS NULL AND expira>?",(lid,cid,time.time())).fetchone() for lid in (la,lb)]
+                        lids=(la,lb) if lb is not None else (la,)
+                        lis=[c.execute("SELECT * FROM nc_listas WHERE id=? AND cong=? AND fechada IS NULL AND expira>?",(lid,cid,time.time())).fetchone() for lid in lids]
                         if any(l is None for l in lis):return err("As listas mudaram. Atualize antes de trocar.",409)
-                        va,vb=[vinculo_nc(c,l) for l in lis]
-                        if not va or not vb or va["saida"]!=s["id"] or vb["saida"]!=s["id"] or va["ids"]!=j.get("grupo_a") or vb["ids"]!=j.get("grupo_b") or a not in va["ids"] or b not in vb["ids"]:
+                        vs=[vinculo_nc(c,l) for l in lis];va=vs[0];vb=vs[1] if len(vs)>1 else None
+                        if not va or va["saida"]!=s["id"] or va["ids"]!=j.get("grupo_a") or a not in va["ids"] or (lb is not None and (not vb or vb["saida"]!=s["id"] or vb["ids"]!=j.get("grupo_b") or b not in vb["ids"])):
                             return err("As duplas mudaram. Atualize antes de trocar.",409)
-                        envolvidos=va["ids"]+vb["ids"]
+                        envolvidos=va["ids"]+(vb["ids"] if vb else [b])
                         if len(envolvidos)!=len(set(envolvidos)) or not set(envolvidos)<=set(s["presentes"]):
                             return err("Confere as presenças antes de trocar.",409)
                         ga=next((gp for gp in s["grupos"] if gp["ids"]==va["ids"]),None)
-                        gb=next((gp for gp in s["grupos"] if gp["ids"]==vb["ids"]),None)
-                        if not ga or not gb or ga is gb:return err("A composição da saída mudou. Atualize.",409)
-                        na=[b if i==a else i for i in va["ids"]];nb=[a if i==b else i for i in vb["ids"]]
-                        validar_grupos([{"ids":na},{"ids":nb}],envolvidos,ps)
+                        gb=next((gp for gp in s["grupos"] if gp["ids"]==vb["ids"]),None) if vb else None
+                        if not ga or (vb and (not gb or ga is gb)) or (not vb and any(b in gp["ids"] for gp in s["grupos"])):return err("A composição da saída mudou. Atualize.",409)
+                        na=[b if i==a else i for i in va["ids"]];nb=[a if i==b else i for i in vb["ids"]] if vb else []
+                        novos_grupos=[{"ids":na,"manual":manual_override}]+([{"ids":nb,"manual":manual_override}] if vb else [])
+                        validar_grupos(novos_grupos,[i for gp in novos_grupos for i in gp["ids"]],ps,permitir_manual=manual_override)
                         for lid,x in listar_vinculos_nc(c,cid,s["id"]):
-                            if lid not in (la,lb) and set(x["ids"]).intersection(envolvidos) and c.execute("SELECT 1 FROM nc_listas WHERE id=? AND fechada IS NULL AND expira>?",(lid,time.time())).fetchone():
+                            if lid not in lids and set(x["ids"]).intersection(envolvidos) and c.execute("SELECT 1 FROM nc_listas WHERE id=? AND fechada IS NULL AND expira>?",(lid,time.time())).fetchone():
                                 return err("Um participante tem outra lista ativa. Atualize.",409)
-                        if c.execute("SELECT 1 FROM nc_casas a JOIN nc_retornos r ON r.casa=a.id WHERE a.lista IN (?,?) AND r.estado='revisar' LIMIT 1",(la,lb)).fetchone() or c.execute("SELECT 1 FROM nc_casas a JOIN nc_voltas v ON v.casa=a.id WHERE a.lista IN (?,?) AND v.estado='revisar' LIMIT 1",(la,lb)).fetchone():
-                            return err("Confira os retornos pendentes antes de trocar.",409)
-                        if j.get("confirmar_sincronizado") is not True:
-                            return err("Confirme que as duas duplas sincronizaram as anotações antes da troca.",409)
-                        # Preserve exact list and address IDs, route, all saved attempts and actual authors.
-                        for l,v,novos in zip(lis,(va,vb),(na,nb)):
+                        for l in lis:
+                            if c.execute("SELECT 1 FROM nc_casas a JOIN nc_retornos r ON r.casa=a.id WHERE a.lista=? AND r.estado='revisar' LIMIT 1",(l["id"],)).fetchone() or c.execute("SELECT 1 FROM nc_casas a JOIN nc_voltas v ON v.casa=a.id WHERE a.lista=? AND v.estado='revisar' LIMIT 1",(l["id"],)).fetchone():
+                                return err("Confira os retornos pendentes antes de trocar.",409)
+                        if j.get("confirmar_sincronizado") is not True:return err("Confirme que as duplas sincronizaram as anotações antes da troca.",409)
+                        for l,v,novos,gp in zip(lis,vs,[na,nb],[ga,gb]):
                             c.execute("UPDATE nc_listas SET usuario=?,nome=? WHERE id=? AND cong=?",(novos[0],ps[novos[0]]["nome"],l["id"],cid))
                             salvar(c,"saida_nc_lista:"+str(l["id"]),{**v,"ids":novos,"nomes":[ps[i]["nome"] for i in novos],"autores_anteriores":{**v.get("autores_anteriores",{}),**{str(i):n for i,n in zip(v["ids"],v["nomes"])}}})
-                            # Old external bearer links no longer authorize the former group.
                             c.execute("DELETE FROM nc_links WHERE lista=?",(l["id"],))
-                        ga["ids"]=na;gb["ids"]=nb
-                        historico_add(d,[ga,gb])
-                        auditar(c,"saida_nc_troca_dupla",f"Troca entre participantes #{a} e #{b} nas listas #{la} e #{lb}; endereços e retornos preservados.",cong=cid)
+                            gp["ids"]=novos
+                            if manual_override:gp["manual"]=True
+                        historico_add(d,[ga]+([gb] if gb else []))
+                        auditar(c,"saida_nc_troca_dupla",f"Troca {'manual' if manual_override else 'compatível'} entre participantes #{a} e #{b}; endereços e retornos preservados.",cong=cid)
                     elif acao=="trocar_dupla" and tipo=="designacao":
-                        a,b=j.get("participante"),j.get("com")
+                        a,b=j.get("participante"),j.get("com");manual_override=j.get("manual") is True
                         if type(a) is not int or type(b) is not int or a==b or a not in s["presentes"] or b not in s["presentes"]:
-                            raise ValueError("Seleciona dois participantes presentes, de duplas diferentes.")
+                            raise ValueError("Seleciona dois participantes presentes.")
                         ga=next((gp for gp in s["grupos"] if a in gp["ids"]),None)
                         gb=next((gp for gp in s["grupos"] if b in gp["ids"]),None)
-                        if not ga or not gb or ga is gb:
-                            raise ValueError("Seleciona participantes de duas duplas diferentes.")
-                        if j.get("grupo_a")!=ga["ids"] or j.get("grupo_b")!=gb["ids"]:
+                        if not ga or ga is gb or (not gb and not manual_override):raise ValueError("Seleciona participantes de grupos diferentes.")
+                        if j.get("grupo_a")!=ga["ids"] or j.get("grupo_b")!=(gb["ids"] if gb else []):
                             return err("As duplas mudaram. Confere a prévia antes de trocar.",409)
-                        envolvidos=ga["ids"]+gb["ids"]
+                        envolvidos=ga["ids"]+(gb["ids"] if gb else [b])
                         if not set(envolvidos)<=set(s["presentes"]):raise ValueError("A presença mudou. Confere as duplas.")
-                        na=[b if i==a else i for i in ga["ids"]]
-                        nb=[a if i==b else i for i in gb["ids"]]
-                        validar_grupos([{"ids":na},{"ids":nb}],envolvidos,ps)
+                        na=[b if i==a else i for i in ga["ids"]];nb=[a if i==b else i for i in gb["ids"]] if gb else []
+                        novos=[{"ids":na,"manual":manual_override}]+([{"ids":nb,"manual":manual_override}] if gb else [])
+                        validar_grupos(novos,[i for gp in novos for i in gp["ids"]],ps,permitir_manual=manual_override)
                         publicados=[i for i in envolvidos if str(i) in s["recebidas"]]
                         if publicados and j.get("confirmar_publicadas") is not True:
                             return err("Confirma a troca das duplas já enviadas; será necessário reenviá-las.",409)
-                        ga["ids"]=na;gb["ids"]=nb
+                        ga["ids"]=na
+                        if manual_override:ga["manual"]=True
+                        if gb:
+                            gb["ids"]=nb
+                            if manual_override:gb["manual"]=True
                         for i in publicados:s["recebidas"].pop(str(i),None)
-                        auditar(c,"saida_troca_dupla",f"Troca entre participantes #{a} e #{b}; demais duplas e quadras preservadas.",cong=cid)
+                        auditar(c,"saida_troca_dupla",f"Troca {'manual' if manual_override else 'compatível'} entre participantes #{a} e #{b}; demais duplas e quadras preservadas.",cong=cid)
                     elif acao=="sugerir_pendentes" and tipo=="designacao":
                         # Append new groups only. Revision, congregation, presence, age and capacity remain authoritative.
                         novos=j.get("grupos")
@@ -761,7 +774,7 @@ def registrar(app, db, exige, corpo, inserir_usuario, auditar, titulo_limpo, cha
                         # Late arrivals may remain pending while already valid groups are sent.
                         designados=[i for gp in s["grupos"] for i in gp["ids"]]
                         if not set(designados)<=set(s["presentes"]):raise ValueError("Confere as presenças dos grupos.")
-                        validar_grupos(s["grupos"],designados,ps)
+                        validar_grupos(s["grupos"],designados,ps,permitir_manual=True)
                         alvos=j.get("usuarios")
                         if not isinstance(alvos,list) or not alvos or any(type(i) is not int or i not in designados for i in alvos):raise ValueError("Confira os destinatários.")
                         selecionadas=[gp for gp in s["grupos"] if any(i in alvos for i in gp["ids"])]

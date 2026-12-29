@@ -121,7 +121,7 @@ with TemporaryDirectory(prefix="anotar-nc-oficial-") as tmp:
                         const search=r('.nc-listas-ferramentas input'), view=r('.nc-listas-ferramentas button');
                         const ck=r('.nc-lista-presentes input[type=checkbox]');
                         return Math.abs((h.top+h.bottom)-(t.top+t.bottom))<3 && t.right<=x.right+1 &&
-                            steps.length===3 && steps.every(b=>b.width>=44&&b.height>=44&&Math.abs(b.top-steps[0].top)<1) &&
+                            steps.length===4 && steps.every(b=>b.width>=44&&b.height>=44&&Math.abs(b.top-steps[0].top)<1) &&
                             actions.length===2 && actions[0].right+6<=actions[1].left &&
                             Math.abs(actions[0].top-actions[1].top)<1 && Math.abs(actions[0].left-card.left)<2 &&
                             Math.abs(actions[1].right-card.right)<2 && Math.abs(f.left-card.left)<2 &&

@@ -385,7 +385,9 @@ def registrar(app, db, exige, corpo, resumo, candidatos, gravar, corrigir_visita
         vinc=saidas.vinculo_nc(c,lst)
         if vinc:
             d["nome"]=" | ".join(vinc["nomes"])
-            if gestao:d.update(dupla=vinc["ids"],saida_id=vinc["saida"])
+            if gestao:
+                d.update(dupla=vinc["ids"],saida_id=vinc["saida"])
+                if roteiro:d["territorios_geracao"]=roteiro["territorios"]
         if gestao:
             d["usuario"]=lst["usuario"]
         limite=fim(lst,por_link)
@@ -540,7 +542,7 @@ def registrar(app, db, exige, corpo, resumo, candidatos, gravar, corrigir_visita
                 if modo=="individual" and len(gs)!=1:return erro("Escolha listas individuais.")
             if len(set(ids))!=len(ids):return erro("Cada participante só pode entrar uma vez.")
             if modo=="duplas":
-                try:saidas.validar_grupos(grupos,ids,pessoas)
+                try:saidas.validar_grupos(grupos,ids,pessoas,permitir_manual=True)
                 except ValueError as e:return erro(str(e))
             excl=set(excluir)
             fila={k:v for k,v in fila.items() if (terr is None or v["territorio"] in terr) and piloto_chave(v) not in excl}
@@ -560,7 +562,7 @@ def registrar(app, db, exige, corpo, resumo, candidatos, gravar, corrigir_visita
                         usadas.update(cs);plano[u]=[por_chave[k] for k in cs]
                 descritos={u:descrever_blocos(plano[u],geo,pos) for u in titulares}
                 return resp(dict(simulacao=True,total=len(fila),restantes=len(fila)-sum(len(v) for v in plano.values()),
-                    listas=[dict(ids=gr["ids"],casas=[casa(r) for r in descritos[u][0]],**descritos[u][1])
+                    listas=[dict(ids=gr["ids"],casas=[casa(r) for r in descritos[u][0]],**descritos[u][1],**({"manual":True} if gr.get("manual") is True else {}))
                             for gr,u in zip(grupos,titulares)]))
 
     @app.post("/api/nao-em-casa/gerar")
@@ -608,7 +610,7 @@ def registrar(app, db, exige, corpo, resumo, candidatos, gravar, corrigir_visita
                     if j.get("modo_nc")=="individual":
                         if any(len(gp["ids"])!=1 for gp in novos):raise ValueError("Confira as listas individuais.")
                     elif j.get("modo_nc")=="duplas":
-                        saidas.validar_grupos(novos,participantes,ps)
+                        saidas.validar_grupos(novos,participantes,ps,permitir_manual=True)
                     else:raise ValueError("Confira o modo de trabalho.")
                     grupos={gp["ids"][0]:gp["ids"] for gp in novos}
                     if set(grupos)!=set(ids):raise ValueError("Confira os titulares das listas.")
@@ -662,11 +664,14 @@ def registrar(app, db, exige, corpo, resumo, candidatos, gravar, corrigir_visita
                         salvar_roteiro(c,lid,pares,territorios)
                         listas.append(lid)
                 if pareamento:
-                    efetivos=[{"ids":pareamento[2][u],"quadras":[]} for u in ids if confirmadas[str(u)]]
+                    manuais={gp["ids"][0] for gp in (novos or []) if gp.get("manual") is True}
+                    efetivos=[{"ids":pareamento[2][u],"quadras":[],**({"manual":True} if u in manuais else {})} for u in ids if confirmadas[str(u)]]
                     if novos is not None:
                         # Só substitui rascunhos dos participantes recém-atendidos.
                         usados_ids={i for gp in efetivos for i in gp["ids"]}
                         pareamento[1]["grupos"]=[gp for gp in pareamento[1]["grupos"] if not usados_ids.intersection(gp["ids"])]+efetivos
+                    if novos is not None:
+                        pareamento[1]["config_nc"]={"modo":j["modo_nc"],"limite":limite,"territorios":sorted(territorios) if territorios is not None else None}
                     if novos is None or j.get("modo_nc")=="duplas":
                         saidas.historico_add(pareamento[0],efetivos)
                     saidas.gravar_estado(c,g.cong,pareamento[0])

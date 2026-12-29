@@ -285,3 +285,14 @@
 
 :is(#designacao,#nc-app) .saida-listas-ferramentas.saida-ferramentas-compactas{grid-template-columns:minmax(0,1fr) 44px;align-items:center;gap:.45rem}
 :is(#designacao,#nc-app) .saida-ferramentas-compactas .saida-consultar{display:grid;place-items:center;min-width:44px;width:44px;min-height:44px;padding:0;margin:0}
+
+/* Navigation sequence: distinct pictograms, no redundant step numbers. */
+:is(#designacao.des-piloto-novo,#nc-app,#ncp-app) .saida-quatro-etapas{gap:clamp(10px,3vw,14px);overflow:visible}
+:is(#designacao.des-piloto-novo,#nc-app,#ncp-app) .saida-quatro-etapas button{position:relative;min-width:0;min-height:60px;gap:4px;padding:5px 2px;font-size:clamp(.64rem,2.55vw,.8rem)}
+:is(#designacao.des-piloto-novo,#nc-app,#ncp-app) .saida-quatro-etapas button>svg{width:21px;height:21px;flex:none;color:inherit}
+:is(#designacao.des-piloto-novo,#nc-app,#ncp-app) .saida-quatro-etapas button span:last-child{width:auto;height:auto;background:none;border-radius:0;color:inherit;white-space:normal}
+:is(#designacao.des-piloto-novo,#nc-app,#ncp-app) .saida-quatro-etapas button:not(:last-child)::after{content:"";position:absolute;right:-9px;top:50%;width:5px;height:5px;border-top:1.5px solid #a38c70;border-right:1.5px solid #a38c70;transform:translateY(-50%) rotate(45deg);pointer-events:none}
+
+/* Conferir remains an explicit manual-edit view even after sending. */
+#designacao.des-piloto-novo .des-consulta .saida-previa-conferencia #des-pares{display:grid!important}
+#designacao.des-piloto-novo .des-consulta .saida-previa-conferencia #des-titulo-previa{display:block!important}
