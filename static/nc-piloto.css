@@ -71,8 +71,6 @@
 /* Official NC: common edges, deliberate spacing, one primary action per step. */
 #nao-em-casa .nc-cabecalho{display:flex;align-items:center;justify-content:space-between;gap:.75rem;margin:1.25rem 0 .85rem;min-width:0}
 #nao-em-casa .nc-cabecalho h2{margin:0;min-width:0;font-size:1.4rem;line-height:1.2}
-#nao-em-casa .nc-cabecalho .nc-modo-teste{margin:0;flex:none}
-#nao-em-casa .nc-cabecalho .nc-modo-teste button{padding:.4rem .7rem;min-height:44px;border-radius:.7rem;box-shadow:none;white-space:nowrap}
 #nc-app .nc-visoes{margin:0 0 .75rem;gap:.5rem}
 #nc-app .nc-visoes button{min-height:48px;margin:0;box-shadow:none;background:#fff;border-color:var(--line);line-height:1.2}
 #nc-app .nc-visoes .nc-primario{background:var(--orange);border-color:#a35400}
@@ -108,7 +106,7 @@
 #nc-app .nc-listas-corpo>.nc-nota,#nc-app .nc-listas-corpo>.nc-card{margin:0}
 #nc-app .nc-listas-gestao .nc-encerradas{margin:0}
 @media(min-width:600px){#nc-app .nc-listas-ferramentas{grid-template-columns:minmax(0,1fr) minmax(0,auto)}}
-@media(max-width:360px){#nao-em-casa .nc-cabecalho h2{font-size:1.2rem}#nao-em-casa .nc-cabecalho .nc-modo-teste button{font-size:.78rem;padding-inline:.5rem}#nc-app .ncp-resumo .nc-nota{font-size:.76rem}}
+@media(max-width:360px){#nao-em-casa .nc-cabecalho h2{font-size:1.2rem}#nc-app .ncp-resumo .nc-nota{font-size:.76rem}}
 
 /* O botão primário se distingue dos controles de consulta e retorno. */
 #nc-app .nc-fluxo .ncp-acoes > button.nc-primario,

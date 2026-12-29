@@ -411,6 +411,9 @@ function filaTela(container,usuario,chavePublica=null,digest="",demo=null){
 function metrica(rotulo,n){
   const el=E("div","","nc-metrica");el.append(E("strong",String(n)),E("span",rotulo));return el;
 }
+function limparNCAcoes(){
+ for(const id of ["nc-reiniciar","nc-encerrar"]){const b=document.getElementById(id);if(b){b.hidden=true;b.disabled=true;b.onclick=null;}}
+}
 function painel(container){
   const status=E("p","","nc-status"), form=E("div","","nc-fluxo"), listas=E("section","","nc-listas-gestao"), previa=E("div"), presentes=E("fieldset","","nc-presentes");
   let etapa=1,modo="duplas",inicial=true;
@@ -424,7 +427,7 @@ function painel(container){
   function rotuloPendentes(){const n=pendentes().length;return n===1?"1 presente sem lista":n+" presentes sem lista";}
   function montarEtapa(){
     if(!container.isConnected)return;
-    etapas.replaceChildren();
+    atualizarTopo();etapas.replaceChildren();
     ["Presença","Organizar","Conferir"].forEach((nome,i)=>{
       const b=B("",()=>{if(i+1<etapa){previa.replaceChildren();reqAtual=null;ir(i+1);}});
       b.append(E("span",String(i+1)),E("span",nome));b.disabled=i+1>=etapa||etapa===4;b.setAttribute("aria-current",i+1===etapa?"step":"false");etapas.append(b);
@@ -451,10 +454,9 @@ function painel(container){
     }else{
       palco.append(E("p","Consulta as listas abaixo. Os participantes já atendidos não serão reorganizados.","nc-nota"));
       const b=B("Gerar listas para presentes sem lista",()=>ir(1),"nc-primario");palco.append(b);painelAcoes.append(atualiza);
-      if(turno?.ativa){const d=E("details","","nc-card");d.append(E("summary","Ações da saída"),turnoTopo,turnoDuplas);palco.append(d);}
     }
     palco.append(painelAcoes);
-    if(etapa!==4&&turno?.ativa){const d=E("details","","nc-card");d.append(E("summary","Ações da saída"),turnoTopo,turnoDuplas);palco.append(d);}
+    if(turno?.ativa){palco.append(turnoTopo);if(turnoDuplas.childElementCount)palco.append(turnoDuplas);}
   }
   status.setAttribute("role","status");
   const limite=E("input");limite.type="number";limite.min=1;limite.max=80;limite.value=20;
@@ -514,14 +516,35 @@ function painel(container){
   configCard.append(total,limLinha,linha("Territórios",territorio),linha("Validade",horas));
   let turno=null,uiTurno={},turnoOcupado=false;
   const turnoTopo=E("div"),turnoPresenca=E("div"),turnoDuplas=E("div");
+  function estadoTopo(){
+    if(!container.isConnected)return;
+    const reiniciar=document.getElementById("nc-reiniciar"),encerrar=document.getElementById("nc-encerrar");
+    if(reiniciar&&!reiniciar.hidden)reiniciar.disabled=turnoOcupado||operando;
+    if(encerrar&&!encerrar.hidden)encerrar.disabled=turnoOcupado||operando||!turno?.ativa;
+  }
+  function atualizarTopo(){
+    const reiniciar=document.getElementById("nc-reiniciar"),encerrar=document.getElementById("nc-encerrar");
+    if(!reiniciar||!encerrar||!container.isConnected)return;
+    reiniciar.hidden=encerrar.hidden=false;estadoTopo();
+    const ok=()=>container.isConnected&&!container.closest(".page")?.hidden&&!turnoOcupado&&!operando;
+    reiniciar.onclick=()=>{if(!ok())return;confirmar("Reiniciar preparação?","Limpa somente a prévia e os ajustes desta preparação. Presenças, listas já enviadas e registros permanecem.","Reiniciar",async()=>{
+      if(!ok())throw Error("Aguarda a atualização da saída e tenta novamente.");
+      previa.replaceChildren();reqAtual=null;gruposLocais=[];modo="duplas";limite.value=20;territoriosSelecionados=null;atualizarTerritorio();if(!turno?.ativa)horas.value="8";status.textContent="Preparação reiniciada. Listas existentes preservadas.";ir(1);
+    });};
+    encerrar.onclick=()=>{if(!ok()||!turno?.ativa)return;const id=turno.id,rev=turno.rev;confirmar("Encerrar saída?","As listas vinculadas à saída serão encerradas; registros e retornos serão preservados.","Encerrar",async()=>{
+      if(!ok()||!turno?.ativa||turno.id!==id||turno.rev!==rev)throw Error("A saída mudou. Confere e tenta novamente.");
+      if(!await acaoTurno({acao:"encerrar"}))throw Error(status.textContent||"Não foi possível encerrar.");
+      await carregar();ir(1);
+    });};
+  }
   async function acaoTurno(j=null){
-    if(turnoOcupado)return false;turnoOcupado=true;
+    if(turnoOcupado)return false;turnoOcupado=true;estadoTopo();
     try{const novo=await window.AnotarSaidas.api("nc",j?{...j,id:turno?.id,rev:turno?.rev}:null);
       if(!j&&turno&&novo.rev===turno.rev&&novo.ativa===turno.ativa)return true;
       if(!j&&(uiTurno.novo||uiTurno.editar)){status.textContent="A presença mudou. Atualiza quando terminares a edição.";return true;}
       turno=novo;montarTurno();if(j&&etapa===3){previa.replaceChildren();reqAtual=null;etapa=2;}montarEtapa();return true}
     catch(e){status.textContent=e.message;if(e.status===409)try{turno=await window.AnotarSaidas.api("nc");montarTurno()}catch{}return false}
-    finally{turnoOcupado=false}
+    finally{turnoOcupado=false;estadoTopo();}
   }
   function montarTurno(){
     if(!turno)return;
@@ -534,7 +557,6 @@ function painel(container){
     uiTurno.aberto=true;
     window.AnotarSaidas.montarPresenca(turnoPresenca,"nc",()=>turno,acaoTurno,uiTurno);
     turnoDuplas.innerHTML=window.AnotarSaidas.registroSaida(turno);
-    turnoDuplas.append(B("Encerrar saída",()=>confirmar("Encerrar saída?","As listas vinculadas à saída serão encerradas; registros e retornos serão preservados.","Encerrar",async()=>{await acaoTurno({acao:"encerrar"});await carregar();ir(1);}),"saida-largo"));
   }
   horas.addEventListener("change",()=>{if(turno?.ativa)acaoTurno({acao:"prazo",horas:Number(horas.value)})});
   async function iniciarSaida(){
@@ -576,9 +598,9 @@ function painel(container){
   let operando=false;
   async function acao(b,fn){
     if(operando)return;
-    operando=true;b.disabled=true;status.textContent="";
+    operando=true;estadoTopo();b.disabled=true;status.textContent="";
     try{await fn()}catch(e){status.textContent=e.message}
-    finally{b.disabled=false;operando=false}
+    finally{b.disabled=false;operando=false;estadoTopo();}
   }
   function mostrarPrevia(d,req){
     previa.replaceChildren();
@@ -969,7 +991,7 @@ function painel(container){
   return carregar;
 }
 let atual, participante=false;
-window.ncFechar=()=>{if(root){root.replaceChildren();atual=null;participante=false;}};
+window.ncFechar=()=>{limparNCAcoes();if(root){root.replaceChildren();atual=null;participante=false;}};
 if(root){
   window.ncAbrir=usuario=>{
     if(!usuario)return;
@@ -989,7 +1011,7 @@ if(root){
     if(podeGerenciar){acoes.setAttribute("role","group");acoes.setAttribute("aria-label","Não em Casa");acoes.append(minhas,gestao);mount.append(acoes)}
     mount.append(conteudo);
     function abrir(verMinhas){
-      pessoal=verMinhas;
+      limparNCAcoes();pessoal=verMinhas;
       participante=pessoal;
       for(const [btn,selecionado] of [[gestao,!pessoal],[minhas,pessoal]]){
         btn.classList.toggle("nc-primario",selecionado);btn.setAttribute("aria-pressed",String(selecionado));
@@ -1002,9 +1024,10 @@ if(root){
           try{
             const d=await window.AnotarSaidas.api("nc");
             if(!pres.isConnected)return;
-            const b=B(d.presente?"Retirar minha presença":"Estou presente",async()=>{
+            const b=B(d.presente?"Retirar minha presença":"Marcar presença",async()=>{
               b.disabled=true;try{const ok=await window.AnotarSaidas.presencaComConfirmacao("nc",d,null,!d.presente,async j=>{await window.AnotarSaidas.api("nc",{...j,id:d.id});return true});if(ok){await mostrar();if(atual)await atual(true)}else b.disabled=false}catch(e){pres.append(E("p",e.message,"nc-nota"));b.disabled=false}
-            },d.presente?"ghost saida-largo":"nc-primario saida-largo");
+            },d.presente?"ghost saida-largo":"nc-primario saida-largo saida-marcar-presenca");
+            if(!d.presente)b.innerHTML=window.AnotarSaidas.rotuloPresenca();
             pres.replaceChildren(E("h3","Presença em Não em Casa"),E("p",d.ativa?(d.presente?"Presença confirmada":"Marca tua presença para o dirigente"):"Nenhuma saída de duplas ativa.","nc-nota"));
             if(d.ativa){pres.append(b);if(d.presente&&!d.recebida)pres.append(E("p","Aguardando lista do dirigente.","nc-nota"));if(d.recebida)pres.append(E("p",d.recebida.nomes.join(" | "),"nc-nota"));const recibo=E("div");recibo.innerHTML=window.AnotarSaidas.reciboSaida(d);pres.append(recibo)}
           }catch(e){if(pres.isConnected)pres.replaceChildren(E("p",e.message,"nc-nota"))}

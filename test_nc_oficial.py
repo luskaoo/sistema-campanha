@@ -70,7 +70,14 @@ with TemporaryDirectory(prefix="anotar-nc-oficial-") as tmp:
                     pg.goto(base);(pg.locator('#tabs [data-p="nao-em-casa"]').click() if pg.locator('#tabs [data-p="nao-em-casa"]').is_visible() else (pg.locator("#tab-mais").click(),pg.locator('#mais-abas [data-p="nao-em-casa"]').click()))
                     expect(pg.get_by_text("Quem está presente?",exact=True).first).to_be_visible()
                     expect(pg.locator("#nc-teste-abrir")).to_be_visible()
+                    expect(pg.locator("#nc-reiniciar")).to_be_visible()
+                    expect(pg.locator("#nc-encerrar")).to_be_disabled()
+                    expect(pg.locator("#nao-em-casa .des-topo-acoes button:visible")).to_have_count(3)
+                    expect(pg.locator(".nc-lista-presentes input[type=checkbox]:visible").first).to_be_visible()
+                    expect(pg.get_by_text("Ações da saída",exact=True)).to_have_count(0)
+                    pg.locator("#nao-em-casa .des-cabecalho").screenshot(path=f".qa-venv/v188-nc-cabecalho-{w}.png")
                     # The master-only action shares the heading row; no floating orphan controls.
+                    pg.evaluate("document.fonts.ready")
                     assert pg.evaluate("""() => {
                         const r=s=>document.querySelector(s).getBoundingClientRect();
                         const h=r('#nc-titulo'), t=r('#nc-teste-abrir'), x=r('.nc-cabecalho');
@@ -117,27 +124,59 @@ with TemporaryDirectory(prefix="anotar-nc-oficial-") as tmp:
                     expect(pg.get_by_text("Saída em andamento",exact=True)).to_be_visible()
                     atual=[l for l in master.get(rota+"/gestao").json["listas"] if l["ativa"]]
                     assert len(atual)==1 and len(atual[0]["casas"])==2,atual
+                    pg.get_by_role("button",name="Minhas listas",exact=True).click()
+                    marcar=pg.get_by_role("button",name="Marcar presença",exact=True)
+                    expect(marcar).to_be_visible()
+                    assert marcar.evaluate("b=>getComputedStyle(b).backgroundColor==='rgb(33, 107, 67)'&&!!b.querySelector('svg')")
+                    pg.get_by_role("button",name="Gerenciar listas",exact=True).click()
+                    expect(pg.locator("#nc-encerrar")).to_be_enabled()
+                    pg.locator("#nc-encerrar").click()
+                    pg.locator("dialog[open]").get_by_role("button",name="Fechar").click()
+                    assert [l for l in master.get(rota+"/gestao").json["listas"] if l["ativa"]]==atual
+                    pg.locator("#nc-reiniciar").click()
+                    pg.locator("dialog[open]").get_by_role("button",name="Reiniciar",exact=True).click()
+                    expect(pg.get_by_text("Quem está presente?",exact=True).first).to_be_visible()
+                    assert [l for l in master.get(rota+"/gestao").json["listas"] if l["ativa"]]==atual
                     pg.locator("#nc-teste-abrir").click()
                     expect(pg.locator("#ncp-app .ncp-presentes")).to_be_visible()
+                    expect(pg.locator("#ncp-reiniciar")).to_be_visible()
+                    expect(pg.locator("#ncp-encerrar")).to_be_disabled()
                     pg.locator("#ncp-app input[type=checkbox]").first.check()
+                    pg.locator("#ncp-reiniciar").click()
+                    pg.locator("dialog[open]").get_by_role("button",name="Reiniciar",exact=True).click()
+                    expect(pg.locator("#ncp-app .ncp-presentes")).to_be_visible()
+                    expect(pg.locator("#ncp-app input[type=checkbox]").first).not_to_be_checked()
                     pg.locator("#nc-teste-sair").click()
                     expect(pg.get_by_text("Saída em andamento",exact=True)).to_be_visible()
                     assert [l for l in master.get(rota+"/gestao").json["listas"] if l["ativa"]]==atual
                     pg.locator('#tabs [data-p="designacao"]').click()
-                    expect(pg.locator("#des-teste-alternar")).to_have_text("Modo de teste")
+                    expect(pg.locator("#des-teste-alternar")).to_have_attribute("aria-label","Modo de teste")
                     pg.locator("#des-teste-alternar").click()
                     expect(pg.locator("#des-titulo")).to_have_text("Designações (piloto)")
-                    expect(pg.locator("#des-teste-alternar")).to_have_text("Sair do teste")
+                    expect(pg.locator("#des-teste-alternar")).to_have_attribute("aria-label","Sair do teste")
                     pg.locator("#des-teste-alternar").click()
                     expect(pg.locator("#des-titulo")).to_have_text("Designação")
                     assert [l for l in master.get(rota+"/gestao").json["listas"] if l["ativa"]]==atual
                     assert not errs,errs
-                    cx.close();agir(acao="encerrar")
+                    (pg.locator('#tabs [data-p="nao-em-casa"]').click() if pg.locator('#tabs [data-p="nao-em-casa"]').is_visible() else (pg.locator("#tab-mais").click(),pg.locator('#mais-abas [data-p="nao-em-casa"]').click()))
+                    expect(pg.locator("#nc-encerrar")).to_be_enabled()
+                    pg.locator("#nc-encerrar").click()
+                    pg.locator("dialog[open]").get_by_role("button",name="Encerrar",exact=True).click()
+                    expect(pg.locator("dialog[open]")).to_have_count(0)
+                    expect(pg.locator("#nc-encerrar")).to_be_disabled()
+                    assert not [l for l in master.get(rota+"/gestao").json["listas"] if l["ativa"]]
+                    cx.close()
                 cx=br.new_context(viewport={"width":390,"height":850},service_workers="block")
                 pg=cx.new_page();assert cx.request.post(base+"/api/entrar",data={"nome":"Dirigente Oficial NC","senha":"1234"}).ok
                 pg.goto(base);(pg.locator('#tabs [data-p="nao-em-casa"]').click() if pg.locator('#tabs [data-p="nao-em-casa"]').is_visible() else (pg.locator("#tab-mais").click(),pg.locator('#mais-abas [data-p="nao-em-casa"]').click()));expect(pg.locator("#nc-teste-abrir")).not_to_be_visible()
                 pg.get_by_role("button",name="Gerenciar listas",exact=True).click()
                 expect(pg.get_by_text("Quem está presente?",exact=True).first).to_be_visible()
+                expect(pg.locator("#nc-reiniciar")).to_be_visible()
+                expect(pg.locator("#nc-encerrar")).to_be_visible()
+                expect(pg.locator("#nao-em-casa .des-topo-acoes button:visible")).to_have_count(2)
+                pg.get_by_role("button",name="Minhas listas",exact=True).click()
+                expect(pg.locator("#nc-reiniciar")).to_be_hidden()
+                expect(pg.locator("#nc-encerrar")).to_be_hidden()
                 pg.locator('#tabs [data-p="designacao"]').click();expect(pg.locator("#des-teste-alternar")).not_to_be_visible()
                 cx.close();br.close()
             print("NC_OFICIAL_UI_320_390_1024_TESTE_MASTER_OK")

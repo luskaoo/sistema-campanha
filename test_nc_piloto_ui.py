@@ -88,6 +88,10 @@ with TemporaryDirectory(prefix="nc-piloto-") as tmp:
                 assert len(cards.all())==2
                 # Actual publicador rendering, no POST to production routes; one click records locally.
                 pg.get_by_role("button",name="Ver como publicador",exact=True).last.click()
+                modal.locator("select").select_option(value=str(ids[4]))
+                marcar=modal.get_by_role("button",name="Marcar presença",exact=True)
+                expect(marcar).to_be_visible()
+                assert marcar.evaluate("b=>getComputedStyle(b).backgroundColor==='rgb(33, 107, 67)'&&!!b.querySelector('svg')")
                 modal.locator("select").select_option(value=str(ids[0]))
                 expect(modal.get_by_text("Lista recebida (piloto)",exact=True)).to_be_visible()
                 modal.get_by_role("button",name="Não em casa",exact=True).first.click()
@@ -103,6 +107,11 @@ with TemporaryDirectory(prefix="nc-piloto-") as tmp:
                 assert [x.inner_text() for x in cards.all()][:2]==nomesAntes
                 assert pg.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
                 # Refresh clears simulated state and doesn't change the existing real NC screen.
+                expect(pg.locator("#ncp-encerrar")).to_be_enabled()
+                pg.locator("#ncp-encerrar").click()
+                modal.get_by_role("button",name="Encerrar",exact=True).click()
+                expect(pg.locator("#ncp-app .ncp-presentes")).to_be_visible()
+                expect(pg.locator("#ncp-encerrar")).to_be_disabled()
                 pg.reload();expect(pg.locator("#ncp-app .ncp-presentes")).to_be_visible()
                 expect(pg.locator("#ncp-app input:checked")).to_have_count(0)
                 (pg.locator('#tabs [data-p="nao-em-casa"]').click() if pg.locator('#tabs [data-p="nao-em-casa"]').is_visible() else (pg.locator("#tab-mais").click(),pg.locator('#mais-abas [data-p="nao-em-casa"]').click()))

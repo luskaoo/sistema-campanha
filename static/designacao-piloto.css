@@ -203,7 +203,7 @@
 #designacao .des-territorio-tabs [data-des-foco]{flex:1;min-width:0;line-height:1.2;padding:.5rem .35rem;text-align:center}
 #designacao .des-territorio-tabs [data-des-sem]{flex:1 1 min(42%,8rem);min-height:44px}
 #designacao .des-territorio-tabs [aria-pressed="true"]{background:#ffead0;border-color:#ff8a00;font-weight:700}
-#designacao .des-consulta #des-titulo-previa,#designacao .des-consulta #des-pares,#designacao .des-consulta #des-opcoes-envio,#designacao .des-consulta #des-sortear,#designacao .des-consulta #des-distribuir,#designacao .des-consulta #des-reiniciar,#designacao .des-consulta [data-des-retirar],#designacao .des-consulta [data-des-editar],#designacao .des-consulta [data-des-encerrar],#designacao .des-consulta .des-active-card>details,#designacao .des-consulta .des-cap-btn svg{display:none!important}
+#designacao .des-consulta #des-titulo-previa,#designacao .des-consulta #des-pares,#designacao .des-consulta #des-opcoes-envio,#designacao .des-consulta #des-sortear,#designacao .des-consulta #des-distribuir,#designacao .des-consulta [data-des-retirar],#designacao .des-consulta [data-des-editar],#designacao .des-consulta [data-des-encerrar],#designacao .des-consulta .des-active-card>details,#designacao .des-consulta .des-cap-btn svg{display:none!important}
 #designacao .des-consulta #des-limite,#designacao .des-consulta #des-prazo,#designacao .des-consulta #des-territorio{opacity:1;color:var(--muted,#746957);background:#f5f1eb}
 #designacao .des-consulta .des-quadra-config input{pointer-events:none}
 #designacao .des-modo{font-weight:600;margin:.2rem 0}
@@ -241,12 +241,11 @@
 #designacao.des-piloto-novo .des-piloto-so-mapa .des-active-card,#designacao.des-piloto-novo .des-piloto-so-mapa .des-sem-grupos,#designacao.des-piloto-novo .des-piloto-ocultar{display:none!important}
 #designacao.des-piloto-novo .des-active-card{padding:.65rem;gap:.35rem;margin:.35rem 0}
 #designacao.des-piloto-novo .des-active-card>p:empty,#designacao.des-piloto-novo .des-active-card .des-atribuicoes:empty{display:none}
-#designacao.des-piloto-novo .des-piloto-grupo-acoes summary,#designacao.des-piloto-novo .des-piloto-ajustes summary,#designacao.des-piloto-novo .des-piloto-presencas summary{cursor:pointer;min-height:44px;line-height:44px;font-weight:600;font-size:.88rem}
+#designacao.des-piloto-novo .des-piloto-grupo-acoes summary,#designacao.des-piloto-novo .des-piloto-presencas summary{cursor:pointer;min-height:44px;line-height:44px;font-weight:600;font-size:.88rem}
 #designacao.des-piloto-novo .des-piloto-troca{font-size:.82rem;min-height:44px;margin:0;padding:.3rem .5rem}
 #designacao.des-piloto-novo .des-piloto-trocar .saida-previa-topo{display:none}
 #designacao.des-piloto-novo .des-piloto-trocar .saida-previa-grupo{border:0;padding:0;margin:0}
 #designacao.des-piloto-novo .des-piloto-presencas #des-presenca-lista{margin:0}
-#designacao.des-piloto-novo .des-piloto-ajustes button{margin:.25rem 0}
 
 /* Publicador: consulta de quadras sem editar. */
 #des-atalho-registro:not([hidden]){display:block;width:100%;margin:0 0 .75rem}
@@ -295,7 +294,6 @@
 .cov-fechar .cov-territorio:first-child{margin-top:0}
 
 /* Ação principal: o próximo passo deve parecer um botão também fora dos cartões. */
-#registrar #des-atalho-registro.des-atalho-presenca:not([hidden]),
 #designacao .des-piloto-palco button.nc-primario,
 #designacao .des-publicador-card button.nc-primario,
 #designacao #des-iniciar.nc-primario,
@@ -311,3 +309,28 @@
 #designacao .des-piloto-acoes button.ghost{flex:0 0 28%;box-shadow:none}
 #designacao .des-piloto-acoes button:only-child{flex:1}
 #designacao button.nc-primario:focus-visible,#registrar #des-atalho-registro:focus-visible {outline:3px solid #623700;outline-offset:2px}
+
+/* Ações de gestão na mesma linha do título, sem cartão redundante. */
+:is(#designacao,#nao-em-casa,#nc-piloto) .des-cabecalho{display:flex;align-items:center;justify-content:space-between;gap:.35rem;margin:1.25rem 0 .65rem;min-width:0}
+:is(#designacao,#nao-em-casa,#nc-piloto) .des-cabecalho h2{margin:0;min-width:0;line-height:1.2}
+:is(#designacao,#nao-em-casa,#nc-piloto) .des-topo-acoes{display:flex;align-items:center;gap:2px;flex:none}
+:is(#designacao,#nao-em-casa,#nc-piloto) .des-topo-acoes [hidden]{display:none!important}
+:is(#designacao,#nao-em-casa,#nc-piloto) .des-topo-acoes button{display:grid;place-items:center;background:transparent;border:0;box-shadow:none;color:var(--ink);flex:none;width:44px;height:44px;min-height:44px;padding:0;margin:0;border-radius:10px}
+:is(#designacao,#nao-em-casa,#nc-piloto) .des-topo-acoes svg{width:24px;height:24px}
+:is(#designacao,#nao-em-casa,#nc-piloto) .des-topo-acoes button:focus-visible{outline:2px solid #7c470c;outline-offset:1px}
+:is(#designacao,#nao-em-casa,#nc-piloto) .des-topo-acoes button[aria-pressed=true]{background:#fff0dc;color:#854000}
+:is(#designacao,#nao-em-casa,#nc-piloto) .des-topo-acoes :is(#des-encerrar,#nc-encerrar,#ncp-encerrar){color:#a1222c}
+:is(#designacao,#nao-em-casa,#nc-piloto) .des-topo-acoes button:disabled{opacity:.35;cursor:not-allowed}
+#designacao .des-saida-ajustes{display:flex;flex-wrap:wrap;gap:.5rem}
+#designacao .des-saida-ajustes button{flex:1 1 120px;width:auto;min-height:44px;margin:0}
+@media(max-width:360px){:is(#designacao,#nao-em-casa,#nc-piloto) .des-cabecalho h2{font-size:1.2rem}}
+
+/* A presença é uma ação distinta da navegação e do envio. */
+#registrar #des-atalho-registro.des-atalho-presenca:not([hidden]),
+#designacao .des-publicador-card button.saida-marcar-presenca,
+#nc-app button.saida-marcar-presenca,#ncp-app button.saida-marcar-presenca,.ncp-modal button.nc-primario.saida-marcar-presenca {
+  display:flex;align-items:center;justify-content:center;gap:.5rem;
+  width:100%;min-height:48px;background:#216b43;color:#fff;border:1px solid #165233;
+  border-radius:.75rem;font-weight:750;line-height:1.25;box-shadow:0 3px 8px #16523326;padding:.6rem .85rem;
+}
+.saida-marcar-presenca svg,#des-atalho-registro.des-atalho-presenca svg{flex:none;width:24px;height:24px}

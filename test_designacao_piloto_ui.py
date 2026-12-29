@@ -344,7 +344,7 @@ try:
    mine.locator("dialog[open] textarea").fill("Rua ficticia, numero 100")
    mine.get_by_role("button",name="Confirmar retirada").click()
    expect(mine.locator("#des-conteudo")).to_contain_text("Rua ficticia, numero 100")
-   expect(mine.locator("#des-presenca")).to_have_text("Estou presente")
+   expect(mine.locator("#des-presenca")).to_have_text("Marcar presença")
    mine.locator("#des-presenca").click()
    expect(mine.locator("#des-conteudo")).to_contain_text("Aguardando")
    expect(mine.locator("#des-presenca")).to_contain_text("Retirar")
