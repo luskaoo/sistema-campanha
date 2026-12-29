@@ -325,6 +325,7 @@ def run():
                         m.get_by_role("button",name="Fechar").tap()
                     if w==320:
                         p.get_by_role("button",name="Não em Casa",exact=True).tap()
+                        p.locator("#nc-abrir-presenca").click()
                         cal=p.locator("#nc-datas")
                         expect(cal).to_be_visible()
                         lista=p.locator(".nc-lista-presentes")
@@ -343,8 +344,7 @@ def run():
                         cal.locator(f'[data-dia="{mes_nc}08"]').tap()
                         cal.locator(f'[data-dia="{mes_nc}08"]').tap()
                         expect(cal.locator("summary")).to_have_text(re.compile(r"^Dia 08/"))
-                        expect(lista.get_by_text("Convidado Dashboard",exact=False)).to_have_count(1)
-                        expect(lista.get_by_text("Convidado Dashboard",exact=False)).to_be_hidden()
+                        expect(lista.get_by_text("Convidado Dashboard",exact=False)).to_have_count(0)
                         expect(local_nc).to_be_checked()
                         cal.locator("summary").tap()
                         cal.get_by_role("button",name="Todas as datas").tap()

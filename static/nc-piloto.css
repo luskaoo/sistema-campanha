@@ -69,8 +69,6 @@
 
 
 /* Official NC: common edges, deliberate spacing, one primary action per step. */
-#nao-em-casa .nc-cabecalho{display:flex;align-items:center;justify-content:space-between;gap:.75rem;margin:1.25rem 0 .85rem;min-width:0}
-#nao-em-casa .nc-cabecalho h2{margin:0;min-width:0;font-size:1.4rem;line-height:1.2}
 #nc-app .nc-visoes{margin:0 0 .75rem;gap:.5rem}
 #nc-app .nc-visoes button{min-height:48px;margin:0;box-shadow:none;background:#fff;border-color:var(--line);line-height:1.2}
 #nc-app .nc-visoes .nc-primario{background:var(--orange);border-color:#a35400}
@@ -106,7 +104,7 @@
 #nc-app .nc-listas-corpo>.nc-nota,#nc-app .nc-listas-corpo>.nc-card{margin:0}
 #nc-app .nc-listas-gestao .nc-encerradas{margin:0}
 @media(min-width:600px){#nc-app .nc-listas-ferramentas{grid-template-columns:minmax(0,1fr) minmax(0,auto)}}
-@media(max-width:360px){#nao-em-casa .nc-cabecalho h2{font-size:1.2rem}#nc-app .ncp-resumo .nc-nota{font-size:.76rem}}
+@media(max-width:360px){#nc-app .ncp-resumo .nc-nota{font-size:.76rem}}
 
 /* O botão primário se distingue dos controles de consulta e retorno. */
 #nc-app .nc-fluxo .ncp-acoes > button.nc-primario,
@@ -122,12 +120,6 @@
 #nc-app .nc-fluxo button.nc-primario:focus-visible,#ncp-app .ncp-acoes button.nc-primario:focus-visible{outline:3px solid #623700;outline-offset:2px}
 
 /* Componentes comuns, independentemente das regras de atribuição. */
-:is(#designacao,#nao-em-casa,#nc-piloto) .des-topo-acoes button.saida-presenca-topo{
- background:#ff8000;color:#271709;border:1px solid #a35400;
-}
-:is(#designacao,#nao-em-casa,#nc-piloto) .des-topo-acoes button.saida-presenca-topo.presenca-aberta{
- background:#216b43;color:#fff;border-color:#165233;
-}
 @media(max-width:360px){
  :is(#designacao,#nao-em-casa,#nc-piloto) .des-cabecalho h2{font-size:1.08rem;overflow-wrap:anywhere}
  :is(#designacao,#nao-em-casa,#nc-piloto) .des-topo-acoes{gap:1px}
@@ -196,3 +188,16 @@
 
 /* O modo de teste tem saída textual explícita, além do ícone no título. */
 #designacao .saida-sair-teste,#ncp-app .saida-sair-teste{display:inline-flex;align-items:center;min-height:44px;color:#784710;font-weight:750;text-decoration:underline}
+
+/* Mesmo cartão inicial nos dois fluxos; histórico de NC continua acessível. */
+#designacao #des-conteudo>.saida-presenca-fechada{margin:0}
+#nc-app .nc-fluxo [hidden]{display:none!important}
+#nc-app .nc-gestao-shell:has(.saida-presenca-fechada) .nc-listas-gestao.nc-sem-ativas>:not(.nc-encerradas){display:none!important}
+#nc-app .saida-presenca-corpo>#nc-datas{margin:0}
+
+@media(max-width:360px){:is(#designacao,#nc-app) .nc-visoes>button{min-height:58px}}
+
+:is(#designacao.des-piloto-novo,#nc-app,#ncp-app) .saida-etapas button{font-weight:700;line-height:1.2}
+:is(#designacao.des-piloto-novo,#nc-app,#ncp-app) .saida-etapas button:disabled:not([aria-current=step]){opacity:.7}
+:is(#designacao.des-piloto-novo,#nc-app,#ncp-app) .saida-etapas button[aria-current=step]{font-weight:800;opacity:1}
+#nc-app .nc-encerradas[hidden]{display:none!important}

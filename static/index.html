@@ -1423,8 +1423,8 @@ html.anotar-ios-app #anotar-estrutura > nav {
 #figurinhas .fig-mascotes-opcoes input{width:22px;height:22px;min-width:22px;min-height:22px;margin:0;accent-color:#b86a0d}
 #figurinhas .fig-mascotes>small{display:block;margin-top:.3rem;color:#746957}
 </style>
-<link rel="stylesheet" href="/designacao-piloto.css?v=17">
-<link rel="stylesheet" href="/nc-piloto.css?v=8">
+<link rel="stylesheet" href="/designacao-piloto.css?v=18">
+<link rel="stylesheet" href="/nc-piloto.css?v=9">
 <style>
 #ficha .v2-turno-selecao{width:100%;min-width:0;max-height:min(42dvh,24rem);overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;display:flex;flex-direction:column;gap:.25rem}
 #ficha .v2-turno-row{display:grid;grid-template-columns:22px minmax(0,1fr);flex:0 0 auto;align-items:center;gap:.65rem;min-width:0;padding:.5rem;border-bottom:1px solid var(--line);min-height:44px;font-size:.9rem;cursor:pointer}
@@ -1920,11 +1920,11 @@ html.anotar-ios-app #anotar-estrutura > nav {
     </section>
     <section class="page" id="designacao" aria-labelledby="des-titulo" hidden>
       <div class="des-cabecalho"><h2 id="des-titulo">Designação</h2><div class="des-topo-acoes" role="group" aria-label="Ações da designação">
-        <button type="button" class="saida-icone saida-presenca-topo" id="des-iniciar" title="Abrir presença" aria-label="Abrir presença" hidden disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="5" r="2.6"/><path d="M3 15v-3a3 3 0 0 1 3-3h5l6-5V2M7 13v8m5-8v8"/></svg></button>
+
         <span id="des-teste-barra" hidden><button type="button" class="saida-icone" id="des-teste-alternar" title="Modo de teste" aria-label="Modo de teste" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3h6M10 3v7L4.5 19a1.3 1.3 0 0 0 1.1 2h12.8a1.3 1.3 0 0 0 1.1-2L14 10V3M7 15h10"/><path d="M10 18h.01m5-1h.01"/></svg></button></span>
         <button type="button" class="saida-icone" id="des-reiniciar" title="Reiniciar designação" aria-label="Reiniciar designação" hidden disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 2.7-6.4L3 8m0-5v5h5"/></svg></button>
-        <button type="button" class="saida-icone" id="des-encerrar" title="Encerrar saída" aria-label="Encerrar saída" hidden disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><rect x="9" y="9" width="6" height="6" rx=".6"/></svg></button>
-      </div></div>
+
+      </div></div><button type="button" class="saida-turno-botao" id="des-iniciar" hidden disabled>Iniciar</button>
       <div class="nc-visoes des-tabs"><button type="button" id="des-minha" aria-pressed="false">Minha designação</button><button type="button" id="des-gerenciar" aria-pressed="true">Gerenciar designação</button></div>
       <div id="des-simulacao" hidden></div>
       <p id="des-msg" role="status" aria-live="polite"></p><div id="des-conteudo"></div>
@@ -2131,9 +2131,9 @@ html.anotar-ios-app #anotar-estrutura > nav {
       </div>
       <div id="treino-gestao"></div>
     </section>
-    <section class="page" id="nc-piloto" aria-labelledby="ncp-titulo" hidden><div class="des-cabecalho"><h2 id="ncp-titulo">Não em Casa (teste)</h2><div class="des-topo-acoes" role="group" aria-label="Ações de teste"><button type="button" class="saida-icone saida-presenca-topo" id="ncp-presenca-topo" title="Abrir presença" aria-label="Abrir presença" hidden disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="5" r="2.6"/><path d="M3 15v-3a3 3 0 0 1 3-3h5l6-5V2M7 13v8m5-8v8"/></svg></button><button type="button" class="saida-icone" id="nc-teste-sair" title="Sair do teste" aria-label="Sair do teste" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3h6M10 3v7L4.5 19a1.3 1.3 0 0 0 1.1 2h12.8a1.3 1.3 0 0 0 1.1-2L14 10V3M7 15h10"/><path d="M10 18h.01m5-1h.01"/></svg></button><button type="button" class="saida-icone" id="ncp-reiniciar" title="Reiniciar teste" aria-label="Reiniciar teste" hidden disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 2.7-6.4L3 8m0-5v5h5"/></svg></button><button type="button" class="saida-icone" id="ncp-encerrar" title="Encerrar saída de teste" aria-label="Encerrar saída de teste" hidden disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><rect x="9" y="9" width="6" height="6" rx=".6"/></svg></button></div></div><div id="ncp-app"></div></section>
+    <section class="page" id="nc-piloto" aria-labelledby="ncp-titulo" hidden><div class="des-cabecalho"><h2 id="ncp-titulo">Não em Casa (teste)</h2><div class="des-topo-acoes" role="group" aria-label="Ações de teste"><button type="button" class="saida-icone" id="nc-teste-sair" title="Sair do teste" aria-label="Sair do teste" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3h6M10 3v7L4.5 19a1.3 1.3 0 0 0 1.1 2h12.8a1.3 1.3 0 0 0 1.1-2L14 10V3M7 15h10"/><path d="M10 18h.01m5-1h.01"/></svg></button><button type="button" class="saida-icone" id="ncp-reiniciar" title="Reiniciar teste" aria-label="Reiniciar teste" hidden disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 2.7-6.4L3 8m0-5v5h5"/></svg></button></div></div><button type="button" class="saida-turno-botao" id="ncp-presenca-topo" hidden disabled>Iniciar</button><div id="ncp-app"></div></section>
     <section class="page" id="nao-em-casa" aria-labelledby="nc-titulo" hidden>
-      <div class="nc-cabecalho des-cabecalho"><h2 id="nc-titulo">Não em Casa</h2><div class="des-topo-acoes" role="group" aria-label="Ações de Não em Casa"><button type="button" class="saida-icone saida-presenca-topo" id="nc-abrir-presenca" title="Abrir presença" aria-label="Abrir presença" hidden disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="5" r="2.6"/><path d="M3 15v-3a3 3 0 0 1 3-3h5l6-5V2M7 13v8m5-8v8"/></svg></button><span id="nc-teste-barra" hidden><button type="button" class="saida-icone" id="nc-teste-abrir" title="Modo de teste" aria-label="Modo de teste" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3h6M10 3v7L4.5 19a1.3 1.3 0 0 0 1.1 2h12.8a1.3 1.3 0 0 0 1.1-2L14 10V3M7 15h10"/><path d="M10 18h.01m5-1h.01"/></svg></button></span><button type="button" class="saida-icone" id="nc-reiniciar" title="Reiniciar preparação" aria-label="Reiniciar preparação" hidden disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 2.7-6.4L3 8m0-5v5h5"/></svg></button><button type="button" class="saida-icone" id="nc-encerrar" title="Encerrar saída" aria-label="Encerrar saída" hidden disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><rect x="9" y="9" width="6" height="6" rx=".6"/></svg></button></div></div><div id="nc-app"></div>
+      <div class="nc-cabecalho des-cabecalho"><h2 id="nc-titulo">Não em Casa</h2><div class="des-topo-acoes" role="group" aria-label="Ações de Não em Casa"><span id="nc-teste-barra" hidden><button type="button" class="saida-icone" id="nc-teste-abrir" title="Modo de teste" aria-label="Modo de teste" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3h6M10 3v7L4.5 19a1.3 1.3 0 0 0 1.1 2h12.8a1.3 1.3 0 0 0 1.1-2L14 10V3M7 15h10"/><path d="M10 18h.01m5-1h.01"/></svg></button></span><button type="button" class="saida-icone" id="nc-reiniciar" title="Reiniciar preparação" aria-label="Reiniciar preparação" hidden disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 2.7-6.4L3 8m0-5v5h5"/></svg></button></div></div><button type="button" class="saida-turno-botao" id="nc-abrir-presenca" hidden disabled>Iniciar</button><div id="nc-app"></div>
     </section>
     <section class="page" id="rapido" aria-label="Registro rápido" hidden>
       <iframe id="rr-embutido" title="Registro rápido" style="display:block;width:100%;height:24rem;border:0"></iframe>
@@ -5810,11 +5810,11 @@ window.AnotarMaps=(()=>{
   return {url,link,proxima,escolher,cidadeSarandi};
 })();
 </script>
-<script src="/nao-em-casa.js?v=38"></script>
+<script src="/nao-em-casa.js?v=39"></script>
 <script src="/mural.js?v=24"></script>
 <script src="/figurinhas.js?v=18"></script>
-<script src="/designacao-piloto.js?v=33"></script>
-<script src="/nc-piloto.js?v=7"></script>
+<script src="/designacao-piloto.js?v=34"></script>
+<script src="/nc-piloto.js?v=8"></script>
 <script src="/territorio-quadras.js?v=1"></script>
 <script src="/agenda.js?v=campanha-retornos-21"></script>
 <script src="/instalar-anotar.js?v=3"></script>
@@ -5838,7 +5838,7 @@ window.AnotarMaps=(()=>{
     document.getElementById("app-iniciando").hidden=true;
     document.querySelector("nav").hidden=false;
     // Não recarrega automaticamente: pode haver uma anotação em andamento.
-    const local=193, painel=document.getElementById("app-atualizacao"), botao=document.getElementById("app-atualizar");
+    const local=194, painel=document.getElementById("app-atualizacao"), botao=document.getElementById("app-atualizar");
     let verificada=0, nova=0, conferindo=false;
     async function conferir(){
       if(convite||redefinicao||document.hidden||!navigator.onLine||conferindo||Date.now()-verificada<5000)return;

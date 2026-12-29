@@ -319,7 +319,12 @@
 :is(#designacao,#nao-em-casa,#nc-piloto) .des-topo-acoes svg{width:24px;height:24px}
 :is(#designacao,#nao-em-casa,#nc-piloto) .des-topo-acoes button:focus-visible{outline:2px solid #7c470c;outline-offset:1px}
 :is(#designacao,#nao-em-casa,#nc-piloto) .des-topo-acoes button[aria-pressed=true]{background:#fff0dc;color:#854000}
-:is(#designacao,#nao-em-casa,#nc-piloto) .des-topo-acoes :is(#des-encerrar,#nc-encerrar,#ncp-encerrar){color:#a1222c}
+/* Uma única ação de saída, no mesmo ponto em ambas as páginas. */
+:is(#designacao,#nao-em-casa,#nc-piloto)>.saida-turno-botao{display:block;width:100%;min-height:48px;margin:0 0 .75rem;padding:.7rem 1rem;border:1px solid #165233;border-radius:.75rem;background:#216b43;color:#fff;box-shadow:0 3px 8px #16523326;font-weight:750;font-size:1rem;line-height:1.25}
+:is(#designacao,#nao-em-casa,#nc-piloto)>.saida-turno-botao.saida-turno-ativa{background:#a1222c;border-color:#831921;box-shadow:0 3px 8px #83192126}
+:is(#designacao,#nao-em-casa,#nc-piloto)>.saida-turno-botao[hidden]{display:none!important}
+:is(#designacao,#nao-em-casa,#nc-piloto)>.saida-turno-botao:focus-visible{outline:3px solid currentColor;outline-offset:2px}
+:is(#designacao,#nao-em-casa,#nc-piloto)>.saida-turno-botao:disabled{opacity:.45;cursor:not-allowed}
 :is(#designacao,#nao-em-casa,#nc-piloto) .des-topo-acoes button:disabled{opacity:.35;cursor:not-allowed}
 #designacao .des-saida-ajustes{display:flex;flex-wrap:wrap;gap:.5rem}
 #designacao .des-saida-ajustes button{flex:1 1 120px;width:auto;min-height:44px;margin:0}

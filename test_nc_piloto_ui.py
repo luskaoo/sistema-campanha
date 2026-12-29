@@ -108,15 +108,17 @@ with TemporaryDirectory(prefix="nc-piloto-") as tmp:
                 assert [x.inner_text() for x in cards.all()][:2]==nomesAntes
                 assert pg.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
                 # Refresh clears simulated state and doesn't change the existing real NC screen.
-                expect(pg.locator("#ncp-encerrar")).to_be_enabled()
-                pg.locator("#ncp-encerrar").click()
+                expect(pg.locator("#ncp-presenca-topo")).to_have_text("Encerrar lista")
+                pg.locator("#ncp-presenca-topo").click()
                 modal.get_by_role("button",name="Encerrar",exact=True).click()
+                expect(pg.get_by_text("Presença fechada",exact=True)).to_be_visible()
+                expect(pg.locator("#ncp-presenca-topo")).to_have_text("Iniciar")
+                pg.locator("#ncp-presenca-topo").click()
                 expect(pg.locator("#ncp-app .ncp-presentes")).to_be_visible()
-                expect(pg.locator("#ncp-encerrar")).to_be_disabled()
                 pg.reload();expect(pg.locator("#ncp-app .ncp-presentes")).to_be_visible()
                 expect(pg.locator("#ncp-app input:checked")).to_have_count(0)
                 (pg.locator('#tabs [data-p="nao-em-casa"]').click() if pg.locator('#tabs [data-p="nao-em-casa"]').is_visible() else (pg.locator("#tab-mais").click(),pg.locator('#mais-abas [data-p="nao-em-casa"]').click()))
-                expect(pg.get_by_text("Quem está presente?",exact=True).first).to_be_visible()
+                expect(pg.get_by_text("Presença fechada",exact=True)).to_be_visible()
                 assert not writes,writes
                 assert not errs,errs
                 ctx.close()

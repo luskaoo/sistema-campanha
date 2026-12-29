@@ -518,7 +518,8 @@ def testar_correcao_e_master():
             page=ctx.new_page();page.set_default_timeout(8000)
             assert page.request.post(url+"/api/entrar",data={"nome":"Master NC","senha":"senha123"}).ok
             page.goto(url);(page.locator('#tabs [data-p="nao-em-casa"]').click() if page.locator('#tabs [data-p="nao-em-casa"]').is_visible() else (page.locator("#tab-mais").click(),page.locator('#mais-abas [data-p="nao-em-casa"]').click()))
-            page.get_by_role("button",name="Gerar listas para presentes sem lista").click()
+            page.locator("#nc-abrir-presenca").click()
+            expect(page.locator("#nc-abrir-presenca")).to_have_text("Encerrar lista")
             expect(page.locator(".nc-lista-presentes label").filter(has_text="Master NC")).to_be_visible()
             expect(page.locator(".nc-lista-presentes label").filter(has_text="Master NC").locator("input")).to_be_disabled()
             page.get_by_role("button",name="Minhas listas",exact=True).click()

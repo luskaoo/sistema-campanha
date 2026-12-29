@@ -413,7 +413,7 @@ function metrica(rotulo,n){
   const el=E("div","","nc-metrica");el.append(E("strong",String(n)),E("span",rotulo));return el;
 }
 function limparNCAcoes(){
- for(const id of ["nc-abrir-presenca","nc-reiniciar","nc-encerrar"]){const b=document.getElementById(id);if(b){b.hidden=true;b.disabled=true;b.onclick=null;}}
+ for(const id of ["nc-abrir-presenca","nc-reiniciar"]){const b=document.getElementById(id);if(b){b.hidden=true;b.disabled=true;b.onclick=null;}}
 }
 function painel(container){
   const status=E("p","","nc-status"), form=E("div","","nc-fluxo"), listas=E("section","","nc-listas-gestao"), previa=E("div"), presentes=E("fieldset","","nc-presentes");
@@ -429,6 +429,8 @@ function painel(container){
   function montarEtapa(){
     if(!container.isConnected)return;
     atualizarTopo();etapas.replaceChildren();
+    if(!turno?.ativa){etapas.hidden=resumo.hidden=true;listas.hidden=false;palco.innerHTML=window.AnotarSaidas.presencaFechadaHTML();painelAcoes.replaceChildren();if(estado.listas.some(l=>l.ativa)){painelAcoes.append(atualiza);palco.append(painelAcoes);}return;}
+    resumo.hidden=false;
     ["Presença","Organizar","Conferir"].forEach((nome,i)=>{
       const b=B("",()=>{if(i+1<etapa){previa.replaceChildren();reqAtual=null;ir(i+1);}});
       b.append(E("span",String(i+1)),E("span",nome));b.disabled=i+1>etapa||etapa===4;b.setAttribute("aria-current",i+1===etapa?"step":"false");etapas.append(b);
@@ -438,11 +440,7 @@ function painel(container){
     palco.replaceChildren();painelAcoes.replaceChildren();
     if(etapa===1){
       const c=E("div","","nc-card");
-      if(!turno?.ativa){
-        const inicio=E("div","","saida-presenca-fechada");
-        inicio.append(E("h3","Presença fechada"),E("p","Toca no ícone colorido no topo para abrir a presença aos publicadores. A saída fica aberta até encerrares.","nc-nota"));c.append(inicio);
-      }
-      c.append(turno?.ativa?turnoPresenca:presentes);
+      c.append(turnoPresenca);
       palco.append(c);
       painelAcoes.append(atualiza,B("Continuar",()=>{if(!pendentes().length){status.textContent="Marca ao menos uma pessoa sem lista ativa.";return;}ir(2);},"nc-primario"));
     }else if(etapa===2){
@@ -524,39 +522,37 @@ function painel(container){
   const turnoTopo=E("div"),turnoPresenca=E("div"),turnoDuplas=E("div");
   function estadoTopo(){
     if(!container.isConnected)return;
-    const reiniciar=document.getElementById("nc-reiniciar"),encerrar=document.getElementById("nc-encerrar"),presenca=document.getElementById("nc-abrir-presenca");
+    const reiniciar=document.getElementById("nc-reiniciar"),presenca=document.getElementById("nc-abrir-presenca");
     if(presenca&&!presenca.hidden)presenca.disabled=turnoOcupado||operando;
-    if(reiniciar&&!reiniciar.hidden)reiniciar.disabled=turnoOcupado||operando;
-    if(encerrar&&!encerrar.hidden)encerrar.disabled=turnoOcupado||operando||!turno?.ativa;
+    if(reiniciar&&!reiniciar.hidden)reiniciar.disabled=turnoOcupado||operando||!turno?.ativa;
   }
   function atualizarTopo(){
-    const reiniciar=document.getElementById("nc-reiniciar"),encerrar=document.getElementById("nc-encerrar");
-    if(!reiniciar||!encerrar||!container.isConnected)return;
-    reiniciar.hidden=encerrar.hidden=false;
-    const abrir=document.getElementById("nc-abrir-presenca");
-    window.AnotarSaidas.botaoTopoPresenca(abrir,!!turno?.ativa,async()=>{
+    const reiniciar=document.getElementById("nc-reiniciar"),abrir=document.getElementById("nc-abrir-presenca");
+    if(!reiniciar||!abrir||!container.isConnected)return;
+    reiniciar.hidden=false;
+    const ok=()=>container.isConnected&&!container.closest(".page")?.hidden&&!turnoOcupado&&!operando;
+    window.AnotarSaidas.botaoTurno(abrir,!!turno?.ativa,"Encerrar lista",async()=>{
       if(!ok())return;
-      if(!turno?.ativa){await acao(abrir,async()=>{await iniciarSaida();uiTurno.aberto=true;montarTurno();ir(1);});return;}
-      uiTurno.aberto=true;if(etapa!==4)etapa=1;montarTurno();montarEtapa();turnoPresenca.scrollIntoView({block:"start"});
+      if(!turno?.ativa){await acao(abrir,async()=>{await iniciarSaida();uiTurno.aberto=true;etapa=1;montarTurno();montarEtapa();});return;}
+      encerrarSaida();
     });
     estadoTopo();
-    const ok=()=>container.isConnected&&!container.closest(".page")?.hidden&&!turnoOcupado&&!operando;
     reiniciar.onclick=()=>{if(!ok())return;confirmar("Reiniciar preparação?","Limpa somente a prévia e os ajustes desta preparação. Presenças, listas já enviadas e registros permanecem.","Reiniciar",async()=>{
       if(!ok())throw Error("Aguarda a atualização da saída e tenta novamente.");
       previa.replaceChildren();reqAtual=null;gruposLocais=[];modo="duplas";limite.value=20;territoriosSelecionados=null;atualizarTerritorio();status.textContent="Preparação reiniciada. Listas existentes preservadas.";ir(1);
     });};
-    encerrar.onclick=()=>{if(!ok()||!turno?.ativa)return;const id=turno.id,rev=turno.rev;confirmar("Encerrar saída?","As listas vinculadas à saída serão encerradas; registros e retornos serão preservados.","Encerrar",async()=>{
+    function encerrarSaida(){if(!ok()||!turno?.ativa)return;const id=turno.id,rev=turno.rev;confirmar("Encerrar listas desta saída?","As listas vinculadas à saída serão encerradas; registros e retornos serão preservados.","Encerrar",async()=>{
       if(!ok()||!turno?.ativa||turno.id!==id||turno.rev!==rev)throw Error("A saída mudou. Confere e tenta novamente.");
       if(!await acaoTurno({acao:"encerrar"}))throw Error(status.textContent||"Não foi possível encerrar.");
-      await carregar();ir(1);
-    });};
+      await carregar();etapa=1;montarEtapa();
+    });}
   }
   async function acaoTurno(j=null){
     if(turnoOcupado)return false;turnoOcupado=true;estadoTopo();
     try{const novo=await window.AnotarSaidas.api("nc",j?{...j,id:turno?.id,rev:turno?.rev}:null);
       if(!j&&turno&&novo.rev===turno.rev&&novo.ativa===turno.ativa)return true;
       if(!j&&(uiTurno.novo||uiTurno.editar)){status.textContent="A presença mudou. Atualiza quando terminares a edição.";return true;}
-      if(novo.id!==turno?.id){uiTurno.aberto=true;uiTurno.busca="";}turno=novo;montarTurno();if(j&&etapa===3){previa.replaceChildren();reqAtual=null;etapa=2;}montarEtapa();return true}
+      if(novo.id!==turno?.id){uiTurno.aberto=true;uiTurno.busca="";if(turno){etapa=1;previa.replaceChildren();reqAtual=null;gruposLocais=[];}}turno=novo;montarTurno();if(j&&etapa===3){previa.replaceChildren();reqAtual=null;etapa=2;}montarEtapa();return true}
     catch(e){status.textContent=e.message;if(e.status===409)try{turno=await window.AnotarSaidas.api("nc");montarTurno()}catch{}return false}
     finally{turnoOcupado=false;estadoTopo();}
   }
@@ -567,6 +563,9 @@ function painel(container){
     if(!turno.ativa)return;
     turnoTopo.append(E("p",window.AnotarSaidas.statusSaida(turno),"nc-nota"));
     uiTurno.aberto??=etapa!==4;
+    uiTurno.calendarioPresenca=datasNC;
+    uiTurno.filtroPresenca=p=>{const datas=calendarioNC.valor();return !datas||p.vinculo!=="fora"||!p.chegada||!p.saida||Boolean(p.chegada<=datas.fim&&p.saida>=datas.inicio);};
+    uiTurno.bloqueadoPresenca=p=>ocupados().has(p.id);
     window.AnotarSaidas.montarPresenca(turnoPresenca,"nc",()=>turno,acaoTurno,uiTurno);
     turnoDuplas.innerHTML=window.AnotarSaidas.registroSaida(turno);
   }
@@ -733,7 +732,7 @@ function painel(container){
     const encerradasAbertas=!!listas.querySelector(".nc-encerradas")?.open;
     listas.replaceChildren();
     const ativas=estado.listas.filter(l=>l.ativa), antigas=estado.listas.filter(l=>!l.ativa);
-    const ativos=E("div"), arq=E("details","","nc-encerradas");arq.open=encerradasAbertas;arq.append(E("summary","Listas encerradas · "+antigas.length));
+    const ativos=E("div"), arq=E("details","","nc-encerradas");arq.open=encerradasAbertas;arq.hidden=!antigas.length;arq.append(E("summary","Listas encerradas · "+antigas.length));
     const topAtivas=E("div","","nc-listas-titulo"), enviarTodos=icone("enviar","Enviar todas pelo Anotar",()=>{
       const aptas=ativas.filter(l=>l.pode_anotar&&!l.no_app).length;
       const pendentes=ativas.filter(l=>!l.pode_anotar&&!l.no_app).length;
@@ -773,7 +772,7 @@ function painel(container){
       sel.onchange=mostrar;box.append(E("p","Apenas consulta. Nenhum resultado é alterado.","nc-nota"),campo("Publicador",sel),alvo);modal("Ver como publicador",box,[]);
     },"ghost");
     const ferramentas=E("div","","nc-listas-ferramentas saida-listas-ferramentas");ferramentas.append(busca,visualizar);
-    ativos.classList.add("nc-listas-corpo");listas.append(topAtivas,ferramentas,ativos,arq);
+    ativos.classList.add("nc-listas-corpo");listas.append(topAtivas,ferramentas,ativos,arq);listas.classList.toggle("nc-sem-ativas",!ativas.length);
     if(!ativas.length)ativos.append(E("p","Nenhuma lista ativa.","nc-nota"));
     function operar(l,j){return api("/listas/"+l.id,j).then(carregar)}
     for(const l of estado.listas){
@@ -901,7 +900,7 @@ function painel(container){
   const resumoNC=datasNC.querySelector("summary");
   const fecharDatasNC=()=>{datasNC.open=false;resumoNC.focus({preventScroll:true});};
   const calendarioNC=disponibilidade.calendario(datasNC,()=>{
-    desenharPresentes(true);
+    if(turno?.ativa)montarTurno();else desenharPresentes(true);
     // O calendário compartilhado restaura o foco no dia ao redesenhar.
     queueMicrotask(fecharDatasNC);
   },{prefixo:"nc-cal"});
@@ -1005,7 +1004,7 @@ function painel(container){
   }
   const ronda=setInterval(()=>{
     if(!container.isConnected||container.closest(".page")?.hidden){clearInterval(ronda);return;}
-    if(!operando&&navigator.onLine&&document.visibilityState==="visible"&&(etapa===1||etapa===4)&&turno?.ativa)acaoTurno();
+    if(!operando&&navigator.onLine&&document.visibilityState==="visible"&&(etapa===1||etapa===4))acaoTurno();
   },12000);
   return carregar;
 }

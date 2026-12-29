@@ -206,18 +206,21 @@ function render(){
   function desenhar(){listas.replaceChildren();for(const [i,g] of s.publicadas.filter(g=>norm(nomes(g)).includes(norm(busca.value))).entries())listas.append(listaCard(g,i,true));}busca.oninput=desenhar;desenhar();
   root.append(busca,listas,B("Ver como publicador",()=>vista()));
  }
- const topoPresenca=document.getElementById("ncp-presenca-topo");
- window.AnotarSaidas.botaoTopoPresenca(topoPresenca,true,()=>{if(s.busy)return;s.presAberta=true;if(s.etapa!==4)s.etapa=1;render();root.querySelector("[data-pres-toggle]")?.scrollIntoView({block:"start"});});
- const reiniciar=document.getElementById("ncp-reiniciar"),encerrar=document.getElementById("ncp-encerrar");
- reiniciar.hidden=encerrar.hidden=false;reiniciar.disabled=false;encerrar.disabled=!enviados().length;
+ const reiniciar=document.getElementById("ncp-reiniciar"),turno=document.getElementById("ncp-presenca-topo");
+ reiniciar.hidden=false;reiniciar.disabled=!s.ativa;
  reiniciar.onclick=()=>{if(!s.busy)tarefa(async st=>{if(await confirmar("Reiniciar o piloto?","Descarta a simulação atual, sem alterar o sistema real.","Reiniciar")&&S===st)window.ncPilotoAbrir(st.eu);})();};
- encerrar.onclick=()=>{if(!s.busy)tarefa(async st=>{if(await confirmar("Encerrar saída de teste?","Encerra somente as listas simuladas. Nada será alterado no sistema real.","Encerrar")&&S===st){enviados().forEach(g=>g.encerrada=true);st.rascunho=[];st.retiradas=[];st.presentes.clear();st.etapa=1;st.presAberta=true;render();msg("Saída de teste encerrada.");}})();};
+ window.AnotarSaidas.botaoTurno(turno,s.ativa,"Encerrar lista",()=>{
+  if(s.busy)return;
+  if(!s.ativa){s.ativa=true;s.presAberta=true;s.etapa=1;render();return;}
+  tarefa(async st=>{if(await confirmar("Encerrar saída de teste?","Encerra somente as listas simuladas. Nada será alterado no sistema real.","Encerrar")&&S===st){enviados().forEach(g=>g.encerrada=true);st.rascunho=[];st.retiradas=[];st.presentes.clear();st.etapa=1;st.presAberta=true;st.ativa=false;render();msg("Saída de teste encerrada.");}})();
+ });
+ if(!s.ativa){root.replaceChildren(topo,m);const c=E("div");c.innerHTML=window.AnotarSaidas.presencaFechadaHTML();root.append(c.firstElementChild);}
 }
-function limparTopo(){for(const id of ["ncp-presenca-topo","ncp-reiniciar","ncp-encerrar"]){const b=document.getElementById(id);if(b){b.hidden=true;b.disabled=true;b.onclick=null;}}}
+function limparTopo(){for(const id of ["ncp-presenca-topo","ncp-reiniciar"]){const b=document.getElementById(id);if(b){b.hidden=true;b.disabled=true;b.onclick=null;}}}
 window.ncPilotoFechar=()=>{S=null;limparTopo();root.replaceChildren();};
 window.ncPilotoAbrir=async eu=>{
  if(eu?.tipo!=="master"){window.ncPilotoFechar();return;}
- limparTopo();const s=S={eu,etapa:1,pessoas:[],presentes:new Set(),modo:"duplas",limite:20,territorios:null,rascunho:[],publicadas:[],retiradas:[],historico:[],total:0,msg:"",busy:false};
+ limparTopo();const s=S={eu,ativa:true,etapa:1,pessoas:[],presentes:new Set(),modo:"duplas",limite:20,territorios:null,rascunho:[],publicadas:[],retiradas:[],historico:[],total:0,msg:"",busy:false};
  root.replaceChildren(E("p","Carregando dados de teste...","nc-nota"));
  try{const d=await api();if(S!==s)return;s.pessoas=d.pessoas;s.estoque=d;render();}
  catch(e){if(S===s)root.replaceChildren(E("p",e.message,"nc-status"),B("Tentar novamente",()=>window.ncPilotoAbrir(eu),true));}
