@@ -74,7 +74,7 @@ try:
                 assert details.locator("li").evaluate_all("els=>els.every(el=>el.textContent.includes('12'))")
                 details.get_by_role("button",name="Fechar").click()
             pg.get_by_role("button",name="Gerar listas",exact=True).click()
-            expect(pg.locator("#nc-app .nc-status").first).to_contain_text("Nenhum grupo compat\u00edvel")
+            expect(pg.locator("#nc-erro-geracao")).to_contain_text("Nenhum grupo compat\u00edvel")
             sel.click();dlg.get_by_role("button",name="Territ\u00f3rio 13 (2 dispon\u00edveis)").click();dlg.get_by_role("button",name="Aplicar").click()
             expect(metrics).to_have_text(["5","4"])
             sel.click();dlg.get_by_role("button",name="Todos",exact=True).click();dlg.get_by_role("button",name="Aplicar").click()

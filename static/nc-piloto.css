@@ -201,3 +201,7 @@
 :is(#designacao.des-piloto-novo,#nc-app,#ncp-app) .saida-etapas button:disabled:not([aria-current=step]){opacity:.7}
 :is(#designacao.des-piloto-novo,#nc-app,#ncp-app) .saida-etapas button[aria-current=step]{font-weight:800;opacity:1}
 #nc-app .nc-encerradas[hidden]{display:none!important}
+
+/* Erro no contexto da ação, inclusive telas estreitas e modo de teste. */
+.saida-erro-acao{grid-column:1/-1;display:block;width:100%;margin:.2rem 0 0;padding:.65rem .8rem;background:#fff1f1;border:1px solid #ca8c91;border-radius:.65rem;color:#8d202b;font-size:.9rem;font-weight:650;line-height:1.4;overflow-wrap:anywhere;scroll-margin-bottom:calc(100px + env(safe-area-inset-bottom))}
+.saida-erro-acao[hidden]{display:none!important}

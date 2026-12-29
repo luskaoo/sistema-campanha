@@ -21,7 +21,7 @@ function pessoa(id){return S.pessoas.find(p=>p.id===id);}
 function nomes(g){return g.ids.map(i=>pessoa(i)?.nome||"Participante").join(" | ");}
 function forma(g){return g.ids.length===3?"Trio":g.ids.length===2?"Dupla":"Individual";}
 const card=()=>E("article","","nc-card");
-function ir(n){S.etapa=n;S.msg="";render();document.getElementById("ncp-titulo").scrollIntoView({block:"start"});}
+function ir(n){S.etapa=n;S.msg="";S.erroGeracao="";render();document.getElementById("ncp-titulo").scrollIntoView({block:"start"});}
 function dialog(t,conteudo,acoes=[]){
  const d=E("dialog","","nc-modal ncp-modal"),top=E("div","","u-modal-topo modal-topo-x"),x=B("×",()=>d.close());
  x.className="modal-fechar-x";x.setAttribute("aria-label","Fechar");top.append(E("h3",t),x);
@@ -33,8 +33,9 @@ async function confirmar(t,desc,rotulo){return new Promise(resolve=>{
  let aceito=false;const d=dialog(t,box,[B(rotulo,()=>{aceito=true;d.close();},true)]);
  d.addEventListener("close",()=>resolve(aceito),{once:true});
 });}
-function tarefa(fn){return async()=>{const s=S;if(!s||s.busy)return;s.busy=true;msg("");try{await fn(s);}catch(e){if(S===s)msg(e.message);}finally{if(S===s){s.busy=false;root.querySelectorAll("[data-ncp-busy]").forEach(b=>b.disabled=false);}}};}
-function acao(text,fn,primary=true){const b=B(text,()=>{if(!S?.busy){b.disabled=true;tarefa(fn)();}},primary);b.dataset.ncpBusy="";return b;}
+function erroGeracao(t){if(!S)return;S.erroGeracao=t||"";window.AnotarSaidas.mostrarErroAcao(root.querySelector("#ncp-erro-geracao"),t);}
+function tarefa(fn,local=false){return async()=>{const s=S;if(!s||s.busy)return;s.busy=true;msg("");if(local)erroGeracao("");try{await fn(s);}catch(e){if(S===s){if(local)erroGeracao(e.message||"Não foi possível gerar as listas.");else msg(e.message);}}finally{if(S===s){s.busy=false;root.querySelectorAll("[data-ncp-busy]").forEach(b=>b.disabled=false);}}};}
+function acao(text,fn,primary=true,local=false){const b=B(text,()=>{if(!S?.busy){b.disabled=true;tarefa(fn,local)();}},primary);b.dataset.ncpBusy="";if(local)b.setAttribute("aria-describedby","ncp-erro-geracao");return b;}
 function dadosReq(grupos,excluir=[],listas=undefined,limite=S.limite){
  return {modo:S.modo,grupos:grupos.map(g=>({ids:[...g.ids]})),territorios:S.territorios===null?null:[...S.territorios],limite,excluir,...(listas===undefined?{}:{listas})};
 }
@@ -83,7 +84,7 @@ function etapas(){
  ["Presença","Organizar","Conferir"].forEach((n,i)=>{const b=B("",()=>ir(i+1));b.append(E("span",String(i+1)),E("span",n));b.disabled=i+1>S.etapa||S.etapa===4;b.setAttribute("aria-current",i+1===S.etapa?"step":"false");e.append(b);});
  return e;
 }
-function barra(...bs){const a=E("div","","ncp-acoes saida-proximos");a.append(...bs);return a;}
+function barra(...bs){const a=E("div","","ncp-acoes saida-proximos");a.append(...bs);if(bs.some(b=>b.getAttribute("aria-describedby")==="ncp-erro-geracao"))a.append(window.AnotarSaidas.avisoAcao("ncp-erro-geracao",S.erroGeracao));return a;}
 function resumo(){const g=S.rascunho||[];return S.presentes.size+" presentes"+(g.length?" · "+g.length+" grupos":"");}
 function planejar(soPendentes=false){
  return async s=>{
@@ -93,7 +94,8 @@ function planejar(soPendentes=false){
   else gs=gruposPara(ids);
   const r=await api(dadosReq(gs,chaves(enviados())));
   if(S!==s)return;
-  s.rascunho=r.listas;s.rascunhoModo=s.modo;s.retiradas=[];s.total=r.total;s.aditivo=soPendentes;s.etapa=3;s.msg="";render();
+  if(!r.listas?.some(l=>l.casas.length))throw Error("Nenhum endereço pôde ser incluído nas listas. Confere os territórios e a disponibilidade.");
+  s.erroGeracao="";s.rascunho=r.listas;s.rascunhoModo=s.modo;s.retiradas=[];s.total=r.total;s.aditivo=soPendentes;s.etapa=3;s.msg="";render();
  };
 }
 function trocarModal(ix){
@@ -183,7 +185,7 @@ function render(){
   const selecionados=s.territorios===null?"Todos":s.territorios.map(n=>"T"+n).join(", ");
   const tb=B(s.territorios!==null&&s.territorios.length>3?s.territorios.length+" territórios":selecionados,territorioPicker);tb.title=selecionados;
   c.append(tot,linhaConfig("Máximo de casas por "+(s.modo==="duplas"?"grupo":"pessoa"),lim,"ncp-limite"),linhaConfig("Territórios",tb,"ncp-territorios"));
-  root.append(modos,c,barra(B("Voltar",()=>ir(1)),acao("Gerar listas",async st=>{if(!Number.isInteger(st.limite)||st.limite<1||st.limite>80)throw Error("Informe um limite de 1 a 80 casas.");await planejar()(st);})));
+  root.append(modos,c,barra(B("Voltar",()=>ir(1)),acao("Gerar listas",async st=>{if(!Number.isInteger(st.limite)||st.limite<1||st.limite>80)throw Error("Informe um limite de 1 a 80 casas.");await planejar()(st);},true,true)));
  }else if(s.etapa===3){
   const casas=s.rascunho.reduce((n,g)=>n+g.casas.length,0),sem=s.rascunho.filter(g=>!g.casas.length);
   root.append(E("p",casas+" casas na prévia · "+Math.max(0,s.total-casas)+" sem lista","ncp-faixa"));
@@ -199,7 +201,7 @@ function render(){
    const novas=r.listas.filter(g=>g.casas.length);st.publicadas.push(...novas.map(g=>({...g,limite:st.limite})));st.historico.push(...novas.map(g=>g.ids));st.rascunho=[];st.retiradas=[];st.etapa=4;st.presAberta=false;render();msg("Envio simulado. Nenhum registro real foi criado.");
   })),B("Ver como publicador",()=>vista()));
  }else{
-  const alerta=E("div","","ncp-alerta");const sem=E("strong");sem.dataset.ncpSem="";alerta.append(sem,acao("Gerar listas para presentes sem lista",planejar(true)));root.append(alerta);atualizarAlerta();
+  const alerta=E("div","","ncp-alerta");const sem=E("strong");sem.dataset.ncpSem="";alerta.append(sem,acao("Gerar listas para presentes sem lista",planejar(true),true,true),window.AnotarSaidas.avisoAcao("ncp-erro-geracao",s.erroGeracao));root.append(alerta);atualizarAlerta();
   const pres=E("div","","nc-card");listaPresenca(pres,true);root.append(pres);
   const busca=E("input");busca.type="search";busca.placeholder="Buscar dupla ou participante";busca.setAttribute("aria-label","Buscar listas");
   const listas=E("div","","ncp-listas");

@@ -244,3 +244,10 @@ button.v2-revisitas-atalho[aria-pressed=true]{background:var(--res-revisita-bg);
 #reg-layout .reg-turno>summary small{color:var(--muted);font-weight:500;font-size:.82rem;white-space:nowrap}
 #reg-layout .reg-turno-controle{margin:.35rem 0;text-align:center}
 #reg-layout .reg-turno-controle:empty{display:none}
+
+/* Atalhos de resultado abaixo da pesquisa: o mesmo filtro já existente. */
+#reg-resultados-rapidos{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.4rem;margin:.55rem 0 .75rem}
+#reg-resultados-rapidos[hidden]{display:none!important}
+#reg-resultados-rapidos button{min-width:0;min-height:44px;width:100%;margin:0;padding:.45rem .25rem;border:1px solid var(--resultado-borda);border-radius:.65rem;background:var(--resultado-bg);color:var(--resultado-fg);box-shadow:none;font-size:clamp(.77rem,3.1vw,.92rem);font-weight:720;line-height:1.2;overflow-wrap:anywhere}
+#reg-resultados-rapidos button[aria-pressed=true]{background:var(--resultado-fg);color:#fff;border-color:var(--resultado-fg);box-shadow:0 2px 5px #0002}
+#reg-resultados-rapidos button:focus-visible{outline:2px solid var(--resultado-fg);outline-offset:2px}
