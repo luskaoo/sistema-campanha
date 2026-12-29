@@ -671,6 +671,7 @@ function painel(container){
       window.AnotarSaidas.previaDuplas(grupos,dLocal,gruposLocais,{},(gs,erro)=>gs?acao(gerar,()=>planejar(gs)):status.textContent=erro,"nc");
       card.append(det);
     }
+    const idsCobertos=new Set(req.grupos_novos.flatMap(g=>g.ids)),semGrupo=pendentes().filter(i=>!idsCobertos.has(i));if(req.modo_nc==="duplas"&&semGrupo.length)card.append(E("p",semGrupo.length+" presente(s) sem dupla compatível; ficam pendentes. Confere os vínculos e voluntários disponíveis: "+semGrupo.map(id=>turno.pessoas.find(p=>p.id===id)?.nome||"Participante").join(", "),"ncp-alerta"));
     card.prepend(E("h3","Prévia das listas"),E("p","Endereços agrupados por rua, número e percurso estimado de até 500 m. Sem coordenadas, confira as faixas de numeração. Não completamos listas com casas distantes.","nc-nota"),totais,avisoSem);
     botaoSalvar=salvarListas;
     card.append(area);

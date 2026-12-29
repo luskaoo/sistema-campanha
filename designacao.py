@@ -61,6 +61,18 @@ def limite_quadra(cfg,q):
 def chave_grupo(ids):
     return ":".join(map(str,sorted(ids)))
 
+# O vínculo histórico "sarandi" identifica o voluntário local aprovado.
+# Convidados são uma categoria própria: trabalham exclusivamente com voluntários.
+def aprovado_a2(p):
+    return p.get("vinculo") == "sarandi"
+
+def validar_a2(ps):
+    if any(p.get("vinculo") not in ("sarandi","publicador","fora") for p in ps):
+        raise ValueError("Confirme o vínculo dos participantes antes de designar.")
+    convidados=sum(p.get("vinculo")=="fora" for p in ps)
+    if convidados and (convidados!=1 or len(ps)<2 or any(not aprovado_a2(p) and p.get("vinculo")!="fora" for p in ps)):
+        raise ValueError("Convidado só pode trabalhar com voluntário com A2 aprovada.")
+
 def validar_grupos(grupos, presentes, pessoas):
     if not isinstance(grupos,list) or not 1<=len(grupos)<=160:
         raise ValueError("Gere pelo menos uma designação.")
@@ -75,6 +87,7 @@ def validar_grupos(grupos, presentes, pessoas):
             raise ValueError("Confirme grupo e faixa etária de todas as pessoas presentes.")
         if len({p["grupo"] for p in ps})!=1 or len(menores)>1 or (menores and (len(ids)==1 or menores[0]["faixa"]=="Criança" and len(ids)!=3)):
             raise ValueError("Duplas do mesmo grupo; adolescente com adulto e criança com dois adultos.")
+        validar_a2(ps)
         todos+=ids
     if len(todos)!=len(set(todos)) or set(todos)!=set(presentes):
         raise ValueError("A prévia deve incluir todos os presentes, uma única vez.")
@@ -342,6 +355,8 @@ def registrar(app, db, exige, corpo, inserir_usuario, auditar, titulo_limpo, cha
             if not isinstance(ids,list) or not ids or any(type(i) is not int for i in ids):return err("Confira a dupla.")
             gp=next((x for x in s["grupos"] if x["ids"]==ids),None)
             if not gp or not gp["quadras"]:return err("Designa as quadras antes de compartilhar.")
+            try:validar_grupos([gp],ids,ps)
+            except ValueError as e:return err(str(e),409)
             token=secrets.token_urlsafe(32);digest=hashlib.sha256(token.encode()).hexdigest()
             info={"cid":cid,"sid":s["id"],"ids":gp["ids"],"quadras":gp["quadras"],"expira":min(s["expira"],time.time()+VALIDADE_LINK) if manual(s) else s["expira"]}
             chave=chave_grupo(ids);s.setdefault("links",{})[chave]=digest
@@ -422,7 +437,8 @@ def registrar(app, db, exige, corpo, inserir_usuario, auditar, titulo_limpo, cha
                         auditar(c,"classificacao_saida","Classificação de participante #"+str(alvo),cong=cid)
                 elif acao=="novo":
                     nome=" ".join(str(j.get("nome") or "").split());v=j.get("vinculo")
-                    if not 2<=len(nome)<=80 or v not in ("sarandi","fora"):raise ValueError("Informe nome e vínculo.")
+                    if not 2<=len(nome)<=80 or v not in ("sarandi","publicador","fora"):raise ValueError("Informe nome e vínculo.")
+                    if v=="sarandi" and g.eu["tipo"]!="master":return err("Só o master confirma A2 aprovada.",403)
                     u=inserir_usuario(c,nome,"","","publicador",v,cid)
                     auditar(c,"novo_usuario",f"Cadastro #{u['id']}: {u['nome']} (Publicador). Convite pendente.",cong=cid)
                 else:
@@ -471,6 +487,10 @@ def registrar(app, db, exige, corpo, inserir_usuario, auditar, titulo_limpo, cha
                             validar_grupos(grupos,designados,ps)
                             if [gp["ids"] for gp in grupos]!=[gp["ids"] for gp in s["grupos"]]:raise ValueError("Preserva a composição dos grupos ao definir quadras.")
                             s["modo_designacao"]="territorio"
+                        elif tipo=="designacao" and j.get("pendentes_a2") is True:
+                            ids=[i for gp in grupos if isinstance(gp,dict) and isinstance(gp.get("ids"),list) for i in gp["ids"]] if isinstance(grupos,list) else []
+                            if any(type(i) is not int or i not in s["presentes"] for i in ids):raise ValueError("Confere as presenças dos grupos.")
+                            validar_grupos(grupos,ids,ps)
                         else:validar_grupos(grupos,s["presentes"],ps)
                         if tipo=="designacao":
                             cfg=j.get("config")

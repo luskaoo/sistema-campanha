@@ -1,5 +1,5 @@
 const assert=require("node:assert/strict"),m=require("./static/designacao-piloto.js");
-function pessoasIniciais(){return Array.from({length:20},(_,i)=>({id:i+1,nome:"Teste "+(i+1),grupo:[0,1,2,3,8,11,12,13,14,15].includes(i)?"H":"M",faixa:["Adulto","Adulto","Adolescente","Jovem adulto","Adulto","Criança","Adulto","Jovem adulto","Adolescente","Adulto"][i]||"Adulto",selecionado:false}));}
+function pessoasIniciais(){return Array.from({length:20},(_,i)=>({id:i+1,nome:"Teste "+(i+1),vinculo:"sarandi",grupo:[0,1,2,3,8,11,12,13,14,15].includes(i)?"H":"M",faixa:["Adulto","Adulto","Adolescente","Jovem adulto","Adulto","Criança","Adulto","Jovem adulto","Adolescente","Adulto"][i]||"Adulto",selecionado:false}));}
 for(let i=0;i<200;i++){
  const p=pessoasIniciais().map((p,i)=>({...p,selecionado:i<8||i===9})),g=m.duplas(p),d=m.distribuir(g,[1,2],2);
  assert.equal(m.validar(d,p,[1,2],2),"");
@@ -31,7 +31,7 @@ console.log("Distribuição parcial, múltiplos territórios e preservação das
 
 assert.ok(pessoasIniciais().every(p=>!p.selecionado));
 
-const solo=[{id:1,nome:"Adulto",grupo:"H",faixa:"Adulto",selecionado:true}];
+const solo=[{id:1,nome:"Adulto",vinculo:"sarandi",grupo:"H",faixa:"Adulto",selecionado:true}];
 assert.deepEqual(m.duplas(solo),[{ids:[1],quadras:[]}]);
 assert.equal(m.validar(m.distribuir(m.duplas(solo),[1],2),solo,[1],2),"");
 for(const faixa of ["Adolescente","Criança"]){
@@ -103,7 +103,7 @@ console.log("Limite geral atualiza todas as quadras do território ativo, manten
 
 // Four late adults can form two groups; a child with no compatible adult remains pending.
 {
- const pessoas=[1,2,3,4,5,6].map(id=>({id,nome:"Teste "+id,grupo:"H",faixa:"Adulto"})).concat([{id:7,nome:"Menor Teste",grupo:"M",faixa:"Criança"}]);
+ const pessoas=[1,2,3,4,5,6].map(id=>({id,nome:"Teste "+id,vinculo:"sarandi",grupo:"H",faixa:"Adulto"})).concat([{id:7,nome:"Menor Teste",vinculo:"sarandi",grupo:"M",faixa:"Criança"}]);
  const antes=[{ids:[1,2],quadras:["9:1"]}],copy=JSON.stringify(antes);
  const result=m.proporPendentes(pessoas,antes,pessoas.map(p=>p.id),{"9":{quadras:[1,2],limite:1}},[],true,()=>.3);
  assert.equal(JSON.stringify(antes),copy);
@@ -149,4 +149,42 @@ console.log("Cobertura parcial, retomada e atribuição contextual sem sobrescre
  require("assert").deepStrictEqual(novos.map(g=>g.quadras),[["17:1"],["17:1"],["17:1"],["17:2"]]);
  require("assert").deepStrictEqual(a.distribuirPendentes(grupos,chaves,cap),grupos);
  console.log("Atualizacao da previa nao enviada prioriza quadra e preserva composicao; enviada preserva atribuicoes.");
+}
+
+// Guests only accompany approved local volunteers. Local publishers without A2
+// may work with local publishers and volunteers. An unknown vínculo stays pending.
+{
+ const ps=[
+  {id:1,vinculo:"sarandi"}, {id:2,vinculo:"publicador"},
+  {id:3,vinculo:"fora"}, {id:4,vinculo:""},
+  {id:5,vinculo:"sarandi"}, {id:6,vinculo:"publicador"},
+  {id:7,vinculo:"fora"}
+ ].map(p=>({...p,grupo:"H",faixa:"Adulto",selecionado:true}));
+ for(const ids of [[2,3],[3,7],[1,3,7],[1,2,3],[3],[4]])assert.equal(m.grupoSeguro(ids,ps),false);
+ for(const ids of [[1,3],[2,6],[1,2],[1,5,3],[2,6,1],[2]])assert.equal(m.grupoSeguro(ids,ps),true);
+ for(let i=0;i<200;i++){
+  const gs=m.duplas(ps,Math.random,[],true);
+  assert.equal(gs.flatMap(g=>g.ids).length,6);
+  assert.ok(gs.every(g=>m.grupoSeguro(g.ids,ps)));
+ }
+ // Preserve scarce approved volunteers for guests even when local pairs are possible.
+ const mix=[ps[0],ps[4],ps[2],ps[1],ps[5],{...ps[1],id:9}];
+ for(let i=0;i<50;i++){
+  const all=m.duplas(mix,Math.random,[],true);
+  assert.equal(all.flatMap(g=>g.ids).length,6);
+  assert.ok(all.every(g=>m.grupoSeguro(g.ids,mix)));
+ }
+ const insuf=ps.filter(p=>p.id!==5);
+ const gs=m.duplas(insuf,Math.random,[],true);
+ assert.equal(gs.flatMap(g=>g.ids).length,4);
+ assert.throws(()=>m.duplas(insuf),/vínculos/);
+ const crianca={id:8,vinculo:"fora",grupo:"H",faixa:"Criança",selecionado:true};
+ const g=m.duplas([ps[0],ps[1],ps[4],crianca],Math.random,[],true);
+ assert.equal(g.flatMap(g=>g.ids).length,4);
+ assert.deepEqual(new Set(g.find(x=>x.ids.includes(8)).ids),new Set([1,5,8]));
+ assert.ok(g.every(g=>m.grupoSeguro(g.ids,[ps[0],ps[1],ps[4],crianca])));
+ const rest=m.proporPendentes(ps,[{ids:[1,3],quadras:[]}],[1,2,3,4,5,6,7],{},[],false);
+ assert.ok(rest.novos.every(g=>m.grupoSeguro(g.ids,ps)));
+ assert.equal(rest.novos.flatMap(g=>g.ids).length,4);
+ console.log("A2: três vínculos, duplas e trios, acompanhantes, menores, pendências e trocas validados.");
 }

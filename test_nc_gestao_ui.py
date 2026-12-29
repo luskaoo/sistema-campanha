@@ -20,6 +20,7 @@ def run():
         anterior=datetime.now(timezone(timedelta(hours=-3)))-timedelta(hours=1)
         def conta(nome,perfil,cid=1):
             u=app.salvar_usuario(nome,"","senha123",perfil,cid)
+            with closing(app.db()) as db,db:db.execute("UPDATE usuarios SET vinculo='sarandi' WHERE id=?",(u["id"],))
             cl=app.app.test_client()
             assert cl.post("/api/entrar",json={"nome":nome,"senha":"senha123"}).status_code==200
             return cl,u["id"]

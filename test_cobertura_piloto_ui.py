@@ -1,5 +1,6 @@
 """Master-only coverage pilot + shared layout regressions; temporary database."""
 import os,tempfile,threading
+from contextlib import closing
 from pathlib import Path
 from PIL import Image
 from werkzeug.serving import make_server
@@ -11,6 +12,7 @@ import app
 
 names=["Master Cobertura"]+[f"Pessoa Teste {i}" for i in range(1,9)]
 ids={n:app.salvar_usuario(n,"","1234","master" if i==0 else "publicador",1)["id"] for i,n in enumerate(names)}
+with closing(app.db()) as c,c:c.execute("UPDATE usuarios SET vinculo='sarandi'")
 p=Path(app.pasta_mapas(1));p.mkdir(parents=True,exist_ok=True)
 for n in (17,18):Image.new("RGB",(300,200),"white").save(p/f"{n}.img",format="PNG")
 server=make_server("127.0.0.1",0,app.app,threaded=True)
@@ -185,7 +187,8 @@ try:
             ctx.close()
         for role,label in [("dirigente","registros"),("admin","registros"),("publicador","meus")]:
             nome="Perfil Navegacao "+role
-            app.salvar_usuario(nome,"","1234",role,1)
+            u=app.salvar_usuario(nome,"","1234",role,1)
+            with closing(app.db()) as c,c:c.execute("UPDATE usuarios SET vinculo='sarandi' WHERE id=?",(u["id"],))
             ctx=b.new_context(viewport={"width":390,"height":844},service_workers="block")
             login(ctx,nome);pg=ctx.new_page();pg.goto(base)
             expect(pg.locator("#tab-mais")).to_be_visible()

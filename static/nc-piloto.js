@@ -58,7 +58,7 @@ function listaPresenca(alvo,pendentes=false){
   lista.replaceChildren();
   for(const p of S.pessoas.filter(p=>norm(p.nome).includes(norm(busca.value)))){
    const l=E("label"),c=E("input");c.type="checkbox";c.checked=S.presentes.has(p.id);c.disabled=pendentes&&ocupados.has(p.id);c.setAttribute("aria-label",p.nome);
-   const t=E("span",p.nome+(p.entra?"":" · Convite pendente"));if(!p.grupo||!p.faixa)t.append(E("small","Classificação pendente"));
+   const t=E("span",p.nome+(p.entra?"":" · Convite pendente"));t.append(E("small",window.AnotarSaidas.rotuloA2(p.vinculo)));if(!p.grupo||!p.faixa)t.append(E("small","Classificação pendente"));
    l.append(c,t);c.onchange=()=>{if(c.checked)S.presentes.add(p.id);else S.presentes.delete(p.id);cont.textContent=window.AnotarSaidas.textoPresentes(S.presentes.size);window.AnotarSaidas.atualizarBotaoListaPresenca(alternar,S.presentes.size,s.presAberta);if(pendentes)atualizarAlerta();};
    lista.append(l);
   }
@@ -187,6 +187,7 @@ function render(){
   const casas=s.rascunho.reduce((n,g)=>n+g.casas.length,0),sem=s.rascunho.filter(g=>!g.casas.length);
   root.append(E("p",casas+" casas na prévia · "+Math.max(0,s.total-casas)+" sem lista","ncp-faixa"));
   if(sem.length)root.append(E("p",sem.length+" grupo(s) sem endereços disponíveis. Nenhum endereço distante será incluído.","ncp-alerta"));
+  const faltando=semLista().filter(id=>!s.rascunho.some(g=>g.ids.includes(id)));if(s.modo==="duplas"&&faltando.length)root.append(E("p",faltando.length+" presente(s) sem dupla compatível. Confere os vínculos e voluntários disponíveis: "+faltando.map(id=>pessoa(id).nome).join(", "),"ncp-alerta"));
   for(const [i,g] of s.rascunho.entries())root.append(listaCard(g,i));
   if(s.retiradas.length){const c=card();c.append(E("h4","Retirados da prévia"));for(const a of s.retiradas)c.append(B(addr(a),()=>mover(a,null)));root.append(c);}
   root.append(barra(B("Voltar",()=>ir(s.aditivo?4:2)),acao("Simular envio",async st=>{

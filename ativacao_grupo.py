@@ -31,7 +31,7 @@ DDL = (
 )
 ATIVA = """NOT EXISTS (SELECT 1 FROM congregacoes_inativas i WHERE i.congregacao_id=cg.id)"""
 ELEGIVEL = """u.tipo='publicador' AND u.senha='' AND u.ativo=1
-              AND (u.vinculo='sarandi' OR (u.vinculo='fora'
+              AND (u.vinculo IN ('sarandi','publicador') OR (u.vinculo='fora'
               AND u.chegada<>'' AND u.saida<>'' AND u.chegada<=? AND u.saida>=?))"""
 GRUPO = """SELECT s.*,cg.nome AS congregacao FROM ativacao_grupos s
            JOIN congregacoes cg ON cg.id=s.congregacao_id
@@ -79,7 +79,7 @@ def registrar(app, db, exige, corpo, resumo, chave_nome, senha_valida,
         if privilegio not in ("", "anciao", "servo", "pioneiro", "publicador"):
             raise ValueError
         vinculo = j.get("vinculo", "fora")
-        if vinculo not in ("todos", "sarandi", "fora"):
+        if vinculo not in ("todos", "sarandi", "publicador", "fora"):
             raise ValueError
         return chave_nome(nome.strip()), chave_nome(origem.strip()), privilegio, vinculo
 

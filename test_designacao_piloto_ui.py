@@ -13,6 +13,7 @@ users={}
 for nome,tipo in [("Master Designacao Teste","master"),("Dirigente Designacao Teste","dirigente"),("André Teste","publicador"),("Bruno Teste","publicador"),("Caio Teste","publicador"),("Daniel Teste","publicador")]:
  users[nome]=app.salvar_usuario(nome,"","1234",tipo,1)["id"]
 for i in range(18):app.salvar_usuario(f"Z Pessoa {i:02}","", "1234","publicador",1)
+with closing(app.db()) as c,c:c.execute("UPDATE usuarios SET vinculo='sarandi'")
 p=Path(app.pasta_mapas(1));p.mkdir(parents=True,exist_ok=True)
 Image.new("RGB",(100,100),"white").save(p/"1.img",format="PNG")
 Image.new("RGB",(100,100),"white").save(p/"2.img",format="PNG")
@@ -479,7 +480,7 @@ try:
   ctx=b.new_context(viewport={"width":390,"height":844},is_mobile=True,has_touch=True,service_workers="block")
   login(ctx,"Master Designacao Teste")
   writes=[]
-  ps=[{"id":-(i+1),"nome":f"Pessoa Teste {i+1:02}","tipo":"publicador","grupo":"M","faixa":"Adulto","vinculo":"voluntario","entra":True} for i in range(32)]
+  ps=[{"id":-(i+1),"nome":f"Pessoa Teste {i+1:02}","tipo":"publicador","grupo":"M","faixa":"Adulto","vinculo":"sarandi","entra":True} for i in range(32)]
   def rect(x,y,w,h):return [[[x,y],[x+w,y],[x+w,y+h],[x,y+h],[x,y]]]
   def geo(n,x,contagem):
    return {"numero":n,"bbox":[x,0,x+300,400],"rota":[-30,-51],"geometria":{"type":"MultiPolygon","coordinates":[rect(x+i*300/contagem,10,300/contagem-12,380) for i in range(contagem)]}}

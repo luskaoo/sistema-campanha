@@ -12,6 +12,7 @@ with TemporaryDirectory(prefix="anotar-nc-oficial-") as tmp:
     import app,designacao
     def conta(nome,tipo="publicador"):
         u=app.salvar_usuario(nome,"","1234",tipo,1)
+        with closing(app.db()) as db,db:db.execute("UPDATE usuarios SET vinculo='sarandi' WHERE id=?",(u["id"],))
         c=app.app.test_client()
         assert c.post("/api/entrar",json={"nome":nome,"senha":"1234"}).status_code==200
         return c,u["id"]

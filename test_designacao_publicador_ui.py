@@ -1,5 +1,6 @@
 """Real wizard and read-only publicador vision, isolated synthetic accounts."""
 import os,tempfile,threading
+from contextlib import closing
 from pathlib import Path
 from PIL import Image
 from werkzeug.serving import make_server
@@ -10,6 +11,7 @@ import app
 users={}
 for nome,tipo in [("Lider Teste","dirigente"),("Master Teste","master")]+[(f"Pessoa Teste {i}","publicador") for i in range(1,7)]:
     users[nome]=app.salvar_usuario(nome,"","1234",tipo,1)["id"]
+with closing(app.db()) as c,c:c.execute("UPDATE usuarios SET vinculo='sarandi'")
 p=Path(app.pasta_mapas(1));p.mkdir(parents=True,exist_ok=True)
 Image.new("RGB",(100,100),"white").save(p/"1.img",format="PNG")
 server=make_server("127.0.0.1",0,app.app,threaded=True)

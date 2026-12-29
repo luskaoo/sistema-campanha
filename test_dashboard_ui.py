@@ -210,7 +210,7 @@ def run():
                     expect(p.locator("#d-tabela tfoot [data-rot='Contatadas']")).to_have_text("2")
                     expect(p.locator("#d-tabela tfoot [data-rot='Visitadas']")).to_have_text("2")
                     expect(p.locator("#d-tabela tfoot [data-rot='Pessoas']")).to_have_text("1")
-                    expect(p.locator("#d-tabela tfoot [data-rot='Voluntários']")).to_have_text("1")
+                    expect(p.locator("#d-tabela tfoot [data-rot='Publicadores locais']")).to_have_text("1")
                     expect(p.locator("#d-tabela tfoot [data-rot='Tentativas']")).to_have_text("4")
                     expect(p.locator("#d-tabela tfoot [data-rot='Atendeu']")).to_have_text("2")
                     expect(p.locator("#d-tabela tfoot [data-rot='Revisita']")).to_have_text("1")
@@ -269,9 +269,9 @@ def run():
                         ("Revisita","incluindo retorno remarcado",resumo["re"]),
                         ("Estudo","inclusive aceites no retorno",resumo["eb"]),
                         ("Pessoas que trabalharam","Cada pessoa conta uma vez",resumo["participantes"]),
-                        ("Voluntários","vínculo de voluntário local",resumo["voluntarios"]),
+                        ("Publicadores locais","com ou sem A2",resumo["voluntarios"]),
                         ("Convidados","vínculo de convidado de fora",resumo["convidados"]),
-                        ("Sem vínculo informado","sem vínculo de voluntário",resumo["sem_vinculo"]),
+                        ("Sem vínculo informado","sem vínculo local",resumo["sem_vinculo"]),
                         ("Casas visitadas","ao menos uma tentativa",resumo["enderecos"]),
                         ("Casas contatadas","pelo menos um atendimento",resumo["contatadas"]),
                         ("Tentativas","contam duas vezes",resumo["tentativas"]),

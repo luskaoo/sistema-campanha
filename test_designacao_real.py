@@ -10,6 +10,7 @@ import app,designacao
 from unittest.mock import patch
 def login(nome,tipo="publicador",cong=1):
     u=app.salvar_usuario(nome,"","senha123",tipo,cong)
+    with closing(app.db()) as db,db:db.execute("UPDATE usuarios SET vinculo='sarandi' WHERE id=?",(u["id"],))
     cli=app.app.test_client()
     assert cli.post("/api/entrar",json={"nome":nome,"senha":"senha123"}).status_code==200
     return cli,u["id"]

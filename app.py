@@ -632,7 +632,7 @@ def origem_convidado(j, vinculo):
     return nome
 
 
-VINCULOS = {"": "Não informado", "sarandi": "Voluntário (Sarandi)", "fora": "Convidado (Fora)"}  # classificação, não é perfil de acesso
+VINCULOS = {"": "Não informado", "sarandi": "Voluntário (A2 Aprovada)", "publicador": "Publicador (sem A2)", "fora": "Convidado (Fora)"}  # classificação, não é perfil de acesso
 PRIVILEGIOS = ("", "anciao", "servo", "pioneiro", "publicador")
 CAMPOS_CONVIDADO = ("privilegio", "chegada", "saida")
 
@@ -4612,7 +4612,7 @@ def criar():
 
 
 DASH_MAX_DIAS = 400
-DASH_VINCULOS = {"voluntarios": "Voluntário", "convidados": "Convidado", "sem_vinculo": "Sem vínculo informado"}
+DASH_VINCULOS = {"voluntarios": "Publicador local", "convidados": "Convidado", "sem_vinculo": "Sem vínculo informado"}
 DASH_CARDS = frozenset((*DASH_VINCULOS, "participantes", "enderecos", "contatadas", "tentativas",
                         "visitas", "revisitas", "nc", "nao_visitar", "interesses", "aceitos", "sem_contato",
                         "conversa", "re", "eb", "sem_interesse"))
@@ -4738,7 +4738,7 @@ def dashboard():
         return bool(r["retorno_campanha"] or (r["acomp_id"] and primeira_visita.get(r["acomp_id"]) != r["id"]))
     def vinculo_de(r):
         uid = r["usuario_id"] or papel_conta.get(r["publicador_id"])
-        return {"sarandi": "voluntarios", "fora": "convidados"}.get(vincs.get(uid), "sem_vinculo")
+        return {"sarandi": "voluntarios", "publicador": "voluntarios", "fora": "convidados"}.get(vincs.get(uid), "sem_vinculo")
 
     periodo = [r for r in rows if dentro(r["data"]) and no_terr(r)]
     if detalhe is not None:
