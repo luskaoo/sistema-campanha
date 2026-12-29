@@ -42,6 +42,9 @@ def gravar_estado(c,cid,d):
 def ativa(s,agora=None):
     return bool(s and not s.get("encerrada") and (manual(s) or s["expira"]>(time.time() if agora is None else agora)))
 
+def gerencia_saida(s, ator):
+    return ator["tipo"] in GESTORES and (not ativa(s) or ator["tipo"]=="master" or s.get("dirigente")==ator["id"])
+
 def membros(c,cid,d):
     # Masters são globais; os outros usuários são estritamente da congregação, e todos precisam estar ativos.
     ps={r["id"]:{**dict(r),**ler(c,"saida_classificacao:"+str(r["id"]),{"grupo":"","faixa":""})}
@@ -303,7 +306,7 @@ def registrar(app, db, exige, corpo, inserir_usuario, auditar, titulo_limpo, cha
         return {int(f.stem):quadras_salvas(c,cid,int(f.stem)) for f in p.glob("*.img")
                 if f.stem.isdigit() and 1<=int(f.stem)<=999 and not (p/(f.stem+".inativo")).exists()}
     def vista(c,d,tipo,alvo=None):
-        s=d[tipo];uid=g.eu["id"] if alvo is None else alvo;modo=alvo is None and g.eu["tipo"] in GESTORES
+        s=d[tipo];uid=g.eu["id"] if alvo is None else alvo;modo=alvo is None and gerencia_saida(s,g.eu)
         ps=membros(c,g.cong,d)
         a=ativa(s)
         recebida=s["recebidas"].get(str(uid)) if a else None
@@ -336,6 +339,7 @@ def registrar(app, db, exige, corpo, inserir_usuario, auditar, titulo_limpo, cha
     def visualizar_publicador(uid):
         with closing(db()) as c:
             d=estado(c,g.cong);ps=membros(c,g.cong,d)
+            if not gerencia_saida(d["designacao"],g.eu):return err("Somente quem iniciou a saída ou o Master pode gerenciar.",403)
             if uid not in ps or ps[uid]["tipo"]=="master" and uid!=g.eu["id"]:
                 return err("Participante indisponível.",404)
             return resp(vista(c,d,"designacao",alvo=uid))
@@ -365,6 +369,7 @@ def registrar(app, db, exige, corpo, inserir_usuario, auditar, titulo_limpo, cha
         with closing(db()) as c,c:
             c.execute("BEGIN IMMEDIATE")
             d=estado(c,cid);s=d["designacao"];ps=membros(c,cid,d)
+            if not gerencia_saida(s,g.eu):return err("Somente quem iniciou a saída ou o Master pode gerenciar.",403)
             if not ativa(s) or j.get("id")!=s["id"] or j.get("rev")!=d["rev"]:return err("Atualize a designação antes de compartilhar.",409)
             ids=j.get("usuarios")
             if not isinstance(ids,list) or not ids or any(type(i) is not int for i in ids):return err("Confira a dupla.")
@@ -421,6 +426,9 @@ def registrar(app, db, exige, corpo, inserir_usuario, auditar, titulo_limpo, cha
             with closing(db()) as c,c:
                 c.execute("BEGIN IMMEDIATE")
                 d=estado(c,cid);s=d[tipo];ps=membros(c,cid,d)
+                if ativa(s) and not gerencia_saida(s,g.eu):
+                    if acao not in ("presenca","retomar") or acao=="presenca" and j.get("usuario",uid)!=uid:
+                        return err("Somente quem iniciou a saída ou o Master pode gerenciar.",403)
                 if acao=="iniciar":
                     h=j.get("horas",8)
                     if type(h) is not int or h not in PRAZOS:raise ValueError("Confira a validade.")
@@ -435,6 +443,8 @@ def registrar(app, db, exige, corpo, inserir_usuario, auditar, titulo_limpo, cha
                         alvo=item.get("usuario");grupo=item.get("grupo");faixa=item.get("faixa")
                         if type(alvo) is not int or alvo not in ps or alvo in vistos or grupo not in ("H","M") or faixa not in FAIXAS:raise ValueError("Confira o participante e a classificação.")
                         vistos.add(alvo)
+                        if any(ativa(d[t]) and alvo in d[t]["presentes"] and not gerencia_saida(d[t],g.eu) for t in TIPOS):
+                            return err("O participante está em uma saída de outro dirigente.",409)
                         outro=ps[alvo].get("conjuge")
                         if outro and (grupo==ps[outro]["grupo"] or faixa not in ("Adulto","Jovem adulto")):
                             return err("Retire o vínculo de cônjuge antes de mudar esta classificação.",409)
@@ -516,6 +526,8 @@ def registrar(app, db, exige, corpo, inserir_usuario, auditar, titulo_limpo, cha
                         fonte=d[outro] if pres else s
                         fonte_tipo=outro if pres else tipo
                         movendo=(pres and alvo not in s["presentes"]) or (not pres and alvo in s["presentes"])
+                        if movendo and pres and alvo!=uid and ativa(fonte) and alvo in fonte["presentes"] and not gerencia_saida(fonte,g.eu):
+                            return err("Este participante está em outra saída. Ele deve marcar a própria presença ou pedir ao responsável.",409)
                         obs=j.get("observacao","")
                         if not isinstance(obs,str) or len(obs)>500:raise ValueError("A observação deve ter até 500 caracteres.")
                         obs=obs.strip()
@@ -579,6 +591,40 @@ def registrar(app, db, exige, corpo, inserir_usuario, auditar, titulo_limpo, cha
                             s["config"]=config_validada
                         s["grupos"]=[{"ids":grupo["ids"],"quadras":grupo.get("quadras",[]) if tipo=="designacao" else [],
                                       **({"excessos":grupo["excessos"]} if tipo=="designacao" and grupo.get("excessos") else {})} for grupo in grupos]
+                    elif acao=="trocar_dupla_nc" and tipo=="nc":
+                        a,b=j.get("participante"),j.get("com")
+                        la,lb=j.get("lista_a"),j.get("lista_b")
+                        if any(type(i) is not int for i in (a,b,la,lb)) or a==b or la==lb:
+                            raise ValueError("Confira os participantes e as listas.")
+                        lis=[c.execute("SELECT * FROM nc_listas WHERE id=? AND cong=? AND fechada IS NULL AND expira>?",(lid,cid,time.time())).fetchone() for lid in (la,lb)]
+                        if any(l is None for l in lis):return err("As listas mudaram. Atualize antes de trocar.",409)
+                        va,vb=[vinculo_nc(c,l) for l in lis]
+                        if not va or not vb or va["saida"]!=s["id"] or vb["saida"]!=s["id"] or va["ids"]!=j.get("grupo_a") or vb["ids"]!=j.get("grupo_b") or a not in va["ids"] or b not in vb["ids"]:
+                            return err("As duplas mudaram. Atualize antes de trocar.",409)
+                        envolvidos=va["ids"]+vb["ids"]
+                        if len(envolvidos)!=len(set(envolvidos)) or not set(envolvidos)<=set(s["presentes"]):
+                            return err("Confere as presenças antes de trocar.",409)
+                        ga=next((gp for gp in s["grupos"] if gp["ids"]==va["ids"]),None)
+                        gb=next((gp for gp in s["grupos"] if gp["ids"]==vb["ids"]),None)
+                        if not ga or not gb or ga is gb:return err("A composição da saída mudou. Atualize.",409)
+                        na=[b if i==a else i for i in va["ids"]];nb=[a if i==b else i for i in vb["ids"]]
+                        validar_grupos([{"ids":na},{"ids":nb}],envolvidos,ps)
+                        for lid,x in listar_vinculos_nc(c,cid,s["id"]):
+                            if lid not in (la,lb) and set(x["ids"]).intersection(envolvidos) and c.execute("SELECT 1 FROM nc_listas WHERE id=? AND fechada IS NULL AND expira>?",(lid,time.time())).fetchone():
+                                return err("Um participante tem outra lista ativa. Atualize.",409)
+                        if c.execute("SELECT 1 FROM nc_casas a JOIN nc_retornos r ON r.casa=a.id WHERE a.lista IN (?,?) AND r.estado='revisar' LIMIT 1",(la,lb)).fetchone() or c.execute("SELECT 1 FROM nc_casas a JOIN nc_voltas v ON v.casa=a.id WHERE a.lista IN (?,?) AND v.estado='revisar' LIMIT 1",(la,lb)).fetchone():
+                            return err("Confira os retornos pendentes antes de trocar.",409)
+                        if j.get("confirmar_sincronizado") is not True:
+                            return err("Confirme que as duas duplas sincronizaram as anotações antes da troca.",409)
+                        # Preserve exact list and address IDs, route, all saved attempts and actual authors.
+                        for l,v,novos in zip(lis,(va,vb),(na,nb)):
+                            c.execute("UPDATE nc_listas SET usuario=?,nome=? WHERE id=? AND cong=?",(novos[0],ps[novos[0]]["nome"],l["id"],cid))
+                            salvar(c,"saida_nc_lista:"+str(l["id"]),{**v,"ids":novos,"nomes":[ps[i]["nome"] for i in novos]})
+                            # Old external bearer links no longer authorize the former group.
+                            c.execute("DELETE FROM nc_links WHERE lista=?",(l["id"],))
+                        ga["ids"]=na;gb["ids"]=nb
+                        historico_add(d,[ga,gb])
+                        auditar(c,"saida_nc_troca_dupla",f"Troca entre participantes #{a} e #{b} nas listas #{la} e #{lb}; endereços e retornos preservados.",cong=cid)
                     elif acao=="trocar_dupla" and tipo=="designacao":
                         a,b=j.get("participante"),j.get("com")
                         if type(a) is not int or type(b) is not int or a==b or a not in s["presentes"] or b not in s["presentes"]:

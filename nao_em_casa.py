@@ -385,7 +385,7 @@ def registrar(app, db, exige, corpo, resumo, candidatos, gravar, corrigir_visita
         vinc=saidas.vinculo_nc(c,lst)
         if vinc:
             d["nome"]=" | ".join(vinc["nomes"])
-            if gestao:d["dupla"]=vinc["ids"]
+            if gestao:d.update(dupla=vinc["ids"],saida_id=vinc["saida"])
         if gestao:
             d["usuario"]=lst["usuario"]
         limite=fim(lst,por_link)
@@ -428,11 +428,16 @@ def registrar(app, db, exige, corpo, resumo, candidatos, gravar, corrigir_visita
         return c.execute("""INSERT INTO nc_casas(lista,local,origem,rua,numero,unidade,territorio,designada)
           VALUES (?,?,?,?,?,?,?,?)""",(lid,r["local"],r["origem"],r["rua"],r["numero"],r["unidade"],r["territorio"],agora)).lastrowid
 
+    def gerencia_nc(c):
+        return saidas.gerencia_saida(saidas.estado(c,g.cong)["nc"],g.eu)
+
     @app.get("/api/nao-em-casa/gestao")
     @exige("master", "admin", "dirigente")
     def nc_gestao():
         agora=time.time()
         with closing(db()) as c:
+            c.execute("BEGIN")
+            if not gerencia_nc(c):return erro("Somente quem iniciou a saída ou o Master pode gerenciar.",403)
             usuarios_atuais=membros(c)
             todas=candidatos(c)
             fila=disponiveis(c,todas,agora)
@@ -469,6 +474,7 @@ def registrar(app, db, exige, corpo, resumo, candidatos, gravar, corrigir_visita
         passo=50
         with closing(db()) as c, c:
             c.execute("BEGIN")
+            if not gerencia_nc(c):return erro("Somente quem iniciou a saída ou o Master pode gerenciar.",403)
             todas=candidatos(c)
             fila=disponiveis(c,todas,time.time())
             origem=todas if grupo=="total" else fila
@@ -564,6 +570,7 @@ def registrar(app, db, exige, corpo, resumo, candidatos, gravar, corrigir_visita
         agora=time.time()
         with closing(db()) as c,c:
             c.execute("BEGIN IMMEDIATE" if j.get("listas") is not None else "BEGIN")
+            if not gerencia_nc(c):return erro("Somente quem iniciou a saída ou o Master pode gerenciar.",403)
             users=membros(c)
             # Novo fluxo: planeja apenas presentes sem lista ativa, sem tocar nas listas anteriores.
             novos=j.get("grupos_novos")
@@ -662,6 +669,7 @@ def registrar(app, db, exige, corpo, resumo, candidatos, gravar, corrigir_visita
         agora=time.time()
         with closing(db()) as c,c:
             c.execute("BEGIN IMMEDIATE" if confirmar else "BEGIN")
+            if not gerencia_nc(c):return erro("Somente quem iniciou a saída ou o Master pode gerenciar.",403)
             listas=[escopo_lista(c,i) for i in sorted(ids)]
             if any(l is None for l in listas):return erro("Uma lista não pertence à congregação selecionada.",404)
             if any(fim(l)<=agora for l in listas):return erro("Uma lista foi encerrada. Atualize a gestão.",409)
@@ -771,6 +779,7 @@ def registrar(app, db, exige, corpo, resumo, candidatos, gravar, corrigir_visita
         enviadas=ja_enviadas=sem_acesso=encerradas=0
         with closing(db()) as c,c:
             c.execute("BEGIN IMMEDIATE")
+            if not gerencia_nc(c):return erro("Somente quem iniciou a saída ou o Master pode gerenciar.",403)
             # Valida o escopo de todo o lote antes de alterar qualquer lista.
             listas=[escopo_lista(c,lid) for lid in ids]
             if any(l is None for l in listas):
@@ -797,6 +806,7 @@ def registrar(app, db, exige, corpo, resumo, candidatos, gravar, corrigir_visita
         agora=time.time()
         with closing(db()) as c,c:
             c.execute("BEGIN IMMEDIATE")
+            if not gerencia_nc(c):return erro("Somente quem iniciou a saída ou o Master pode gerenciar.",403)
             lst=escopo_lista(c,lid)
             if lst is None:
                 return erro("Lista não encontrada.",404)
@@ -1026,6 +1036,7 @@ def registrar(app, db, exige, corpo, resumo, candidatos, gravar, corrigir_visita
         j=corpo()
         with closing(db()) as c,c:
             c.execute("BEGIN IMMEDIATE")
+            if not gerencia_nc(c):return erro("Somente quem iniciou a saída ou o Master pode gerenciar.",403)
             casa=c.execute("""SELECT a.*,r.estado,r.resultado,r.quando FROM nc_casas a JOIN nc_retornos r ON r.casa=a.id
               JOIN nc_listas l ON l.id=a.lista AND l.cong=? WHERE a.id=?""",(g.cong,cid)).fetchone()
             if casa is None or casa["estado"]!="revisar":

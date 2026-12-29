@@ -368,16 +368,18 @@ post(leader,"previa",grupos=[{**sem_q[0],"quadras":["2:1"]},{**sem_q[1],"quadras
 post(leader,"enviar",usuarios=sem_q[0]["ids"]+sem_q[1]["ids"])
 token_inalterado=link(sem_q[1]["ids"])
 token_alterado=link(sem_q[0]["ids"])
-# Two leaders see the same sortie. A stale send cannot overwrite the fresh presence.
+# Another leader participates, but only the owner or Master manages the outing.
+# A stale send cannot overwrite a participant's new presence.
 leader2,_=login("Segundo Dirigente Teste","dirigente")
 stale=get(leader)["rev"]
-post(leader2,"presenca",usuario=lateid,presente=True)
-assert get(leader)["turno"]==get(leader2)["turno"]
+post(leader2,"presenca",usuario=lateid,presente=True,status=403)
+post(late,"presenca",presente=True)
+assert get(leader2)["gerencia"] is False and "turno" not in get(leader2)
 snapshot=get(leader)
 post(leader,"enviar",usuarios=sem_q[0]["ids"],rev=stale,status=409)
 assert get(leader)==snapshot
 for cli in [late2,late3]:post(cli,"presenca",presente=True)
-assert get(leader)["turno"]==get(leader2)["turno"]
+assert get(leader2)["gerencia"] is False and "turno" not in get(leader2)
 # A late arrival never requires rebuilding groups just to assign existing blocks.
 base_pendente=get(leader)
 post(leader,"previa",grupos=base_pendente["turno"]["grupos"],config=cfg_zero,preservar_duplas=True)
