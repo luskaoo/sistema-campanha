@@ -800,11 +800,9 @@ nav {
 .mais-abas .tab { display: flex; align-items: center; justify-content: flex-start; gap: .55rem; width: 100%; min-height: 2.75rem; padding: .45rem .8rem; text-align: left; font-size: .95rem; border-radius: 10px; }
 .mais-abas .tab:is(:hover, :focus-visible, [aria-current]) { background: var(--soft); }
 .mais-abas .tab[hidden] { display: none; }
-/* O rodapé fica inteiro mesmo quando os atalhos precisam rolar. */
+/* Todos os itens do menu fazem parte da mesma lista ordenada e rolável. */
 .mais-abas { display: flex; flex-direction: column; max-height: min(26rem, calc(100dvh - 6rem - env(safe-area-inset-bottom))); overflow: hidden; padding: .4rem; }
 .mais-links { min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; }
-.mais-rodape { flex: none; border-top: 1px solid var(--line); margin-top: .35rem; padding-top: .35rem; }
-.mais-abas .mais-sair { min-height: 3rem; }
 .mais-abas .tab svg { width: 1.2rem; height: 1.2rem; flex: 0 0 1.2rem; }
 .tabs { grid-template-columns: repeat(var(--n, 3), minmax(0,1fr)); }
 .tabs > .tab { overflow-wrap: anywhere; grid-template-rows: 1.5rem minmax(2.3em,auto); }
@@ -2225,8 +2223,6 @@ html.anotar-ios-app #anotar-estrutura > nav {
       <button id="rapido-abrir" class="tab" type="button" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m13 2-9 12h7l-1 8 10-12h-8l1-8Z"/></svg><span>Registro rápido</span></button>
       <button id="tut-abrir" class="tab atalho-tutorial" type="button" aria-haspopup="dialog" hidden><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M2 9 12 4l10 5-10 5L2 9Z"/><path d="M6 11v5c3 3 9 3 12 0v-5m4-2v7"/></svg><span>Tutorial</span></button>
       <button class="tab" data-p="treinamento" type="button" hidden><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3 2 8l10 5 10-5-10-5Zm-6 7v5c4 4 8 4 12 0v-5m4-2v7"/></svg><span>Treinamento</span></button>
-    </div>
-    <div class="mais-rodape">
       <button id="sair" class="tab mais-sair" type="button"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M10 17v3H4V4h6v3m-1 5h12m-4-4 4 4-4 4"/></svg><span>Sair</span></button>
     </div>
   </div>
@@ -2752,8 +2748,9 @@ $("#piloto-registro-abrir").addEventListener("click", () => location.assign("/pi
 function fecharMais() { $("#mais-abas").hidden = true; $("#tab-mais").setAttribute("aria-expanded", "false"); }
 function ordenarMais() {
   const menu=$("#mais-abas .mais-links");
-  const nome = b => b.querySelector("span").textContent.trim();
-  menu.append(...[...menu.children].sort((a,b)=>nome(a).localeCompare(nome(b),"pt-BR")));
+  const nome=b=>b.querySelector("span").textContent.trim();
+  const col=new Intl.Collator("pt-BR",{sensitivity:"base",numeric:true});
+  menu.append(...[...menu.children].sort((a,b)=>col.compare(nome(a),nome(b))));
 }
 $("#tab-mais").addEventListener("click", () => { ordenarMais(); const abrir = $("#mais-abas").hidden; $("#mais-abas").hidden = !abrir; $("#tab-mais").setAttribute("aria-expanded", String(abrir)); if (abrir) {atualizarVisibilidadeFig();$("#mais-abas button:not([hidden])").focus({ preventScroll: true });} });
 document.addEventListener("click", e => { if (!$("#mais-abas").contains(e.target) && !$("#tab-mais").contains(e.target)) fecharMais(); });
@@ -4011,6 +4008,7 @@ function aplicarConta(pagina) {
   $("#piloto-registro-abrir").hidden = !MOSTRAR_ATALHOS_TESTE || fora || !permitePilotoRegistros();
   $("#versao1-anotar").hidden = !MOSTRAR_ATALHOS_TESTE || fora || !master || !navigator.onLine;
   $("#versao1-anotar span").textContent = versaoUm() ? "Voltar à Versão 2" : "Versão 1";
+  ordenarMais();
   $("#tab-mais").hidden = fora;
   window.anotarAtivacaoGrupo?.definirConta(fora ? null : eu);
   $("#rapido-abrir").hidden = !pode.includes("rapido") || fora || !navigator.onLine;
@@ -5826,7 +5824,7 @@ window.AnotarMaps=(()=>{
   return {url,link,proxima,escolher,cidadeSarandi};
 })();
 </script>
-<script src="/nao-em-casa.js?v=42"></script>
+<script src="/nao-em-casa.js?v=43"></script>
 <script src="/mural.js?v=24"></script>
 <script src="/figurinhas.js?v=18"></script>
 <script src="/designacao-piloto.js?v=37"></script>
@@ -5854,7 +5852,7 @@ window.AnotarMaps=(()=>{
     document.getElementById("app-iniciando").hidden=true;
     document.querySelector("nav").hidden=false;
     // Não recarrega automaticamente: pode haver uma anotação em andamento.
-    const local=197, painel=document.getElementById("app-atualizacao"), botao=document.getElementById("app-atualizar");
+    const local=198, painel=document.getElementById("app-atualizacao"), botao=document.getElementById("app-atualizar");
     let verificada=0, nova=0, conferindo=false;
     async function conferir(){
       if(convite||redefinicao||document.hidden||!navigator.onLine||conferindo||Date.now()-verificada<5000)return;

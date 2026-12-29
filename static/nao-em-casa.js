@@ -1044,9 +1044,9 @@ if(root){
     if(!usuario)return;
     const mount=E("div");root.replaceChildren(mount);
     const podeGerenciar=["master","admin","dirigente"].includes(usuario.tipo);
-    // Quem também participa do trabalho entra primeiro nas listas recebidas.
-    // Master entra na gestão por padrão, mas também pode receber sua própria lista.
-    let pessoal=usuario.tipo!=="master"||!navigator.onLine;
+    // A liderança entra na gestão, como em Designação; a própria lista continua acessível.
+    // Publicadores e uso offline abrem as listas pessoais.
+    let pessoal=!podeGerenciar||!navigator.onLine;
     const acoes=E("div","","nc-acoes nc-visoes"), conteudo=E("div");
     const gestao=B("Gerenciar listas",()=>abrir(false));
     const minhas=B("Minhas listas",()=>abrir(true));
