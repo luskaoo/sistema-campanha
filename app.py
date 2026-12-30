@@ -2672,6 +2672,24 @@ def estado_limite_territorio(cid, t, salvo=None):
     return {**t,"revisar":revisar,"limite_confirmado":confirmado,"revisao_limite":revisao}
 
 
+def base_numeracao_quadras(t, quantidade):
+    return hashlib.sha256(json.dumps([t.get("revisao_limite"),t.get("quadras_geo"),quantidade],sort_keys=True,separators=(",",":")).encode()).hexdigest()
+
+
+def marcas_quadras_validas(t, quantidade, marcas):
+    from math import isfinite,hypot
+    if not isinstance(quantidade,int) or not 1<=quantidade<=40 or not isinstance(marcas,list) or len(marcas)!=quantidade:
+        return False
+    if any(not isinstance(p,list) or len(p)!=2 or any(type(x) not in (int,float) or abs(x)>1e12 or not isfinite(x) for x in p) for p in marcas):
+        return False
+    try:
+        from shapely.geometry import shape,Point
+        g=shape(t["geometria"])
+        return g.is_valid and all(g.covers(Point(p)) for p in marcas) and all(hypot(p[0]-q[0],p[1]-q[1])>=1 for i,p in enumerate(marcas) for q in marcas[:i])
+    except (ValueError,TypeError,KeyError):
+        return False
+
+
 def limites_territorios(cid,d,c=None):
     if c is None:
         with closing(db()) as c:
@@ -2696,6 +2714,13 @@ def limites_territorios(cid,d,c=None):
         edit=edicoes.get(prefixo_geo+str(t["numero"]))
         if edit and atual["revisao_limite"] and edit.get("base")==atual["revisao_limite"] and isinstance(edit.get("areas"),list):
             atual["quadras_geo"]=edit["areas"]
+        m=c.execute("SELECT valor FROM marcos WHERE chave=?",(f"territorio_quadras_marcas:{cid}:{t['numero']}",)).fetchone()
+        if m and atual["revisao_limite"] and (num:=quantidade_quadras_salva(c,cid,t["numero"])):
+            try:
+                v=json.loads(m["valor"])
+                if v.get("base")==base_numeracao_quadras(atual,num) and marcas_quadras_validas(atual,num,v.get("marcas")):
+                    atual["quadras_marcas"]=v["marcas"]
+            except (TypeError,ValueError,AttributeError):pass
         resultado.append(atual)
     return resultado
 
@@ -2755,6 +2780,38 @@ def editar_quadras_geograficas(cid,numero):
             c.execute("INSERT INTO marcos(chave,valor) VALUES (?,?) ON CONFLICT(chave) DO UPDATE SET valor=excluded.valor",(f"territorio_quadras:{cid}:{numero}",str(len(areas))))
             auditar(c,"territorio_quadras_geo",f"Território {numero}: {q if q is not None else 'não configurado'} para {len(areas)} quadras delimitadas.",cong=cid)
         return mapa_privado(jsonify(ok=True,numero=numero,congregacao=cid,quantidade=len(areas),cadastrada=q,revisao=rev,areas=areas,ocupado=ocupado))
+
+
+@app.route("/api/territorios/<int:cid>/<int:numero>/numeracao",methods=["GET","PUT"])
+@exige("master")
+def numerar_quadras(cid,numero):
+    if cid!=g.cong or not 1<=numero<=999:
+        return mapa_privado(jsonify(erro="Território não encontrado.")),404
+    from designacao import estado,ativa
+    with closing(db()) as c,c:
+        if request.method=="PUT":c.execute("BEGIN IMMEDIATE")
+        d=rascunho_mapa_dinamico(cid)
+        t=next((t for t in limites_territorios(cid,d,c) if t["numero"]==numero),None) if d else None
+        if not t or not t["revisao_limite"] or os.path.isfile(os.path.join(pasta_mapas(cid),f"{numero}.inativo")):
+            return mapa_privado(jsonify(erro="Mapa indisponível.")),404
+        q=quantidade_quadras_salva(c,cid,numero)
+        if not q:return mapa_privado(jsonify(erro="Cadastre a quantidade de quadras primeiro.")),400
+        base=base_numeracao_quadras(t,q)
+        marcas=t.get("quadras_marcas",[])
+        rev=hashlib.sha256(json.dumps([base,marcas],separators=(",",":")).encode()).hexdigest()
+        ocupado=ativa(estado(c,cid).get("designacao"))
+        if request.method=="PUT":
+            j=corpo()
+            if j.get("revisao")!=rev:return mapa_privado(jsonify(erro="O mapa mudou. Reabra a numeração.")),409
+            if ocupado:return mapa_privado(jsonify(erro="Encerre a saída de Campo antes de alterar a numeração.")),409
+            novas=j.get("marcas")
+            if not marcas_quadras_validas(t,q,novas):
+                return mapa_privado(jsonify(erro="Posicione todos os números em locais distintos, dentro do território.")),400
+            c.execute("INSERT INTO marcos(chave,valor) VALUES (?,?) ON CONFLICT(chave) DO UPDATE SET valor=excluded.valor",(f"territorio_quadras_marcas:{cid}:{numero}",json.dumps({"base":base,"marcas":novas})))
+            auditar(c,"territorio_quadras_numeracao",f"Território {numero}: {q} quadras numeradas.",cong=cid)
+            marcas=novas
+            rev=hashlib.sha256(json.dumps([base,marcas],separators=(",",":")).encode()).hexdigest()
+        return mapa_privado(jsonify(ok=True,quantidade=q,marcas=marcas,revisao=rev,ocupado=ocupado))
 
 
 @app.get("/api/territorios/dinamico")
@@ -5127,7 +5184,7 @@ def mapa_designacao_publica(cid,numeros):
                 for nome,ax,ay,bx,by in c.execute("SELECT r.nome,p.ax,p.ay,p.bx,p.by FROM trechos t JOIN pontos p ON p.id=t.id JOIN ruas r ON r.id=p.rua WHERE t.xmin<=? AND t.xmax>=? AND t.ymin<=? AND t.ymax>=? LIMIT 2001",(x1,x0,y1,y0)):
                     ruas.setdefault(nome,[]).append([round(ax,1),round(ay,1),round(bx,1),round(by,1)])
     except (sqlite3.Error,OSError):pass
-    return {"territorios":[{"numero":t["numero"],"geometria":t["geometria"],"bbox":t["bbox"],"rota":rota_territorio(t,ruas),**({"quadras_geo":t["quadras_geo"]} if "quadras_geo" in t else {})} for t in ts],"ruas":ruas}
+    return {"territorios":[{"numero":t["numero"],"geometria":t["geometria"],"bbox":t["bbox"],"rota":rota_territorio(t,ruas),**({"quadras_geo":t["quadras_geo"]} if "quadras_geo" in t else {}),**({"quadras_marcas":t["quadras_marcas"]} if "quadras_marcas" in t else {})} for t in ts],"ruas":ruas}
 
 from designacao import registrar as registrar_saidas, autoriza_nc
 registrar_saidas(app,db,exige,corpo,inserir_usuario,auditar,titulo_limpo,chave_nome,pasta_mapas,quantidade_quadras_salva,tipo_mapa,MAPA_MAX,mapa_designacao_publica,confirmar_trabalho_territorios)

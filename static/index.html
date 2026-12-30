@@ -1204,19 +1204,32 @@ nav {
 #geo-original[hidden],#geo-rota[hidden],#geo-rota-escolher[hidden]{display:none!important}
 #geo-editar-quadras{display:grid;place-items:center;width:44px;min-width:44px;min-height:44px;padding:0;border:0;background:transparent;box-shadow:none;color:var(--ink)}
 #geo-editar-quadras[hidden]{display:none}
-#geo-editor-quadras{position:fixed;inset:0;margin:auto;width:min(96vw,850px);height:min(93dvh,860px);max-width:none;max-height:none;padding:.65rem;border:1px solid var(--line);border-radius:12px;overflow:hidden;color:var(--ink);background:#fff}
-#geo-editor-quadras[open]{display:flex;flex-direction:column;gap:.35rem}
-#geo-editor-quadras::backdrop{background:#241c1677}
-#geo-editor-svg{flex:1 1 0;min-height:0;width:100%;background:#f3f4ee;border:1px solid var(--line);border-radius:8px;touch-action:manipulation}
+#geo-editor-quadras,#geo-num-editor{position:fixed;inset:0;margin:auto;width:min(96vw,850px);height:min(93dvh,860px);max-width:none;max-height:none;padding:.65rem;border:1px solid var(--line);border-radius:12px;overflow:hidden;color:var(--ink);background:#fff}
+#geo-editor-quadras[open],#geo-num-editor[open]{display:flex;flex-direction:column;gap:.35rem}
+#geo-editor-quadras::backdrop,#geo-num-editor::backdrop{background:#241c1677}
+#geo-editor-svg,#geo-num-svg{flex:1 1 0;min-height:0;width:100%;background:#f3f4ee;border:1px solid var(--line);border-radius:8px;touch-action:manipulation}
 #geo-editor-svg path{cursor:pointer;vector-effect:non-scaling-stroke}
 .geo-editor-acoes{display:flex;gap:.3rem;flex-wrap:wrap}
 .geo-editor-acoes button{min-height:44px;flex:1;padding:.4rem .5rem;min-width:0;font-size:.86rem}
 .geo-editor-acoes button[aria-pressed="true"]{background:#fff1df;border-color:#e0831d;color:#8a4706}
 #geo-editor-quadras #geo-editor-status{font-size:.82rem;line-height:1.3;margin:0;min-height:1.3em}
-#geo-editor-quadras .geo-editor-topo{display:flex;align-items:center;justify-content:space-between;gap:.3rem}
+#geo-editor-quadras .geo-editor-topo,#geo-num-editor .geo-editor-topo{display:flex;align-items:center;justify-content:space-between;gap:.3rem}
 #geo-editor-quadras h3{font-size:1.04rem;margin:0}
 #geo-editor-quadras #geo-editor-salvar{margin:0;min-height:44px}
-@media(max-width:600px){#geo-editor-quadras{width:100vw;height:98dvh;max-width:100vw;padding:.5rem}.geo-editor-acoes{gap:.2rem}.geo-editor-acoes button{padding:.2rem;font-size:.8rem}}
+@media(max-width:600px){#geo-editor-quadras,#geo-num-editor{width:100vw;height:98dvh;max-width:100vw;padding:.5rem}.geo-editor-acoes{gap:.2rem}.geo-editor-acoes button{padding:.2rem;font-size:.8rem}}
+
+
+#geo-num-editor h3{font-size:1.04rem;margin:0}
+#geo-num-editor #geo-num-status{font-size:.84rem;line-height:1.3;margin:0}
+#geo-num-palette{display:flex;flex-wrap:wrap;gap:4px;max-height:112px;overflow-y:auto;flex-shrink:0}
+#geo-num-palette button{min-width:44px;min-height:44px;padding:.2rem .35rem;touch-action:none}
+#geo-num-palette button[aria-pressed="true"]{background:#ff8a00;color:#201307;border-color:#ad5300}
+#geo-num-svg{touch-action:none}
+.geo-num-pin{cursor:grab;touch-action:none}
+.geo-num-ghost{position:fixed;z-index:5;pointer-events:none;transform:translate(-50%,-50%);border-radius:50%;background:#ff8a00;color:#221608;font-weight:800;width:38px;height:38px;display:grid;place-items:center}
+#geo-num-save{min-height:44px;margin:0}
+#geo-numerar{min-height:44px;padding:.35rem .65rem;align-self:flex-end;font-size:.84rem;flex-shrink:0}
+#geo-numerar[hidden]{display:none}
 
 #geo-dialogo .geo-rodape{display:flex;gap:.4rem;align-items:center;justify-content:flex-end;flex-shrink:0}
 #geo-dialogo .geo-rodape:not(:has(button:not([hidden]))){display:none}
@@ -2406,7 +2419,7 @@ html.anotar-ios-app #anotar-estrutura > nav {
 <dialog id="geo-dialogo" aria-labelledby="geo-titulo">
   <div class="geo-topo"><div><h3 id="geo-titulo">Territórios · Mapa geral</h3><p id="geo-status" role="status"></p></div><div class="geo-topo-acoes"><a id="geo-rota" hidden target="_blank" rel="noopener noreferrer" aria-label="Abrir rota no Google Maps" title="Abrir rota no Google Maps"><svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M20 10c0 5-8 10-8 10S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.6"/></svg></a><button type="button" id="geo-rota-escolher" aria-label="Escolher território para rota no Google Maps" title="Escolher território para rota no Google Maps" hidden><svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M20 10c0 5-8 10-8 10S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.6"/></svg></button><button type="button" id="geo-fechar" class="modal-fechar-x" aria-label="Fechar"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div></div>
   <div class="geo-controles"><select id="geo-territorio" aria-label="Selecionar território"><option value="">Todos os territórios</option></select><button type="button" id="geo-menos" aria-label="Diminuir mapa" title="Diminuir mapa"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/></svg></button><button type="button" id="geo-mais" aria-label="Ampliar mapa" title="Ampliar mapa"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg></button><button type="button" id="geo-geral" aria-label="Voltar ao mapa geral" title="Voltar ao mapa geral"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3V6zm6-3v15m6-12v15"/></svg></button></div>
-  <div id="geo-quadras-config" class="des-config-quadras" hidden></div>
+  <div id="geo-quadras-config" class="des-config-quadras" hidden></div><button type="button" id="geo-numerar" class="ghost" hidden>Numerar quadras</button>
   <svg id="geo-svg" role="group" aria-label="Mapa dinâmico. Arraste ou amplie com dois dedos." preserveAspectRatio="xMidYMid meet"><defs id="geo-defs"></defs><g id="geo-poligonos"></g><g id="geo-ruas"></g><g id="geo-rotulos"></g></svg>
   <div class="geo-legenda"><span><i class="geo-ok"></i>Preliminar</span><span><i class="geo-rever"></i>Limite a revisar</span><span><i class="geo-conflito"></i>Sem atribuição</span></div>
   <div id="geo-endereco-acoes" hidden>
@@ -4609,7 +4622,7 @@ async function carregarMapas() {
   let dados=null,view=null,total=null,pedido,vez=0,selecionado="",movido=false,alvo="",adj=new Map(),timerRotulos=0;
   let enderecoModo=null,pontosEndereco=[],pontoGps=null,precisaoGps=0,confirmacaoAtual=null;
   const acoesEndereco=$("#geo-endereco-acoes"),infoEndereco=$("#geo-endereco-info"),btnConfirmar=$("#geo-confirmar-territorio"),btnFoco=$("#geo-foco-endereco"),btnGPS=$("#geo-gps-endereco");
-  const btnLimites=$("#geo-limites"),btnEditarQuadras=$("#geo-editar-quadras");
+  const btnLimites=$("#geo-limites"),btnEditarQuadras=$("#geo-editar-quadras"),btnNumerar=$("#geo-numerar");
   const confirmaLider=()=>["master","dirigente"].includes(eu?.tipo);
   const pontoValido=p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite);
   const rotaUrl=t=>{
@@ -4653,6 +4666,9 @@ async function carregarMapas() {
     const occupiedNums=[];
     for(const t of dados.territorios){
       if(selecionado&&String(t.numero)!==selecionado)continue;
+      if(!enderecoModo&&selecionado&&Array.isArray(t.quadras_marcas)&&t.quadras_marcas.length){
+        t.quadras_marcas.forEach(([x,y],i)=>{y=-y;if(!inside(x,y))return;rotulos.append(mk("circle",{cx:x,cy:y,r:13/sc,fill:"#fff",stroke:"#65246d","stroke-width":2,"vector-effect":"non-scaling-stroke","pointer-events":"none", "data-geo-quadra-num":i+1}));const tx=mk("text",{x,y,"font-size":13/sc,"text-anchor":"middle","dominant-baseline":"central","font-weight":800,fill:"#4c2452","pointer-events":"none"});tx.textContent=i+1;rotulos.append(tx);});continue;
+      }
       let [x,y]=[t.rotulo[0],-t.rotulo[1]];
       if(!inside(x,y))continue;
       const r=(selecionado===String(t.numero)?13:10)/sc,dist=2*r+3/sc;
@@ -4742,7 +4758,7 @@ async function carregarMapas() {
     $("#geo-original").hidden=!!enderecoModo||!mapasOriginais.has(selecionado);
     const t=dados?.territorios.find(q=>String(q.numero)===selecionado);
     btnLimites.hidden=!!enderecoModo||eu?.tipo!=="master"||!t?.revisao_limite||!mapasOriginais.has(selecionado)||territorioInativo(selecionado)||!(t.revisar||t.limite_confirmado);
-    btnEditarQuadras.hidden=!!enderecoModo||eu?.tipo!=="master"||!t?.revisao_limite||!mapasOriginais.has(selecionado)||territorioInativo(selecionado);
+    btnEditarQuadras.hidden=!!enderecoModo||eu?.tipo!=="master"||!t?.revisao_limite||!mapasOriginais.has(selecionado)||territorioInativo(selecionado);btnNumerar.hidden=btnEditarQuadras.hidden;
     btnLimites.disabled=false;btnLimites.dataset.confirmado=t?.limite_confirmado?"1":"0";
     btnLimites.textContent=t?.limite_confirmado?"Reabrir revisão dos limites":"Confirmar limites";
     for(const p of poligonos.querySelectorAll("[data-territorio]"))p.dataset.selecionado=String(p.dataset.territorio===selecionado?1:0);
@@ -4780,7 +4796,7 @@ async function carregarMapas() {
     const cid=mapasCid(),n=++vez;pedido?.abort();pedido=new AbortController();
     enderecoModo=endereco;pontosEndereco=[];pontoGps=null;precisaoGps=0;confirmacaoAtual=null;
     window.anotarQuadrasConfig?.abrir("geo-quadras-config",eu,mapasCid(),null);
-    btnLimites.hidden=true;btnEditarQuadras.hidden=true;$("#geo-defs").replaceChildren();ruasg.removeAttribute("mask");dados=null;view=null;selecionado=String(numero||"");atualizarRota();ruasg.replaceChildren();poligonos.replaceChildren();rotulos.replaceChildren();
+    btnLimites.hidden=true;btnEditarQuadras.hidden=true;btnNumerar.hidden=true;$("#geo-defs").replaceChildren();ruasg.removeAttribute("mask");dados=null;view=null;selecionado=String(numero||"");atualizarRota();ruasg.replaceChildren();poligonos.replaceChildren();rotulos.replaceChildren();
     acoesEndereco.hidden=!enderecoModo;btnConfirmar.disabled=true;btnFoco.disabled=true;btnGPS.disabled=true;
     btnConfirmar.textContent="Selecione um território";infoEndereco.textContent=endereco?endereco.rua+", "+endereco.numero:"";
     $("#geo-titulo").textContent=selecionado?"Território "+selecionado.padStart(2,"0"):"Territórios · Mapa geral";
@@ -4837,13 +4853,21 @@ async function carregarMapas() {
     }
     ref.usar(terr,false);fecharGeo();
   };
+  window.addEventListener("anotar-quadras-alteradas",e=>{const d=e.detail,t=dados?.territorios.find(t=>Number(t.numero)===d?.numero);if(d?.cid===mapasCid()&&t?.quadras_marcas&&t.quadras_marcas.length!==d.quantidade){delete t.quadras_marcas;showLabels();}});
+  btnNumerar.onclick=()=>{
+    const t=dados?.territorios.find(q=>String(q.numero)===selecionado),cid=mapasCid(),n=vez;
+    if(btnNumerar.hidden||!t||eu?.tipo!=="master"||enderecoModo)return;
+    window.anotarNumerarQuadras?.({cid,territorio:t,ruas:dados.ruas,aoSalvar:r=>{
+      if(cid===mapasCid()&&n===vez&&dlg.open&&String(t.numero)===selecionado){t.quadras_marcas=r.marcas;showLabels();status.textContent=r.quantidade+" quadras numeradas e salvas.";}
+    }});
+  };
   btnEditarQuadras.onclick=()=>{
     const t=dados?.territorios.find(q=>String(q.numero)===selecionado),cid=mapasCid(),n=vez;
     if(btnEditarQuadras.hidden||!t||eu?.tipo!=="master"||enderecoModo)return;
     window.anotarEditarQuadras?.({cid,territorio:t,ruas:dados.ruas,aoSalvar:async r=>{
       if(cid!==mapasCid())return;
       if(!$("#territorios").hidden)await carregarMapas();
-      if(n===vez&&dlg.open&&String(t.numero)===selecionado){t.quadras_geo=r.areas;window.anotarQuadrasConfig?.abrir("geo-quadras-config",eu,cid,t.numero);status.textContent=r.quantidade+" quadras delimitadas e salvas.";}
+      if(n===vez&&dlg.open&&String(t.numero)===selecionado){t.quadras_geo=r.areas;delete t.quadras_marcas;showLabels();window.anotarQuadrasConfig?.abrir("geo-quadras-config",eu,cid,t.numero);status.textContent=r.quantidade+" quadras delimitadas e salvas.";}
     }});
   };
   btnLimites.onclick=async()=>{
@@ -5830,9 +5854,9 @@ window.AnotarMaps=(()=>{
 <script src="/nao-em-casa.js?v=53"></script>
 <script src="/mural.js?v=24"></script>
 <script src="/figurinhas.js?v=18"></script>
-<script src="/designacao-piloto.js?v=49"></script>
+<script src="/designacao-piloto.js?v=50"></script>
 <script src="/nc-piloto.js?v=13"></script>
-<script src="/territorio-quadras.js?v=1"></script>
+<script src="/territorio-quadras.js?v=2"></script>
 <script src="/agenda.js?v=campanha-retornos-21"></script>
 <script src="/instalar-anotar.js?v=3"></script>
 <script src="/registros-v2.js?v=37"></script>
@@ -5855,7 +5879,7 @@ window.AnotarMaps=(()=>{
     document.getElementById("app-iniciando").hidden=true;
     document.querySelector("nav").hidden=false;
     // Não recarrega automaticamente: pode haver uma anotação em andamento.
-    const local=210, painel=document.getElementById("app-atualizacao"), botao=document.getElementById("app-atualizar");
+    const local=211, painel=document.getElementById("app-atualizacao"), botao=document.getElementById("app-atualizar");
     let verificada=0, nova=0, conferindo=false;
     async function conferir(){
       if(convite||redefinicao||document.hidden||!navigator.onLine||conferindo||Date.now()-verificada<5000)return;

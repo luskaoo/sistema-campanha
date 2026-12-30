@@ -503,12 +503,13 @@ function mapaBloco(n,qs,q,config=null){
  const t=S.mapa?.territorios?.find(x=>Number(x.numero)===n),link=rotaTerritorio(n);
  let corpo=S.publico?'<img class="des-mapa-foto" alt="Cartão do território" data-mapa-publico="'+n+'">':'<img class="des-mapa-foto" alt="Cartão do território" src="/api/territorios/'+Number(S.cid)+'/'+n+'">';
  if(t?.bbox?.length===4&&t.geometria){
-  const [x0,y0,x1,y1]=t.bbox,w=x1-x0,h=y1-y0,pad=Math.max(w,h)*.08,tam=Math.max(w,h)*.042,polys=t.quadras_geo?.map(g=>g.type==="Polygon"?[g.coordinates]:g.coordinates)||quadrasGeograficas(t,S.cid).map(poly=>[poly]),ok=polys.length===q;
-  const areas=polys.map((poly,i)=>'<path class="des-quadra-area" data-quadra="'+(i+1)+'" '+(ok&&config?'data-des-capacidade="'+n+':'+(i+1)+'" role="button" tabindex="0" aria-label="Território '+n+', quadra '+(i+1)+', '+ocupacaoQuadra(n+":"+(i+1),{[n]:config})+'"':'')+' d="'+poly.map(pathGeo).join(" ")+'" fill="'+(ok&&qs.includes(i+1)?"#ff8a00":"#e2e4e5")+'" fill-opacity=".75" stroke="#8b8985" stroke-width="'+tam/13+'" fill-rule="evenodd"/>').join("");
-  const rotulos=ok?polys.map((poly,i)=>{const maior=poly.reduce((a,b)=>b[0].length>a[0].length?b:a),p=centroQuadra(maior);return '<g'+(config?' pointer-events="none"':'')+'><circle cx="'+p[0]+'" cy="'+(-p[1])+'" r="'+tam+'" fill="'+(qs.includes(i+1)?"#ff8a00":"#f9f9f9")+'" stroke="#8b8985" stroke-width="'+tam/13+'"/><text x="'+p[0]+'" y="'+(-p[1]+tam*.31)+'" font-size="'+tam*.9+'" text-anchor="middle">'+(i+1)+'</text>'+(config&&qs.includes(i+1)?'<text data-des-limite-rotulo="'+n+':'+(i+1)+'" x="'+p[0]+'" y="'+(-p[1]+tam*1.65)+'" font-size="'+tam*.72+'" font-weight="700" text-anchor="middle" fill="#39230f" stroke="#fff" stroke-width="'+tam*.12+'" paint-order="stroke">'+ocupacaoQuadra(n+":"+(i+1),{[n]:config})+'</text>':"")+'</g>'}).join(""):"";
+  const [x0,y0,x1,y1]=t.bbox,w=x1-x0,h=y1-y0,pad=Math.max(w,h)*.08,tam=Math.max(w,h)*.042,polys=t.quadras_geo?.map(g=>g.type==="Polygon"?[g.coordinates]:g.coordinates)||quadrasGeograficas(t,S.cid).map(poly=>[poly]),manual=Array.isArray(t.quadras_marcas)&&t.quadras_marcas.length===q&&t.quadras_marcas.every(p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite)),ok=polys.length===q||manual,auto=ok&&!manual;
+  const areas=polys.map((poly,i)=>'<path class="des-quadra-area" data-quadra="'+(i+1)+'" '+(auto&&config?'data-des-capacidade="'+n+':'+(i+1)+'" role="button" tabindex="0" aria-label="Território '+n+', quadra '+(i+1)+', '+ocupacaoQuadra(n+":"+(i+1),{[n]:config})+'"':'')+' d="'+poly.map(pathGeo).join(" ")+'" fill="'+(auto&&qs.includes(i+1)?"#ff8a00":"#e2e4e5")+'" fill-opacity=".75" stroke="#8b8985" stroke-width="'+tam/13+'" fill-rule="evenodd"/>').join("");
+  const pontos=manual?t.quadras_marcas:auto?polys.map(poly=>centroQuadra(poly.reduce((a,b)=>b[0].length>a[0].length?b:a))):[];
+  const rotulos=pontos.map((p,i)=>{return '<g'+(manual?' data-quadra-marca="'+(i+1)+'"':'')+(config?(manual?' class="des-quadra-area" data-des-capacidade="'+n+':'+(i+1)+'" role="button" tabindex="0" aria-label="Território '+n+', quadra '+(i+1)+', '+ocupacaoQuadra(n+":"+(i+1),{[n]:config})+'"':' pointer-events="none"'):'')+'><circle cx="'+p[0]+'" cy="'+(-p[1])+'" r="'+tam+'" fill="'+(qs.includes(i+1)?"#ff8a00":"#f9f9f9")+'" stroke="#8b8985" stroke-width="'+tam/13+'"/><text x="'+p[0]+'" y="'+(-p[1]+tam*.31)+'" font-size="'+tam*.9+'" text-anchor="middle">'+(i+1)+'</text>'+(config&&qs.includes(i+1)?'<text data-des-limite-rotulo="'+n+':'+(i+1)+'" x="'+p[0]+'" y="'+(-p[1]+tam*1.65)+'" font-size="'+tam*.72+'" font-weight="700" text-anchor="middle" fill="#39230f" stroke="#fff" stroke-width="'+tam*.12+'" paint-order="stroke">'+ocupacaoQuadra(n+":"+(i+1),{[n]:config})+'</text>':"")+'</g>'}).join("");
   const ruas=Object.values(S.mapa.ruas||{}).flat().filter(l=>Math.max(l[0],l[2])>=x0-pad&&Math.min(l[0],l[2])<=x1+pad&&Math.max(l[1],l[3])>=y0-pad&&Math.min(l[1],l[3])<=y1+pad);
    // Rótulos da malha real; evita sobrepor os números das quadras e mantém as linhas internas ocultas.
-   const nomes=[],ocupados=[],centros=ok?polys.map(poly=>centroQuadra(poly.reduce((a,b)=>b[0].length>a[0].length?b:a))):[];
+   const nomes=[],ocupados=[],centros=pontos;
    const fonte=Math.max(w,h)*.034;
    for(const [nome,ls] of Object.entries(S.mapa.ruas||{})){
     const candidatos=ls.map(l=>({l,p:[(l[0]+l[2])/2,(l[1]+l[3])/2],len:Math.hypot(l[2]-l[0],l[3]-l[1])})).filter(({p})=>p[0]>x0-pad+fonte*.5&&p[0]<x1+pad-fonte*.5&&p[1]>y0-pad+fonte*.5&&p[1]<y1+pad-fonte*.5&&!polys.some(poly=>poly.some(r=>porPonto(r[0],p)&&!r.slice(1).some(h=>porPonto(h,p)))));
@@ -525,7 +526,7 @@ function mapaBloco(n,qs,q,config=null){
     }return "";
    }).join("");
    const mid="des-ruas-exteriores-"+(++seqMascaraMapa),mask='<defs><mask id="'+mid+'" maskUnits="userSpaceOnUse" maskContentUnits="userSpaceOnUse" x="'+(x0-pad)+'" y="'+(-y1-pad)+'" width="'+(w+2*pad)+'" height="'+(h+2*pad)+'"><rect x="'+(x0-pad)+'" y="'+(-y1-pad)+'" width="'+(w+2*pad)+'" height="'+(h+2*pad)+'" fill="white"/>'+polys.map(poly=>'<path d="'+poly.map(pathGeo).join(" ")+'" fill="black" fill-rule="evenodd"/>').join("")+'</mask></defs>';
-  const nota=ok?"Limites sugeridos; confere no mapa original.":Number.isInteger(q)&&q>0?""+q+" quadras cadastradas, "+polys.length+" áreas delimitadas no mapa. O mapa fica sem números até corrigir a demarcação. Toca nos cards Q1, Q2 etc. para consultar as quadras.":"Falta cadastrar e demarcar as quadras; rota abre o território.";
+  const nota=manual?"Numeração definida pelo Master.":ok?"Limites sugeridos; confere no mapa original.":Number.isInteger(q)&&q>0?""+q+" quadras cadastradas, "+polys.length+" áreas delimitadas no mapa. O mapa fica sem números até corrigir a demarcação. Toca nos cards Q1, Q2 etc. para consultar as quadras.":"Falta cadastrar e demarcar as quadras; rota abre o território.";
   corpo='<svg class="des-mapa-svg" role="'+(config&&ok?'group':'img')+'" aria-label="'+(config&&ok?'Mapa interativo, selecionar quadras e definir capacidade':'Mapa com limites sugeridos')+'" viewBox="'+[x0-pad,-y1-pad,w+2*pad,h+2*pad].join(" ")+'">'+mask+'<rect x="'+(x0-pad)+'" y="'+(-y1-pad)+'" width="'+(w+2*pad)+'" height="'+(h+2*pad)+'" fill="#f5f2e9"/>'+areas+'<g class="des-ruas-exteriores" pointer-events="none" mask="url(#'+mid+')">'+ruas.map(l=>'<line x1="'+l[0]+'" y1="'+(-l[1])+'" x2="'+l[2]+'" y2="'+(-l[3])+'" stroke="#b9bab3" stroke-width="'+tam/7+'"/>').join("")+'</g>'+rotulosRuas+rotulos+'</svg><p class="nc-nota">'+nota+'</p>'+(!ok&&!S.publico?'<details><summary>Ver cartão original</summary><img class="des-mapa-foto" alt="Cartão original do território" src="/api/territorios/'+Number(S.cid)+'/'+n+'" loading="lazy"></details>':"");
  }
  if(S.publico&&t?.geometria)corpo+='<details><summary>Ver cartão original</summary><img class="des-mapa-foto" alt="Cartão do território" data-mapa-publico="'+n+'"></details>';
@@ -671,7 +672,7 @@ function atualizarLimitesVisuais(n){
   if(mapa){
    const resumo=mapa.querySelector("[data-des-resumo-territorio]");if(resumo)resumo.textContent=textoResumoTerritorio(n,c,grupos);
    mapa.querySelectorAll("button[data-des-capacidade]").forEach(b=>{b.innerHTML=ocupacaoQuadra(b.dataset.desCapacidade)+" "+pencil;});
-   mapa.querySelectorAll("path[data-des-capacidade]").forEach(b=>{const q=b.dataset.desCapacidade.split(":")[1];b.setAttribute("aria-label","Território "+n+", quadra "+q+", "+ocupacaoQuadra(b.dataset.desCapacidade));});
+   mapa.querySelectorAll("path[data-des-capacidade],g[data-des-capacidade]").forEach(b=>{const q=b.dataset.desCapacidade.split(":")[1];b.setAttribute("aria-label","Território "+n+", quadra "+q+", "+ocupacaoQuadra(b.dataset.desCapacidade));});
    mapa.querySelectorAll("[data-des-limite-rotulo]").forEach(b=>{b.textContent=ocupacaoQuadra(b.dataset.desLimiteRotulo);});
   }
  }
@@ -827,19 +828,19 @@ function consultaQuadra(g,chave){
 function ligarConsultaQuadras(raiz,g){
  if(!g||g.revisar)return;
  for(const box of raiz.querySelectorAll("[data-des-consulta-territorio]")){
-  const n=box.dataset.desConsultaTerritorio,qs=box.querySelectorAll("path[data-quadra]"),q=g.quantidades?.[n]||S.quantidades?.[n];
-  if(qs.length===q){const svg=box.querySelector("svg.des-mapa-svg");svg?.setAttribute("role","group");svg?.setAttribute("aria-label","Mapa para consultar grupos por quadra");qs.forEach(b=>{b.dataset.desConsulta=n+":"+b.dataset.quadra;b.setAttribute("role","button");b.setAttribute("tabindex","0");b.setAttribute("aria-label","Ver pessoas da quadra "+b.dataset.quadra);});}
+  const n=box.dataset.desConsultaTerritorio,ms=box.querySelectorAll("g[data-quadra-marca]"),qs=ms.length?ms:box.querySelectorAll("path[data-quadra]"),q=g.quantidades?.[n]||S.quantidades?.[n];
+  if(qs.length===q){const svg=box.querySelector("svg.des-mapa-svg");svg?.setAttribute("role","group");svg?.setAttribute("aria-label","Mapa para consultar grupos por quadra");qs.forEach(b=>{const num=b.dataset.quadraMarca||b.dataset.quadra;b.dataset.desConsulta=n+":"+num;b.setAttribute("role","button");b.setAttribute("tabindex","0");b.setAttribute("aria-label","Ver pessoas da quadra "+num);});}
  }
- raiz.querySelectorAll("[data-des-consulta]").forEach(b=>{b.onclick=()=>consultaQuadra(g,b.dataset.desConsulta);if(b.tagName.toLowerCase()==="path")b.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();consultaQuadra(g,b.dataset.desConsulta)}};});
+ raiz.querySelectorAll("[data-des-consulta]").forEach(b=>{b.onclick=()=>consultaQuadra(g,b.dataset.desConsulta);if(["path","g"].includes(b.tagName.toLowerCase()))b.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();consultaQuadra(g,b.dataset.desConsulta)}};});
 }
 
 function mapaCoberturaTeste(s,n,quadras){
  const html=mapaBloco(Number(n),[],s.d.territorios[n]);
  const wrap=document.createElement("div");wrap.innerHTML=html;wrap.querySelector(".des-map-head")?.remove();
- const areas=wrap.querySelectorAll("path[data-quadra]");
+ const ms=wrap.querySelectorAll("g[data-quadra-marca]"),areas=ms.length?ms:wrap.querySelectorAll("path[data-quadra]");
  for(const el of areas.length===quadras.length?areas:[]){
-  const estado=quadras.find(x=>x.q===Number(el.dataset.quadra))?.status||"pendente";
-  el.classList.add("cov-mapa-"+estado);
+  const estado=quadras.find(x=>x.q===Number(el.dataset.quadraMarca||el.dataset.quadra))?.status||"pendente";
+  (el.querySelector("circle")||el).classList.add("cov-mapa-"+estado);
  }
  return wrap.innerHTML;
 }
@@ -979,7 +980,7 @@ function render(){
  if(el.querySelector("[data-des-sem]"))el.querySelector("[data-des-sem]").onclick=()=>{S.ui.verSemQuadra=true;render();};
  el.querySelectorAll("[data-des-retirar]").forEach(b=>b.onclick=()=>{delete S.config[b.dataset.desRetirar];if(S.territorio===b.dataset.desRetirar)S.territorio="";S.grupos=S.grupos.map(g=>({...g,quadras:g.quadras.filter(q=>!q.startsWith(b.dataset.desRetirar+":"))}));render()});
  el.querySelectorAll("[data-des-quadra]").forEach(b=>b.onchange=()=>{const q=Number(b.dataset.desQuadra),k=b.dataset.desTerritorioNum,c=S.config[k];if(!c)return;S.territorio=k;if(b.checked&&cap(k+":"+q)===0){delete c.limites[String(q)];if(!Object.keys(c.limites).length)delete c.limites;}c.quadras=(b.checked?[...c.quadras,q]:c.quadras.filter(v=>v!==q)).sort((a,b)=>a-b);S.grupos=S.grupos.map(g=>({...g,quadras:g.quadras.filter(q=>chaves().includes(q))}));preservar(el,render,".saida-lista-presentes")});
- el.querySelectorAll("[data-des-capacidade]").forEach(b=>{b.onclick=()=>editarCapacidadeQuadra(b.dataset.desCapacidade);if(b.tagName.toLowerCase()==="path")b.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();editarCapacidadeQuadra(b.dataset.desCapacidade);}}});
+ el.querySelectorAll("[data-des-capacidade]").forEach(b=>{b.onclick=()=>editarCapacidadeQuadra(b.dataset.desCapacidade);if(["path","g"].includes(b.tagName.toLowerCase()))b.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();editarCapacidadeQuadra(b.dataset.desCapacidade);}}});
  $("des-sortear").onclick=async()=>{const s=S;if(emConsulta(s))return;try{await s.ui.fila;if(S!==s||emConsulta(s))return;
  const rev=s.d.rev;
  if(s.grupos.length&&!await confirmarAnotar("Gerar as duplas novamente?","Isso reorganiza as duplas atuais e retira as quadras da prévia. As designações previamente enviadas não serão substituídas até um novo envio.","Gerar novamente"))return;
