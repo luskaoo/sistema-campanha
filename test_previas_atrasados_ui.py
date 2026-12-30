@@ -52,6 +52,7 @@ with tempfile.TemporaryDirectory() as td:
       pg.get_by_role("button",name="Continuar",exact=True).click()
       expect(sec).to_have_count(0)
       if tipo=="nc":pg.locator("#nc-fluxo-limite").fill("1")
+      else:pg.get_by_role("button",name="Somente duplas").click()
       pg.get_by_role("button",name=gerar,exact=True).click()
       expect(sec).to_be_visible()
      def voltar():

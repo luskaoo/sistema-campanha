@@ -237,3 +237,10 @@ console.log("Cobertura parcial, retomada e atribuição contextual sem sobrescre
   assert.deepEqual(late.novos.flatMap(g=>g.ids).sort(),[2,4]);
   console.log("INTEGRACAO_A2_OK: preferencia por misturas, excecoes para evitar isolados, historico e atrasados.");
  }
+
+assert.equal(m.modoInicialCampo(null,{}),"territorio");
+assert.equal(m.modoInicialCampo({grupos:[]},{}),"territorio");
+assert.equal(m.modoInicialCampo({grupos:[{ids:[1,2]}]},{}),"pares");
+assert.equal(m.modoInicialCampo({grupos:[{ids:[1,2]}]},{"1":{quadras:[1]}}),"territorio");
+assert.equal(m.modoInicialCampo({modo_designacao:"pares",grupos:[{ids:[1,2]}]},{}),"pares");
+console.log("CAMPO_TERRITORIO_PADRAO_PRESERVA_PARES_EXISTENTES_OK");

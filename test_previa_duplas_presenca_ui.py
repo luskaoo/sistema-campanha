@@ -68,6 +68,7 @@ with tempfile.TemporaryDirectory() as td:
      pg.get_by_role("button",name="Continuar",exact=True).click()
      conferir_presentes()
      if tipo=="nc":pg.locator("#nc-fluxo-limite").fill("1")
+     else:pg.get_by_role("button",name="Somente duplas").click()
      pg.get_by_role("button",name=gerar,exact=True).click()
      sec=pg.locator(".page:not([hidden]) "+(".saida-previa-conferencia" if tipo=="designacao" else ".nc-previa-unificada"));expect(sec).to_be_visible();expect(sec.get_by_role("heading",name="Prévia das duplas" if tipo=="designacao" else "Prévia das listas",exact=True)).to_be_visible()
      cards=sec.locator(".saida-previa-grupo" if tipo=="designacao" else ".nc-previa-pessoa");expect(cards).to_have_count(2)

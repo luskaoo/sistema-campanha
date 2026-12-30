@@ -339,3 +339,8 @@
   border-radius:.75rem;font-weight:750;line-height:1.25;box-shadow:0 3px 8px #16523326;padding:.6rem .85rem;
 }
 .saida-marcar-presenca svg,#des-atalho-registro.des-atalho-presenca svg{flex:none;width:24px;height:24px}
+
+/* In consultation the whole numbered card is a control, not a disabled checkbox. */
+#designacao .des-territorio-preview .des-q-leitura{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:.32rem;min-height:66px;border:0;background:#fff1df;color:#784710;cursor:pointer}
+#designacao .des-territorio-preview .des-q-leitura strong{font-size:.94rem;color:var(--ink,#241e19)}
+#designacao .des-territorio-preview .des-q-leitura span{font-size:.76rem;line-height:1.2;text-align:center}

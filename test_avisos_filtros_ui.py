@@ -50,7 +50,7 @@ with tempfile.TemporaryDirectory() as td:
     # Real Designação: incompatible male/female guests, then valid spouse + rejected HTTP request.
     saida('designacao','iniciar')
     for i in [h,f]:saida('designacao','presenca',usuario=i,presente=True)
-    ir('designacao');pg.get_by_role('button',name='Continuar',exact=True).click()
+    ir('designacao');pg.get_by_role('button',name='Continuar',exact=True).click();pg.get_by_role('button',name='Somente duplas').click()
     b=pg.locator('#des-gerar-designacao');erro=pg.locator('#des-gerar-erro')
     b.click();local(b,erro,'sem vínculo de cônjuge')
     if w==390 and Path('.qa-venv').is_dir():erro.screenshot(path='.qa-venv/v196-designacao-erro.png')

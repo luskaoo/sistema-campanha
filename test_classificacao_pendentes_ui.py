@@ -84,7 +84,7 @@ with tempfile.TemporaryDirectory() as td:
      dlg.get_by_role("button",name="Fechar").click();expect(dlg).to_have_count(0)
      expect(pend).to_have_count(0);expect(erro).not_to_be_visible()
      if tipo=="designacao":
-      pg.get_by_role("button",name="Continuar",exact=True).click();pg.get_by_role("button",name="Gerar designação",exact=True).click();expect(pg.get_by_role("button",name="Enviar designações",exact=True)).to_be_visible()
+      pg.get_by_role("button",name="Continuar",exact=True).click();pg.get_by_role("button",name="Somente duplas").click();pg.get_by_role("button",name="Gerar designação",exact=True).click();expect(pg.get_by_role("button",name="Enviar designações",exact=True)).to_be_visible()
      else:
       pg.get_by_role("button",name="Gerar listas",exact=True).click();expect(pg.get_by_text("Prévia das listas",exact=True)).to_be_visible()
      d=cli.get("/api/saidas/"+tipo).json;assert set(d["turno"]["presentes"])=={a,b}

@@ -133,6 +133,7 @@ if "--ui" in __import__("sys").argv:
             expect(pg.locator("#des-presenca-lista")).to_contain_text("Voluntário (A2 Aprovada)")
             expect(pg.locator("#des-presenca-lista")).to_contain_text("Publicador (sem A2)")
             pg.get_by_role("button",name="Continuar",exact=True).click()
+            pg.get_by_role("button",name="Somente duplas").click()
             pg.get_by_role("button",name="Gerar designação",exact=True).click()
             expect(pg.locator(".des-piloto-resumo")).to_contain_text("Conferir designação")
             expect(pg.locator(".des-piloto-alerta")).to_contain_text("presente(s) sem dupla")
