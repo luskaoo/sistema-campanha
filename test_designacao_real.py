@@ -187,9 +187,9 @@ post(a,"retomar")
 assert get(a)["recebida"]["quadras"]==["1:1"] and not get(b)["recebida"]["revisar"]
 post(leader,"iniciar","nc")
 post(a,"presenca","nc",presente=True,status=409)
-post(a,"presenca","nc",presente=True,confirmar_saida=True,observacao="Transferencia")
+post(a,"presenca","nc",presente=True,confirmar_saida=True,confirmar_troca=True,saida_origem=get(a)["id"],observacao="Transferencia")
 assert not get(a)["presente"] and get(a,"nc")["presente"] and get(b)["recebida"]["revisar"]
-post(b,"presenca","nc",presente=True,confirmar_saida=True,observacao="Transferencia dupla")
+post(b,"presenca","nc",presente=True,confirmar_saida=True,confirmar_troca=True,saida_origem=get(b)["id"],observacao="Transferencia dupla")
 assert not get(b)["presente"] and get(b,"nc")["presente"]
 post(leader,"previa","nc",grupos=[{"ids":[aid,bid]}])
 t=datetime.now(timezone(timedelta(hours=-3)))-timedelta(hours=1)
@@ -218,7 +218,7 @@ with closing(app.db()) as db:
     assert db.execute("SELECT COUNT(*) FROM visitas").fetchone()[0]==2
 bb=b.get(x+"/minhas").json["listas"]
 post(a,"presenca",presente=True,status=409)
-post(a,"presenca",presente=True,confirmar_saida=True,observacao="Encerrado no numero 30")
+post(a,"presenca",presente=True,confirmar_saida=True,confirmar_troca=True,saida_origem=get(a,"nc")["id"],observacao="Encerrado no numero 30")
 assert get(a,"nc")["saida_registrada"]["observacao"]=="Encerrado no numero 30"
 assert not get(b,"nc")["aguardando_revisao"]
 assert not get(a,"nc")["presente"] and get(a)["presente"]
@@ -327,8 +327,7 @@ assert get(leader)["turno"]["grupos"][2]["excessos"]==["2:1"]
 post(leader,"enviar",usuarios=variados[2]["ids"])
 print("CAPACIDADE_INDIVIDUAL_VALIDACAO_ENVIO_E_EXCESSO_MANUAL_OK")
 
-# Restart is an explicit action, not a new turn: attendance, expiry, records
-# and the independent NC workflow must survive; old public links are revoked.
+# A real outing cannot be restarted (not even by its owner).
 post(leader,"enviar",usuarios=variados[0]["ids"])
 token_reinicio=link(variados[0]["ids"])
 post(f,"presenca",presente=False,confirmar_saida=True,observacao="Pausa antes de reiniciar")
@@ -336,25 +335,20 @@ antes=get(leader);turno=antes["turno"]
 nc_antes=get(leader,"nc")
 post(a,"reiniciar",status=403,confirmar_reinicio=True)
 post(leader,"reiniciar",status=409)
-assert get(leader)==antes
 post(leader,"reiniciar",status=409,confirmar_reinicio=True,rev=antes["rev"]-1)
+post(leader,"reiniciar",status=409,confirmar_reinicio=True)
 assert get(leader)==antes
-depois=post(leader,"reiniciar",confirmar_reinicio=True)
-assert depois["ativa"] and depois["id"]==antes["id"] and depois["expira"]==antes["expira"]
-assert depois["turno"]["presentes"]==turno["presentes"]
-assert depois["turno"]["saidas_registradas"]==turno["saidas_registradas"]
-assert depois["historico"]==antes["historico"]
-assert depois["turno"]["config"]=={} and depois["turno"]["grupos"]==[] and depois["turno"]["recebidas"]=={}
-assert not depois["turno"]["links"]
-assert ext.post(url,json={"token":token_reinicio}).status_code==404
-assert all(get(cli)["recebida"] is None for cli in [a,b,c,d,f,h])
+assert ext.post(url,json={"token":token_reinicio}).status_code==200
 assert get(leader,"nc")["turno"]==nc_antes["turno"]
-post(f,"presenca",presente=True)
-assert get(f)["presente"] and not get(f)["recebida"] and not get(f).get("pode_retomar")
-# Can make a fresh preview immediately, but only an explicit new send publishes.
+# An explicit close is required for a genuinely new outing.
+post(leader,"encerrar")
+assert ext.post(url,json={"token":token_reinicio}).status_code==404
+novo=post(leader,"iniciar")
+assert novo["id"]!=antes["id"] and not novo["turno"]["presentes"]
+for cli in [a,b,c,d,f,h]:post(cli,"presenca",presente=True)
 post(leader,"previa",grupos=[{"ids":g["ids"],"quadras":[]} for g in variados],config=cfg)
 assert all(get(cli)["recebida"] is None for cli in [a,b,c,d,f,h])
-print("REINICIO_CONFIRMACAO_PRESENCAS_HISTORICO_LINKS_NC_OK")
+print("REINICIO_REAL_BLOQUEADO_ENCERRAMENTO_EXPLICITO_OK")
 
 # Zero excludes a quadra from this sortie only; neither automatic nor manual
 # assignment may select it, and the registered territory count stays intact.

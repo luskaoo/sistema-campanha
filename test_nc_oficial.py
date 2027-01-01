@@ -189,9 +189,8 @@ with TemporaryDirectory(prefix="anotar-nc-oficial-") as tmp:
                     pg.locator("#nc-abrir-presenca").click()
                     pg.locator("dialog[open]").get_by_role("button",name="Fechar").click()
                     assert [l for l in master.get(rota+"/gestao").json["listas"] if l["ativa"]]==atual
-                    pg.locator("#nc-reiniciar").click()
-                    pg.locator("dialog[open]").get_by_role("button",name="Reiniciar",exact=True).click()
-                    expect(pg.get_by_text("Quem está presente?",exact=True).first).to_be_visible()
+                    expect(pg.locator("#nc-reiniciar")).to_be_disabled()
+                    expect(pg.get_by_text("Saída em andamento",exact=True)).to_be_visible()
                     assert [l for l in master.get(rota+"/gestao").json["listas"] if l["ativa"]]==atual
                     pg.locator("#nc-teste-abrir").click()
                     expect(pg.locator("#ncp-app .ncp-presentes")).to_be_visible()

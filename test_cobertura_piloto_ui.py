@@ -53,10 +53,10 @@ try:
             real=ctx.request.get(base+"/api/saidas/designacao").json()
             rotas(ctx);pg=ctx.new_page();errors=[];pg.on("pageerror",lambda e:errors.append(str(e)))
             pg.goto(base)
-            expect(pg.locator("#des-atalho-registro")).to_have_text("Marcar presença")
+            expect(pg.locator("#des-atalho-registro")).to_have_text("Abrir Campo")
             assert pg.locator("#des-atalho-registro").evaluate("el=>{const a=el.getBoundingClientRect(),h=document.querySelector('#registrar .visita-topo').getBoundingClientRect();return a.top>=h.bottom&&Math.abs(a.left-h.left)<2&&Math.abs(a.right-h.right)<2}")
             assert pg.locator("#tabs .tab:visible").evaluate_all("xs=>xs.map(x=>x.dataset.p||'mais')")==["registrar","registros","designacao","nao-em-casa","mais"]
-            assert pg.locator("#des-atalho-registro").evaluate("b=>getComputedStyle(b).backgroundColor==='rgb(33, 107, 67)'&&!!b.querySelector('svg')")
+            assert pg.locator("#des-atalho-registro").evaluate("b=>!b.classList.contains('des-atalho-presenca')")
             alinhamento(pg)
             pg.locator('#tabs [data-p="registros"]').click()
             expect(pg.locator("#registros")).to_be_visible()
@@ -83,8 +83,7 @@ try:
             expect(pg.locator("#des-presenca-lista [data-pres-busca]")).to_have_count(0)
             alternar.click()
             expect(alternar).to_have_attribute("aria-expanded","true")
-            pg.locator("#des-reiniciar").click()
-            pg.locator("#excluir-x:visible, #excluir-voltar:visible").click()
+            expect(pg.locator("#des-reiniciar")).to_be_disabled()
             assert ctx.request.get(base+"/api/saidas/designacao").json()["rev"]==real["rev"]
             pg.locator("#des-iniciar").click()
             pg.locator("#excluir-x:visible, #excluir-voltar:visible").click()
@@ -220,13 +219,12 @@ try:
                 expect(pg.locator('#tabs [data-p="designacao"]')).to_be_visible()
                 expect(pg.locator('#tabs [data-p="nao-em-casa"]')).to_be_visible()
             else:
-                expect(pg.locator("#des-reiniciar")).to_be_visible()
-                expect(pg.locator("#des-iniciar")).to_have_text("Encerrar designação")
-                assert pg.locator("#designacao .des-topo-acoes button:visible").count()==1
-                pg.locator("#des-minha").click()
+                # A saída já é do Master: outros dirigentes/Admin participam,
+                # mas não podem reiniciar nem encerrar sem delegação expressa.
                 expect(pg.locator("#des-iniciar")).to_be_hidden()
                 expect(pg.locator("#des-reiniciar")).to_be_hidden()
                 expect(pg.locator("#des-encerrar")).to_have_count(0)
+                expect(pg.get_by_role("button",name="Marcar presença",exact=True)).to_be_visible()
             ctx.close()
         b.close()
     print("Cobertura em 320/390/1440px, conflito, retomada, rodapé e atalho: OK")

@@ -354,6 +354,11 @@ async function presencaComConfirmacao(tipo,d,id,presente,executar){
  let fonte=d;
  if(presente){if(d.simulacao)fonte={ativa:false,em_trabalho:false,em_trabalho_ids:[]};else try{fonte=await api(tipo==="designacao"?"nc":"designacao")}catch{return false}}
  const trabalhando=id==null?fonte.em_trabalho:(fonte.em_trabalho_ids||[]).includes(id);
+ const mudando=presente&&fonte.ativa&&(id==null?fonte.presente:(fonte.turno?.presentes||[]).includes(id));
+ if(mudando){
+  if(!trabalhando&&!await confirmarAnotar("Mudar de saída?","A presença na outra saída será retirada. Confirma somente se a pessoa realmente mudou de atividade.","Mudar de saída"))return false;
+  j.confirmar_troca=true;j.saida_origem=fonte.id;
+ }
  if(trabalhando&&(!presente||fonte.ativa)){
   const obs=await modalRetirada(id==null?null:fonte.pessoas?.find(p=>p.id===id)?.nome,presente?(tipo==="nc"?"designacao":"nc"):tipo);
   if(obs===null)return false;j.confirmar_saida=true;j.observacao=obs;
@@ -383,7 +388,7 @@ function cardAjudantes(ler,salvar){
   const escolhidos=new Set(base.turno?.ajudantes||[]),pessoas=(base.pessoas||[]).filter(p=>p.entra&&p.tipo!=="master"&&p.id!==base.turno.dirigente).sort((a,b)=>a.nome.localeCompare(b.nome,"pt-BR"));
   for(const id of escolhidos)if(!pessoas.some(p=>p.id===id))escolhidos.delete(id);
   const dlg=document.createElement("dialog");dlg.className="nc-modal saida-ajudantes-modal";dlg.setAttribute("aria-labelledby","saida-ajudantes-titulo");
-  dlg.innerHTML='<div class="u-modal-topo modal-topo-x"><h3 id="saida-ajudantes-titulo">Ajudantes da saída</h3><button type="button" class="modal-fechar-x" aria-label="Fechar">&times;</button></div><p class="nc-nota">Seleciona quem pode ajudar a organizar e distribuir nesta saída. O responsável, os ajudantes autorizados e o Master podem encerrar a saída. Somente o responsável e o Master podem compartilhar a gestão ou reiniciar. A autorização termina com a saída.</p><input type="search" placeholder="Buscar por nome" aria-label="Buscar ajudante"><p class="saida-ajudantes-total" role="status"></p><div class="saida-ajudantes-lista"></div><p class="saida-erro-acao" role="alert" hidden></p><button type="button" class="nc-primario saida-largo">Salvar ajudantes</button>';
+  dlg.innerHTML='<div class="u-modal-topo modal-topo-x"><h3 id="saida-ajudantes-titulo">Ajudantes da saída</h3><button type="button" class="modal-fechar-x" aria-label="Fechar">&times;</button></div><p class="nc-nota">Seleciona quem pode ajudar a organizar e distribuir nesta saída. O responsável, os ajudantes autorizados e o Master podem encerrar a saída. Somente o responsável e o Master podem compartilhar a gestão. A autorização termina com a saída.</p><input type="search" placeholder="Buscar por nome" aria-label="Buscar ajudante"><p class="saida-ajudantes-total" role="status"></p><div class="saida-ajudantes-lista"></div><p class="saida-erro-acao" role="alert" hidden></p><button type="button" class="nc-primario saida-largo">Salvar ajudantes</button>';
   const busca=dlg.querySelector("input"),lista=dlg.querySelector(".saida-ajudantes-lista"),total=dlg.querySelector(".saida-ajudantes-total"),erro=dlg.querySelector("[role=alert]"),bt=dlg.querySelector(".nc-primario"),x=dlg.querySelector(".modal-fechar-x");let enviando=false;
   const atualizarTotal=()=>{total.textContent=escolhidos.size+(escolhidos.size===1?" ajudante selecionado":" ajudantes selecionados");};
   const desenhar=()=>{lista.replaceChildren();for(const p of pessoas.filter(p=>normalizarBusca(p.nome).includes(normalizarBusca(busca.value)))){
@@ -892,7 +897,7 @@ function registroCoberturaTeste(s,d,alvo){
 }
 function renderPublicador(el,d,executar=null,leitura=false){
  const g=d.recebida,ativo=d.ativa,consulta=!!g&&!g.revisar,retirar=ativo&&d.presente;
- const acao=leitura?"":ativo&&!d.presente?'<button type="button" id="des-presenca" class="saida-largo nc-primario saida-marcar-presenca">'+rotuloPresenca()+'</button>':"";
+ const acao=leitura?"":ativo&&!d.presente&&d.presente_outra_saida?'<p class="nc-nota">Já estás presente em Não em Casa. Retira a presença lá antes de entrar no Campo.</p>':ativo&&!d.presente?'<button type="button" id="des-presenca" class="saida-largo nc-primario saida-marcar-presenca">'+rotuloPresenca()+'</button>':"";
  const mapas=g?Object.entries(atribuidas(g)).map(([n,qs])=>{
   const q=g.quantidades?.[n]||S.quantidades?.[n],itens=Number.isInteger(q)?Array.from({length:q},(_,i)=>'<button type="button" data-des-consulta="'+n+':'+(i+1)+'" class="des-q-consulta'+(qs.includes(i+1)?' minha':'')+'">Q'+(i+1)+'</button>').join(""):"";
   return '<div class="des-publicador-mapa" data-des-consulta-territorio="'+n+'"><p class="des-publicador-quadra">Território '+esc(n)+' · '+(qs.length===1?"Quadra ":"Quadras ")+esc(qs.join(", "))+'</p>'+mapaBloco(Number(n),qs,q)+(consulta&&itens?'<p class="nc-nota">Toca numa quadra para ver os grupos designados.</p><div class="des-consulta-grade">'+itens+'</div>':"")+'</div>';
@@ -923,7 +928,7 @@ function render(){
  const reiniciar=$("des-reiniciar");
  if(gerencia&&S.d.pode_encerrar!==false){
   reiniciar.hidden=!!S.d.ajudante;
-  reiniciar.disabled=!!S.d.ajudante||!S.d.ativa;
+  reiniciar.disabled=!S.simulacao||!!S.d.ajudante||!S.d.ativa;
   const s=S;botaoTurno($("des-iniciar"),s.d.ativa,"Encerrar designação",async()=>{
    await s.ui.fila;if(S!==s||s.aba!=="gestao")return;if(s.ocupado||s.gerandoPrevia){msg("Aguarda a atualização e tenta novamente.");return;}
    if(!s.d.ativa){if(s.d.ajudante)return;if(s.piloto&&s.simData){novoTeste(s,s.baseSim,true);render();return;}await atualizar({acao:"iniciar"},s);return;}
@@ -963,7 +968,7 @@ function render(){
  if($("des-modo-edicao"))$("des-modo-edicao").onclick=async()=>{const s=S;if(emConsulta(s)){s.ui.editando=true;render();return;}const alterou=JSON.stringify(s.config)!==JSON.stringify(s.d.turno.config||{})||JSON.stringify(s.grupos)!==JSON.stringify(s.d.turno.grupos||[]);if(alterou){if(!await confirmarAnotar("Descartar alterações não salvas?","Gera a prévia antes de concluir se quiseres manter as alterações.","Descartar"))return;if(S!==s)return;sincronizarDesignacao(s,s.d,false);}s.ui.editando=false;s.ui.edicao=null;render();};
  $("des-territorio").onclick=selecionarTerritorios;
  $("des-reiniciar").onclick=async()=>{const s=S;try{
-  await s.ui.fila;if(S!==s||s.ocupado||s.gerandoPrevia||!s.d.ativa||!s.d.gerencia||s.d.ajudante||s.aba!=="gestao")return;
+  await s.ui.fila;if(S!==s||!s.simulacao||s.ocupado||s.gerandoPrevia||!s.d.ativa||!s.d.gerencia||s.d.ajudante||s.aba!=="gestao")return;
   const rev=s.d.rev,id=s.d.id;
   if(!await confirmarAnotar("Reiniciar designação?","As duplas, territórios e quadras desta saída serão limpos. As designações já enviadas e seus links deixarão de valer. Presenças, saída aberta, anotações e histórico serão mantidos. Não em Casa não será alterado.","Reiniciar"))return;
   if(S!==s||s.d.id!==id||s.d.rev!==rev){msg("A saída mudou. Confere e tenta novamente.");return;}
@@ -1318,7 +1323,7 @@ let atalhoSeq=0,atalhoTimer=null;
 async function atualizarAtalho(eu){
  clearInterval(atalhoTimer);const seq=++atalhoSeq,b=$("des-atalho-registro");if(!b)return;b.hidden=true;
  if(!eu||!navigator.onLine)return;
- const check=async()=>{try{const d=await api("designacao");if(seq!==atalhoSeq||$("registrar").hidden)return;b.hidden=!d.ativa;b.classList.toggle("des-atalho-presenca",!!d.ativa&&!d.presente&&!d.recebida);if(d.recebida||d.presente)b.textContent=d.recebida?"Ver minha designação":"Aguardando designação · consultar";else b.innerHTML=rotuloPresenca();}catch{if(seq===atalhoSeq)b.hidden=true;}};
+ const check=async()=>{try{const d=await api("designacao");if(seq!==atalhoSeq||$("registrar").hidden)return;b.hidden=!d.ativa||(!d.presente&&!d.recebida&&(d.outra_saida_ativa||d.presente_outra_saida));b.classList.remove("des-atalho-presenca");if(d.recebida||d.presente)b.textContent=d.recebida?"Ver minha designação":"Aguardando designação - consultar";else b.textContent="Abrir Campo";}catch{if(seq===atalhoSeq)b.hidden=true;}};
  b.onclick=()=>{window.anotarDesignacaoMinha=true;window.ir?.("designacao",true);};await check();if(seq===atalhoSeq)atalhoTimer=setInterval(check,12000);
 }
 window.designacaoAtalho=atualizarAtalho;window.designacaoFecharAtalho=()=>{++atalhoSeq;clearInterval(atalhoTimer);if($("des-atalho-registro"))$("des-atalho-registro").hidden=true;};

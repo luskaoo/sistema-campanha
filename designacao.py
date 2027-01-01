@@ -353,6 +353,9 @@ def registrar(app, db, exige, corpo, inserir_usuario, auditar, titulo_limpo, cha
                 recebida["modo_saida"]=s.get("modo_designacao") or ("territorio" if s.get("config") else "pares")
         out={"rev":d["rev"],"ativa":a,"gerencia":modo,"pode_compartilhar":bool(modo and a and responsavel_saida(s,g.eu)),"pode_encerrar":bool(modo and gerencia_saida(s,g.eu)),"ajudante":bool(modo and ajudante_saida(s,g.eu)),"presente":bool(a and uid in s["presentes"]),
              "expira":s["expira"] if a else None,"encerramento_manual":bool(a and manual(s)),"recebida":recebida,"id":s["id"] if a else None}
+        outra=d["nc" if tipo=="designacao" else "designacao"]
+        out["outra_saida_ativa"]=ativa(outra)
+        out["presente_outra_saida"]=bool(ativa(outra) and uid in outra["presentes"])
         if a:
             registros=s.get("saidas_registradas",[])
             trabalhando=trabalhos(c,g.cong,s,tipo)
@@ -572,6 +575,11 @@ def registrar(app, db, exige, corpo, inserir_usuario, auditar, titulo_limpo, cha
                         movendo=(pres and alvo not in s["presentes"]) or (not pres and alvo in s["presentes"])
                         if movendo and pres and alvo!=uid and ativa(fonte) and alvo in fonte["presentes"] and not gerencia_saida(fonte,g.eu):
                             return err("Este participante está em outra saída. Ele deve marcar a própria presença ou pedir ao responsável.",409)
+                        if not movendo:
+                            return resp(vista(c,d,tipo))
+                        if pres and ativa(fonte) and alvo in fonte["presentes"]:
+                            if j.get("confirmar_troca") is not True or j.get("saida_origem")!=fonte["id"]:
+                                return err("Esta pessoa está presente em outra saída. Confirme a troca antes de retirar a presença.",409)
                         obs=j.get("observacao","")
                         if not isinstance(obs,str) or len(obs)>500:raise ValueError("A observação deve ter até 500 caracteres.")
                         obs=obs.strip()
@@ -583,6 +591,7 @@ def registrar(app, db, exige, corpo, inserir_usuario, auditar, titulo_limpo, cha
                             registrar_retorno(s,alvo)
                             if tipo=="designacao":retomar_designacao(s,alvo,ps,mapa(c,cid),aplicar=True)
                         elif not pres:retirar(c,cid,s,tipo,alvo,obs,uid)
+                        auditar(c,"saida_presenca_"+tipo,("Marcou" if pres else "Retirou")+" presença #"+str(alvo)+" na saída "+s["id"],cong=cid)
                     elif acao=="retomar" and tipo=="designacao":
                         if j.get("usuario",uid)!=uid:return err("So podes retomar tua propria designacao.",403)
                         if not retomar_designacao(s,uid,ps,mapa(c,cid),aplicar=True):return err("Aguarda uma nova designacao do dirigente.",409)
@@ -804,13 +813,8 @@ def registrar(app, db, exige, corpo, inserir_usuario, auditar, titulo_limpo, cha
                         elif somente and set(alvos)==set(designados) and not any(r.get("quadras") for r in s["recebidas"].values()):s["modo_designacao"]="pares"
                         s.setdefault("publicada_em",time.time())
                         historico_add(d,enviadas)
-                    elif acao=="reiniciar" and tipo=="designacao":
-                        if j.get("confirmar_reinicio") is not True:return err("Confirma o reinício da designação.",409)
-                        # Keep attendance, duration, historical observations, visits and NC intact.
-                        # Prior links and received assignments must not be reused after a restart.
-                        s["reiniciada_em"]=time.time()
-                        s["grupos"]=[];s["config"]={};s["recebidas"]={};s["links"]={};s["avisos"]=[];s.pop("modo_designacao",None);s.pop("publicada_em",None)
-                        auditar(c,"saida_reiniciar_designacao","Designação reiniciada; presenças, validade e histórico preservados.",cong=cid)
+                    elif acao=="reiniciar":
+                        return err("A saída já está ativa. Continue a organização ou encerre a saída; não é possível reiniciar.",409)
                     elif acao=="encerrar":
                         if tipo=="designacao" and "territorios_trabalhados" in j:
                             escolhidos=j["territorios_trabalhados"]
@@ -821,7 +825,9 @@ def registrar(app, db, exige, corpo, inserir_usuario, auditar, titulo_limpo, cha
                                 confirmar_trabalho(c,cid,escolhidos,dia,somente_mais_recente=True)
                         s["encerrada"]=True
                         s["encerrada_por"]=uid;s["encerrada_em"]=time.time();s["encerrada_nome"]=g.eu["nome"]
-                        if tipo=="nc":encerrar_nc(c,cid,s["id"])
+                        if tipo=="nc":
+                            encerrar_nc(c,cid,s["id"])
+                            s.pop("previa_nc",None)
                         auditar(c,"saida_encerrar_"+tipo,"Saida encerrada: "+s["id"],cong=cid)
                     elif acao=="encerrar_grupo" and tipo=="designacao":
                         ids=j.get("usuarios")

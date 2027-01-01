@@ -565,6 +565,50 @@ def registrar(app, db, exige, corpo, resumo, candidatos, gravar, corrigir_visita
                     listas=[dict(ids=gr["ids"],casas=[casa(r) for r in descritos[u][0]],**descritos[u][1],**({"manual":True} if gr.get("manual") is True else {}))
                             for gr,u in zip(grupos,titulares)]))
 
+    @app.post("/api/nao-em-casa/previa")
+    @exige()
+    def nc_previa_editar():
+        # O rascunho pertence à saída, não à tela nem a um aparelho.
+        j=corpo()
+        with closing(db()) as c,c:
+            c.execute("BEGIN IMMEDIATE")
+            d=saidas.estado(c,g.cong); turno=d["nc"]
+            if not gerencia_nc(c):return erro("Sem permissão para gerenciar esta saída.",403)
+            if not saidas.ativa(turno) or j.get("saida_id")!=turno["id"]:
+                return erro("A saída mudou. Atualize a tela.",409)
+            previa=turno.get("previa_nc")
+            if not previa or j.get("token_previa")!=previa["token"]:
+                return erro("A prévia mudou. Abra a prévia atual antes de editar.",409)
+            if j.get("acao")=="cancelar":
+                if j.get("confirmar") is not True:return erro("Confirme o cancelamento da prévia.",409)
+                turno.pop("previa_nc",None)
+                saidas.gravar_estado(c,g.cong,d)
+                return resp({"ok":True,"rev":d["rev"]})
+            if j.get("acao")!="editar":return erro("Ação inválida.")
+            listas=j.get("listas"); req=previa["req"]; dados=previa["dados"]
+            if not isinstance(listas,dict) or set(listas)!=set(map(str,req["usuarios"])):
+                return erro("Confira a distribuição.")
+            originais={a["local"]:a for a in previa["originais"]}
+            usadas=set(); atualizadas=[]
+            for l in dados["listas"]:
+                refs=listas[str(l["usuario"])]
+                if not isinstance(refs,list) or len(refs)>req["limite"]:return erro("A lista excedeu o limite.")
+                cs=[]
+                for ref in refs:
+                    if not isinstance(ref,dict) or not isinstance(ref.get("local"),str):return erro("Confira os endereços.")
+                    k=ref["local"];a=originais.get(k)
+                    if k in usadas or not a or a["origem"]!=ref.get("origem"):
+                        return erro("Endereço inválido ou duplicado.")
+                    usadas.add(k);cs.append(a)
+                atualizadas.append({**l,"casas":cs,"alterada":l.get("alterada",False) or cs!=l["casas"]})
+            dados["listas"]=atualizadas
+            dados["restantes"]=dados["total"]-len(usadas)
+            previa["token"]=secrets.token_hex(16)
+            req["token_previa"]=previa["token"]
+            req["saida_rev"]=d["rev"]+1
+            saidas.gravar_estado(c,g.cong,d)
+            return resp({"previa":previa,"rev":d["rev"]})
+
     @app.post("/api/nao-em-casa/gerar")
     @exige()
     def nc_gerar():
@@ -586,8 +630,20 @@ def registrar(app, db, exige, corpo, resumo, candidatos, gravar, corrigir_visita
             return erro("Confira quem está presente e o limite de casas.")
         agora=time.time()
         with closing(db()) as c,c:
-            c.execute("BEGIN IMMEDIATE" if j.get("listas") is not None else "BEGIN")
+            c.execute("BEGIN IMMEDIATE" if j.get("listas") is not None or j.get("persistir_previa") is True or j.get("token_previa") else "BEGIN")
             if not gerencia_nc(c):return erro("Somente o responsável, seus ajudantes ou o Master podem gerenciar.",403)
+            estado_turno=saidas.estado(c,g.cong); saida_atual=estado_turno["nc"]
+            previa_ativa=saida_atual.get("previa_nc") if saidas.ativa(saida_atual) else None
+            token=j.get("token_previa")
+            if previa_ativa and (j.get("saida_id")!=saida_atual["id"] or token!=previa_ativa["token"]):
+                return erro("Já existe uma prévia protegida. Volte a Conferir para continuar ou cancele-a explicitamente.",409)
+            if token and not previa_ativa:return erro("A prévia já foi salva ou cancelada. Atualize.",409)
+            # Uma presença nova (ou outra saída) não invalida a prévia por si só:
+            # a composição e os endereços são revalidados integralmente abaixo.
+            if previa_ativa:
+                j["saida_rev"]=estado_turno["rev"]
+            if (j.get("persistir_previa") is True or previa_ativa) and (not saidas.ativa(saida_atual) or j.get("saida_id")!=saida_atual["id"] or not j.get("grupos_novos")):
+                return erro("Abra uma saída ativa para proteger a prévia.",409)
             users=membros(c)
             # Novo fluxo: planeja apenas presentes sem lista ativa, sem tocar nas listas anteriores.
             novos=j.get("grupos_novos")
@@ -629,12 +685,30 @@ def registrar(app, db, exige, corpo, resumo, candidatos, gravar, corrigir_visita
                 if confirmadas is None:
                     sugeridas=plano_blocos(fila,ids,limite,geo,pos)
                     descritas={u:descrever_blocos(sugeridas[u],geo,pos) for u in ids}
-                    return resp(dict(listas=[dict(usuario=u,nome=" | ".join(pareamento[3][i]["nome"] for i in pareamento[2][u]) if pareamento else users[u]["nome"],casas=descritas[u][0],
+                    dados=dict(listas=[dict(usuario=u,nome=" | ".join(pareamento[3][i]["nome"] for i in pareamento[2][u]) if pareamento else users[u]["nome"],casas=descritas[u][0],
                         **descritas[u][1]) for u in ids],
                         total=len(fila),restantes=len(fila)-sum(map(len,sugeridas.values())),
-                        limite_m=500,sem_coordenadas=sum(p is None for p in pos.values())))
+                        limite_m=500,sem_coordenadas=sum(p is None for p in pos.values()))
+                    if j.get("persistir_previa") is True or previa_ativa:
+                        if not any(l["casas"] for l in dados["listas"]):
+                            return erro("Nenhum endereço disponível. A preparação anterior foi preservada.",409)
+                        d,turno,_,_=pareamento
+                        token=secrets.token_hex(16)
+                        req={k:j[k] for k in ("usuarios","limite","territorio","saida_id","grupos_novos","modo_nc")}
+                        req.update(saida_rev=d["rev"]+1,token_previa=token,persistir_previa=True)
+                        previa={"token":token,"req":req,"dados":dados,"originais":[a for l in dados["listas"] for a in l["casas"]]}
+                        turno["previa_nc"]=previa
+                        saidas.gravar_estado(c,g.cong,d)
+                        return resp({**dados,"previa":previa,"rev":d["rev"]})
+                    return resp(dados)
                 if not isinstance(confirmadas,dict) or set(confirmadas)!=set(map(str,ids)):
                     return erro("Confira a distribuição.")
+                if previa_ativa:
+                    req=previa_ativa["req"]
+                    if any(j.get(k)!=req[k] for k in ("usuarios","limite","territorio","saida_id","grupos_novos","modo_nc")):
+                        return erro("A configuração da prévia mudou. Confirme a prévia atual.",409)
+                    esperadas={str(l["usuario"]):[{k:a[k] for k in ("local","origem")} for a in l["casas"]] for l in previa_ativa["dados"]["listas"]}
+                    if confirmadas!=esperadas:return erro("Salve as alterações da prévia antes de distribuir.",409)
                 usadas=set();planos_confirmados={}
                 for u in ids:
                     casas=confirmadas[str(u)]
@@ -674,6 +748,8 @@ def registrar(app, db, exige, corpo, resumo, candidatos, gravar, corrigir_visita
                         pareamento[1]["config_nc"]={"modo":j["modo_nc"],"limite":limite,"territorios":sorted(territorios) if territorios is not None else None}
                     if novos is None or j.get("modo_nc")=="duplas":
                         saidas.historico_add(pareamento[0],efetivos)
+                    if previa_ativa:
+                        pareamento[1].pop("previa_nc",None)
                     saidas.gravar_estado(c,g.cong,pareamento[0])
         return resp({"ok":True,"listas":listas},201)
 
