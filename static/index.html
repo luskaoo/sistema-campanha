@@ -1269,7 +1269,7 @@ nav {
 #form.form-v2 > #erro,#form.form-v2 > #ultima,#form.form-v2 > #sinais-form,#form.form-v2 > button[type=submit],#form.form-v2 > #v2-voltar-simples {display:none!important}
 #app-iniciando[hidden],#app-iniciando button[hidden],nav[hidden]{display:none!important}
 </style>
-<link rel="stylesheet" href="/mural.css?v=14">
+<link rel="stylesheet" href="/mural.css?v=15">
 <link rel="stylesheet" href="/registros-v2.css?v=24">
 <style>
 /* Figurinhas: criação simples e galeria individual. */
@@ -2458,6 +2458,7 @@ html.anotar-ios-app #anotar-estrutura > nav {
       </label>
       <div id="mural-envio-previas" class="mural-envio-previas" hidden aria-label="Arquivos selecionados"></div>
     </div>
+    <label class="mural-legenda-campo" for="mural-legenda-nova">Legenda (opcional)<textarea id="mural-legenda-nova" maxlength="500" rows="3" placeholder="Escreve uma legenda... 😊"></textarea></label>
     <label class="sn mural-moldura-opcao" id="mural-moldura-opcao"><input id="mural-moldura" type="checkbox"><span><strong>Moldurar com a logo da campanha</strong><small id="mural-moldura-detalhe">Somente fotos · formato automático</small></span></label>
     <label class="sn mural-moldura-opcao" id="mural-moldura-jw-opcao"><input id="mural-moldura-jw" type="checkbox"><span><strong>Moldura JW</strong><small>Navegador de computador ou celular • formato automático</small></span></label>
     <fieldset id="mural-mascotes" class="mural-mascotes-opcoes" hidden><legend>Incluir mascotes com IA (opcional)</legend><div class="mural-mascotes-grade"><label><img src="/img/chiminha.webp" alt="" loading="lazy"><span><input type="checkbox" name="mural-mascotes" value="chiminha"> Chiminha</span></label><label><img src="/img/berguinha.webp" alt="" loading="lazy"><span><input type="checkbox" name="mural-mascotes" value="berguinha"> Berguinha</span></label></div><small id="mural-mascotes-detalhe">Escolhe um, os dois ou nenhum. A IA escolhe o melhor lugar e pose.</small><label class="sn mural-mascotes-consent" id="mural-mascotes-consent-opcao" hidden><input type="checkbox" id="mural-mascotes-consent"><span>Confirmo que as pessoas da foto (e os responsáveis por menores) autorizaram o envio desta imagem para o serviço externo de IA.</span></label><button type="button" id="mural-mascotes-gerar" class="ghost" hidden>Gerar prévia com mascotes</button><figure id="mural-mascotes-previa" hidden><img alt="Prévia da foto com os mascotes"><figcaption>Confere a montagem antes de publicar.</figcaption></figure></fieldset>
@@ -2499,6 +2500,15 @@ html.anotar-ios-app #anotar-estrutura > nav {
     <p id="mural-visualizacoes-aviso" role="status"></p>
     <ul id="mural-visualizacoes-pessoas" aria-label="Pessoas que visualizaram"></ul>
   </div>
+</dialog>
+<dialog id="mural-legenda-editar" class="mural-dialogo" aria-labelledby="mural-legenda-t">
+  <form id="mural-legenda-form" class="mural-dialogo-corpo">
+    <div class="mural-linha-titulo"><h3 id="mural-legenda-t">Editar legenda</h3><button class="mural-icone" type="button" data-mural-fechar aria-label="Fechar legenda">×</button></div>
+    <label class="mural-legenda-campo" for="mural-legenda-texto">Legenda (opcional)<textarea id="mural-legenda-texto" maxlength="500" rows="4" placeholder="Escreve uma legenda... 😊"></textarea></label>
+    <small>Deixa em branco para remover a legenda.</small>
+    <p id="mural-legenda-status" role="status"></p>
+    <button class="send" id="mural-legenda-salvar" type="submit">Salvar legenda</button>
+  </form>
 </dialog>
 <dialog id="mural-conversa" class="mural-dialogo" aria-labelledby="mural-conversa-t">
   <div class="mural-dialogo-corpo">
@@ -5852,7 +5862,7 @@ window.AnotarMaps=(()=>{
 })();
 </script>
 <script src="/nao-em-casa.js?v=53"></script>
-<script src="/mural.js?v=24"></script>
+<script src="/mural.js?v=25"></script>
 <script src="/figurinhas.js?v=18"></script>
 <script src="/designacao-piloto.js?v=51"></script>
 <script src="/nc-piloto.js?v=13"></script>
@@ -5879,7 +5889,7 @@ window.AnotarMaps=(()=>{
     document.getElementById("app-iniciando").hidden=true;
     document.querySelector("nav").hidden=false;
     // Não recarrega automaticamente: pode haver uma anotação em andamento.
-    const local=212, painel=document.getElementById("app-atualizacao"), botao=document.getElementById("app-atualizar");
+    const local=213, painel=document.getElementById("app-atualizacao"), botao=document.getElementById("app-atualizar");
     let verificada=0, nova=0, conferindo=false;
     async function conferir(){
       if(convite||redefinicao||document.hidden||!navigator.onLine||conferindo||Date.now()-verificada<5000)return;

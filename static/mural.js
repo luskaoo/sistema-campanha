@@ -9,6 +9,23 @@
   let pedidoVistas=0;
   const painelExcluir=$m("mural-excluir"), confirmarExcluir=$m("mural-excluir-confirmar"), avisoExcluir=$m("mural-excluir-aviso");
   let exclusao=null, excluindo=false;
+  const painelLegenda=$m("mural-legenda-editar"), legendaTexto=$m("mural-legenda-texto"), legendaSalvar=$m("mural-legenda-salvar"), legendaStatus=$m("mural-legenda-status"), legendaNova=$m("mural-legenda-nova");
+  let edicaoLegenda=null, salvandoLegenda=false;
+  function abrirLegenda(p,botao){
+    if(!painelLegenda||!p.pode_editar_legenda||p.oculto||somente||moderacao||salvandoLegenda)return;
+    edicaoLegenda={p,botao,vez:geracao,anterior:p.legenda||""};
+    legendaTexto.value=edicaoLegenda.anterior;legendaStatus.textContent="";painelLegenda.showModal();legendaTexto.focus();
+  }
+  painelLegenda?.addEventListener("close",()=>{const e=edicaoLegenda;edicaoLegenda=null;legendaStatus.textContent="";if(e?.botao.isConnected)e.botao.focus({preventScroll:true});});
+  $m("mural-legenda-form")?.addEventListener("submit",async e=>{
+    e.preventDefault();const ed=edicaoLegenda;if(!ed||salvandoLegenda||!ativo||ed.vez!==geracao)return;
+    salvandoLegenda=true;legendaSalvar.disabled=legendaTexto.disabled=true;
+    try{
+      const r=await api("PUT",idUrl(ed.p)+"/legenda",{legenda:legendaTexto.value,anterior:ed.anterior});
+      if(ativo&&ed.vez===geracao){ed.p.legenda=r.legenda||"";ed.p.atualizarLegenda?.();if(painelLegenda.open)painelLegenda.close();aviso("Legenda salva.");}
+    }catch(err){if(edicaoLegenda===ed&&painelLegenda.open)aviso(err.message,legendaStatus);}
+    finally{salvandoLegenda=false;legendaSalvar.disabled=legendaTexto.disabled=false;}
+  });
   function abrirExclusao(p,card){
     if(!p.pode_excluir||p.oculto||excluindo)return;
     exclusao={p,card,vez:geracao};
@@ -61,6 +78,7 @@
     publicar:'<rect x="3" y="3" width="18" height="18" rx="4"/><path d="M12 7v10m-5-5h10"/>',
     moderar:'<path d="M12 22s7-3 7-9V6l-7-3-7 3v7c0 6 7 9 7 9Z"/><path d="m9 12 2 2 4-4"/>',
     voltar:'<path d="m12 19-7-7 7-7m-7 7h15"/>',
+    editar:'<path d="m15 5 4 4M4 20l4-1 12-12-4-4L4 15l-1 5Z"/>',
     lixeira:'<path d="M3 6h18M8 6V3h8v3m3 0-1 15H6L5 6m5 4v7m4-7v7"/>',
     mais:'<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
     expandir:'<path d="m6 9 6 6 6-6"/>',
@@ -272,6 +290,11 @@
     marca.setAttribute("aria-hidden","true");
     nome.append(el("strong",autor),el("time",fmt(p.criado)));
     cab.append(marca,nome);
+    let editarLegenda=null;
+    if(painelLegenda&&p.pode_editar_legenda&&!somente&&!moderacao&&!p.oculto){
+      editarLegenda=btn(null,()=>abrirLegenda(p,editarLegenda),"mural-icone mural-editar-legenda");
+      editarLegenda.setAttribute("aria-haspopup","dialog");editarLegenda.append(icone("editar"));cab.append(editarLegenda);
+    }
     if(p.pode_excluir && !moderacao && !p.oculto){
       const excluir=btn(null,()=>abrirExclusao(p,n),"mural-icone mural-lixeira");
       excluir.setAttribute("aria-label","Excluir publicação");excluir.title="Excluir publicação";
@@ -286,6 +309,12 @@
       n.append(el("p",p.estado==="falhou" ? (p.erro || "Não consegui processar. Tenta com outro arquivo.") : "Preparando a mídia…"));
     } else {
       n.append(carrossel(p));
+      const legenda=el("p",null,"mural-legenda");
+      p.atualizarLegenda=()=>{
+        legenda.textContent=p.legenda||"";legenda.hidden=!p.legenda;
+        if(editarLegenda){const rotulo=p.legenda?"Editar legenda":"Adicionar legenda";editarLegenda.title=rotulo;editarLegenda.setAttribute("aria-label",rotulo);}
+      };
+      p.atualizarLegenda();n.append(legenda);
       const a=el("div",null,"mural-acoes mural-acoes-feed");
       const stickers=el("div",null,"mural-reacoes mural-reacoes-flutuante");
       stickers.hidden=true;
@@ -486,7 +515,7 @@
       const assinatura=JSON.stringify(posts);
       // Durante o processamento, evita reconstruir o feed e baixar novamente fotos
       // que já foram vistas só porque o timer conferiu o status do envio.
-      if(consultando&&assinatura!==assinaturaFeed&&(viewer.open||conversa.open)){
+      if(consultando&&assinatura!==assinaturaFeed&&(viewer.open||conversa.open||painelLegenda?.open)){
         clearTimeout(timer);timer=setTimeout(()=>carregar(true,true),3500);return;
       }
       if(!consultando||assinatura!==assinaturaFeed){
@@ -547,7 +576,7 @@
   };
   window.muralFechar = () => {
     if(!ativo)return;
-    sessao(false);[viewer,envio,conversa,painelReacoes,painelExcluir].forEach(d=>{if(d.open)d.close();});
+    sessao(false);[viewer,envio,conversa,painelReacoes,painelExcluir,painelLegenda].forEach(d=>{if(d?.open)d.close();});
     feed.replaceChildren();aviso("");
   };
   mais.addEventListener("click",()=>carregar(false));
@@ -684,7 +713,8 @@
     if(tipo==="video"&&!video)return aviso("Vídeo indisponível. Escolhe uma foto.",al);
     if(files.some(f=>!f.size||f.size>(tipo==="video"?80:12)*MB))return aviso("Limite: 12 MB por foto ou 80 MB por vídeo.",al);
     const modelo=tipo==="foto"?(molduraJW.checked?"jw":moldura.checked?"campanha":""):"",comMoldura=!!modelo,nomeCongregacao=congregacao;
-    enviando=true;b.disabled=arquivo.disabled=moldura.disabled=molduraJW.disabled=true;atualizarMascotes();
+    const legenda=legendaNova?.value.trim()||"";
+    enviando=true;b.disabled=arquivo.disabled=moldura.disabled=molduraJW.disabled=true;if(legendaNova)legendaNova.disabled=true;atualizarMascotes();
     aviso(comMoldura?"Aplicando a moldura da campanha…":files.length>1?"Preparando as fotos…":"Enviando…",al);const vez=geracao;
     const c=new AbortController(), limite=setTimeout(()=>c.abort(),tipo==="video"?240000:120000);
     try{
@@ -702,6 +732,7 @@
       const dados=album?new Blob(partes,{type:"application/octet-stream"}):partes[0];
       const headers={"X-Mural-Tipo":tipo,"Content-Type":dados.type||"application/octet-stream"};
       if(album)headers["X-Mural-Fotos"]=partes.map(f=>f.size).join(",");
+      if(legenda)headers["X-Mural-Legenda"]=btoa(String.fromCharCode(...new TextEncoder().encode(legenda)));
       aviso("Enviando…",al);
       const r=await fetch(BASE,{method:"POST",headers,body:dados,signal:c.signal,credentials:"same-origin"});
       if(r.status===401){deslogar();return;}
@@ -709,7 +740,7 @@
       if(!r.ok)throw Error(j.erro||"Não consegui publicar. Confere o arquivo e tenta de novo.");
       if(ativo&&vez===geracao){envio.close();aviso("Mídia enviada para preparação.");void carregar(true);}
     }catch(ex){if(ativo&&vez===geracao)aviso(ex.name==="AbortError"?"Envio demorou demais. Confere o mural antes de tentar de novo.":ex.message,al);}
-    finally{clearTimeout(limite);enviando=false;b.disabled=arquivo.disabled=false;moldura.disabled=molduraJW.disabled=Array.from(arquivo.files||[]).some(eVideo);if(!envio.open){$m("mural-form").reset();limparPrevias();moldura.disabled=molduraJW.disabled=false;}atualizarMascotes();}
+    finally{clearTimeout(limite);enviando=false;b.disabled=arquivo.disabled=false;if(legendaNova)legendaNova.disabled=false;moldura.disabled=molduraJW.disabled=Array.from(arquivo.files||[]).some(eVideo);if(!envio.open){$m("mural-form").reset();limparPrevias();moldura.disabled=molduraJW.disabled=false;}atualizarMascotes();}
   });
   function nomeArquivo(p,foto){
     return "Anotar-mural-"+Number(p.id)+(foto>1?"-foto-"+foto:"")+(p.tipo==="video"?".mp4":p.tipo==="figurinha"?".webp":".jpg");

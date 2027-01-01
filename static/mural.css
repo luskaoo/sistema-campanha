@@ -174,3 +174,10 @@ body:has(#mural:not([hidden]))>.app{padding-top:env(safe-area-inset-top,0px)}
 .mural-reacoes-flutuante{left:0}
 .mural-viewer-reacoes{left:50%;transform:translateX(-50%);background:#272523;border-color:#ffffff30}
 .mural-viewer .mural-viewer-reacoes button{min-width:44px}
+
+.mural-card>.mural-legenda{padding:.65rem .75rem .35rem;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.45;font-size:.94rem;color:var(--ink)}
+.mural-legenda[hidden]{display:none}
+.mural-editar-legenda{flex:none;box-shadow:none;border:0}
+.mural-legenda-campo{display:grid;gap:.35rem;min-width:0;font-size:.92rem;font-weight:600}
+.mural-legenda-campo textarea{width:100%;min-width:0;resize:vertical;font:inherit;font-weight:400;padding:.65rem;border:1px solid var(--line);border-radius:.6rem;line-height:1.4;min-height:5rem}
+#mural-legenda-status:empty{display:none}

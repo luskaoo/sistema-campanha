@@ -1,5 +1,7 @@
 """Piloto privado do Mural da campanha: somente Master, no contexto de Sarandi."""
 import os
+import base64
+import binascii
 import secrets
 import shutil
 import time
@@ -22,6 +24,7 @@ COTA = 512 * 1024**2
 RESTANTE_MINIMO = 256 * 1024**2
 PROCESSANDO_MAX = 300
 MAX_FOTOS = 5
+MAX_LEGENDA = 500
 MAX_ENVIO_ALBUM = 20 * 1024**2
 LIMITE_MASTER_PADRAO = 50
 LIMITE_USUARIO_PADRAO = 12
@@ -168,6 +171,39 @@ def registrar(app, db, exige, corpo, chave_nome, db_path, auditar, muitos_envios
             sql += " AND oculto=0"
         return c.execute(sql, (pid, g.cong)).fetchone()
 
+    def chave_legenda(pid):
+        return f"mural_legenda:{g.cong}:{pid}"
+
+    def legenda_valida(texto):
+        if not isinstance(texto, str):
+            raise ValueError("Informe uma legenda de até 500 caracteres.")
+        texto = texto.replace("\r\n", "\n").replace("\r", "\n").strip()
+        if len(texto) > MAX_LEGENDA or any(ord(ch) < 32 and ch not in "\n\t" for ch in texto) or any(0xD800 <= ord(ch) <= 0xDFFF for ch in texto):
+            raise ValueError("Informe uma legenda de até 500 caracteres, sem caracteres inválidos.")
+        return texto
+
+    def legenda_upload():
+        bruto = request.headers.get("X-Mural-Legenda", "")
+        if not bruto:
+            return ""
+        if not bruto.isascii() or len(bruto) > 2700:
+            raise ValueError("Legenda inválida ou muito longa.")
+        try:
+            return legenda_valida(base64.b64decode(bruto, validate=True).decode("utf-8"))
+        except (binascii.Error, UnicodeError) as exc:
+            raise ValueError("Legenda inválida.") from exc
+
+    def ler_legenda(c, pid):
+        r = c.execute("SELECT valor FROM marcos WHERE chave=?", (chave_legenda(pid),)).fetchone()
+        return r[0] if r else ""
+
+    def salvar_legenda(c, pid, texto):
+        # A chave exclusiva de post/congregação preserva o esquema e a mídia existente.
+        if texto:
+            c.execute("INSERT INTO marcos(chave,valor) VALUES(?,?) ON CONFLICT(chave) DO UPDATE SET valor=excluded.valor", (chave_legenda(pid), texto))
+        else:
+            c.execute("DELETE FROM marcos WHERE chave=?", (chave_legenda(pid),))
+
     def contagem(c, tabela, pid):
         return c.execute(f"SELECT COUNT(*) FROM {tabela} WHERE post_id=?", (pid,)).fetchone()[0]
 
@@ -254,13 +290,14 @@ def registrar(app, db, exige, corpo, chave_nome, db_path, auditar, muitos_envios
                 args += (g.eu["id"], int(g.eu["tipo"] == "master"))
             rows = c.execute(
                 f"""SELECT p.id,p.usuario_id,p.criado,p.tipo,p.estado,p.erro,p.oculto,COALESCE(a.fotos,1) AS fotos,
-                   p.compartilhamentos,COALESCE(u.nome,'Conta removida') AS autor,
+                   p.compartilhamentos,COALESCE(u.nome,'Conta removida') AS autor, COALESCE(ml.valor,'') AS legenda,
                    (SELECT COUNT(*) FROM mural_visualizacoes v WHERE v.post_id=p.id) AS visualizacoes,
                    (SELECT COUNT(*) FROM mural_comentarios m WHERE m.post_id=p.id AND m.oculto=0) AS comentarios,
                    (SELECT COUNT(*) FROM mural_denuncias d WHERE d.post_id=p.id AND d.resolvido=0) AS denuncias,
                    (SELECT r.reacao FROM mural_reacoes r WHERE r.post_id=p.id AND r.usuario_id=?) AS reacao
                    FROM mural_posts p LEFT JOIN usuarios u ON u.id=p.usuario_id
                    LEFT JOIN mural_albuns a ON a.post_id=p.id
+                   LEFT JOIN marcos ml ON ml.chave='mural_legenda:'||p.congregacao_id||':'||p.id
                    WHERE p.congregacao_id=? AND p.id<? AND {cond}
                    ORDER BY p.id DESC LIMIT 13""", args
             ).fetchall()
@@ -275,6 +312,7 @@ def registrar(app, db, exige, corpo, chave_nome, db_path, auditar, muitos_envios
                 autor_id = p.pop("usuario_id")
                 p["pode_excluir"] = bool(not p["oculto"] and p["estado"] in ("pronto", "falhou") and
                                          (autor_id == g.eu["id"] or g.eu["tipo"] == "master"))
+                p["pode_editar_legenda"] = bool(not modo and not somente_leitura() and not p["oculto"] and p["estado"] == "pronto" and autor_id == g.eu["id"])
                 suffix = "?modo=moderacao" if modo else ""
                 for campo in ("midia","miniatura"):
                     p[campo] = f"{BASE}/{p['id']}/{campo}{suffix}" if p["estado"] == "pronto" else None
@@ -293,6 +331,10 @@ def registrar(app, db, exige, corpo, chave_nome, db_path, auditar, muitos_envios
             return erro("Vídeos indisponíveis no momento.", 503)
         if tamanho is None:
             return erro("Não consegui confirmar o tamanho do arquivo.", 411)
+        try:
+            legenda = legenda_upload()
+        except ValueError as exc:
+            return erro(str(exc), 400)
         partes = request.headers.get("X-Mural-Fotos")
         teto = TAM_MAX[tipo]
         tamanhos = [tamanho]
@@ -336,6 +378,8 @@ def registrar(app, db, exige, corpo, chave_nome, db_path, auditar, muitos_envios
                 "INSERT INTO mural_posts(congregacao_id,usuario_id,criado,tipo,arquivo) VALUES (?,?,?,?,?)",
                 (g.cong, g.eu["id"], time.time(), tipo, chave)
             ).lastrowid
+            if legenda:
+                salvar_legenda(c, pid, legenda)
             if len(tamanhos) > 1:
                 c.execute("INSERT INTO mural_albuns(post_id,fotos) VALUES (?,?)", (pid,len(tamanhos)))
         arquivos = arquivos_do_post(pasta, chave, tipo, len(tamanhos))
@@ -498,6 +542,31 @@ def registrar(app, db, exige, corpo, chave_nome, db_path, auditar, muitos_envios
                    WHERE m.post_id=? {incluir} ORDER BY m.id LIMIT 100""",(pid,)
             ).fetchall()
             return jsonify(comentarios=[dict(m) for m in rows])
+
+    @app.put(BASE + "/<int:pid>/legenda")
+    @exige()
+    def mural_editar_legenda(pid):
+        with closing(db()) as c, c:
+            problema = limiar_json(c, 25)
+            if problema:
+                return problema
+            j = corpo()
+            try:
+                texto = legenda_valida(j.get("legenda"))
+                anterior = legenda_valida(j.get("anterior"))
+            except ValueError as exc:
+                return erro(str(exc), 400)
+            c.execute("BEGIN IMMEDIATE")
+            p = buscar(c, pid)
+            if not p or p["usuario_id"] != g.eu["id"]:
+                return erro("Publicação indisponível para edição.", 404)
+            atual = ler_legenda(c, pid)
+            if atual != anterior:
+                return erro("A legenda mudou. Atualize o Mural antes de editar novamente.", 409)
+            if atual != texto:
+                salvar_legenda(c, pid, texto)
+                auditar(c, "mural_legenda", f"Legenda da publicação {pid} atualizada.", cong=g.cong)
+            return jsonify(ok=True, legenda=texto)
 
     @app.post(BASE + "/<int:pid>/excluir")
     @exige()
