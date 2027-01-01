@@ -63,4 +63,3 @@ for(const [width,n,result] of [[320,991,'nc'],[390,992,'conversa'],[390,993,'re'
 })().catch(e=>{console.error(e);process.exit(1)})
 """
 if __name__=="__main__":run()
-
