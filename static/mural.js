@@ -19,6 +19,7 @@
   painelLegenda?.addEventListener("close",()=>{const e=edicaoLegenda;edicaoLegenda=null;legendaStatus.textContent="";if(e?.botao.isConnected)e.botao.focus({preventScroll:true});});
   $m("mural-legenda-form")?.addEventListener("submit",async e=>{
     e.preventDefault();const ed=edicaoLegenda;if(!ed||salvandoLegenda||!ativo||ed.vez!==geracao)return;
+    if(document.activeElement===legendaTexto)legendaTexto.blur();
     salvandoLegenda=true;legendaSalvar.disabled=legendaTexto.disabled=true;
     try{
       const r=await api("PUT",idUrl(ed.p)+"/legenda",{legenda:legendaTexto.value,anterior:ed.anterior});
@@ -762,6 +763,8 @@
     if(files.some(f=>!f.size||f.size>(tipo==="video"?80:12)*MB))return aviso("Limite: 12 MB por foto ou 80 MB por vídeo.",al);
     const modelo=tipo==="foto"?(molduraJW.checked?"jw":moldura.checked?"campanha":""):"",comMoldura=!!modelo,nomeCongregacao=congregacao;
     const legenda=legendaNova?.value.trim()||"";
+    // Fecha o teclado sem alterar escala ou bloquear o zoom manual.
+    if(document.activeElement===legendaNova)legendaNova.blur();
     enviando=true;b.disabled=arquivo.disabled=moldura.disabled=molduraJW.disabled=true;if(fecharEnvio)fecharEnvio.disabled=true;if(legendaNova)legendaNova.disabled=true;atualizarMascotes();
     limparProgresso();
     aviso(comMoldura?"Aplicando a moldura da campanha…":files.length>1?"Preparando as fotos…":"Enviando…",al);const vez=geracao;
@@ -783,7 +786,11 @@
       if(album)headers["X-Mural-Fotos"]=partes.map(f=>f.size).join(",");
       if(legenda)headers["X-Mural-Legenda"]=btoa(String.fromCharCode(...new TextEncoder().encode(legenda)));
       progresso(0);
-      progressoEnvio?.scrollIntoView({block:"nearest"});
+      // Rola somente o dialogo: scrollIntoView pode tambem mover a pagina no iOS.
+      if(progressoEnvio){
+        const r=progressoEnvio.getBoundingClientRect(), painel=envio.getBoundingClientRect();
+        if(r.bottom>painel.bottom-12)envio.scrollTop+=r.bottom-painel.bottom+12;
+      }
       aviso(tipo==="video"?"Enviando vídeo…":"Enviando arquivo…",al);
       const aindaAtual=()=>ativo&&vez===geracao&&envio.open;
       const r=await postarComProgresso(dados,headers,c.signal,pct=>{if(aindaAtual())progresso(pct);},()=>{

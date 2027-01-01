@@ -1269,7 +1269,7 @@ nav {
 #form.form-v2 > #erro,#form.form-v2 > #ultima,#form.form-v2 > #sinais-form,#form.form-v2 > button[type=submit],#form.form-v2 > #v2-voltar-simples {display:none!important}
 #app-iniciando[hidden],#app-iniciando button[hidden],nav[hidden]{display:none!important}
 </style>
-<link rel="stylesheet" href="/mural.css?v=16">
+<link rel="stylesheet" href="/mural.css?v=17">
 <link rel="stylesheet" href="/registros-v2.css?v=24">
 <style>
 /* Figurinhas: criação simples e galeria individual. */
@@ -5867,7 +5867,7 @@ window.AnotarMaps=(()=>{
 })();
 </script>
 <script src="/nao-em-casa.js?v=53"></script>
-<script src="/mural.js?v=26"></script>
+<script src="/mural.js?v=27"></script>
 <script src="/figurinhas.js?v=18"></script>
 <script src="/designacao-piloto.js?v=51"></script>
 <script src="/nc-piloto.js?v=13"></script>
@@ -5894,7 +5894,7 @@ window.AnotarMaps=(()=>{
     document.getElementById("app-iniciando").hidden=true;
     document.querySelector("nav").hidden=false;
     // Não recarrega automaticamente: pode haver uma anotação em andamento.
-    const local=214, painel=document.getElementById("app-atualizacao"), botao=document.getElementById("app-atualizar");
+    const local=215, painel=document.getElementById("app-atualizacao"), botao=document.getElementById("app-atualizar");
     let verificada=0, nova=0, conferindo=false;
     async function conferir(){
       if(convite||redefinicao||document.hidden||!navigator.onLine||conferindo||Date.now()-verificada<5000)return;

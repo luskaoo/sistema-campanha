@@ -179,7 +179,7 @@ body:has(#mural:not([hidden]))>.app{padding-top:env(safe-area-inset-top,0px)}
 .mural-legenda[hidden]{display:none}
 .mural-editar-legenda{flex:none;box-shadow:none;border:0}
 .mural-legenda-campo{display:grid;gap:.35rem;min-width:0;font-size:.92rem;font-weight:600}
-.mural-legenda-campo textarea{width:100%;min-width:0;resize:vertical;font:inherit;font-weight:400;padding:.65rem;border:1px solid var(--line);border-radius:.6rem;line-height:1.4;min-height:5rem}
+.mural-legenda-campo textarea{width:100%;min-width:0;resize:vertical;font:inherit;font-size:max(16px,1rem);font-weight:400;padding:.65rem;border:1px solid var(--line);border-radius:.6rem;line-height:1.4;min-height:5rem}
 #mural-legenda-status:empty{display:none}
 
 /* Upload: bytes enviados, separados da confirmacao e do processamento do servidor. */
