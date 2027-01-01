@@ -181,3 +181,13 @@ body:has(#mural:not([hidden]))>.app{padding-top:env(safe-area-inset-top,0px)}
 .mural-legenda-campo{display:grid;gap:.35rem;min-width:0;font-size:.92rem;font-weight:600}
 .mural-legenda-campo textarea{width:100%;min-width:0;resize:vertical;font:inherit;font-weight:400;padding:.65rem;border:1px solid var(--line);border-radius:.6rem;line-height:1.4;min-height:5rem}
 #mural-legenda-status:empty{display:none}
+
+/* Upload: bytes enviados, separados da confirmacao e do processamento do servidor. */
+.mural-envio-progresso{display:grid;gap:.45rem;padding:.85rem;border:1px solid #ead9c5;border-radius:12px;background:#fff8ee;min-width:0}
+.mural-envio-progresso[hidden]{display:none!important}
+.mural-envio-progresso-cab{display:flex;align-items:center;justify-content:space-between;gap:.5rem;color:#59452f;font-size:.9rem;font-weight:600}
+.mural-envio-progresso-cab strong{font-variant-numeric:tabular-nums;color:#a64d00;white-space:nowrap}
+.mural-envio-progresso progress{display:block;width:100%;height:12px;accent-color:#e8750b;border:0;border-radius:999px;overflow:hidden;background:#f0e3d3}
+.mural-envio-progresso progress::-webkit-progress-bar{background:#f0e3d3;border-radius:999px}
+.mural-envio-progresso progress::-webkit-progress-value{background:#e8750b;border-radius:999px}
+.mural-envio-progresso small{font-size:.76rem;color:#75614e;line-height:1.35}

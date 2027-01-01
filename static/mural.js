@@ -59,6 +59,36 @@
   }
   const envio = $m("mural-envio"), conversa = $m("mural-conversa"), arquivo = $m("mural-arquivo");
   const BASE = "/api/mural", MB = 1024 * 1024, MAX_FOTOS=5, LIMITE_INLINE=10;
+  const progressoEnvio=$m("mural-envio-progresso"), barraEnvio=$m("mural-envio-barra"), percentualEnvio=$m("mural-envio-percentual");
+  const fecharEnvio=envio.querySelector("[data-mural-fechar]");
+  let envioAcompanhado=null;
+  function progresso(valor){
+    if(!progressoEnvio||!barraEnvio||!percentualEnvio)return;
+    progressoEnvio.hidden=false;
+    if(valor===null){barraEnvio.removeAttribute("value");percentualEnvio.textContent="";return;}
+    const pct=Math.max(0,Math.min(100,Math.floor(valor)));
+    barraEnvio.value=pct;percentualEnvio.textContent=pct+"%";
+  }
+  function limparProgresso(){
+    if(progressoEnvio)progressoEnvio.hidden=true;
+    if(barraEnvio)barraEnvio.value=0;
+    if(percentualEnvio)percentualEnvio.textContent="0%";
+  }
+  // XHR conserva o POST bruto e informa bytes enviados pelo navegador.
+  function postarComProgresso(dados,headers,signal,onProgress,onSent){
+    return new Promise((resolve,reject)=>{
+      const xhr=new XMLHttpRequest(), abortar=()=>xhr.abort(), terminar=()=>signal.removeEventListener("abort",abortar);
+      xhr.open("POST",BASE);
+      for(const [k,v] of Object.entries(headers))xhr.setRequestHeader(k,v);
+      xhr.upload.addEventListener("progress",e=>onProgress(e.lengthComputable&&e.total>0?100*e.loaded/e.total:null));
+      xhr.upload.addEventListener("load",onSent);
+      xhr.addEventListener("load",()=>{terminar();let json={};try{json=JSON.parse(xhr.responseText)||{};}catch{}resolve({status:xhr.status,ok:xhr.status>=200&&xhr.status<300,json});});
+      xhr.addEventListener("error",()=>{terminar();reject(Error("Não foi possível confirmar o envio. Confere o Mural antes de tentar de novo."));});
+      xhr.addEventListener("abort",()=>{terminar();reject(new DOMException("Envio interrompido","AbortError"));});
+      if(signal.aborted){reject(new DOMException("Envio interrompido","AbortError"));return;}
+      signal.addEventListener("abort",abortar,{once:true});xhr.send(dados);
+    });
+  }
   const novasReacoes = {coracao:["❤️","Coração"], palmas:["👏","Palmas"], alegria:["😄","Sorriso"],
     maos:["🙌","Mãos pra cima"], oracao:["🙏","Oração"], joinha:["👍","Joinha"]};
   const reacoes = {...novasReacoes, estrela:["🌟","Estrela"], abraco:["🤗","Abraço"]};
@@ -525,13 +555,30 @@
       }
       if(reiniciar)assinaturaFeed=assinatura;
       if(!feed.childElementCount)feed.append(el("p",moderacao?"Nenhuma publicação para revisar.":"Ainda não há publicações.","mural-recado"));
-      if(reiniciar)aviso("");
+      if(reiniciar){
+        const acompanhado=envioAcompanhado;
+        if(acompanhado&&acompanhado.vez===vez&&!moderacao){
+          const p=posts.find(p=>Number(p.id)===acompanhado.id);
+          if(p&&p.estado==="pronto"){
+            aviso(acompanhado.tipo==="video"?"Vídeo publicado com sucesso.":"Publicação concluída com sucesso.");envioAcompanhado=null;
+          }else if(p&&p.estado==="falhou"){
+            aviso(p.erro||"O arquivo foi recebido, mas não foi possível preparar a publicação.");envioAcompanhado=null;
+          }else if(Date.now()>acompanhado.ate){
+            aviso("Arquivo recebido. Confere o estado da publicação no Mural.");envioAcompanhado=null;
+          }else aviso(acompanhado.tipo==="video"?"Vídeo recebido. Preparando publicação…":"Arquivo recebido. Preparando publicação…");
+        }else if(!consultando)aviso("");
+      }
       clearTimeout(timer);
-      if(!moderacao&&posts.some(p=>p.estado==="processando"))timer=setTimeout(()=>carregar(true,true),3500);
-    }catch(e){if(ativo&&vez===geracao)aviso(e.message);}
+      if(!moderacao&&(envioAcompanhado||posts.some(p=>p.estado==="processando")))timer=setTimeout(()=>carregar(true,true),3500);
+    }catch(e){if(ativo&&vez===geracao){
+      if(envioAcompanhado&&Date.now()<envioAcompanhado.ate){
+        aviso("Arquivo recebido. Aguardando conexão para confirmar a publicação.");
+        clearTimeout(timer);timer=setTimeout(()=>carregar(true,true),3500);
+      }else{envioAcompanhado=null;aviso(e.message);}
+    }}
     finally{if(vez===geracao){carregando=false;mais.disabled=false;}}
   }
-  function sessao(abrir) {menuReacao?.fechar();fecharVistas();observadorMidia?.disconnect();limparObservadorVistas(true);assinaturaFeed="";geracao++;ativo=abrir;carregando=false;cursor=null;clearTimeout(timer);}
+  function sessao(abrir) {envioAcompanhado=null;menuReacao?.fechar();fecharVistas();observadorMidia?.disconnect();limparObservadorVistas(true);assinaturaFeed="";geracao++;ativo=abrir;carregando=false;cursor=null;clearTimeout(timer);}
   function topo(){
     const modoBtn=$m("mural-modo"), nome=congregacao?.trim()||"Congregação Sarandi";
     const nomeCompleto=/^congregação\s/i.test(nome)?nome:"Congregação "+nome;
@@ -673,9 +720,10 @@
   }
   publicar.addEventListener("click",()=>{
     if(somente||moderacao||enviando)return;
-    limparMascotes();$m("mural-form").reset();selecionados();aviso(video?"":"Vídeo indisponível neste momento. Podes publicar uma foto.",$m("mural-envio-status"));envio.showModal();consultarMascotes();
+    limparProgresso();limparMascotes();$m("mural-form").reset();selecionados();aviso(video?"":"Vídeo indisponível neste momento. Podes publicar uma foto.",$m("mural-envio-status"));envio.showModal();consultarMascotes();
   });
-  envio.addEventListener("close",()=>{consultaMascotes++;limparMascotes();limparPrevias();if(!enviando){$m("mural-form").reset();moldura.disabled=molduraJW.disabled=false;}if(ativo)publicar.focus({preventScroll:true});});
+  envio.addEventListener("cancel",e=>{if(enviando)e.preventDefault();});
+  envio.addEventListener("close",()=>{limparProgresso();consultaMascotes++;limparMascotes();limparPrevias();if(!enviando){$m("mural-form").reset();moldura.disabled=molduraJW.disabled=false;}if(ativo)publicar.focus({preventScroll:true});});
   async function reduzirFoto(file,forcar=false){
     const heif=/^image\/hei[cf]$/i.test(file.type)||/\.hei[cf]$/i.test(file.name);
     if((!heif&&!/^(image\/(jpeg|png|webp))$/i.test(file.type))||file.size>12*MB)return file;
@@ -714,7 +762,8 @@
     if(files.some(f=>!f.size||f.size>(tipo==="video"?80:12)*MB))return aviso("Limite: 12 MB por foto ou 80 MB por vídeo.",al);
     const modelo=tipo==="foto"?(molduraJW.checked?"jw":moldura.checked?"campanha":""):"",comMoldura=!!modelo,nomeCongregacao=congregacao;
     const legenda=legendaNova?.value.trim()||"";
-    enviando=true;b.disabled=arquivo.disabled=moldura.disabled=molduraJW.disabled=true;if(legendaNova)legendaNova.disabled=true;atualizarMascotes();
+    enviando=true;b.disabled=arquivo.disabled=moldura.disabled=molduraJW.disabled=true;if(fecharEnvio)fecharEnvio.disabled=true;if(legendaNova)legendaNova.disabled=true;atualizarMascotes();
+    limparProgresso();
     aviso(comMoldura?"Aplicando a moldura da campanha…":files.length>1?"Preparando as fotos…":"Enviando…",al);const vez=geracao;
     const c=new AbortController(), limite=setTimeout(()=>c.abort(),tipo==="video"?240000:120000);
     try{
@@ -733,14 +782,24 @@
       const headers={"X-Mural-Tipo":tipo,"Content-Type":dados.type||"application/octet-stream"};
       if(album)headers["X-Mural-Fotos"]=partes.map(f=>f.size).join(",");
       if(legenda)headers["X-Mural-Legenda"]=btoa(String.fromCharCode(...new TextEncoder().encode(legenda)));
-      aviso("Enviando…",al);
-      const r=await fetch(BASE,{method:"POST",headers,body:dados,signal:c.signal,credentials:"same-origin"});
+      progresso(0);
+      progressoEnvio?.scrollIntoView({block:"nearest"});
+      aviso(tipo==="video"?"Enviando vídeo…":"Enviando arquivo…",al);
+      const aindaAtual=()=>ativo&&vez===geracao&&envio.open;
+      const r=await postarComProgresso(dados,headers,c.signal,pct=>{if(aindaAtual())progresso(pct);},()=>{
+        if(aindaAtual()){progresso(100);aviso("Envio concluído. Aguardando confirmação do servidor…",al);}
+      });
       if(r.status===401){deslogar();return;}
-      const j=await r.json().catch(()=>({}));
+      const j=r.json;
       if(!r.ok)throw Error(j.erro||"Não consegui publicar. Confere o arquivo e tenta de novo.");
-      if(ativo&&vez===geracao){envio.close();aviso("Mídia enviada para preparação.");void carregar(true);}
+      if(!Number.isInteger(Number(j.id))||Number(j.id)<=0)throw Error("Não consegui confirmar o recebimento. Confere o Mural antes de tentar de novo.");
+      if(ativo&&vez===geracao){
+        envioAcompanhado={id:Number(j.id),vez,tipo,ate:Date.now()+5*60*1000};
+        envio.close();aviso(tipo==="video"?"Vídeo recebido. Preparando publicação…":"Arquivo recebido. Preparando publicação…");
+        if(carregando){clearTimeout(timer);timer=setTimeout(()=>carregar(true,true),3500);}else void carregar(true);
+      }
     }catch(ex){if(ativo&&vez===geracao)aviso(ex.name==="AbortError"?"Envio demorou demais. Confere o mural antes de tentar de novo.":ex.message,al);}
-    finally{clearTimeout(limite);enviando=false;b.disabled=arquivo.disabled=false;if(legendaNova)legendaNova.disabled=false;moldura.disabled=molduraJW.disabled=Array.from(arquivo.files||[]).some(eVideo);if(!envio.open){$m("mural-form").reset();limparPrevias();moldura.disabled=molduraJW.disabled=false;}atualizarMascotes();}
+    finally{clearTimeout(limite);limparProgresso();enviando=false;b.disabled=arquivo.disabled=false;if(fecharEnvio)fecharEnvio.disabled=false;if(legendaNova)legendaNova.disabled=false;moldura.disabled=molduraJW.disabled=Array.from(arquivo.files||[]).some(eVideo);if(!envio.open){$m("mural-form").reset();limparPrevias();moldura.disabled=molduraJW.disabled=false;}atualizarMascotes();}
   });
   function nomeArquivo(p,foto){
     return "Anotar-mural-"+Number(p.id)+(foto>1?"-foto-"+foto:"")+(p.tipo==="video"?".mp4":p.tipo==="figurinha"?".webp":".jpg");
