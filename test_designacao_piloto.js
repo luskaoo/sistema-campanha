@@ -244,3 +244,21 @@ assert.equal(m.modoInicialCampo({grupos:[{ids:[1,2]}]},{}),"pares");
 assert.equal(m.modoInicialCampo({grupos:[{ids:[1,2]}]},{"1":{quadras:[1]}}),"territorio");
 assert.equal(m.modoInicialCampo({modo_designacao:"pares",grupos:[{ids:[1,2]}]},{}),"pares");
 console.log("CAMPO_TERRITORIO_PADRAO_PRESERVA_PARES_EXISTENTES_OK");
+
+// Spouses are valid, but cannot be preferred merely to avoid repeated partners.
+{
+ const ps=[{id:1,grupo:"H",conjuge:3},{id:2,grupo:"H",conjuge:4},{id:3,grupo:"M",conjuge:1},{id:4,grupo:"M",conjuge:2}].map(p=>({...p,vinculo:"sarandi",faixa:"Adulto",selecionado:true}));
+ const hist=[[1,2],[3,4]];
+ const mixed=g=>g.filter(x=>new Set(x.ids.map(id=>ps.find(p=>p.id===id).grupo)).size>1).length;
+ for(let i=0;i<100;i++){
+  const g=m.duplas(ps,Math.random,hist,true);
+  assert.equal(g.flatMap(x=>x.ids).length,4);assert.equal(mixed(g),0);assert.ok(g.every(x=>m.grupoSeguro(x.ids,ps)));
+  const only=[ps[0],ps[2]];assert.deepEqual(m.duplas(only,Math.random,hist,true).flatMap(x=>x.ids).sort(),[1,3]);
+  const guests=ps.map(p=>({...p,vinculo:p.grupo==="H"?"sarandi":"fora"}));
+  assert.equal(mixed(m.duplas(guests,Math.random,hist,true)),0);
+ }
+ const six=[...ps,{...ps[0],id:5,conjuge:null},{...ps[2],id:6,conjuge:null}];
+ const g=m.duplas(six,Math.random,[[1,2,5],[3,4,6]],true);
+ assert.equal(g.flatMap(x=>x.ids).length,6);assert.ok(g.every(x=>x.ids.length===3&&m.grupoSeguro(x.ids,six)));
+ console.log("Casais somente quando necessarios para cobertura/companhia: 100 sorteios e trios OK.");
+}

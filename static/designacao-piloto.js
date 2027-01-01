@@ -98,8 +98,8 @@ function duplas(pessoas,rng=Math.random,historico=HISTORICO,parcial=false){
  };
  const cont=g=>g.flatMap(x=>x.ids).length;
  const porId=new Map(ps.map(p=>[p.id,p]));
- // Coverage and avoiding isolated participants come before integration; then
- // maximize guests accompanied by approved volunteers, spread the mixed groups,
+ // Coverage and avoiding isolated participants come first. Prefer fewer spouse pairs when
+ // everyone can be accompanied; then maximize guest integration and spread mixed groups,
  // and use the partner history as the final tie-breaker.
  const avaliarNota=g=>{
   let misturados=0,gruposMistos=0;
@@ -107,14 +107,14 @@ function duplas(pessoas,rng=Math.random,historico=HISTORICO,parcial=false){
    const integrantes=grupo.ids.map(id=>porId.get(id)),n=integrantes.filter(convidado).length;
    if(n&&integrantes.some(aprovadoA2)){misturados+=n;gruposMistos++;}
   }
-  return [cont(g),-g.filter(x=>x.ids.length===1).length,misturados,gruposMistos,-repeticoes(g,historico)];
+  return [cont(g),-g.filter(x=>x.ids.length===1).length,-g.filter(x=>casalConfirmado(x.ids.map(id=>porId.get(id)))).length,misturados,gruposMistos,-repeticoes(g,historico)];
  };
  let melhor=gerar(),nota=avaliarNota(melhor);
  const avaliar=g=>{const n=avaliarNota(g),i=n.findIndex((v,i)=>v!==nota[i]);if(i>=0&&n[i]>nota[i]){melhor=g;nota=n;}};
  if(mista){avaliar(gerar(0,1));avaliar(gerar(0,2));}
  if(casais.length){avaliar(gerar(1));if(mista){avaliar(gerar(1,1));avaliar(gerar(1,2));}}
  if(casais.length||mista)for(let i=0;i<32;i++)avaliar(gerar(casais.length?2:0,i%4));
- for(let i=0;i<250&&nota[4]<0;i++)avaliar(gerar(casais.length?2:0,mista?i%4:0));
+ for(let i=0;i<250&&nota[5]<0;i++)avaliar(gerar(casais.length?2:0,mista?i%4:0));
  if(!parcial&&cont(melhor)!==ps.length)throw Error(mista?"Confere os vínculos e a companhia compatível: convidado não trabalha com publicador sem A2.":"Faltam adultos do mesmo grupo para acompanhar os menores.");
  return melhor;
 }

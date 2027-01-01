@@ -1,10 +1,10 @@
 "use strict";
 // Armazena só os arquivos públicos necessários para reabrir o formulário.
-const NOME = "anotar-publico-v211";
+const NOME = "anotar-publico-v212";
 const PAGINA = "/";
 const RAPIDO = "/registro-rapido";
 const ARQUIVOS = [
-  ["/designacao-piloto.js", "/designacao-piloto.js?v=50"],
+  ["/designacao-piloto.js", "/designacao-piloto.js?v=51"],
   ["/territorio-quadras.js", "/territorio-quadras.js?v=2"],
   ["/designacao-piloto.css", "/designacao-piloto.css?v=19"],
   ["/instalar-anotar.js", "/instalar-anotar.js?v=3"],
