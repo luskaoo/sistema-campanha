@@ -1270,7 +1270,7 @@ nav {
 #app-iniciando[hidden],#app-iniciando button[hidden],nav[hidden]{display:none!important}
 </style>
 <link rel="stylesheet" href="/mural.css?v=17">
-<link rel="stylesheet" href="/registros-v2.css?v=24">
+<link rel="stylesheet" href="/registros-v2.css?v=25">
 <style>
 /* Figurinhas: criação simples e galeria individual. */
 #figurinhas [hidden],#fig-admin[hidden]{display:none!important;}
@@ -5874,7 +5874,7 @@ window.AnotarMaps=(()=>{
 <script src="/territorio-quadras.js?v=2"></script>
 <script src="/agenda.js?v=campanha-retornos-21"></script>
 <script src="/instalar-anotar.js?v=3"></script>
-<script src="/registros-v2.js?v=37"></script>
+<script src="/registros-v2.js?v=38"></script>
 <script>
 (() => {
   const erro = () => {
@@ -5894,7 +5894,7 @@ window.AnotarMaps=(()=>{
     document.getElementById("app-iniciando").hidden=true;
     document.querySelector("nav").hidden=false;
     // Não recarrega automaticamente: pode haver uma anotação em andamento.
-    const local=215, painel=document.getElementById("app-atualizacao"), botao=document.getElementById("app-atualizar");
+    const local=216, painel=document.getElementById("app-atualizacao"), botao=document.getElementById("app-atualizar");
     let verificada=0, nova=0, conferindo=false;
     async function conferir(){
       if(convite||redefinicao||document.hidden||!navigator.onLine||conferindo||Date.now()-verificada<5000)return;
